@@ -2239,10 +2239,21 @@ return view.extend({
 		if (this.onlyProblems)
 			list = list.filter(function(e) { return e.lvl !== 'info'; });
 
+		/* unfolded path snapshots stay open over the 5 s refresh (the whole
+		 * view is rebuilt, which folded them back a moment after a click) */
+		this.openedTrace = this.openedTrace || {};
 		var rows = list.slice(0, 200).map(function(e) {
 			/* a path snapshot: the hops fold out (clicks there do not move the charts) */
-			var text = (e.type === 'trace' && e.d && (e.d.hops || []).length)
-				? E('details', { 'click': function(ev) { ev.stopPropagation(); } }, [ E('summary', {}, eventText(e)), traceTable(e.d) ])
+			var tk = (e.type === 'trace' && e.d && (e.d.hops || []).length) ? evKey(e) : null;
+			var text = tk
+				? E('details', {
+					'open': self.openedTrace[tk] ? '' : null,
+					'click': function(ev) { ev.stopPropagation(); },
+					'toggle': function(ev) {
+						if (ev.target.open) self.openedTrace[tk] = true;
+						else delete self.openedTrace[tk];
+					}
+				}, [ E('summary', {}, eventText(e)), traceTable(e.d) ])
 				: eventText(e);
 			return E('tr', { 'class': 'click lvl-' + e.lvl + (e.m ? ' maint' : ''), 'title': e.m ? _('During maintenance – not counted') : _('Show this moment in the charts'),
 				'click': function() { self.setWindow(self.range > 3600 ? 3600 : self.range, e.ts + Math.min(self.range, 3600) / 2); } }, [
