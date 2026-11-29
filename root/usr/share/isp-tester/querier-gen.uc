@@ -251,6 +251,10 @@ if (changed || force || nft_missing) {
 			st.err = 'apply_failed';
 			st.failed = m ? filter(split(trim(m[2]), ' '), (x) => x != '') : null;
 			st.out = substr(split(r.out, '\n')[0] ?? '', 0, 160) || null;
+			/* the commands' own error messages (the line after the summary):
+			 * shown on the settings page, not only in the system log */
+			let lines = split(r.out, '\n');
+			st.detail = (m && length(lines) > 1) ? substr(join(' ', slice(lines, 1)), 0, 300) || null : null;
 		}
 	}
 	st.applied = true;

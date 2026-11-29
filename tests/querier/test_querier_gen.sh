@@ -180,6 +180,9 @@ check "script: a failing VLAN fails apply" [ "$ARC" = 1 ]
 check "script: summary line first" sh -c "head -n 1 '$T/aout' | grep -qx 'failed: others'"
 check "script: the kernel's error logged" has "$T/calls" "errors: others: Error: bridge: Vlan in range doesn't exist"
 check "script: the other VLANs still set" has "$T/calls" "global set vid 400 dev br-iptv mcast_snooping 0"
+gen --force
+check "status: the step that failed" has "$T/var/querier-script.json" '"failed": [ "others" ]'
+check "status: the kernel's error for the settings page" has "$T/var/querier-script.json" "Vlan in range doesn't exist"
 sed -i 's/^br-iptv           1$/br-iptv           10/' "$T/gshow"
 
 # ---- others_off false: no VLAN list
