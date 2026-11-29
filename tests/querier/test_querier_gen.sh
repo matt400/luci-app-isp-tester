@@ -29,9 +29,21 @@ echo 7 > "$T/sys/lan2/ifindex"; echo 3 > "$T/sys/lan2/iflink"
 ln -s ../../devices/virtual/net/br-iptv "$T/sys/wan/master"
 ln -s ../../devices/virtual/net/br-iptv "$T/sys/lan2/master"
 
-# bridge -j <args>: answers from $T/pvid (VLAN 236 untagged on wan when 1)
+# bridge -j <args>: answers from $T/pvid (VLAN 236 untagged on wan when 1).
+# Without -j (the generated script): the text of "vlan global show", from
+# $T/gshow, and every "set" logged; a set on VID 1 fails as in the kernel
+# when the VLAN is gone
 cat > "$T/bin/bridge" <<'EOF'
 #!/bin/sh
+if [ "$1" != -j ]; then
+	case "$*" in
+	"vlan global show dev br-iptv") cat "$FAKE_DIR/gshow" ;;
+	*" set "*|"vlan set "*|"vlan global set "*)
+		echo "bridge $*" >> "$FAKE_DIR/calls"
+		case "$*" in *"vid 1 "*) echo "Error: bridge: Vlan in range doesn't exist, can't process global options." >&2; exit 255 ;; esac ;;
+	esac
+	exit 0
+fi
 shift   # -j
 case "$*" in
 "vlan show vid 236")
@@ -59,7 +71,24 @@ echo "nft $*" >> "$FAKE_DIR/calls"
 [ "$1" = list ] && exit 1
 exit 0
 EOF
-chmod +x "$T/bin/bridge" "$T/bin/ip" "$T/bin/nft"
+# logger: logged
+cat > "$T/bin/logger" <<'EOF'
+#!/bin/sh
+echo "logger $*" >> "$FAKE_DIR/calls"
+EOF
+chmod +x "$T/bin/bridge" "$T/bin/ip" "$T/bin/nft" "$T/bin/logger"
+mkdir -p "$T/sys/br-iptv"
+# the bridge as the script sees it when it runs: 236 inside a range, 270 added
+cat > "$T/gshow" <<'EOF'
+port              vlan-id
+br-iptv           100
+                    mcast_snooping 1 mcast_querier 0 mcast_igmp_version 2
+                  230-240
+                    mcast_snooping 1 mcast_querier 1 mcast_igmp_version 2
+                    router ports: wan
+                  270
+                    mcast_snooping 1 mcast_querier 0 mcast_igmp_version 2
+EOF
 
 S=$T/etc/99-iptv-querier
 SU=$T/etc/sysupgrade.conf
@@ -99,7 +128,8 @@ check "MODE router" has "$S" "MODE='router'"
 check "bridge found via master link" has "$S" "BR='br-iptv'"
 check "upstream is the non-DSA port" has "$S" "UP='wan'"
 check "VID" has "$S" "VID='236'"
-check "other VLANs with 236 cut out" has "$S" "OTHERS='1 100-235 237-300'"
+check "other VLANs read when the script runs" has "$S" "OTHERS='1'"
+check "no VLAN list frozen in the script" sh -c "! grep -q \"OTHERS='1 \" '$S'"
 check "tagged filter rule" has "$S" 'vlan id $VID @ll,216,8 2 @ll,272,32 0xe0000001 counter drop'
 check "no untagged rule without PVID" sh -c "! grep -q 'untagged\"' '$S'"
 check "status: written" [ "$(status written)" = true ]
@@ -127,11 +157,38 @@ check "untagged rule with PVID" has "$S" "isp-tester-q \$UP/\$VID/untagged"
 check "untagged own-query rule" has "$S" "isp-tester-o \$UP/\$VID/out/untagged"
 rm -f "$T/pvid"
 
+# ---- the generated script: the other VLANs as the bridge has them now,
+# ranges with 236 cut out; VLAN 1 of the boot is not there any more
+runs() { # what the script does with $T/gshow: the "set"s of the other VLANs
+	: > "$T/calls"
+	env FAKE_DIR="$T" PATH="$T/bin:$PATH" sh "$S" apply > "$T/aout" 2>&1
+	ARC=$?
+}
+runs
+check "script: apply ok ($(cat "$T/aout"))" [ "$ARC" = 0 ]
+check "script: VLAN 100 off" has "$T/calls" "global set vid 100 dev br-iptv mcast_snooping 0"
+check "script: range below 236" has "$T/calls" "global set vid 230-235 dev br-iptv mcast_snooping 0"
+check "script: range above 236" has "$T/calls" "global set vid 237-240 dev br-iptv mcast_snooping 0"
+check "script: VLAN 270 added later" has "$T/calls" "global set vid 270 dev br-iptv mcast_snooping 0"
+check "script: 236 itself left on" sh -c "! grep -q 'vid 236 dev br-iptv mcast_snooping 0' '$T/calls'"
+check "script: the IPTV VLAN's querier" has "$T/calls" "global set vid 236 dev br-iptv mcast_snooping 1 mcast_querier 1"
+
+# a VLAN that fails: one "others" in the summary, the error text in the log
+sed -i 's/^br-iptv           100$/br-iptv           1/' "$T/gshow"
+runs
+check "script: a failing VLAN fails apply" [ "$ARC" = 1 ]
+check "script: summary line first" sh -c "head -n 1 '$T/aout' | grep -qx 'failed: others'"
+check "script: the kernel's error logged" has "$T/calls" "errors: others: Error: bridge: Vlan in range doesn't exist"
+check "script: the other VLANs still set" has "$T/calls" "global set vid 270 dev br-iptv mcast_snooping 0"
+sed -i 's/^br-iptv           1$/br-iptv           100/' "$T/gshow"
+
 # ---- others_off false: no VLAN list
 conf backup false
 gen
 check "backup mode" has "$S" "MODE='backup'"
 check "others_off false: empty list" has "$S" "OTHERS=''"
+runs
+check "others_off false: no other VLAN touched" sh -c "! grep -q 'mcast_snooping 0' '$T/calls'"
 
 # ---- off: the script stays, switched off
 conf off

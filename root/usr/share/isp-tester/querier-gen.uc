@@ -96,20 +96,11 @@ st.br = br; st.up = up;
 if (!br || !valid_dev(br)) { st.err = 'no_bridge'; finish(); }
 if (!up || !valid_dev(up)) { st.err = 'no_upstream'; finish(); }
 
-/* the other VLANs of the bridge, ranges with the IPTV VLAN cut out */
-let others = [];
-if (Q.others_off)
-	for (let e in (bridge_json(`vlan global show dev ${br}`) ?? []))
-		for (let v in (e?.vlans ?? [])) {
-			if (e.ifname != br) continue;
-			let lo = int(v.vlan), hi = int(v.vlanEnd ?? v.vlan), parts = [];
-			if (vid >= lo && vid <= hi) {
-				if (lo < vid) push(parts, [ lo, vid - 1 ]);
-				if (vid < hi) push(parts, [ vid + 1, hi ]);
-			}
-			else push(parts, [ lo, hi ]);
-			for (let p in parts) push(others, (p[0] == p[1]) ? `${p[0]}` : `${p[0]}-${p[1]}`);
-		}
+/* the other VLANs of the bridge are not listed here: the script reads them
+ * when it runs. A list frozen at generation time went stale - at boot the
+ * bridge still has the kernel's default VLAN 1 for a moment, and VLANs
+ * added or removed later were missed - and one VID gone made the whole step
+ * fail ("Vlan in range doesn't exist") */
 
 /* the ISP's frames come untagged when the VLAN is the port's PVID */
 let untagged = false;
@@ -149,27 +140,50 @@ BR='${br}'
 VID='${vid}'
 UP='${up}'
 VER='${Q.igmp_version}'
-# VLANs of $BR without IGMP snooping (they have no querier); '' = left as they are
-OTHERS='${join(' ', others)}'
+# 1 = IGMP snooping off in the other VLANs of $BR (they have no querier),
+# read from the bridge each time this runs; '' = left as they are
+OTHERS='${Q.others_off ? 1 : ''}'
 
 [ "$MODE" = backup ] || [ "$MODE" = router ] || exit 0
 [ "$ACTION" = ifup ] || [ "$ACTION" = ifupdate ] || [ "$1" = apply ] || exit 0
-[ -d "/sys/class/net/$BR" ] || exit 0
+[ -d "${SYSNET}/$BR" ] || exit 0
 
-# what did not work (logged, and the exit status of "apply")
+# what did not work (logged, and the exit status of "apply"); E = the
+# commands' own error messages, for the log
 F=
+E=
+run() { # step, command...
+	s=$1; shift
+	o=$("$@" 2>&1) || { F="$F $s"; E="$E; $s: $(echo "$o" | head -n 1)"; }
+}
+# the VLANs of $BR as they are now, ranges with $VID cut out
+others() {
+	bridge vlan global show dev "$BR" 2>/dev/null | awk -v vid="$VID" '
+		/mcast_|router ports/ { next }
+		$NF ~ /^[0-9]+(-[0-9]+)?$/ {
+			n = split($NF, r, "-"); lo = r[1] + 0; hi = (n > 1 ? r[2] : r[1]) + 0
+			if (vid < lo || vid > hi) { print $NF; next }
+			if (lo < vid) print (lo == vid - 1 ? lo : lo "-" (vid - 1))
+			if (vid < hi) print (vid + 1 == hi ? hi : (vid + 1) "-" hi)
+		}'
+}
 # (needs the ip of iproute2, ip-full: the one of busybox knows no bridge options)
-ip link set dev "$BR" type bridge mcast_snooping 1 mcast_vlan_snooping 1 || F="$F vlan_snooping"
-bridge vlan global set vid "$VID" dev "$BR" mcast_snooping 1 mcast_querier 1 mcast_igmp_version "$VER" || F="$F querier"
-bridge vlan set vid "$VID" dev "$UP" mcast_router 2 || F="$F router_port"
-for v in $OTHERS; do
-	bridge vlan global set vid "$v" dev "$BR" mcast_snooping 0 || F="$F others"
-done
+run vlan_snooping ip link set dev "$BR" type bridge mcast_snooping 1 mcast_vlan_snooping 1
+run querier bridge vlan global set vid "$VID" dev "$BR" mcast_snooping 1 mcast_querier 1 mcast_igmp_version "$VER"
+run router_port bridge vlan set vid "$VID" dev "$UP" mcast_router 2
+if [ -n "$OTHERS" ]; then
+	# one step in the summary, however many VLANs failed
+	FO=$F
+	for v in $(others); do
+		run others bridge vlan global set vid "$v" dev "$BR" mcast_snooping 0
+	done
+	[ "$F" = "$FO" ] || F="$FO others"
+fi
 
 if [ "$MODE" = router ]; then
 	# set once (every interface going up runs this): kept, so its counter goes on
 	if [ "$1" = apply ] || ! nft list table bridge isp_tester >/dev/null 2>&1; then
-		nft -f - <<EOF || F="$F filter"
+		nft -f - <<EOF || { F="$F filter"; E="$E; filter: nft -f failed"; }
 table bridge isp_tester
 delete table bridge isp_tester
 table bridge isp_tester {
@@ -190,9 +204,10 @@ else
 fi
 if [ -n "$F" ]; then
 	logger -t iptv-querier "IGMP querier of VLAN $VID on $BR ($MODE): failed:$F (ip-full, kmod-nft-bridge installed?)"
+	[ -n "$E" ] && logger -t iptv-querier "errors: \${E#; }"
 	# the settings page shows what failed (before, every failure ended with
-	# exit 0 and the setting looked applied)
-	[ "$1" = apply ] && { echo "failed:$F"; exit 1; }
+	# exit 0 and the setting looked applied); the summary line comes first
+	[ "$1" = apply ] && { echo "failed:$F"; [ -n "$E" ] && echo "\${E#; }"; exit 1; }
 	exit 0
 fi
 [ "$1" = apply ] && logger -t iptv-querier "IGMP querier of VLAN $VID on $BR: $MODE"
