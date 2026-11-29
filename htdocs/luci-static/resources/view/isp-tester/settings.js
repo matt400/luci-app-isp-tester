@@ -636,7 +636,8 @@ return view.extend({
 				if (sc.backup) out.push(_('Your previous script was kept as %s').format('<code>' + esc(sc.backup) + '</code>'));
 				if (sc.err && sc.mode !== 'unmanaged') out.push('<strong>' + ([ 'no_ip_full', 'no_vlan_snooping', 'apply_failed' ].indexOf(sc.err) >= 0
 					? _('The script does not work: %s') : _('Cannot write the script: %s')).format(esc(querierErr(sc.err)) +
-					(sc.failed && sc.failed.length ? ' – ' + esc(_('failed: %s').format(querierFailed(sc.failed))) : '')) + '</strong>');
+					(sc.failed && sc.failed.length ? ' – ' + esc(_('failed: %s').format(querierFailed(sc.failed))) : '')) + '</strong>' +
+					(sc.err === 'apply_failed' && sc.detail ? '<br><small>' + esc(sc.detail) + '</small>' : ''));
 			}
 			if (q.diff && q.diff.length) out.push('<strong>' + _('The bridge differs from the setting: %s').format(q.diff.map(diffText).join(', ')) + '</strong>');
 			if (q.nft && q.nft.ok) out.push(_('ISP queries dropped so far: %d').format(q.nft.drops || 0));

@@ -33,6 +33,10 @@ if [ "$WHAT" = all ] || [ "$WHAT" = lint ]; then
 		$UCODE -L "$STUB" -cmodule -o /dev/null "$f" || bad "ucode $f"
 	done
 
+	step "ucode: names used before they are declared"
+	node tests/lint/uclint.mjs root/usr/share/isp-tester/*.uc root/usr/share/isp-tester/lib/*.uc \
+		root/usr/share/rpcd/ucode/luci.isp_tester || bad "ucode undeclared names"
+
 	step "shellcheck"
 	shellcheck -S warning \
 		root/etc/init.d/isp_tester \

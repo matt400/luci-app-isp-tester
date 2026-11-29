@@ -3,7 +3,7 @@
 /* validators and helpers (lib/common.uc) and the messages (lib/messages.uc) */
 
 import { eq, ok, done } from './t.uc';
-import { num, bool, aslist, valid_host, valid_dev, valid_group, valid_ip, mc_ignored, round, worst }
+import { num, bool, aslist, valid_host, valid_dev, valid_group, valid_ip, mc_ignored, round, worst, is_collector }
 	from '../../root/usr/share/isp-tester/lib/common.uc';
 import { MSG, GAP_WHY_EN, GAP_WHY_PL, MARK_EN, MARK_PL, dur_txt, event_text }
 	from '../../root/usr/share/isp-tester/lib/messages.uc';
@@ -86,5 +86,15 @@ eq('dur s', dur_txt(59), '59s');
 eq('dur m', dur_txt(61), '1m01s');
 eq('dur h', dur_txt(3725), '1h02m');
 eq('dur null', dur_txt(null), '0s');
+
+/* ---- is_collector: only ucode running the collector, not a process that
+ * names its path (an editor, a grep, a shell) */
+eq('collector started by procd', is_collector('/usr/bin/ucode\0/usr/share/isp-tester/collector.uc\0'), true);
+eq('collector with options', is_collector('ucode\0-L\0/x\0./root/usr/share/isp-tester/collector.uc\0'), true);
+eq('an editor of it', is_collector('vi\0/usr/share/isp-tester/collector.uc\0'), false);
+eq('a shell naming it', is_collector('/bin/sh\0-c\0ucode /usr/share/isp-tester/collector.uc\0'), false);
+eq('ucode running something else', is_collector('/usr/bin/ucode\0/usr/share/isp-tester/querier-gen.uc\0'), false);
+eq('no command line (kernel thread)', is_collector(''), false);
+eq('process gone', is_collector(null), false);
 
 done('test_common');

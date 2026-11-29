@@ -37,7 +37,7 @@
 
 import * as fs from 'fs';
 import * as uloop from 'uloop';
-import { RUNDIR, NO_UBUS, VARDIR, PROC, LOGREAD, MTR, TRACEROUTE, LEVEL, now, mono, num, write_atomic, round, worst, kill_pids } from './lib/common.uc';
+import { RUNDIR, NO_UBUS, VARDIR, PROC, LOGREAD, MTR, TRACEROUTE, LEVEL, now, mono, num, write_atomic, round, worst, kill_pids, is_collector } from './lib/common.uc';
 import { parse_log_line } from './lib/parsers.uc';
 import { read_dev, pid_usage, read_cpus, meminfo } from './lib/sysinfo.uc';
 import { load_config } from './lib/config.uc';
@@ -103,8 +103,7 @@ function other_collectors() {
 	let me = fs.readlink(`${PROC}/self`), out = [];
 	for (let d in (fs.lsdir(PROC) ?? [])) {
 		if (!match(d, /^[0-9]+$/) || d == me) continue;
-		let c = fs.readfile(`${PROC}/${d}/cmdline`);
-		if (c && index(c, 'isp-tester/collector.uc') >= 0) push(out, int(d));
+		if (is_collector(fs.readfile(`${PROC}/${d}/cmdline`))) push(out, int(d));
 	}
 	return out;
 }

@@ -141,8 +141,20 @@ function kill_pids(sig, pids) {
 		system([ '/bin/sh', '-c', `kill -${sig} ${join(' ', l)} 2>/dev/null` ]);
 }
 
+/* A collector is ucode running this script: a search for the path anywhere
+ * in the command line also took "vi .../collector.uc", a grep or less of it,
+ * or an SSH shell whose command named it - and procd's run killed them (and
+ * their children) at its start, or a run by hand did not start */
+function is_collector(cmdline) {
+	let a = split(rtrim(cmdline ?? '', '\0'), '\0');
+	if (!match(a[0] ?? '', /(^|\/)ucode$/)) return false;
+	for (let i = 1; i < length(a); i++)
+		if (match(a[i], /(^|\/)isp-tester\/collector\.uc$/)) return true;
+	return false;
+}
+
 function worst(a, b) {
 	return (LEVEL[b] > LEVEL[a]) ? b : a;
 }
 
-export { RUNDIR, NO_UBUS, VARDIR, SYSNET, ROUTE, PROC, find_bin, FETCH, LOGREAD, RRDTOOL, BRIDGE, PROXIES, TSMON, MTR, TRACEROUTE, TRACEROUTE6, TIMEOUT, STAT_KEYS, LEVEL, now, mono, num, bool, aslist, valid_host, valid_dev, valid_group, valid_ip, mc_ignored, write_atomic, round, absf, kill_pids, worst, ETHTOOL, IPCMD, NFT };
+export { RUNDIR, NO_UBUS, VARDIR, SYSNET, ROUTE, PROC, find_bin, FETCH, LOGREAD, RRDTOOL, BRIDGE, PROXIES, TSMON, MTR, TRACEROUTE, TRACEROUTE6, TIMEOUT, STAT_KEYS, LEVEL, now, mono, num, bool, aslist, valid_host, valid_dev, valid_group, valid_ip, mc_ignored, write_atomic, round, absf, kill_pids, is_collector, worst, ETHTOOL, IPCMD, NFT };
