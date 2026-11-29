@@ -184,7 +184,8 @@ return baseclass.extend({
 		var isLoss = function(e) { return e.area === 'wan' && (e.type === 'target_degraded' || e.type === 'target_fail') && !isJitter(e) && !bloatLag(e) && !isV6(e); };
 		var gwJitter = by(function(e) { return e.area === 'wan' && e.src === 'gateway' && isJitter(e) && !bloatLag(e); });
 
-		var wanLinkDown = by(function(e) { return e.type === 'link_down' && (e.area === 'wan' || e.src === wanDev); });
+		/* (not a port without link yet while the router starts) */
+		var wanLinkDown = by(function(e) { return e.type === 'link_down' && !(e.d && e.d.boot) && (e.area === 'wan' || e.src === wanDev); });
 		var wanDown     = by(function(e) { return e.type === 'wan_down'; });
 		var gwLoss      = by(function(e) { return isLoss(e) && e.src === 'gateway'; });
 		var farLoss     = by(function(e) { return isLoss(e) && e.src !== 'gateway'; });
@@ -255,7 +256,8 @@ return baseclass.extend({
 		 * the end of the window: looked for an hour around it, as `sorted` */
 		var near1h = events.filter(function(e) { return e.ts >= from - 3600 && e.ts <= to + 3600 && !e.m; });
 		var decOffs = near1h.filter(function(e) { return e.type === 'decoder_off' && e.d && e.d.alone === true; });
-		var watchAgain = near1h.filter(function(e) { return e.type === 'stream_start' || e.type === 'decoder_on'; });
+		/* (a data fetch of the decoders that started is nobody watching) */
+		var watchAgain = near1h.filter(function(e) { return (e.type === 'stream_start' && !(e.d && e.d.svc)) || e.type === 'decoder_on'; });
 		var mi = ctx.membership_interval;
 		/* the stream had just ended with nobody subscribed (stream_off) and a
 		 * short burst came after it with no decoder back: what the operator

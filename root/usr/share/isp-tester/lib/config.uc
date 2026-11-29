@@ -34,6 +34,28 @@ function dnsmasq_logqueries(cur) {
 	return on;
 }
 
+/* the DNS servers entered by hand on the given network interfaces (uci
+ * network.<iface>.dns), as the user wrote them; [] = none entered. Asked
+ * before every dump, like dnsmasq_logqueries */
+function wan_dns_set(ifaces, cur) {
+	let out = [];
+	if (getenv('ISP_TESTER_CONFIG')) {
+		let f = getenv('ISP_TESTER_WANDNS');
+		return f ? filter(split(f, /[ ,]+/), length) : [];
+	}
+	try {
+		cur ??= require('uci').cursor();
+		for (let i in ifaces) {
+			if (!i) continue;
+			let v = cur.get('network', i, 'dns');
+			for (let x in ((type(v) == 'array') ? v : split(v ?? '', /[ \t]+/)))
+				if (length(x)) push(out, x);
+		}
+	}
+	catch (e) {}
+	return out;
+}
+
 function default_config() {
 	return {
 		interval: 10,
@@ -354,4 +376,4 @@ function load_config() {
 	return c;
 }
 
-export { default_config, load_config, dnsmasq_logqueries };
+export { default_config, load_config, dnsmasq_logqueries, wan_dns_set };

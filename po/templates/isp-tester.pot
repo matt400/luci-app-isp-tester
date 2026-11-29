@@ -1196,9 +1196,6 @@ msgstr ""
 msgid "IPTV stream ended: decoder switched off (no channel subscribed)"
 msgstr ""
 
-msgid "IPTV stream ended: it reached no device at home (nobody watching, not an outage)"
-msgstr ""
-
 msgid "IPTV stream did not come back within %s (channel still subscribed: outage)"
 msgstr ""
 
@@ -2246,9 +2243,6 @@ msgstr ""
 msgid "How long the IPv6 default route may be missing before it is logged."
 msgstr ""
 
-msgid "Pages that do not open while ping works are often DNS. No own test: dnsmasq's statistics are read – over ubus every interval (queries sent upstream, answered from the cache, unanswered), and per upstream server from the statistics dnsmasq writes to the system log on SIGUSR1 (queries sent, retried = no answer in time, failed = SERVFAIL/REFUSED, average latency)."
-msgstr ""
-
 msgid "Watch DNS"
 msgstr ""
 
@@ -2993,5 +2987,44 @@ msgstr ""
 msgid "Decoder data stream below (kbit/s)"
 msgstr ""
 
-msgid "A stream below this bitrate, without a channel name and far below the usual TV bitrate, is taken as the decoders fetching data in standby (programme guide, update) – its pauses are not logged as freezes. 0 disables."
+msgid "With isp-tester-tsmon a stream is told by what it carries (its PMT: video, audio or neither) – a data fetch of the decoders in standby (programme guide, update) is recognised on any operator, whatever its groups and bitrate. Without the helper, or before its PMT is read: a stream below this bitrate, without a channel name and far below the usual TV bitrate, is taken as such a fetch – its pauses are not logged as freezes. 0 disables the guess."
+msgstr ""
+
+msgid "Pages that do not open while ping works are often DNS. No own test: dnsmasq's statistics are read – over ubus every interval (queries sent upstream, answered from the cache, unanswered), and per upstream server from the statistics dnsmasq writes to the system log on SIGUSR1 (queries sent, retried = no answer in time, failed = SERVFAIL/REFUSED, average latency). Only the WAN's servers are judged: the ones entered on the WAN interface (Network → Interfaces → wan → Advanced → Use custom DNS servers), or, when none are entered, the ones the ISP gives it."
+msgstr ""
+
+msgid "%s: no link yet – the router is starting"
+msgstr ""
+
+msgid "%s: link up (%s)"
+msgstr ""
+
+msgid "router start"
+msgstr ""
+
+msgid "the other targets answer: this host, not the line"
+msgstr ""
+
+msgid "Decoders began fetching data in standby (programme guide or update, %s)"
+msgstr ""
+
+msgid "IPTV stream ended: the link towards the ISP went down (%s) – not the viewer"
+msgstr ""
+
+msgid "IPTV stream ended: this router passed it on to no device at home (nobody watched it here, not an outage)"
+msgstr ""
+
+msgid "WAN interface %s is up"
+msgstr ""
+
+msgid "WAN servers %s: no statistics yet"
+msgstr ""
+
+msgid "the WAN has no DNS servers (none entered, none from the ISP)"
+msgstr ""
+
+msgid "servers entered on the WAN"
+msgstr ""
+
+msgid "servers from the ISP"
 msgstr ""

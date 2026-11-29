@@ -16,7 +16,12 @@
  *   - pauses between datagrams of at least GAP_MS, and the longest one
  *   - the channel name, from the stream's PAT and SDT tables (sent in the
  *     clear also on scrambled channels)
- * Datagrams that do not carry MPEG-TS (EPG / service groups) are ignored.
+ *   - what the stream carries, from its PMT (also in the clear): video,
+ *     audio only, or neither (a data carousel: programme guide, software
+ *     update) - so a decoder's data fetch is told from a channel by its
+ *     content, on any operator, whatever its groups or bitrates are
+ * Datagrams that do not carry MPEG-TS are not counted; their groups are only
+ * listed ("nonts": EPG / service announcements, also data, not a channel).
  * With -Q it also notes the IGMP membership queries the operator sends on the
  * VLAN: how many, the time since the last general query (to 224.0.0.1), who
  * sends them and with which IGMP version and interval. Without queries the
@@ -107,10 +112,18 @@ struct group {
 	int pat[MAX_SVC], npat;
 	struct service svc[MAX_SVC];
 	int nsvc;
-	struct psibuf psi[2];    /* PID 0, PID 0x11 */
+	/* the PMT of the first programme: what the stream carries */
+	int pmt_pid;             /* 0 = not known (no PAT yet) */
+	int pmt_seen, pmt_new, has_video, has_audio;
+	struct psibuf psi[3];    /* PID 0, PID 0x11, the PMT's PID */
 };
 
 static struct group groups[MAX_GROUPS];
+
+/* multicast groups whose datagrams are not MPEG-TS (SAP / EPG announcements,
+ * own data formats): only listed, so the collector knows they are no channel */
+#define MAX_NONTS 16
+static struct { uint32_t addr; double t_last; } nonts[MAX_NONTS];
 
 /* DHCP replies of the operator's server to the decoders (-D): the decoder's
  * lease lives at the ISP, so only these packets show it. A ring of the last
@@ -337,12 +350,51 @@ static void parse_section(struct group *g, const uint8_t *s, int n)
 	if (!(s[5] & 1)) return;
 
 	if (tid == 0x00) {
+		int pmt = 0;
 		g->npat = 0;
 		for (int p = 8; p + 4 <= n - 4; p += 4) {
 			int pn = (s[p] << 8) | s[p + 1];
-			if (pn && g->npat < MAX_SVC) g->pat[g->npat++] = pn;
+			if (!pn) continue;           /* the NIT, not a programme */
+			if (g->npat < MAX_SVC) g->pat[g->npat++] = pn;
+			if (!pmt) pmt = ((s[p + 2] & 0x1f) << 8) | s[p + 3];
+		}
+		/* 0 and 0x11 are the PAT and SDT themselves: not a valid PMT PID */
+		if (pmt == 0 || pmt == 0x11 || pmt == 0x1fff) pmt = 0;
+		if (pmt != g->pmt_pid) {
+			g->pmt_pid = pmt;
+			g->pmt_seen = g->pmt_new = 0;
+			g->psi[2].len = -1;
 		}
 		g->pat_seen = g->pat_new = 1;
+	}
+	else if (tid == 0x02) {
+		/* PMT: the elementary streams. Video and audio by their stream type
+		 * (or, for type 6 "private PES", by the descriptor of the codec) */
+		int pil = ((s[10] & 0x0f) << 8) | s[11];
+		int p = 12 + pil, v = 0, a = 0;
+		while (p + 5 <= n - 4) {
+			int st = s[p], esl = ((s[p + 3] & 0x0f) << 8) | s[p + 4];
+			int d = p + 5, dend = d + esl;
+			if (dend > n - 4) break;
+			switch (st) {
+			case 0x01: case 0x02: case 0x10: case 0x1b: case 0x20: case 0x24: case 0x33: case 0x42: case 0xd1: case 0xea:
+				v = 1; break;
+			case 0x03: case 0x04: case 0x0f: case 0x11: case 0x1c: case 0x2d: case 0x81: case 0x87:
+				a = 1; break;
+			case 0x06:
+				/* AC-3, E-AC-3, DTS, AAC, extension (AC-4, DTS-HD) descriptors */
+				while (d + 2 <= dend) {
+					int tag = s[d];
+					if (tag == 0x6a || tag == 0x7a || tag == 0x7b || tag == 0x7c || tag == 0x7f) { a = 1; break; }
+					d += 2 + s[d + 1];
+				}
+				break;
+			}
+			p = dend;
+		}
+		g->has_video = v;
+		g->has_audio = a;
+		g->pmt_seen = g->pmt_new = 1;
 	}
 	else if (tid == 0x42) {
 		/* SDT of this transport stream (0x46 = other streams: skip) */
@@ -388,7 +440,8 @@ static void parse_section(struct group *g, const uint8_t *s, int n)
 	 * every 100 ms) comes long before the SDT (every 2 s), and the service
 	 * known from the last read matched it at once, so a renamed channel
 	 * kept its old name for good */
-	if (g->pat_new && g->sdt_new && g->nsvc) {
+	/* (and the PMT read again: what the stream carries is wanted too) */
+	if (g->pat_new && g->sdt_new && g->nsvc && (g->pmt_new || !g->pmt_pid)) {
 		for (int i = 0; i < g->npat; i++)
 			for (int j = 0; j < g->nsvc; j++)
 				if (g->svc[j].sid == g->pat[i]) { g->psi_done = 1; return; }
@@ -420,10 +473,10 @@ static void psi_add(struct psibuf *st, const uint8_t *p, int n)
 	st->len += n;
 }
 
-/* collect PSI sections of PID 0 / 0x11 from one TS packet */
+/* collect PSI sections of PID 0 / 0x11 / the PMT from one TS packet */
 static void psi_packet(struct group *g, int pid, const uint8_t *q, int x1, int afc)
 {
-	struct psibuf *st = &g->psi[pid ? 1 : 0];
+	struct psibuf *st = &g->psi[pid == 0 ? 0 : pid == 0x11 ? 1 : 2];
 	int off = 4, end = 188;
 	if (afc & 2) off += 1 + q[4];
 	if (off >= end) return;
@@ -462,8 +515,8 @@ static const struct service *group_service(const struct group *g)
 static void psi_reset(struct group *g)
 {
 	g->psi_done = 0;
-	g->pat_new = g->sdt_new = 0;
-	g->psi[0].len = g->psi[1].len = -1;
+	g->pat_new = g->sdt_new = g->pmt_new = 0;
+	g->psi[0].len = g->psi[1].len = g->psi[2].len = -1;
 }
 
 static void cc_reset(struct group *g)
@@ -501,9 +554,29 @@ static void groups_expire(double t)
 	for (int i = 0; i < MAX_GROUPS; i++)
 		if (groups[i].used && groups[i].t_last >= 0 && t - groups[i].t_last > GROUP_IDLE)
 			groups[i].used = 0;
+	for (int i = 0; i < MAX_NONTS; i++)
+		if (nonts[i].addr && t - nonts[i].t_last > GROUP_IDLE)
+			nonts[i].addr = 0;
 }
 
 /* --------------------------------------------------- one datagram */
+
+/* a datagram of addr that is not MPEG-TS (its group is not counted as a
+ * stream); a group that carries TS is never listed here */
+static void nonts_note(uint32_t addr, double t)
+{
+	int free_i = -1, old_i = 0;
+	for (int i = 0; i < MAX_GROUPS; i++)
+		if (groups[i].used && groups[i].addr == addr && groups[i].ts_pkts) return;
+	for (int i = 0; i < MAX_NONTS; i++) {
+		if (nonts[i].addr == addr) { nonts[i].t_last = t; return; }
+		if (!nonts[i].addr) { if (free_i < 0) free_i = i; }
+		else if (nonts[i].t_last < nonts[old_i].t_last) old_i = i;
+	}
+	int i = free_i >= 0 ? free_i : old_i;
+	nonts[i].addr = addr;
+	nonts[i].t_last = t;
+}
 
 static inline unsigned be16(const uint8_t *p) { return (p[0] << 8) | p[1]; }
 
@@ -728,18 +801,18 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 	int plen = (int)be16(h + 2) - ihl - 8;
 	int pl = ip + ihl + 8;
 	if (pl + plen > caplen) plen = caplen - pl;
-	if (plen < 188) { other++; return; }
+	if (plen < 188) { other++; nonts_note(addr, t); return; }
 
 	/* raw TS, or RTP (version 2) carrying TS */
 	const uint8_t *ts = f + pl;
 	int tlen = plen, rtp = 0, seq = 0;
 	if (ts[0] != 0x47) {
 		const uint8_t *r = ts;
-		if ((r[0] >> 6) != 2) { other++; return; }
+		if ((r[0] >> 6) != 2) { other++; nonts_note(addr, t); return; }
 		int hdr = 12 + 4 * (r[0] & 15);
 		if ((r[0] & 0x10) && plen >= hdr + 4)
 			hdr += 4 + 4 * be16(r + hdr + 2);
-		if (plen <= hdr || r[hdr] != 0x47) { other++; return; }
+		if (plen <= hdr || r[hdr] != 0x47) { other++; nonts_note(addr, t); return; }
 		ts = r + hdr;
 		tlen = plen - hdr;
 		rtp = 1;
@@ -821,8 +894,8 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 		if (pid == 0x1fff) continue;
 		int afc = (x3 >> 4) & 3;
 		if (afc == 0) continue;
-		/* PAT / SDT for the channel name, until the service is known */
-		if (!g->psi_done && (pid == 0 || pid == 0x11) && (afc & 1))
+		/* PAT / SDT / PMT for the channel name and the content, until known */
+		if (!g->psi_done && (pid == 0 || pid == 0x11 || (g->pmt_pid && pid == g->pmt_pid)) && (afc & 1))
 			psi_packet(g, pid, q, x1, afc);
 		int cc = x3 & 15;
 		if (afc & 2) {
@@ -893,7 +966,7 @@ static void write_json(FILE *o, double t, double up, const char *dev, int vid, t
 		fprintf(o, "%s{\"grp\":\"%s\",\"id\":%u,\"age\":%.1f,\"idle\":%.1f,\"kbps\":%u,\"pps\":%u,"
 			"\"pkts\":%llu,\"ts_pkts\":%llu,\"cc\":%llu,\"lost\":%llu,\"tei\":%llu,\"sync\":%llu,"
 			"\"gaps\":%llu,\"gap_last_ms\":%u,\"gap_max_ms\":%u,\"restarts\":%llu,"
-			"\"rtp\":%s,\"rtp_lost\":%llu,\"psi\":{\"pat\":%s,\"sdt\":%s}",
+			"\"rtp\":%s,\"rtp_lost\":%llu,\"psi\":{\"pat\":%s,\"sdt\":%s,\"pmt\":%s},\"av\":%s",
 			first ? "" : ",", ip, g->id, t - g->t_first, g->t_last >= 0 ? t - g->t_last : 0.0,
 			g->kbps, g->pps,
 			(unsigned long long)g->pkts, (unsigned long long)g->ts_pkts,
@@ -902,7 +975,8 @@ static void write_json(FILE *o, double t, double up, const char *dev, int vid, t
 			(unsigned long long)g->gaps, g->gap_last_ms, g->gap_max_ms,
 			(unsigned long long)g->restarts,
 			g->rtp ? "true" : "false", (unsigned long long)g->rtp_lost,
-			g->pat_seen ? "true" : "false", g->sdt_seen ? "true" : "false");
+			g->pat_seen ? "true" : "false", g->sdt_seen ? "true" : "false", g->pmt_seen ? "true" : "false",
+			!g->pmt_seen ? "null" : g->has_video ? "\"video\"" : g->has_audio ? "\"audio\"" : "\"none\"");
 		const struct service *sv = group_service(g);
 		if (sv) {
 			fprintf(o, ",\"svc\":{\"sid\":%d,\"type\":%d,\"name\":", sv->sid, sv->type);
@@ -914,6 +988,16 @@ static void write_json(FILE *o, double t, double up, const char *dev, int vid, t
 		else
 			fputs(",\"svc\":null", o);
 		fputc('}', o);
+		first = 0;
+	}
+	fputs("]", o);
+
+	fputs(",\"nonts\":[", o);
+	first = 1;
+	for (int i = 0; i < MAX_NONTS; i++) {
+		if (!nonts[i].addr) continue;
+		inet_ntop(AF_INET, &nonts[i].addr, ip, sizeof(ip));
+		fprintf(o, "%s{\"grp\":\"%s\",\"idle\":%.1f}", first ? "" : ",", ip, t - nonts[i].t_last);
 		first = 0;
 	}
 	fputs("]", o);

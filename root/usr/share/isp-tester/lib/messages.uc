@@ -11,15 +11,15 @@ function tstamp(t) {
  * has its own translated texts) */
 const MSG = {
 	en: {
-		link_down: '%s: link DOWN', link_up: '%s: link up again after %s', link_flap: '%s: link dropped for a moment',
+		link_down: '%s: link DOWN', link_up: '%s: link up again after %s', link_up_first: '%s: link up', link_down_boot: '%s: no link yet (router starting)', link_flap: '%s: link dropped for a moment',
 		speed_change: '%s: link speed %s -> %s Mbit/s', errors: '%s: %d port errors (%d CRC)', drops: '%s: %d dropped packets',
 		dev_missing: 'Device %s disappeared', dev_present: 'Device %s is back',
 		target_degraded: '%s: degraded (loss %d%%, ping %s ms, jitter %s ms)', target_fail: '%s: not responding (%d%% loss)', target_loss: '%s: heavy packet loss (%d%%)', target_ok: '%s: OK again after %s',
 		wan_down: 'INTERNET DOWN - no target responds', wan_up: 'Internet back after %s',
-		wan_if_down: 'WAN interface %s went down', wan_if_up: 'WAN interface %s up again after %s', wan_reconnect: 'WAN session restarted (was up %s)',
+		wan_if_down: 'WAN interface %s went down', wan_if_up: 'WAN interface %s up again after %s', wan_if_first: 'WAN interface %s is up', wan_reconnect: 'WAN session restarted (was up %s)',
 		wan_ip_change: 'WAN address changed %s -> %s',
 		log: '%s: %s',
-		stream_stall: 'IPTV STREAM STOPPED', stream_stall_zap: 'IPTV: the new channel did not start after a channel change', stream_resume: 'IPTV stream resumed after %s', stream_lost: 'IPTV stream did not come back within %s', stream_off: 'IPTV stream ended: decoder switched off (no channel subscribed)', stream_unwatched: 'IPTV stream ended - nobody was watching (not an outage)', stream_svc: 'Decoders fetched data in standby (guide or update) for %s',
+		stream_stall: 'IPTV STREAM STOPPED', stream_stall_zap: 'IPTV: the new channel did not start after a channel change', stream_resume: 'IPTV stream resumed after %s', stream_lost: 'IPTV stream did not come back within %s', stream_off: 'IPTV stream ended: decoder switched off (no channel subscribed)', stream_unwatched: 'IPTV stream ended - this router passed it to no device at home (not an outage)', stream_uplink: 'IPTV stream ended - the link towards the ISP went down (%s)', stream_svc: 'Decoders fetched data in standby (guide or update) for %s', stream_svc_start: 'Decoders began fetching data in standby (guide or update)',
 		stream_dip: 'IPTV bitrate dropped to %d kbit/s',
 		ts_errors: '%s: ~%d IPTV packets lost in %ss (%d gaps) - possible picture glitch',
 		proxy_down: 'Multicast proxy %s is not running', proxy_up: 'Multicast proxy %s running again', proxy_restart: 'Multicast proxy %s restarted',
@@ -55,15 +55,15 @@ const MSG = {
 		dhcp_expired: 'Decoder %s: lease of %s expired without renewal while switched on', dhcp_expired_unk: 'Decoder %s: lease of %s expired - probably switched off', dhcp_late: 'Decoder %s renewed its lease %s too late'
 	},
 	pl: {
-		link_down: '%s: BRAK ŁĄCZA', link_up: '%s: łącze wróciło po %s', link_flap: '%s: łącze na chwilę zanikło',
+		link_down: '%s: BRAK ŁĄCZA', link_up: '%s: łącze wróciło po %s', link_up_first: '%s: łącze działa', link_down_boot: '%s: łącze jeszcze nie wstało (start routera)', link_flap: '%s: łącze na chwilę zanikło',
 		speed_change: '%s: prędkość łącza %s -> %s Mbit/s', errors: '%s: błędy portu: %d (CRC: %d)', drops: '%s: %d odrzuconych pakietów',
 		dev_missing: 'Urządzenie %s zniknęło', dev_present: 'Urządzenie %s wróciło',
 		target_degraded: '%s: problemy (straty %d%%, ping %s ms, jitter %s ms)', target_fail: '%s: nie odpowiada (%d%% strat)', target_loss: '%s: duże straty pakietów (%d%%)', target_ok: '%s: znów OK po %s',
 		wan_down: 'BRAK INTERNETU - żaden cel nie odpowiada', wan_up: 'Internet wrócił po %s',
-		wan_if_down: 'Interfejs WAN %s rozłączony', wan_if_up: 'Interfejs WAN %s znów działa po %s', wan_reconnect: 'Sesja WAN zestawiona od nowa (trwała %s)',
+		wan_if_down: 'Interfejs WAN %s rozłączony', wan_if_up: 'Interfejs WAN %s znów działa po %s', wan_if_first: 'Interfejs WAN %s działa', wan_reconnect: 'Sesja WAN zestawiona od nowa (trwała %s)',
 		wan_ip_change: 'Zmiana adresu WAN %s -> %s',
 		log: '%s: %s',
-		stream_stall: 'STRUMIEŃ IPTV ZATRZYMANY', stream_stall_zap: 'IPTV: nowy kanał nie ruszył po zmianie kanału', stream_resume: 'Strumień IPTV wrócił po %s', stream_lost: 'Strumień IPTV nie wrócił w ciągu %s', stream_off: 'Strumień IPTV zakończony: dekoder wyłączony (brak subskrybowanego kanału)', stream_unwatched: 'Strumień IPTV zakończony - nikt go nie oglądał (nie awaria)', stream_svc: 'Dekodery pobrały dane w czuwaniu (EPG lub aktualizacja) przez %s',
+		stream_stall: 'STRUMIEŃ IPTV ZATRZYMANY', stream_stall_zap: 'IPTV: nowy kanał nie ruszył po zmianie kanału', stream_resume: 'Strumień IPTV wrócił po %s', stream_lost: 'Strumień IPTV nie wrócił w ciągu %s', stream_off: 'Strumień IPTV zakończony: dekoder wyłączony (brak subskrybowanego kanału)', stream_unwatched: 'Strumień IPTV zakończony - ten router nie przekazywał go do żadnego urządzenia w domu (nie awaria)', stream_uplink: 'Strumień IPTV zakończony - zanikło łącze w stronę operatora (%s)', stream_svc: 'Dekodery pobrały dane w czuwaniu (EPG lub aktualizacja) przez %s', stream_svc_start: 'Dekodery zaczęły pobierać dane w czuwaniu (EPG lub aktualizacja)',
 		stream_dip: 'Bitrate IPTV spadł do %d kbit/s',
 		ts_errors: '%s: zgubione pakiety IPTV ~%d w %ss (przerw: %d) - możliwe zakłócenie obrazu',
 		proxy_down: 'Proxy multicast %s nie działa', proxy_up: 'Proxy multicast %s znów działa', proxy_restart: 'Proxy multicast %s zrestartowany',
@@ -136,7 +136,12 @@ function querier_name(who, addr, port, lang) {
 function event_text(e, lang) {
 	let m = MSG[lang] ?? MSG.en, d = e.d ?? {}, f = m[e.type];
 	if (e.type == 'stream_off' && d.unwatched) f = m.stream_unwatched;
+	if (e.type == 'stream_off' && d.uplink) f = m.stream_uplink;
 	if (e.type == 'stream_off' && d.svc) f = m.stream_svc;
+	if (e.type == 'stream_start' && d.svc) f = m.stream_svc_start;
+	if (e.type == 'link_up' && d.first) f = m.link_up_first;
+	if (e.type == 'link_down' && d.boot) f = m.link_down_boot;
+	if (e.type == 'wan_if_up' && d.first) f = m.wan_if_first;
 	if (e.type == 'stream_stall' && d.zap) f = m.stream_stall_zap;
 	/* "not responding" only when nothing came back: 1 of 2 pings lost was that too */
 	if (e.type == 'target_fail' && d.loss != null && d.loss < 100) f = m.target_loss;
@@ -153,7 +158,7 @@ function event_text(e, lang) {
 	case 'target_fail': case 'target_loss': return sprintf(f, e.src, d.loss ?? 100);
 	case 'target_ok': return sprintf(f, e.src, dur_txt(d.dur));
 	case 'wan_up': case 'stream_resume': case 'stream_lost': return sprintf(f, dur_txt(d.dur));
-	case 'stream_off': case 'stream_svc': return d.svc || e.type == 'stream_svc' ? sprintf(f, dur_txt(d.dur)) : f;
+	case 'stream_off': case 'stream_svc': return d.svc || e.type == 'stream_svc' ? sprintf(f, dur_txt(d.dur)) : d.uplink ? sprintf(f, d.uplink) : f;
 	case 'wan_if_down': return sprintf(f, d.iface);
 	case 'wan_if_up': return sprintf(f, d.iface, dur_txt(d.dur));
 	case 'wan_reconnect': return sprintf(f, dur_txt(d.prev));

@@ -34,6 +34,7 @@ let iptv = {
 	typ: null, sess_avg: null, svc: false, svc_q: false, svc_until: 0,
 	svc_t1: null,                           /* start of the data fetch whose entry is not written yet */
 	sess_named: false,                      /* a named channel played in this stream: no data fetch */
+	sess_av: false,                         /* a group with video or audio played in this stream: no data fetch */
 	zap: false,                             /* the stop is a channel change, waiting for the new channel (ZAP_MAX) */
 	stall_zap: false,                       /* the stall is a new channel that did not start (yellow) */
 	tmin: null                              /* lowest bitrate of a stop not decided yet (min_note) */
@@ -1050,6 +1051,47 @@ function chn_name(grp) {
 }
 
 /*
+ * What a group carries, from the stream itself (the helper reads its PMT,
+ * sent in the clear also on scrambled channels): 'tv' (video), 'radio'
+ * (audio only) or 'data' (neither: a data carousel with the programme guide
+ * or a software update, or no MPEG-TS at all - service announcements).
+ * null = not known yet (no helper, the PMT not read yet). Decides "data
+ * fetch of a decoder in standby or a channel" by content, on any operator:
+ * its groups, bitrates and names differ (one sends the guide on 224.x at
+ * 0.8 Mbit/s, the nightly update on 239.x at 2-3 Mbit/s, without a name).
+ * A channel named by hand is one.
+ */
+function grp_kind(grp) {
+	if (grp == null) return null;
+	return chn.db[grp]?.kind ?? (C.cfg.iptv.channels[grp] ? 'tv' : null);
+}
+
+function is_data(grp) { return grp_kind(grp) == 'data'; }
+function is_av(grp) { let k = grp_kind(grp); return k == 'tv' || k == 'radio'; }
+
+/* the kinds the helper reports (groups[].av, nonts[]); written only when one changes */
+function chn_kinds(r) {
+	let changed = false, t = now();
+	let put = (g, k) => {
+		if (!valid_group(g) || k == null) return;
+		let e = chn.db[g];
+		if (e?.kind == k) return;
+		chn.db[g] = { ...(e ?? { name: null }), kind: k, ts: e?.ts ?? t };
+		changed = true;
+	};
+	for (let g in (r?.groups ?? [])) {
+		let av = g?.av;
+		/* (SDT service type 0x0C: a data broadcast service) */
+		let k = (av == 'video') ? 'tv' : (av == 'audio') ? 'radio' : (av == 'none') ? 'data'
+			: (g?.svc?.type == 12) ? 'data' : null;
+		put(g?.grp, k);
+	}
+	for (let x in (r?.nonts ?? []))
+		if ((x?.idle ?? 99) <= 5) put(x.grp, 'data');
+	if (changed) chn_save();
+}
+
+/*
  * The one channel being watched now (a group), null when it cannot be told.
  * Without an IGMP querier left groups stay joined for minutes, so the list
  * of joined groups is not the answer:
@@ -1064,10 +1106,15 @@ function chn_current() {
 
 	let f = tsq.flow;
 	if (f && now() - f.ts <= 30) {
-		let best = null;
+		/* a channel before a data group (the guide a decoder keeps joined
+		 * may flow at a higher rate than a radio channel) */
+		let best = null, bd = null;
 		for (let e in f.groups)
-			if ((e.idle ?? 0) <= 5 && index(gs, e.grp) >= 0 && (best == null || (e.kbps ?? 0) > (best.kbps ?? 0))) best = e;
-		if (best) return best.grp;
+			if ((e.idle ?? 0) <= 5 && index(gs, e.grp) >= 0) {
+				if (is_data(e.grp)) { if (bd == null || (e.kbps ?? 0) > (bd.kbps ?? 0)) bd = e; }
+				else if (best == null || (e.kbps ?? 0) > (best.kbps ?? 0)) best = e;
+			}
+		if (best ?? bd) return (best ?? bd).grp;
 	}
 
 	let best = null;
@@ -1097,10 +1144,29 @@ function chn_label(g) {
 function chn_playing() {
 	let f = tsq.flow;
 	if (!f || now() - f.ts > 3) return null;
-	let best = null;
+	let best = null, bd = null;
 	for (let e in f.groups)
-		if ((e.idle ?? 0) <= 2 && (e.kbps ?? 0) >= C.cfg.iptv.min_kbps && (best == null || e.kbps > best.kbps)) best = e;
-	return best?.grp;
+		if ((e.idle ?? 0) <= 2 && (e.kbps ?? 0) >= C.cfg.iptv.min_kbps) {
+			if (is_data(e.grp)) { if (bd == null || e.kbps > bd.kbps) bd = e; }
+			else if (best == null || e.kbps > best.kbps) best = e;
+		}
+	return (best ?? bd)?.grp;
+}
+
+/*
+ * kbit/s of the data groups flowing now (helper read <= 15 s ago): the
+ * bitrate is measured on the whole VLAN, so a guide that keeps flowing
+ * while the channel stopped (0.8 Mbit/s, above min_kbps) hid the freeze
+ * or made it "resume" on the guide - and then "switched off" and "started"
+ * in the same minute. Not counted while a channel is watched.
+ */
+function data_kbps() {
+	let f = tsq.flow;
+	if (!f || now() - f.ts > 15) return 0;
+	let k = 0;
+	for (let e in f.groups)
+		if ((e.idle ?? 0) <= 5 && is_data(e.grp)) k += e.kbps ?? 0;
+	return k;
 }
 
 /* names (or groups, when not known) of the channels joined now, for C.events()
@@ -1158,7 +1224,7 @@ function chn_learn(groups) {
 		if (o?.name != n || o?.sid != g.svc.sid || t - (o?.ts ?? 0) > 3600) {
 			if (!o?.name) fresh[g.grp] = true;
 			chn.db[g.grp] = { name: n, provider: g.svc.provider ? substr(`${g.svc.provider}`, 0, 64) : null,
-				sid: g.svc.sid, ts: t };
+				sid: g.svc.sid, ts: t, kind: o?.kind };
 			changed = true;
 		}
 	}
@@ -1170,7 +1236,7 @@ function chn_learn(groups) {
 function chn_missing(grp, why) {
 	let e = chn.db[grp];
 	if (e?.name || e?.why == why) return;
-	chn.db[grp] = { name: null, why, ts: now() };
+	chn.db[grp] = { name: null, why, ts: now(), kind: e?.kind };
 	chn_save();
 }
 
@@ -1183,9 +1249,9 @@ function chn_out(o) {
 	let names = {};
 	for (let g in want) {
 		let man = C.cfg.iptv.channels[g], e = chn.db[g];
-		if (man) names[g] = { name: man, src: 'manual' };
-		else if (e?.name) names[g] = { name: e.name, provider: e.provider, src: 'sdt' };
-		else if (e) names[g] = { name: null, why: e.why };
+		if (man) names[g] = { name: man, src: 'manual', kind: grp_kind(g) };
+		else if (e?.name) names[g] = { name: e.name, provider: e.provider, src: 'sdt', kind: e.kind };
+		else if (e) names[g] = { name: null, why: e.why, kind: e.kind };
 	}
 	return { enabled: C.cfg.iptv.names, error: chn.err, names };
 }
@@ -1220,6 +1286,7 @@ function tsm_peek() {
 	let t = now();
 	if (type(r?.groups) != 'array' || r.pid != tsq.proc.pid() || !(t - (r.ts ?? 0) <= 3)) return;
 	let named = [];
+	chn_kinds(r);
 	tsq.flow = { ts: t, groups: map(filter(r.groups, (g) => valid_group(g?.grp)), (g) => {
 		if (g.svc?.name) push(named, g);
 		return { grp: g.grp, kbps: g.kbps, idle: g.idle };
@@ -1505,7 +1572,12 @@ function svc_stream() {
 	/* a named channel played in this stream (TVN HD watched for 15 s while
 	 * zapping, its end judged when the decoder had already joined the next,
 	 * still unnamed group): not a data fetch */
-	if (iptv.sess_named) return false;
+	if (iptv.sess_named || iptv.sess_av) return false;
+	/* what the stream carries, when the helper read it: decides alone (the
+	 * bitrate and the name below are only a guess without it) */
+	let gk = iptv.watch ?? chn_current();
+	if (is_data(gk)) return true;
+	if (is_av(gk)) return false;
 	if (!(lim > 0) || iptv.sess_avg == null || iptv.sess_avg >= lim) return false;
 	if (iptv.typ != null && iptv.sess_avg >= iptv.typ * 0.3) return false;
 	let g = iptv.watch ?? chn_current();
@@ -1551,6 +1623,7 @@ function iptv_mark_off(w) {
 	else
 		C.emit('info', 'iptv', 'stream', 'stream_off', { avg: round(iptv.avg, 0), unwatched: iptv.unw || null }, iptv.low_w);
 	iptv.svc = iptv.svc_q = false;
+	iptv.start_ev = null;
 	iptv.state = 'idle';
 	iptv.since = w;
 	/* (a dip noticed while it was going off kept the card yellow -
@@ -1639,6 +1712,25 @@ function svc_flush(force) {
 	iptv.svc_end = iptv.svc_max = iptv.svc_t1 = null;
 }
 
+/*
+ * The group of a stream just started is known to be data only once the
+ * helper read its PMT (1-3 s): its start was already logged as a channel.
+ * From then on it is a data fetch: the entry is marked as one (shown as
+ * such; the fetch gets its usual entry at the end) and nothing in between is
+ * logged. (An event already sent to the second router keeps its text.)
+ */
+function svc_late() {
+	if (iptv.svc_q || iptv.svc || iptv.sess_av || iptv.sess_named || !is_data(iptv.watch) || !iptv.start_ev) return;
+	iptv.svc_q = true;
+	iptv.dip = false;
+	let e = iptv.start_ev;
+	iptv.start_ev = null;
+	if (e?.type == 'stream_start' && !e.host) {
+		e.d.svc = 1;
+		if (C.save_events) C.save_events();
+	}
+}
+
 /* a quiet piece (taken for the next piece of a data fetch) that is a
  * channel after all: its start is logged now, with the time it began */
 function svc_q_end() {
@@ -1651,6 +1743,19 @@ function svc_q_end() {
 
 function iptv_update(kbps, m, w, from_m, from_w) {
 	svc_flush();
+	/* a channel is watched: the data groups flowing beside it are no part of
+	 * it. Only where it decides (the channel's own part below min_kbps), and
+	 * only on a fresh read of the helper: a data group that just stopped
+	 * would make a channel that plays look stopped. A stale read asks for
+	 * fresh ones (PEEK_S s of reads every second) */
+	if (iptv.state != 'idle' && !iptv.svc_q && !iptv.svc && iptv.watch != null && !is_data(iptv.watch) &&
+	    kbps >= C.cfg.iptv.min_kbps) {
+		let dk = data_kbps();
+		if (dk > 0 && kbps - dk < C.cfg.iptv.min_kbps) {
+			if (now() - (tsq.flow?.ts ?? 0) <= 3) kbps = max(0, kbps - dk);
+			else tsq.peek_until = mono() + PEEK_S;
+		}
+	}
 	kbps = round(kbps, 0);
 	let active = kbps >= C.cfg.iptv.min_kbps;
 	let off = false;
@@ -1699,12 +1804,22 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 			let lim = C.cfg.iptv.svc_kbps;
 			iptv.watch = chn_playing() ?? chn_current();
 			iptv.sess_named = iptv.watch != null && chn_name(iptv.watch) != null;
-			iptv.svc_q = lim > 0 && now() < iptv.svc_until && kbps < lim && !iptv.sess_named;
+			iptv.sess_av = is_av(iptv.watch);
+			/* the next piece of a fetch (low, unnamed, soon after it), or a
+			 * group known to carry data: not logged as a channel */
+			iptv.svc_q = !iptv.sess_av && (is_data(iptv.watch) ||
+				(lim > 0 && now() < iptv.svc_until && kbps < lim && !iptv.sess_named && grp_kind(iptv.watch) == null));
+			/* the first piece of a new fetch starts here (svc_t0 was the
+			 * start of the last channel, hours ago) */
+			if (iptv.svc_q && iptv.svc_end == null) iptv.svc_t0 = w;
 			if (!iptv.svc_q) {
 				svc_flush(true);
 				let f = ch_fields(iptv.watch);
 				C.emit('info', 'iptv', 'stream', 'stream_start', { kbps, ch: f.ch, grp: f.grp });
 				iptv.svc_t0 = w;
+				/* (marked by svc_late when the group turns out to carry data) */
+				let evs = C.events ? C.events() : null;
+				iptv.start_ev = evs?.[length(evs) - 1];
 			}
 			iptv.sess_avg = kbps;
 			iptv.state = 'playing';
@@ -1737,7 +1852,9 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 			if (cur != null) iptv.watch = cur;
 			else if (!length(igmp.groups ?? [])) iptv.watch = null;
 			if (iptv.watch != null && chn_name(iptv.watch) != null) iptv.sess_named = true;
-			if (iptv.svc_q && iptv.sess_named) svc_q_end();
+			if (is_av(iptv.watch)) iptv.sess_av = true;
+			if (iptv.svc_q && (iptv.sess_named || iptv.sess_av)) svc_q_end();
+			else svc_late();
 			break;
 		}
 		if (iptv.low_m == null) {
@@ -1975,7 +2092,9 @@ function sample_iptv(devres) {
 		if (C.cfg.iptv.dip_pct > 0 && iptv.avg > 0) {
 			let ratio = kbps * 100 / iptv.avg;
 			/* (a data fetch of the decoders swings on and off: no dip) */
-			if (!iptv.dip && ratio < C.cfg.iptv.dip_pct && !iptv.svc_q && !svc_stream()) {
+			/* (nor in the first 30 s: a channel starts with a burst - 3 Mbit/s,
+			 * then its 1 Mbit/s two seconds later was a "dip") */
+			if (!iptv.dip && ratio < C.cfg.iptv.dip_pct && !iptv.svc_q && !svc_stream() && now() - iptv.since >= 30) {
 				iptv.dip = true;
 				iptv.dip_m = mono();
 				let f = ch_fields(null);
@@ -2004,8 +2123,9 @@ function sample_iptv(devres) {
 		if (kbps >= C.cfg.iptv.min_kbps)
 			iptv.sess_avg = max(iptv.sess_avg ?? kbps, iptv.avg, (iptv.tick && !(iptv.tick.stall_s > 0) && !iptv.low_m) ? kbps : 0);
 		/* a quiet piece that turned out to be a channel after all: now logged */
-		if (iptv.svc_q && !(iptv.sess_avg < C.cfg.iptv.svc_kbps)) svc_q_end();
-		if (!iptv.svc && !iptv.svc_q && now() - iptv.since >= 120 && !iptv.dip && iptv.avg >= C.cfg.iptv.svc_kbps)
+		/* (not one known to carry data: a nightly update runs at TV bitrates) */
+		if (iptv.svc_q && !(iptv.sess_avg < C.cfg.iptv.svc_kbps) && !is_data(iptv.watch)) svc_q_end();
+		if (!iptv.svc && !iptv.svc_q && now() - iptv.since >= 120 && !iptv.dip && iptv.avg >= C.cfg.iptv.svc_kbps && !is_data(iptv.watch))
 			iptv.typ = (iptv.typ == null) ? iptv.avg : max(iptv.typ * 0.9995, iptv.avg);
 	}
 	else if (iptv.typ != null && ok) iptv.typ *= 0.9995;
@@ -2164,6 +2284,7 @@ function tsm_read() {
 	}
 
 	/* what flows now, for the current channel (also without the quality) */
+	chn_kinds(r);
 	tsq.flow = { ts: t, groups: map(filter(r.groups, (g) => valid_group(g?.grp)),
 		(g) => ({ grp: g.grp, kbps: g.kbps, idle: g.idle })) };
 
@@ -2339,4 +2460,4 @@ function iptv_shift(by) {
 	if (tsq.flow) mv(tsq.flow, [ 'ts' ]);
 }
 
-export { iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };

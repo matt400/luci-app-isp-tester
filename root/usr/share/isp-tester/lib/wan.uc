@@ -9,7 +9,7 @@ import * as uloop from 'uloop';
 import { RUNDIR, VARDIR, NO_UBUS, LOGREAD, MTR, TRACEROUTE, TRACEROUTE6, ETHTOOL, now, mono, round, valid_dev, valid_host, write_atomic, kill_pids } from './common.uc';
 import { trace_parse_mtr, trace_parse_tr, trace_judge, median, sfp_median, uniq_list } from './parsers.uc';
 import { default_gateway, sfp_read, cd_unixsock, cd_rrd, dnsmasq_pids } from './sysinfo.uc';
-import { dnsmasq_logqueries } from './config.uc';
+import { dnsmasq_logqueries, wan_dns_set } from './config.uc';
 
 let C = null;
 
@@ -515,9 +515,17 @@ function sample_pings() {
 			let fam = (t.fam == 6) ? 6 : null;
 			if (lvl == 'ok')
 				C.emit('info', 'wan', t.label, 'target_ok', { host, dur: t_now - t.since, loss: res.loss, rtt: res.rtt, fam });
-			else
-				C.emit(lvl == 'fail' ? 'err' : 'warn', 'wan', t.label, lvl == 'fail' ? 'target_fail' : 'target_degraded',
-					{ host, loss: res.loss, rtt: res.rtt, jitter: res.jitter, why: target_why(res), fam }, v.ts);
+			else {
+				/* one far host not answering while the others (of the same
+				 * family, the gateway among them) do is that host or its ICMP
+				 * limit, not the line: a warning, said so */
+				let others = 0;
+				for (let k, x in targets)
+					if (x != t && x.active && !x.own && x.fam == t.fam && x.res && x.state == 'ok') others++;
+				let lone = lvl == 'fail' && others > 0;
+				C.emit((lvl == 'fail' && !lone) ? 'err' : 'warn', 'wan', t.label, lvl == 'fail' ? 'target_fail' : 'target_degraded',
+					{ host, loss: res.loss, rtt: res.rtt, jitter: res.jitter, why: target_why(res), fam, ...(lone ? { others_ok: others } : {}) }, v.ts);
+			}
 			/* a loss started: one snapshot of the path */
 			if (lvl != 'ok' && target_why(res) == 'loss') {
 				let tt = trace_target(t);
@@ -676,6 +684,27 @@ function v6_out() {
 }
 
 
+/* netifd status of a logical interface (testing: a JSON file in env) */
+function iface_status(name, env) {
+	let f = getenv(env);
+	if (f) {
+		try { return json(fs.readfile(f) || 'null'); } catch (e) { return null; }
+	}
+	if (NO_UBUS) return null;
+	try {
+		let ubus_conn = C.ubus();
+		return ubus_conn?.call(`network.interface.${name}`, 'status');
+	}
+	catch (e) {
+		C.ubus_drop();
+		return null;
+	}
+}
+
+function wan_status() {
+	return iface_status(C.cfg.wan.interface, 'ISP_TESTER_WANSTATUS');
+}
+
 /* -------------------------------------------------------------------- DNS */
 
 /*
@@ -728,6 +757,37 @@ function dnsmasq_metrics() {
  * a guest network, an IPTV VLAN...) the lines of the same server overwrote
  * each other, and the next dump's difference mixed the counters of two
  * instances - a false "dnsmasq restarted" or a false bad server */
+/*
+ * Which upstream servers are judged: dnsmasq lists every server it knows
+ * (also ones from DHCP on other interfaces, a VPN, a second instance), and
+ * servers nobody set showed up. Only the DNS of the WAN: the ones entered on
+ * the WAN interface (and its IPv6 one), or, when none were entered, the ones
+ * the ISP gave it (netifd's dns-server). null = not known yet: all shown.
+ */
+function dns_norm(ip) {
+	let a = iptoarr(`${ip}`);
+	return a ? arrtoip(a) : lc(`${ip}`);
+}
+
+function dns_allowed() {
+	let w6 = C.cfg.wan.interface6 || v6s.iface;
+	let set = wan_dns_set(uniq_list([ C.cfg.wan.interface, w6 ]));
+	let src = 'wan';
+	if (!length(set)) {
+		src = 'isp';
+		for (let st in [ wan_status(), w6 ? iface_status(w6, 'ISP_TESTER_WAN6STATUS') : null ])
+			for (let x in ((type(st?.['dns-server']) == 'array') ? st['dns-server'] : []))
+				push(set, x);
+		/* netifd lists none while the WAN is down: the last known ones */
+		if (!length(set) && dns.allow?.src == 'isp') return dns.allow;
+	}
+	return { src, list: uniq_list(map(set, dns_norm)) };
+}
+
+function dns_wanted(server) {
+	return dns.allow == null || index(dns.allow.list, dns_norm(server)) >= 0;
+}
+
 function dns_log_line(l) {
 	let m = match(l.msg, /^server ([0-9A-Fa-f.:]+)#([0-9]+): queries sent ([0-9]+), retried ([0-9]+), failed ([0-9]+)(, nxdomain replies ([0-9]+))?(, avg\. latency ([0-9]+)ms)?/);
 	let old = m ? null : match(l.msg, /^server ([0-9A-Fa-f.:]+)#([0-9]+): queries sent ([0-9]+), retried or failed ([0-9]+)/);
@@ -748,6 +808,7 @@ function dns_judge_servers() {
 	let cur = dns.raw, by = {};
 	dns.raw = {};
 	for (let key, s in cur) {
+		if (!dns_wanted(s.server)) continue;
 		let a = by[s.server] ??= { sent: 0, retried: 0, failed: 0, nx: null, lat: null, ts: s.ts, d: null, lw: 0, ls: 0 };
 		a.sent += s.sent;
 		a.retried += s.retried;
@@ -845,6 +906,7 @@ function sample_dns() {
 		dns.dump_ts = t;
 		C.cfg.dns.logqueries = dnsmasq_logqueries();
 	}
+	if (dump_due || dns.allow == null) dns.allow = dns_allowed();
 	dump_on = dump_on && !C.cfg.dns.logqueries;
 	if (dump_on && dump_due) {
 		dns.pids = dnsmasq_pids();
@@ -858,6 +920,8 @@ function sample_dns() {
 	let keep = (dump_on ? 3 * C.cfg.dns.dump : 0) + 120;
 	for (let k in keys(dns.srv)) {
 		let x = dns.srv[k];
+		/* a server that is not the WAN's (any more): gone at once */
+		if (!dns_wanted(k)) { delete dns.srv[k]; delete dns.srv_bad[k]; continue; }
 		if (t - (x.ts ?? 0) <= keep) continue;
 		if (dns.srv_bad[k]) C.emit('info', 'wan', k, 'dns_server_ok', { server: k, no_data: true });
 		delete dns.srv[k];
@@ -871,30 +935,10 @@ function sample_dns() {
 	 * failure in progress cannot end: not shown as going on for good; it is
 	 * ended (dns_ok) by the first statistics again */
 	return { err: dns.err, unans: dns.has_unans, bad: dns.bad && s.n > 0, since: dns.since, last: dns.last, servers: srv,
-		dump: dump_on ? C.cfg.dns.dump : 0, logqueries: !!C.cfg.dns.logqueries, warn_pct: C.cfg.dns.warn_pct };
+		dump: dump_on ? C.cfg.dns.dump : 0, logqueries: !!C.cfg.dns.logqueries, warn_pct: C.cfg.dns.warn_pct,
+		only: dns.allow?.list, only_src: dns.allow?.src };
 }
 
-
-/* netifd status of a logical interface (testing: a JSON file in env) */
-function iface_status(name, env) {
-	let f = getenv(env);
-	if (f) {
-		try { return json(fs.readfile(f) || 'null'); } catch (e) { return null; }
-	}
-	if (NO_UBUS) return null;
-	try {
-		let ubus_conn = C.ubus();
-		return ubus_conn?.call(`network.interface.${name}`, 'status');
-	}
-	catch (e) {
-		C.ubus_drop();
-		return null;
-	}
-}
-
-function wan_status() {
-	return iface_status(C.cfg.wan.interface, 'ISP_TESTER_WANSTATUS');
-}
 
 /* the DHCPv6 interface: as set, else wan6 or <wan>_6 (IPv6 "auto" on wan) */
 function refresh_wan6() {
@@ -961,4 +1005,4 @@ function wan_shift(by) {
 	for (let k, x in dns.raw_prev) mv(x, [ 'ts' ]);
 }
 
-export { wan_init, wan_shift, targets, source, wansess, v6s, wanst, trace, bloat, sfp, dns, target_why, target_level, trace_file, trace_request, trace_target, bloat_load_peak, bloat_target, bloat_tick, bloat_out, sfp_device, sample_sfp, sfp_out, fam_count, check_wan_down, collectd_ping, gateway_ip, sample_pings, wan_session, v6_prefixes, v6_session, v6_out, dnsmasq_metrics, dns_log_line, dns_judge_servers, sample_dns, iface_status, wan_status, refresh_wan6, refresh_wan_device };
+export { dns_norm, dns_allowed, dns_wanted, wan_init, wan_shift, targets, source, wansess, v6s, wanst, trace, bloat, sfp, dns, target_why, target_level, trace_file, trace_request, trace_target, bloat_load_peak, bloat_target, bloat_tick, bloat_out, sfp_device, sample_sfp, sfp_out, fam_count, check_wan_down, collectd_ping, gateway_ip, sample_pings, wan_session, v6_prefixes, v6_session, v6_out, dnsmasq_metrics, dns_log_line, dns_judge_servers, sample_dns, iface_status, wan_status, refresh_wan6, refresh_wan_device };
