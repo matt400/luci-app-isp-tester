@@ -1199,9 +1199,6 @@ msgstr "VLAN %d na %s"
 msgid "IPTV stream ended: decoder switched off (no channel subscribed)"
 msgstr "Strumień IPTV zakończony – dekoder wyłączony"
 
-msgid "IPTV stream ended: it reached no device at home (nobody watching, not an outage)"
-msgstr "Strumień IPTV zakończony – nikt go nie oglądał (nie awaria)"
-
 msgid "IPTV stream did not come back within %s (channel still subscribed: outage)"
 msgstr "Strumień IPTV nie wrócił w ciągu %s (kanał nadal subskrybowany: awaria)"
 
@@ -2249,9 +2246,6 @@ msgstr "Brak RA po (s)"
 msgid "How long the IPv6 default route may be missing before it is logged."
 msgstr "Jak długo może brakować domyślnej trasy IPv6, zanim zostanie to zapisane."
 
-msgid "Pages that do not open while ping works are often DNS. No own test: dnsmasq's statistics are read – over ubus every interval (queries sent upstream, answered from the cache, unanswered), and per upstream server from the statistics dnsmasq writes to the system log on SIGUSR1 (queries sent, retried = no answer in time, failed = SERVFAIL/REFUSED, average latency)."
-msgstr "Strony, które się nie otwierają, choć ping działa, to często DNS. Bez własnego testu: czytane są statystyki dnsmasq – przez ubus co interwał (zapytania wysłane dalej, odpowiedzi z pamięci podręcznej, bez odpowiedzi) oraz dla każdego nadrzędnego serwera ze statystyk, które dnsmasq zapisuje do logu systemowego po SIGUSR1 (wysłane zapytania, ponowione = brak odpowiedzi na czas, nieudane = SERVFAIL/REFUSED, średnie opóźnienie)."
-
 msgid "Watch DNS"
 msgstr "Monitoruj DNS"
 
@@ -2996,5 +2990,44 @@ msgstr "Dekodery pobrały dane w czuwaniu (EPG lub aktualizacja): %s, %s"
 msgid "Decoder data stream below (kbit/s)"
 msgstr "Strumień danych dekodera poniżej (kbit/s)"
 
-msgid "A stream below this bitrate, without a channel name and far below the usual TV bitrate, is taken as the decoders fetching data in standby (programme guide, update) – its pauses are not logged as freezes. 0 disables."
-msgstr "Strumień poniżej tego bitrate'u, bez nazwy kanału i dużo słabszy od zwykłego TV, jest traktowany jako pobieranie danych przez dekodery w czuwaniu (EPG, aktualizacja) – jego przerwy nie są zapisywane jako zacięcia. 0 wyłącza."
+msgid "With isp-tester-tsmon a stream is told by what it carries (its PMT: video, audio or neither) – a data fetch of the decoders in standby (programme guide, update) is recognised on any operator, whatever its groups and bitrate. Without the helper, or before its PMT is read: a stream below this bitrate, without a channel name and far below the usual TV bitrate, is taken as such a fetch – its pauses are not logged as freezes. 0 disables the guess."
+msgstr "Z isp-tester-tsmon strumień rozpoznawany jest po tym, co niesie (jego PMT: obraz, dźwięk albo nic z tych) – pobieranie danych przez dekodery w czuwaniu (EPG, aktualizacja) jest rozpoznawane u każdego operatora, niezależnie od jego grup i bitrate'u. Bez pomocnika albo zanim odczyta PMT: strumień poniżej tego bitrate'u, bez nazwy kanału i dużo słabszy od zwykłego TV, jest traktowany jako takie pobieranie – jego przerwy nie są zapisywane jako zacięcia. 0 wyłącza to zgadywanie."
+
+msgid "Pages that do not open while ping works are often DNS. No own test: dnsmasq's statistics are read – over ubus every interval (queries sent upstream, answered from the cache, unanswered), and per upstream server from the statistics dnsmasq writes to the system log on SIGUSR1 (queries sent, retried = no answer in time, failed = SERVFAIL/REFUSED, average latency). Only the WAN's servers are judged: the ones entered on the WAN interface (Network → Interfaces → wan → Advanced → Use custom DNS servers), or, when none are entered, the ones the ISP gives it."
+msgstr "Strony, które się nie otwierają, choć ping działa, to często DNS. Bez własnego testu: czytane są statystyki dnsmasq – przez ubus co interwał (zapytania wysłane dalej, odpowiedzi z pamięci podręcznej, bez odpowiedzi) oraz dla każdego nadrzędnego serwera ze statystyk, które dnsmasq zapisuje do logu systemowego po SIGUSR1 (wysłane zapytania, ponowione = brak odpowiedzi na czas, nieudane = SERVFAIL/REFUSED, średnie opóźnienie). Oceniane są tylko serwery WAN: wpisane w interfejsie WAN (Sieć → Interfejsy → wan → Zaawansowane → Własne serwery DNS), a gdy żadnych nie wpisano – te, które daje operator."
+
+msgid "%s: no link yet – the router is starting"
+msgstr "%s: łącze jeszcze nie wstało – router się uruchamia"
+
+msgid "%s: link up (%s)"
+msgstr "%s: łącze działa (%s)"
+
+msgid "router start"
+msgstr "start routera"
+
+msgid "the other targets answer: this host, not the line"
+msgstr "pozostałe cele odpowiadają: to ten host, nie łącze"
+
+msgid "Decoders began fetching data in standby (programme guide or update, %s)"
+msgstr "Dekodery zaczęły pobierać dane w czuwaniu (EPG lub aktualizacja, %s)"
+
+msgid "IPTV stream ended: the link towards the ISP went down (%s) – not the viewer"
+msgstr "Strumień IPTV zakończony – zanikło łącze w stronę operatora (%s), nie wyłączył go widz"
+
+msgid "IPTV stream ended: this router passed it on to no device at home (nobody watched it here, not an outage)"
+msgstr "Strumień IPTV zakończony – ten router nie przekazywał go do żadnego urządzenia w domu (nikt tu go nie oglądał, nie awaria)"
+
+msgid "WAN interface %s is up"
+msgstr "Interfejs WAN %s działa"
+
+msgid "WAN servers %s: no statistics yet"
+msgstr "Serwery WAN %s: jeszcze bez statystyk"
+
+msgid "the WAN has no DNS servers (none entered, none from the ISP)"
+msgstr "WAN nie ma serwerów DNS (żadnych nie wpisano ani nie dał ich operator)"
+
+msgid "servers entered on the WAN"
+msgstr "serwery wpisane w WAN"
+
+msgid "servers from the ISP"
+msgstr "serwery od operatora"

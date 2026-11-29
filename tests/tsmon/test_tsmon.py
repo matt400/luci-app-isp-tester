@@ -132,6 +132,50 @@ class Stream:
 		return pkts
 
 
+def crc32_mpeg(b):
+	c = 0xffffffff
+	for x in b:
+		c ^= x << 24
+		for _ in range(8):
+			c = ((c << 1) ^ 0x04c11db7) & 0xffffffff if c & 0x80000000 else (c << 1) & 0xffffffff
+	return c
+
+
+def psi_section(tid, ext, body):
+	"""a long-form PSI section (version 0, current) with its CRC"""
+	n = 5 + len(body) + 4
+	sec = bytes([tid, 0xb0 | (n >> 8), n & 0xff, ext >> 8, ext & 0xff, 0xc1, 0, 0]) + body
+	return sec + struct.pack('!I', crc32_mpeg(sec))
+
+
+def psi_ts(pid, sec, cc=0):
+	"""one TS packet carrying a whole section (pointer field 0)"""
+	pl = b'\0' + sec
+	return bytes([0x47, 0x40 | (pid >> 8), pid & 0xff, 0x10 | (cc & 15)]) + pl + b'\xff' * (184 - len(pl))
+
+
+def pat(pmt_pid=0x1000, prog=1):
+	return psi_section(0x00, 1, struct.pack('!HH', prog, 0xe000 | pmt_pid))
+
+
+def pmt(streams, prog=1, pcr=0x100):
+	"""streams: list of (stream_type, pid, descriptors)"""
+	body = struct.pack('!HH', 0xe000 | pcr, 0xf000)
+	for st, pid, desc in streams:
+		body += struct.pack('!BHH', st, 0xe000 | pid, 0xf000 | len(desc)) + desc
+	return psi_section(0x02, prog, body)
+
+
+def psi_stream(streams, n=20, grp=GRP):
+	"""a stream with a PAT and PMT in every datagram, besides the payload PID"""
+	s = Stream()
+	fr = []
+	for i in range(n):
+		d = psi_ts(0, pat(), i) + psi_ts(0x1000, pmt(streams), i) + s.datagram()[:5 * 188]
+		fr.append((1000 + i * 0.02, stream_frame(d, grp=grp)))
+	return fr
+
+
 # ---------------------------------------------------------------- runner
 
 def run(frames, *args):
@@ -264,6 +308,31 @@ class TestStream(unittest.TestCase):
 		j = run(fr)
 		self.assertEqual(len(j['groups']), 1)
 		self.assertGreaterEqual(j['other'], 1)
+
+	def test_pmt_video_channel(self):
+		g = one_group(run(psi_stream([(0x1b, 0x100, b''), (0x03, 0x101, b'')])))
+		self.assertTrue(g['psi']['pmt'])
+		self.assertEqual(g['av'], 'video')
+
+	def test_pmt_audio_only_by_descriptor(self):
+		g = one_group(run(psi_stream([(0x06, 0x101, b'\x6a\x01\x00')])))
+		self.assertEqual(g['av'], 'audio')
+
+	def test_pmt_data_carousel_has_no_av(self):
+		g = one_group(run(psi_stream([(0x0b, 0x100, b''), (0x05, 0x101, b'')])))
+		self.assertEqual(g['av'], 'none', 'a DSM-CC carousel (guide, update) carries neither video nor audio')
+
+	def test_no_pmt_yet_is_unknown(self):
+		g = one_group(run(clean_stream(20)))
+		self.assertFalse(g['psi']['pmt'])
+		self.assertIsNone(g['av'])
+
+	def test_non_ts_group_listed(self):
+		fr = clean_stream(20)
+		fr.append((1000.2, stream_frame(b'\x00' * 400, grp='224.2.2.9')))
+		j = run(fr)
+		self.assertEqual([x['grp'] for x in j['nonts']], ['224.2.2.9'])
+		self.assertNotIn(GRP, [x['grp'] for x in j['nonts']])
 
 	def test_two_groups_kept_apart(self):
 		a, b = Stream(), Stream()

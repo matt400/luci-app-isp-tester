@@ -385,11 +385,18 @@ function eventText(e) {
 	case 'dev_missing':     return _('Device %s disappeared').format(d.dev);
 	case 'dev_present':     return _('Device %s is back').format(d.dev);
 	/* (info: a port that may be unplugged - a TV, a decoder - not a fault) */
-	case 'link_down':       return e.lvl === 'info'
+	case 'link_down':       return d.boot
+		? _('%s: no link yet – the router is starting').format(d.dev)
+		: e.lvl === 'info'
 		? _('%s: no link (device off or cable unplugged)').format(d.dev)
 		: _('%s: link DOWN').format(d.dev);
-	case 'link_up':         return _('%s: link back after %s (%s)').format(d.dev, fmtDur(d.dur), fmtSpeed(d.speed));
-	case 'link_flap':       return _('%s: link dropped and came back %d× between samples').format(d.dev, d.n);
+	/* first: it had no link when monitoring started (or the router was
+	 * starting) - it did not "come back" */
+	case 'link_up':         return d.first
+		? _('%s: link up (%s)').format(d.dev, fmtSpeed(d.speed)) + (d.boot ? ' · ' + _('router start') : '')
+		: _('%s: link back after %s (%s)').format(d.dev, fmtDur(d.dur), fmtSpeed(d.speed));
+	case 'link_flap':       return _('%s: link dropped and came back %d× between samples').format(d.dev, d.n) +
+		(d.boot ? ' · ' + _('router start') : '');
 	case 'speed_change':    return _('%s: link speed changed %s → %s').format(d.dev, fmtSpeed(d.from), fmtSpeed(d.to));
 	case 'errors':          return _('%s: %d port errors, of them CRC/frame: %d').format(d.dev, d.err, d.crc) +
 		(d.crc > 0 ? ' · ' + _('cable or connector') : '');
@@ -401,21 +408,26 @@ function eventText(e) {
 		: _('%s: high latency %s').format(targetName(e.src, d.host), fmtMs(d.rtt));
 	/* "not responding" only when nothing came back (with 2 pings per round
 	 * one lost was 50 % - and "not responding") */
-	case 'target_fail':     return (d.loss != null && d.loss < 100)
+	case 'target_fail':     return ((d.loss != null && d.loss < 100)
 		? _('%s: heavy packet loss (%d%%)').format(targetName(e.src, d.host), d.loss)
-		: _('%s: not responding (%d%% loss)').format(targetName(e.src, d.host), d.loss != null ? d.loss : 100);
+		: _('%s: not responding (%d%% loss)').format(targetName(e.src, d.host), d.loss != null ? d.loss : 100)) +
+		(d.others_ok ? ' · ' + _('the other targets answer: this host, not the line') : '');
 	case 'target_ok':       return _('%s: OK again after %s (%s)').format(targetName(e.src, d.host), fmtDur(d.dur), fmtMs(d.rtt));
 	case 'wan_down':        return _('INTERNET DOWN – no target responds');
 	case 'wan_up':          return _('Internet back after %s').format(fmtDur(d.dur));
-	case 'stream_start':    return _('IPTV stream started (%s)').format(fmtRate(d.kbps)) + chNote(d.ch);
+	case 'stream_start':    return (d.svc
+		? _('Decoders began fetching data in standby (programme guide or update, %s)').format(fmtRate(d.kbps))
+		: _('IPTV stream started (%s)').format(fmtRate(d.kbps))) + chNote(d.ch);
 	case 'stream_stall':    return (d.zap
 		? _('IPTV: the new channel did not start after a channel change (was %s)').format(fmtRate(d.avg))
 		: _('IPTV STREAM STOPPED (was %s)').format(fmtRate(d.avg))) + chNote(d.ch);
 	case 'stream_resume':   return _('IPTV stream resumed after %s').format(fmtDur(d.dur)) + igmpNote(d.igmp) + chNote(d.ch);
 	case 'stream_off':      return d.svc
 		? _('Decoders fetched data in standby (programme guide or update): %s, %s').format(fmtRate(d.avg), fmtDur(d.dur))
+		: d.uplink
+		? _('IPTV stream ended: the link towards the ISP went down (%s) – not the viewer').format(d.uplink)
 		: d.unwatched
-		? _('IPTV stream ended: it reached no device at home (nobody watching, not an outage)')
+		? _('IPTV stream ended: this router passed it on to no device at home (nobody watched it here, not an outage)')
 		: _('IPTV stream ended: decoder switched off (no channel subscribed)');
 	case 'stream_lost':     return ((d.groups > 0 && !d.left)
 		? _('IPTV stream did not come back within %s (channel still subscribed: outage)').format(fmtDur(d.dur))
@@ -425,7 +437,10 @@ function eventText(e) {
 			d.ch ? '%s (%s)'.format(d.ch, d.grp) : (d.grp || '?'), d.lost, fmtDur(d.win), d.cc + (d.tei || 0)) +
 		(d.gap >= 100 ? ' · ' + _('longest pause %d ms').format(d.gap) : '');
 	case 'wan_if_down':     return _('WAN interface %s DOWN (PPPoE/DHCP session lost)').format(d.iface);
-	case 'wan_if_up':       return _('WAN interface %s up again after %s').format(d.iface, fmtDur(d.dur)) + (d.ip ? ' · ' + d.ip : '');
+	/* first: down since monitoring started (boot) - no outage was logged */
+	case 'wan_if_up':       return (d.first
+		? _('WAN interface %s is up').format(d.iface)
+		: _('WAN interface %s up again after %s').format(d.iface, fmtDur(d.dur))) + (d.ip ? ' · ' + d.ip : '');
 	case 'wan_reconnect':   return _('WAN session restarted (previous one lasted %s)').format(fmtDur(d.prev));
 	case 'wan_ip_change':   return _('WAN address changed %s → %s').format(d.from, d.to);
 	case 'igmp_noquery':    return _('No IGMP query from the operator for %s (usually every %s)').format(fmtDur(d.silent), fmtDur(d.expected)) +
@@ -972,6 +987,10 @@ function evKey(e) {
  * file. They overlap only from the oldest recent event on, so only that part
  * is compared: every event of the file was turned into a JSON key on every
  * poll (thousands of them, every 5 s) */
+/* Newest first. Events of the same second keep the order they happened in
+ * (the file is oldest first, rpcd's recent list newest first): a stable sort
+ * of that mix by time alone turned them around in the exported CSV
+ * (read oldest first) - "stalled" after "resumed", "link up" before "down" */
 function mergeEvents(recent, base) {
 	var lo = Infinity, seen = {}, out = [];
 	recent.forEach(function(e) { if (e.ts < lo) lo = e.ts; });
@@ -979,11 +998,13 @@ function mergeEvents(recent, base) {
 		if (e.ts >= lo) seen[evKey(e)] = true;
 		out.push(e);
 	});
-	recent.forEach(function(e) {
+	recent.slice().reverse().forEach(function(e) {
 		var k = evKey(e);
 		if (!seen[k]) { seen[k] = true; out.push(e); }
 	});
-	return out.sort(function(x, y) { return y.ts - x.ts; });
+	var pos = new Map();
+	out.forEach(function(e, i) { pos.set(e, i); });
+	return out.sort(function(x, y) { return (y.ts - x.ts) || (pos.get(y) - pos.get(x)); });
 }
 
 return view.extend({
@@ -1419,6 +1440,13 @@ return view.extend({
 				dt.push(E('span', { 'class': x.bad ? 'ispt-warn-text' : '', 'title': _('Since the previous statistics: %d sent, %d retried, %d failed').format(d.sent || 0, d.retried || 0, d.failed || 0) },
 					x.server + (x.lat != null ? ' ' + num(x.lat) + ' ms' : '') + (d.sent ? ' ' + _('%d%% bad').format(Math.round((d.bad || 0) * 100 / d.sent)) : '')));
 			});
+			/* only the WAN's servers are judged (entered there, else the ISP's) */
+			if (dn.only && !dn.logqueries && !dn.err && !(dn.servers || []).length)
+				dt.push(E('span', { 'class': 'ispt-muted' }, dn.only.length
+					? _('WAN servers %s: no statistics yet').format(dn.only.join(', '))
+					: _('the WAN has no DNS servers (none entered, none from the ISP)')));
+			else if (dn.only && dn.servers && dn.servers.length)
+				dt.push(E('span', { 'class': 'ispt-muted' }, dn.only_src === 'wan' ? _('servers entered on the WAN') : _('servers from the ISP')));
 			if (dn.logqueries && !dn.err)
 				dt.push(E('span', { 'class': 'ispt-muted', 'title': _('dnsmasq logs every query, so it is not asked for its per-server statistics (it would also write its whole cache to the log).') },
 					_('no per-server statistics')));

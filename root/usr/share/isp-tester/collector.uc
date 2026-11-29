@@ -476,6 +476,33 @@ function monitored_devices() {
 	return list;
 }
 
+/* the router itself started less than BOOT_S ago (uptime) */
+const BOOT_S = 180;
+function booting() {
+	let up = uptime_s();
+	return up != null && up < BOOT_S;
+}
+
+/*
+ * A port that must be up (the uplink) lost its link: an IPTV stream that
+ * ended in the seconds before did not end because nobody watched - its
+ * data stopped because the way to the ISP went (the main router
+ * restarting: the stream stops a few seconds before the link does).
+ * The stream's end gets the cause.
+ */
+function uplink_lost(dev) {
+	let t = now();
+	for (let i = length(events) - 1; i >= 0; i--) {
+		let e = events[i];
+		if (e.ts < t - 30) break;
+		if (e.host || e.type != 'stream_off' || e.d?.svc) continue;
+		e.d.uplink = dev;
+		delete e.d.unwatched;
+		save_events();
+		break;
+	}
+}
+
 function sample_device(m, dt) {
 	let ds = devstate[m.dev] ??= { prev: null, link: null, since: now(), err_acc: null, drop_acc: null, last_err_ev: 0, last_drop_ev: 0, missing: false };
 	let cur = read_dev(m.dev);
@@ -516,18 +543,31 @@ function sample_device(m, dt) {
 		d.tx_pps = delta('tx_packets') / dt;
 		d.mcast_pps = delta('multicast') / dt;
 
-		/* link state transitions */
+		/* link state transitions. While the router starts (netifd and the
+		 * switch bring the ports up, often more than once) a port without
+		 * link is no fault: every reboot logged "link DOWN" (err) on all
+		 * ports and "back after 10 s" right after. A port that comes up
+		 * without its loss logged (down at the start) did not "come back" */
+		let boot = booting();
 		if (ds.link != null && cur.up != ds.link) {
 			/* a port that may be unplugged (decoder switched on) coming up is not a problem */
-			if (cur.up)
-				emit(m.expect_up ? 'warn' : 'info', m.area, m.dev, 'link_up', { dev: m.dev, speed: cur.speed, dur: now() - ds.since });
-			else
-				emit(m.expect_up ? 'err' : 'info', m.area, m.dev, 'link_down', { dev: m.dev });
+			if (cur.up) {
+				let first = !ds.down_ev;
+				emit((m.expect_up && !first) ? 'warn' : 'info', m.area, m.dev, 'link_up', { dev: m.dev, speed: cur.speed, dur: now() - ds.since,
+					...(first ? { first: 1 } : {}), ...(boot ? { boot: 1 } : {}) });
+				ds.down_ev = false;
+			}
+			else {
+				emit((m.expect_up && !boot) ? 'err' : 'info', m.area, m.dev, 'link_down', { dev: m.dev, ...(boot ? { boot: 1 } : {}) });
+				ds.down_ev = !boot;
+				if (m.expect_up && !boot) uplink_lost(m.dev);
+			}
 			ds.since = now();
 		}
 		else if (cur.carrier_changes - p.carrier_changes >= 2) {
 			/* went down and up again between two samples */
-			emit(m.expect_up ? 'warn' : 'info', m.area, m.dev, 'link_flap', { dev: m.dev, n: int((cur.carrier_changes - p.carrier_changes) / 2) });
+			emit((m.expect_up && !boot) ? 'warn' : 'info', m.area, m.dev, 'link_flap', { dev: m.dev, n: int((cur.carrier_changes - p.carrier_changes) / 2),
+				...(boot ? { boot: 1 } : {}) });
 		}
 
 		if (cur.up && p.up && p.speed > 0 && cur.speed > 0 && cur.speed != p.speed)
@@ -955,6 +995,24 @@ function csv_open(cols) {
 			csv_header = header;
 			return;
 		}
+		/* columns only added (a ping target that answers a minute after
+		 * boot, a port that came up): the rows are kept in the same file,
+		 * the new cells empty. Moved to samples.prev.csv, the first rows of
+		 * every boot ended up there, apart from the rest */
+		let old = split(trim(first), ','), pos = [], lost = false;
+		for (let c in cols) push(pos, index(old, c));
+		for (let c in old) if (index(cols, c) < 0) lost = true;
+		if (!lost && length(old) > 1 && old[0] == 'time') {
+			let out = [ header ];
+			for (let l in slice(split(trim(existing), '\n'), 1)) {
+				let v = split(l, ',');
+				push(out, join(',', map(pos, (i) => (i >= 0) ? (v[i] ?? '') : '')));
+			}
+			write_atomic(path, join('\n', out) + '\n');
+			csv_rows = length(out) - 1;
+			csv_header = header;
+			return;
+		}
 		fs.rename(path, `${RUNDIR}/samples.prev.csv`);
 	}
 
@@ -1321,7 +1379,27 @@ function tick() {
 /* the clock was stepped while not trusted (clk_fix): the wall times this
  * run noted are moved too, or durations (link up "after 3 days", the load
  * flags' "normal again after") would carry the step */
+/* rows of samples.csv written since t0 (before the step): their time moved
+ * too, or the first rows after a boot carried the wrong clock - a sample
+ * "before" the router's own restart */
+function csv_shift(t0, by) {
+	let path = `${RUNDIR}/samples.csv`;
+	let data = fs.readfile(path);
+	if (data == null) return;
+	let lines = split(trim(data), '\n'), n = 0;
+	for (let i = 1; i < length(lines); i++) {
+		let m = match(lines[i], /^([0-9]{4})-([0-9]{2})-([0-9]{2}) ([0-9]{2}):([0-9]{2}):([0-9]{2}),/);
+		if (!m) continue;
+		let ts = timelocal({ year: +m[1], mon: +m[2], mday: +m[3], hour: +m[4], min: +m[5], sec: +m[6] });
+		if (ts == null || ts < t0 - 1) continue;
+		lines[i] = tstamp(ts + by) + substr(lines[i], 19);
+		n++;
+	}
+	if (n) write_atomic(path, join('\n', lines) + '\n');
+}
+
 function shift_run(by) {
+	csv_shift(started, by);
 	started += by;
 	for (let d, ds in devstate) if (type(ds.since) == 'int') ds.since += by;
 	for (let k in [ 'cpu_since', 'mem_since', 'ct_since' ]) if (sys[k]) sys[k] += by;

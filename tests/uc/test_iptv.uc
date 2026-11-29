@@ -3,7 +3,7 @@
 /* IPTV module: decoder DHCP (lib/iptv.uc) */
 
 import { eq, ok, done } from './t.uc';
-import { iptv_init, iptv_update, iptv, dhcp_seen, dhl, igmp, tsq, chn_now, chn_learn, min_note, svc_stream, ZAP_MAX } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { iptv_init, iptv_update, iptv, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
 let log = [], evs = [];
 const CFG = { interval: 10, iptv: { dhcp: true, dec_labels: {}, channels: {}, min_kbps: 500, stall_after: 2, idle_after: 60,
@@ -76,7 +76,8 @@ CFG.iptv.igmp = true;
 
 function reset() {
 	iptv.state = 'idle'; iptv.svc_until = 0; iptv.svc_end = null; iptv.svc_t1 = null; iptv.svc_q = false;
-	iptv.watch = null; iptv.zap = false; iptv.stall_zap = false; iptv.typ = null; iptv.sess_named = false;
+	iptv.watch = null; iptv.zap = false; iptv.stall_zap = false; iptv.typ = null; iptv.sess_named = false; iptv.sess_av = false;
+	iptv.svc = false; iptv.held = false; iptv.pend = false; iptv.low_m = iptv.low_w = null; iptv.dip = false;
 	igmp.hist = []; igmp.groups = [ A, S ]; igmp.joined = { [A]: 0, [S]: 0 }; igmp.seen = true;
 	tsq.flow = null; tsq.proc = null;
 	log = []; evs = [];
@@ -175,5 +176,58 @@ reset();
 evs = [ { ts: time(), area: 'iptv', type: 'stream_resume', d: { grp: X, ch: X } } ];
 chn_learn([ { grp: X, svc: { name: 'TVP Sport HD', sid: 1 } } ]);
 eq('the event gets the name', evs[0].d.ch, 'TVP Sport HD (' + X + ')');
+
+/* ---- what a group carries decides, not its address or bitrate (any operator) */
+const U = '239.77.0.36', G = '224.77.2.2';
+function flows2(list) { tsq.flow = { ts: time(), groups: map(list, (x) => ({ grp: x[0], kbps: x[1], idle: 0 })) }; }
+
+/* the helper's PMT: video / none; not MPEG-TS at all */
+chn.db = {};
+chn_kinds({ groups: [ { grp: A, av: 'video' }, { grp: U, av: 'none' } ], nonts: [ { grp: G, idle: 1 } ] });
+eq('PMT with video: a channel', chn.db[A]?.kind, 'tv');
+eq('PMT without video or audio: data', chn.db[U]?.kind, 'data');
+eq('not MPEG-TS: data', chn.db[G]?.kind, 'data');
+
+/* a nightly update at TV bitrate (4 Mbit/s, unnamed), pausing on and off:
+ * no start, no freeze, one fetch entry at the end */
+reset();
+igmp.groups = [ U, S ]; igmp.joined = { [U]: time() - 4000, [S]: 0 };
+st = [];
+for (let r = 0; r < 3; r++) {
+	for (let i = 0; i < 20; i++) push(st, [ 4000, i == 0 ? () => flows(U, 4000) : null ]);
+	for (let i = 0; i < 6; i++) push(st, [ 10, i == 0 ? () => flows(null) : null ]);
+}
+for (let i = 0; i < 40; i++) push(st, [ 10, i == 0 ? () => { igmp.groups = [ S ]; } : null ]);
+run(st);
+ok('data group at TV bitrate: no freeze', index(log, 'stream_stall') < 0 && index(log, 'stream_resume') < 0);
+ok('data group: not logged as a channel start', index(log, 'stream_start') < 0);
+ok('data group: no dip', index(log, 'stream_dip') < 0);
+
+/* the kind learned only after the start: the start is marked as a fetch */
+reset();
+delete chn.db[U];
+igmp.groups = [ U, S ]; igmp.joined = { [U]: time() - 4000, [S]: 0 };
+st = [];
+for (let i = 0; i < 5; i++) push(st, [ 4000, i == 0 ? () => flows(U, 4000) : null ]);
+push(st, [ 4000, () => chn_kinds({ groups: [ { grp: U, av: 'none' } ] }) ]);
+for (let i = 0; i < 6; i++) push(st, [ 10, i == 0 ? () => flows(null) : null ]);
+run(st);
+eq('late kind: only the start', log, [ 'stream_start' ]);
+eq('late kind: the start marked as a data fetch', evs[0]?.d.svc, 1);
+
+/* a channel stops while the guide keeps flowing (0.8 Mbit/s, above
+ * min_kbps): a freeze of the channel, not hidden by the guide, and no
+ * "resume" on the guide */
+reset();
+chn_kinds({ groups: [ { grp: A, av: 'video' } ], nonts: [ { grp: G, idle: 1 } ] });
+igmp.groups = [ A, G ]; igmp.joined = { [A]: 0, [G]: 0 };
+st = [];
+for (let i = 0; i < 20; i++) push(st, [ 10800, i == 0 ? () => flows2([ [ A, 10000 ], [ G, 800 ] ]) : null ]);
+for (let i = 0; i < 8; i++) push(st, [ 800, i == 0 ? () => flows2([ [ G, 800 ] ]) : null ]);
+for (let i = 0; i < 5; i++) push(st, [ 10800, i == 0 ? () => flows2([ [ A, 10000 ], [ G, 800 ] ]) : null ]);
+run(st);
+eq('channel stops beside the guide: freeze, then back', log, [ 'stream_start', 'stream_stall', 'stream_resume' ]);
+eq('the guide is not the channel', chn_current(), A);
+
 
 done('test_iptv');

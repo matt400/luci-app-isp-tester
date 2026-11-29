@@ -558,7 +558,7 @@ return view.extend({
 		o.placeholder = '40';
 
 		o = s.taboption('advanced', form.Value, 'svc_kbps', _('Decoder data stream below (kbit/s)'),
-			_('A stream below this bitrate, without a channel name and far below the usual TV bitrate, is taken as the decoders fetching data in standby (programme guide, update) – its pauses are not logged as freezes. 0 disables.'));
+			_('With isp-tester-tsmon a stream is told by what it carries (its PMT: video, audio or neither) – a data fetch of the decoders in standby (programme guide, update) is recognised on any operator, whatever its groups and bitrate. Without the helper, or before its PMT is read: a stream below this bitrate, without a channel name and far below the usual TV bitrate, is taken as such a fetch – its pauses are not logged as freezes. 0 disables the guess.'));
 		o.datatype = 'range(0,20000)';
 		o.placeholder = '3000';
 
@@ -701,7 +701,7 @@ return view.extend({
 
 		/* ---- DNS */
 		s = m.section(form.NamedSection, 'dns', 'dns', _('DNS'),
-			_('Pages that do not open while ping works are often DNS. No own test: dnsmasq\'s statistics are read – over ubus every interval (queries sent upstream, answered from the cache, unanswered), and per upstream server from the statistics dnsmasq writes to the system log on SIGUSR1 (queries sent, retried = no answer in time, failed = SERVFAIL/REFUSED, average latency).'));
+			_('Pages that do not open while ping works are often DNS. No own test: dnsmasq\'s statistics are read – over ubus every interval (queries sent upstream, answered from the cache, unanswered), and per upstream server from the statistics dnsmasq writes to the system log on SIGUSR1 (queries sent, retried = no answer in time, failed = SERVFAIL/REFUSED, average latency). Only the WAN\'s servers are judged: the ones entered on the WAN interface (Network → Interfaces → wan → Advanced → Use custom DNS servers), or, when none are entered, the ones the ISP gives it.'));
 		place(s, 'dns');
 
 		o = s.option(form.Flag, 'enabled', _('Watch DNS'));
