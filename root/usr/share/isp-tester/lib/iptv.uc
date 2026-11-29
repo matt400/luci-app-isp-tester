@@ -96,7 +96,7 @@ function igmp_groups(dev) {
 		let f = split(trim(line), /\s+/);
 		if (!length(f) || f[0] == '' || f[0] == 'Idx') continue;
 		if (match(f[0], /^[0-9]+$/) && length(f) >= 2) {
-			/* "%-10s:" - a name of 10+ characters (br-lan.236) has the colon attached */
+			/* "%-10s:" - a name of 10+ characters (br-lan.387) has the colon attached */
 			cur = replace(f[1], /:$/, '');
 			if (cur == dev) {
 				out.found = true;
@@ -520,7 +520,7 @@ function vlan_sample() {
 	if (key != vl.key || mt - (vl.topo_m ?? 0) >= 60) {
 		vl.key = key;
 		vl.topo_m = mt;
-		/* the bridge itself is listed when it is a member too (br.236 exists) */
+		/* the bridge itself is listed when it is a member too (br.387 exists) */
 		let br = C.cfg.iptv.bridge || null;
 		if (!br)
 			for (let p in ports) {

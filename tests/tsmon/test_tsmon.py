@@ -254,7 +254,7 @@ class TestStream(unittest.TestCase):
 
 	def test_vlan_tagged_stream(self):
 		s = Stream()
-		fr = [(1000 + i * 0.02, stream_frame(s.datagram(), vid=236)) for i in range(20)]
+		fr = [(1000 + i * 0.02, stream_frame(s.datagram(), vid=387)) for i in range(20)]
 		g = one_group(run(fr))
 		self.assertEqual(g['pkts'], 20)
 

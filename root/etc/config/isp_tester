@@ -75,13 +75,13 @@ config iptv 'iptv'
 	# DHCP of the decoders: the operator's replies in the IPTV VLAN (tsmon),
 	# or dnsmasq-dhcp in the system log for the named decoders (routed IPTV)
 	option dhcp '1'
-	# IPTV VLAN number (e.g. 236). Enough when the VLAN is only bridged to the
+	# IPTV VLAN number (e.g. 387). Enough when the VLAN is only bridged to the
 	# decoders: bitrate from the bridge's per-VLAN counters, channels from the
 	# bridge's multicast table, ports detected. Empty = use 'device' below.
 	option vlan ''
 	# VLAN mode: port towards the ISP; empty = detected (e.g. eth1)
 	option upstream ''
-	# without vlan: device that carries ONLY IPTV traffic, e.g. eth1.236 or the
+	# without vlan: device that carries ONLY IPTV traffic, e.g. eth1.387 or the
 	# decoder's port
 	option device ''
 	# rx = traffic arriving on the device, tx = traffic leaving it (decoder port)

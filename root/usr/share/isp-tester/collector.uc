@@ -15,7 +15,7 @@
  * counters every second, which nothing in OpenWrt does. The other is the
  * picture quality (lost MPEG-TS packets), counted continuously by the small
  * helper isp-tester-tsmon (C, separate package). When the IPTV VLAN
- * is only bridged (no eth1.236 / br-lan.236 device on the router), it is read
+ * is only bridged (no eth1.387 / br-lan.387 device on the router), it is read
  * from the bridge's per-VLAN counters instead (`bridge -s vlan`), and the
  * channels from the bridge's multicast database (`bridge mdb`).
  *

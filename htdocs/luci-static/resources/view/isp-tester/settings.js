@@ -500,9 +500,9 @@ return view.extend({
 		o.rmempty = false;
 
 		o = s.taboption('basic', form.Value, 'vlan', _('IPTV VLAN'),
-			_('VLAN number of the IPTV service (e.g. <code>236</code>). For a VLAN that is only bridged to the decoders – no <code>eth1.236</code> or <code>br-lan.236</code> device on the router – the bitrate is read from the bridge\'s per-VLAN counters (they are switched on automatically) and the channels from the bridge\'s multicast table, separately for each decoder port. Leave empty to choose a device under “Advanced”.'));
+			_('VLAN number of the IPTV service (e.g. <code>387</code>). For a VLAN that is only bridged to the decoders – no <code>eth1.387</code> or <code>br-lan.387</code> device on the router – the bitrate is read from the bridge\'s per-VLAN counters (they are switched on automatically) and the channels from the bridge\'s multicast table, separately for each decoder port. Leave empty to choose a device under “Advanced”.'));
 		o.datatype = 'range(1,4094)';
-		o.placeholder = '236';
+		o.placeholder = '387';
 		o.optional = true;
 
 		o = s.taboption('advanced', widgets.DeviceSelect, 'upstream', _('Port towards the ISP'),
@@ -511,7 +511,7 @@ return view.extend({
 		o.optional = true;
 
 		o = s.taboption('advanced', widgets.DeviceSelect, 'device', _('IPTV device'),
-			_('Only when no VLAN is set: a device that carries only IPTV traffic (e.g. <code>eth1.236</code>) or the port the decoder is connected to. Watch TV and check that the bitrate on the overview matches.'));
+			_('Only when no VLAN is set: a device that carries only IPTV traffic (e.g. <code>eth1.387</code>) or the port the decoder is connected to. Watch TV and check that the bitrate on the overview matches.'));
 		o.noaliases = true;
 		o.optional = true;
 		o.depends('vlan', '');

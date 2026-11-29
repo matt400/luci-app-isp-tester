@@ -26,7 +26,7 @@ ok('host no shell chars', !valid_host('a.com;reboot'));
 ok('host no spaces', !valid_host('a b'));
 ok('host not empty', !valid_host(''));
 ok('host not a number', !valid_host(5));
-ok('dev', valid_dev('lan1') && valid_dev('br-lan.236') && valid_dev('eth0@if3'));
+ok('dev', valid_dev('lan1') && valid_dev('br-lan.387') && valid_dev('eth0@if3'));
 ok('dev no slash', !valid_dev('../etc'));
 ok('dev no $()', !valid_dev('$(id)'));
 ok('dev length', !valid_dev('a' + sprintf('%032d', 0)));
