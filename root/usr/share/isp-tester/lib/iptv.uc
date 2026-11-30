@@ -27,6 +27,7 @@ let iptv = {
 	fw_up: 0, fw_dn: 0, fw_n: 0,            /* bytes in from the ISP / out to the home ports, last seconds of data (unwatched) */
 	fw_seen: false,                         /* this stream did reach the home ports at some point */
 	unw: false,                             /* the stop being decided is of a stream nobody at home got */
+	lv: null,                               /* the stop came with a decoder's own leave of the channel (its time, see leave_with_stop) */
 	/* decoders fetching data in standby (see svc_stream): typ = the usual TV
 	 * bitrate (learned), sess_avg = highest average of this stream, svc = this
 	 * stream is one, svc_q = a quiet one (not logged), svc_until = until when
@@ -1585,6 +1586,48 @@ function svc_stream() {
 }
 
 /*
+ * A decoder's own leave of the channel that stopped, sent with the stop (from
+ * 3 s before the data stopped to a sample and 2 s after it): the decoder was
+ * switched off or went to standby. Seen by the helper (-M) on the port
+ * towards the ISP. The bridge's table is no help there: with the operator as
+ * the querier the bridge drops a group only after the operator's
+ * group-specific queries (or when the membership runs out), while the
+ * operator stops the stream at once - the channel was "still subscribed"
+ * long after leave_wait(), and the switch-off was an err stream_stall (a
+ * notification, red, counted against the operator), then a stream_resume
+ * "channel change" on the guide the decoder keeps joined in standby, a
+ * stream_off and a stream_start of that guide (real export 30.11 15:20).
+ * Returns the time of the leave, null when there was none.
+ */
+function leave_with_stop(from) {
+	let w = iptv.watch;
+	if (!C.cfg.iptv.igmp || from == null || w == null || mem.hosts == null || mem.ts == null || now() - mem.ts > 30) return null;
+	let step = (C.cfg.iptv.sample_interval > 0) ? C.cfg.iptv.sample_interval : C.cfg.interval;
+	for (let mac, h in mem.hosts) {
+		if (h?.leave == null || h.leave < from - 3 || h.leave > from + step + 2) continue;
+		/* its leave of that channel, or it left everything (the helper
+		 * keeps only the last leave: the channel's may be hidden by the
+		 * leave of another group in the same second) */
+		if (h.leave_grp != w && !mem_left(mac, h)) continue;
+		/* reported again since: still watching it */
+		if ((h.groups?.[w] ?? 0) > h.leave) continue;
+		return h.leave;
+	}
+	return null;
+}
+
+/* the channel left with the stop was asked for again (a decoder retrying
+ * after a freeze leaves and joins the same channel): it is a freeze */
+function lv_rejoined() {
+	let w = iptv.watch;
+	if (iptv.lv == null || w == null) return false;
+	if (mem.hosts == null || mem.ts == null || now() - mem.ts > 30) return false;
+	for (let mac, h in mem.hosts)
+		if ((h?.groups?.[w] ?? 0) > iptv.lv) return true;
+	return false;
+}
+
+/*
  * s from the start of a stop until a channel that is still subscribed may be
  * called a freeze. A decoder switched off (standby) sends an IGMP leave; the
  * bridge keeps the group in its table for its last-member time after it
@@ -1620,8 +1663,14 @@ function iptv_mark_off(w) {
 		iptv.svc_end = iptv.low_w ?? w;
 		iptv.svc_max = max(iptv.svc_max ?? 0, iptv.sess_avg ?? 0);
 	}
-	else
+	else {
 		C.emit('info', 'iptv', 'stream', 'stream_off', { avg: round(iptv.avg, 0), unwatched: iptv.unw || null }, iptv.low_w);
+		/* a decoder going to standby keeps its guide joined, which flows on
+		 * (0.8-1 Mbit/s, no name): that was a stream_start right after the
+		 * switch-off. A low stream that starts within 2 min is taken for a
+		 * data fetch (logged once, at its end), as after a fetch */
+		iptv.svc_until = now() + 120;
+	}
 	iptv.svc = iptv.svc_q = false;
 	iptv.start_ev = null;
 	iptv.state = 'idle';
@@ -1631,6 +1680,7 @@ function iptv_mark_off(w) {
 	iptv.dip = false;
 	iptv.low_m = iptv.low_w = null;
 	iptv.held = iptv.pend = iptv.unw = iptv.zap = false;
+	iptv.lv = null;
 	iptv.hold_def = 0;
 	iptv.tmin = null;
 }
@@ -1658,6 +1708,7 @@ function iptv_flag_stall(kbps, zap) {
 	iptv.stall_m = iptv.low_m;
 	iptv.low_m = iptv.low_w = null;
 	iptv.held = iptv.pend = iptv.unw = iptv.zap = false;
+	iptv.lv = null;
 	if (iptv.acc) iptv.acc.stalls++;
 	if (iptv.acc) iptv.acc.stall_s += iptv.hold_def;
 	iptv.hold_def = 0;
@@ -1772,7 +1823,17 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 
 	/* a stop with nobody subscribed was not reported yet (see below): decide */
 	if (iptv.state == 'playing' && iptv.held) {
-		if (!active && (iptv.unw || nobody_subscribed())) {
+		/* the decoder left the channel with the stop and did not ask for it again */
+		let lv_off = iptv.lv != null && !lv_rejoined();
+		/* what flows again is not the channel that stopped (the guide the
+		 * decoder keeps joined in standby): the decoder went off, nothing
+		 * came back. Known from a fresh read of the helper only */
+		let other = lv_off && active && chn_playing() != null && chn_playing() != iptv.watch;
+		if (other) {
+			iptv_mark_off(w);
+			off = true;
+		}
+		else if (!active && (iptv.unw || lv_off || nobody_subscribed())) {
 			/* still no channel after the grace time: the decoder was switched
 			 * off (a start lost on the way is no reason to wait for ever).
 			 * Unwatched: nothing to wait for, nobody had the stream */
@@ -1885,6 +1946,9 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 			if (!iptv.held && svc_stream()) { iptv.held = iptv.unw = iptv.svc = true; iptv.pend = false; }
 			else if (!iptv.held && unwatched()) { iptv.held = iptv.unw = true; iptv.pend = false; }
 			else if (!iptv.held && nobody_subscribed()) { iptv.held = true; iptv.pend = false; }
+			/* the decoder's own leave came with the stop, the bridge still
+			 * lists the channel (see leave_with_stop) */
+			else if (!iptv.held && (iptv.lv = leave_with_stop(iptv.low_w)) != null) { iptv.held = true; iptv.pend = false; }
 			/* still subscribed: a freeze - once a leave that came with the
 			 * stop would have emptied the bridge's table (asked again on
 			 * every sample until then) */
@@ -2061,6 +2125,7 @@ function sample_iptv(devres) {
 			iptv.state = 'idle';
 			iptv.since = now();
 			iptv.dip = iptv.held = iptv.pend = false;
+			iptv.lv = null;
 			iptv.hold_def = 0;
 			iptv.low_m = iptv.low_w = null;
 			iptv.prev = null;

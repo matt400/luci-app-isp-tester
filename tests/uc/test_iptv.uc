@@ -3,7 +3,7 @@
 /* IPTV module: decoder DHCP (lib/iptv.uc) */
 
 import { eq, ok, done } from './t.uc';
-import { iptv_init, iptv_update, iptv, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { iptv_init, iptv_update, iptv, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
 let log = [], evs = [];
 const CFG = { interval: 10, iptv: { dhcp: true, dec_labels: {}, channels: {}, min_kbps: 500, stall_after: 2, idle_after: 60,
@@ -80,6 +80,7 @@ function reset() {
 	iptv.svc = false; iptv.held = false; iptv.pend = false; iptv.low_m = iptv.low_w = null; iptv.dip = false;
 	igmp.hist = []; igmp.groups = [ A, S ]; igmp.joined = { [A]: 0, [S]: 0 }; igmp.seen = true;
 	tsq.flow = null; tsq.proc = null;
+	mem.hosts = null; mem.ts = null; mem.rep = {};
 	log = []; evs = [];
 }
 /* steps: [ kbps, fn(i, w) ] - fn changes IGMP / what flows before the step */
@@ -228,6 +229,64 @@ for (let i = 0; i < 5; i++) push(st, [ 10800, i == 0 ? () => flows2([ [ A, 10000
 run(st);
 eq('channel stops beside the guide: freeze, then back', log, [ 'stream_start', 'stream_stall', 'stream_resume' ]);
 eq('the guide is not the channel', chn_current(), A);
+
+/* ---- the decoder switched off while the bridge still lists its channel
+ * (real export 30.11 15:20: the operator is the querier, the group stayed in
+ * the bridge's table): the decoder's own leave decides. Was: err
+ * stream_stall, stream_resume "channel change" on the guide, stream_off and
+ * a stream_start of the guide - four entries for one switch-off */
+const DMAC = 'aa:bb:cc:dd:ee:02';
+function leaves(g) {
+	return (i, w) => {
+		flows(null);
+		mem.hosts = { [DMAC]: { groups: { [S]: w - 60, [g]: w - 30 }, last: w, leave: w, leave_grp: g } };
+		mem.ts = time();
+	};
+}
+reset();
+chn.db = {};
+chn_kinds({ groups: [ { grp: A, av: 'video' } ] });
+st = [];
+for (let i = 0; i < 20; i++) push(st, [ 10000, i == 0 ? () => flows(A, 10000) : null ]);
+push(st, [ 10, leaves(A) ]);
+for (let i = 0; i < 13; i++) push(st, [ 10 ]);
+for (let i = 0; i < 30; i++) push(st, [ 947, i == 0 ? () => flows(S, 947) : null ]);
+run(st);
+eq('switch-off with the group still listed: one stream_off, nothing else', log, [ 'stream_start', 'stream_off' ]);
+eq('switch-off: info, not an error', filter(evs, (e) => e.type == 'stream_off')[0]?.lvl, 'info');
+ok('switch-off: the guide after it is no new stream', iptv.svc_q);
+
+/* the guide comes back already while the switch-off is being decided */
+reset();
+st = [];
+for (let i = 0; i < 20; i++) push(st, [ 10000, i == 0 ? () => flows(A, 10000) : null ]);
+push(st, [ 10, leaves(A) ]);
+for (let i = 0; i < 3; i++) push(st, [ 10 ]);
+for (let i = 0; i < 30; i++) push(st, [ 947, i == 0 ? () => flows(S, 947) : null ]);
+run(st);
+eq('guide right after the leave: one stream_off', log, [ 'stream_start', 'stream_off' ]);
+
+/* a leave of the channel and the same channel back (the decoder retrying):
+ * still a freeze */
+reset();
+st = [];
+for (let i = 0; i < 20; i++) push(st, [ 10000, i == 0 ? () => flows(A, 10000) : null ]);
+push(st, [ 10, leaves(A) ]);
+push(st, [ 10, (i, w) => { mem.hosts[DMAC].groups[A] = w; mem.ts = time(); } ]);
+for (let i = 0; i < 6; i++) push(st, [ 10 ]);
+for (let i = 0; i < 5; i++) push(st, [ 10000, i == 0 ? () => flows(A, 10000) : null ]);
+run(st);
+eq('leave and the same channel joined again: a freeze', log, [ 'stream_start', 'stream_stall', 'stream_resume' ]);
+
+/* a leave long before the stop (an earlier zap) says nothing about it */
+reset();
+st = [];
+for (let i = 0; i < 20; i++) push(st, [ 10000, i == 0 ? () => flows(A, 10000) : (i == 5 ? (i2, w) => {
+	mem.hosts = { [DMAC]: { groups: { [S]: w - 60 }, last: w, leave: w, leave_grp: A } }; mem.ts = time(); } : null) ]);
+for (let i = 0; i < 8; i++) push(st, [ 10, i == 0 ? () => { flows(null); mem.ts = time(); } : null ]);
+for (let i = 0; i < 5; i++) push(st, [ 10000, i == 0 ? () => flows(A, 10000) : null ]);
+run(st);
+eq('old leave: the stop is still a freeze', log, [ 'stream_start', 'stream_stall', 'stream_resume' ]);
 
 
 done('test_iptv');
