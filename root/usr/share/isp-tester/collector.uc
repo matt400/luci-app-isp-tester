@@ -43,7 +43,7 @@ import { read_dev, pid_usage, read_cpus, meminfo } from './lib/sysinfo.uc';
 import { load_config } from './lib/config.uc';
 import { tstamp } from './lib/messages.uc';
 import { iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll } from './lib/iptv.uc';
-import { wan_init, wan_shift, targets, source, wansess, wanst, trace, bloat, sfp, target_why, target_level, bloat_load_peak, bloat_tick, bloat_out, sample_sfp, sfp_out, gateway_ip, sample_pings, v6_out, dns_log_line, dns_judge_servers, sample_dns, refresh_wan6, refresh_wan_device } from './lib/wan.uc';
+import { wan_init, wan_shift, targets, source, wansess, wanst, trace, bloat, sfp, target_why, target_level, bloat_load_peak, bloat_tick, bloat_out, sample_sfp, sfp_out, gateway_ip, sample_pings, ping_coarse, v6_out, dns_log_line, dns_judge_servers, sample_dns, refresh_wan6, refresh_wan_device } from './lib/wan.uc';
 import { clock_init, clk, clk_fields, clk_check, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
 import { peer_init, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift } from './lib/peer.uc';
 import { querier_init, querier_tick, querier_out, querier_shift, querier_none, querier_query, querier_router } from './lib/querier.uc';
@@ -212,6 +212,15 @@ function store_event(e) {
 function emit(lvl, area, src, typ, data, ts) {
 	let e = { ts: ts ?? now(), lvl, area, src, type: typ, d: data ?? {} };
 	if (clk.on) e._fix = clk_fields(typ, e.d);
+	/* the second router's copy of this DHCP entry came first: this one is kept */
+	if (match(typ, /^dhcp_/))
+		for (let i = length(events) - 1; i >= 0 && events[i].ts >= e.ts - 15; i--) {
+			let x = events[i];
+			if (x.host && x.type == typ && (x.d?.mac ?? x.src) == (e.d.mac ?? src) && x.d?.ip == e.d.ip) {
+				splice(events, i, 1);
+				break;
+			}
+		}
 	store_event(e);
 
 	save_events();
@@ -975,7 +984,7 @@ function csv_targets() {
 }
 
 function csv_columns(dlist, tlist) {
-	let cols = [ 'time', 'overall' ];
+	let cols = [ 'time', 'overall', 'overall_why' ];
 	for (let t in tlist) push(cols, `ping_${t.label}_loss`, `ping_${t.label}_rtt`, `ping_${t.label}_jitter`);
 	if (iptv_on()) push(cols, 'iptv_state', 'iptv_kbps', 'iptv_min_kbps', 'iptv_stall_s', 'iptv_pps', 'iptv_channel');
 	for (let d in dlist) push(cols, `${d}_link`, `${d}_speed`, `${d}_err`, `${d}_crc`, `${d}_drop`, `${d}_rx_kbps`, `${d}_tx_kbps`);
@@ -1038,6 +1047,10 @@ function csv_append(row) {
 		let keep = slice(lines, max(1, length(lines) - cfg.max_samples));
 		write_atomic(path, csv_header + '\n' + join('\n', keep) + '\n');
 		csv_rows = length(keep);
+		/* the rows from before the last header change are older than every
+		 * row just dropped: kept, they were exported for days as "-previous"
+		 * (two rows from a boot three days before, the days between gone) */
+		fs.unlink(`${RUNDIR}/samples.prev.csv`);
 	}
 }
 
@@ -1136,14 +1149,16 @@ function tick() {
 		for (let k, t in targets) {
 			if (!t.active) continue;
 			let r = t.res;
+			/* the judged level (wan.uc): one lost ping of a reading with one
+			 * ping is yellow, not the red "not responding" */
+			let lv = (r && !t.own) ? (t.state ?? target_level(r)) : 'ok';
 			push(tl, {
-				label: t.label, host: t.host, level: r ? (t.own ? 'ok' : target_level(r)) : 'unknown',
+				label: t.label, host: t.host, level: r ? lv : 'unknown', one: r?.one || null,
 				loss: r?.loss, rtt: r?.rtt, jitter: r?.jitter, since: t.since, own: t.own || null
 			});
 			/* the router's own address: measures nothing of the line */
 			if (!r || t.own) continue;
 			n_active++;
-			let lv = target_level(r);
 			if (lv == 'fail') n_fail++;
 			if (lv != 'ok') push(reasons, { c: lv == 'fail' ? 'target_fail' : 'target_degraded', t: t.label, loss: r.loss, rtt: r.rtt, jitter: r.jitter, why: target_why(r) });
 			level = worst(level, lv == 'fail' ? 'warn' : lv);
@@ -1196,6 +1211,8 @@ function tick() {
 		}
 
 		wan = { level, reasons, targets: tl, device: cfg.wan.device, interface: cfg.wan.interface,
+			/* one ping per collectd reading: the card says so (no loss %, no jitter) */
+			ping_coarse: ping_coarse() ? { per: cfg.wan.ping_per_read, read_s: cfg.wan.ping_read_s } : null,
 			trace: cfg.wan.trace ? { tool: MTR ? 'mtr' : (TRACEROUTE ? 'traceroute' : null), running: !!trace.proc, last: trace.last || null,
 				n: trace.n, cooldown: cfg.wan.trace_cooldown } : null,
 			bloat: bloat_out(),
@@ -1273,6 +1290,21 @@ function tick() {
 	let peers = peer_tick(cfg.peer.role == 'send' ? peer_hb(own, iptv_res, ports) : null);
 	if (peers && length(peers.list)) overall = worst(overall, peers.level);
 
+	/* why the row is not ok, as reason codes per area (CSV): a yellow row
+	 * without an event of this router was the second router's state, or a
+	 * warning kept for warn_window after an event - not readable from the
+	 * row before */
+	let why = [];
+	let why_add = (area, lvl, reasons) => {
+		if (lvl == null || lvl == 'ok') return;
+		for (let r in (reasons ?? []))
+			if (r?.c && index(why, `${area}:${r.c}`) < 0) push(why, `${area}:${r.c}`);
+	};
+	why_add('wan', wan?.level, wan?.reasons);
+	why_add('iptv', iptv_res?.level, iptv_res?.reasons);
+	for (let p in ports) why_add(p.dev, p.level, p.reasons);
+	if (peers && length(peers.list) && peers.level != 'ok') push(why, `peer:${peers.level}`);
+
 	/* ---- history (skip the baseline tick without deltas) */
 	let t = now();
 	let me = sample_self();
@@ -1325,13 +1357,15 @@ function tick() {
 		 * appending would make a file without the header line */
 		if (join(',', cols) != csv_header || !fs.stat(`${RUNDIR}/samples.csv`)) csv_open(cols);
 
-		let row = [ tstamp(t), overall ];
+		let row = [ tstamp(t), overall, length(why) ? join(' ', why) : null ];
 		for (let x in tlist) push(row, x.t?.res?.loss, x.t?.res?.rtt, x.t?.res?.jitter);
 		if (iptv_on()) {
 			/* no quoting in this CSV: commas and quotes in names become spaces */
 			let ch = chn_now();
-			/* the name comes from the stream: a leading = + - @ would be a formula in a spreadsheet */
-			if (ch && match(ch, /^[=+\-@\t]/)) ch = `'${ch}`;
+			/* the name comes from the stream: a leading = + - @ would be a formula in a spreadsheet.
+			 * ("-" first in the class: ucode turned "\-" into "-", and "+-@" was
+			 * the range + .. @ - every group address got the apostrophe) */
+			if (ch && match(ch, /^[-=+@\t]/)) ch = `'${ch}`;
 			push(row, iptv_res?.state, iptv_res?.kbps, iptv_res?.min, iptv_res?.stall_s, iptv_res?.pps,
 				ch ? replace(replace(ch, ', ', ' | '), /[,"\r\n]/g, ' ') : null);
 		}
@@ -1444,7 +1478,7 @@ clock_init({ events: () => events, history: () => history, history_min: () => hi
 	agg_shift: (by) => { if (agg) agg.t += by; }, shift_started: shift_run,
 	reset_alive: () => { alive_ts = 0; }, emit, save_events, uptime_s });
 peer_init({ cfg, hostname: HOSTNAME, started: () => started, maint_on, maint_until: () => maint.until,
-	store_event, save_events, emit, clock_check: clk_check });
+	store_event, save_events, emit, clock_check: clk_check, events: () => events });
 maint_load();
 history = load_hist('state.json', cfg.history);
 chn_load();

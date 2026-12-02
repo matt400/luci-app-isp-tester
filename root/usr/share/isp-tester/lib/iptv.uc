@@ -1537,6 +1537,25 @@ function nobody_subscribed() {
 }
 
 /*
+ * The home ports' counters cannot show that nobody got the stream:
+ *  - the bridge does not snoop (it floods every port): the stream does go
+ *    out of them, so counters that show (almost) nothing do not see what the
+ *    switch chip forwards on its own (DSA hardware bridging);
+ *  - the stream played for longer than an operator keeps sending a group
+ *    nobody asks for (IGMPv2 membership: 260 s): someone behind this router
+ *    kept asking for it.
+ * Seen on the second router (its uplink to the main one, a decoder and a
+ * phone on its ports, snooping off): every freeze of the decoder behind it -
+ * the same second the main router logged it - was "this router passed it on
+ * to nobody (nobody watched it here)", after three hours of watching.
+ */
+function fw_blind() {
+	if (iptv.state == 'playing' && iptv.since != null && now() - iptv.since > 300) return true;
+	let br = vl.bridge;
+	return valid_dev(br) && rd(br, 'bridge/multicast_snooping') == '0';
+}
+
+/*
  * The stream comes in from the ISP but the bridge sent (almost) none of it
  * on to the home ports: nobody at home gets it, so its stop is nobody's
  * freeze. Seen at night: a decoder in standby fetches its guide/update
@@ -1554,7 +1573,7 @@ function nobody_subscribed() {
  */
 function unwatched() {
 	return !!C.cfg.iptv.vlan && C.cfg.iptv.off_after > 0 && !iptv.fw_seen && iptv.fw_n >= 3 &&
-		iptv.fw_up > 0 && iptv.fw_dn < iptv.fw_up * 0.25;
+		iptv.fw_up > 0 && iptv.fw_dn < iptv.fw_up * 0.25 && !fw_blind();
 }
 
 /*
@@ -1648,6 +1667,23 @@ function leave_wait() {
 	let iv = num(rd(vl.bridge, 'bridge/multicast_last_member_interval'), 100) / 100.0;
 	let step = (C.cfg.iptv.sample_interval > 0) ? C.cfg.iptv.sample_interval : C.cfg.interval;
 	return min(10, max(1, n * iv)) + 2 * step + 0.5;
+}
+
+/*
+ * The start logged before the channel could be told (the collector just
+ * started: no join seen yet, the helper not read yet) showed the list of all
+ * joined groups - "224.2.2.2, 225.0.71.1, 239.239.0.32, …" - while TVP2 HD
+ * played. Its channel is filled in once it is known (first minute only).
+ */
+function start_channel() {
+	let e = iptv.start_ev;
+	if (e?.type != 'stream_start' || e.host || e.d == null || e.d.grp != null || e.d.svc) return;
+	if (now() - e.ts > 60) return;
+	let g = iptv.watch;
+	if (g == null || is_data(g)) return;
+	e.d.grp = g;
+	e.d.ch = chn_label(g);
+	if (C.save_events) C.save_events();
 }
 
 /* the decoder was switched off: the stream stopped with nobody subscribed */
@@ -1914,6 +1950,7 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 			else if (!length(igmp.groups ?? [])) iptv.watch = null;
 			if (iptv.watch != null && chn_name(iptv.watch) != null) iptv.sess_named = true;
 			if (is_av(iptv.watch)) iptv.sess_av = true;
+			start_channel();
 			if (iptv.svc_q && (iptv.sess_named || iptv.sess_av)) svc_q_end();
 			else svc_late();
 			break;
@@ -1963,9 +2000,16 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 		if (active) {
 			/* data came back somewhere inside the last interval */
 			let dur = round(iptv.missing + def, 0);
+			/* the channel that stopped (iptv.watch is kept through the stall)
+			 * and the one the data came back on: a viewer who switches away
+			 * from a frozen channel made the resume read "the operator stopped
+			 * sending · channel Polsat HD" - the operator stopped TVN HD */
+			let stopped = iptv.watch;
 			let f = ch_fields(chn_playing());
+			let other = stopped != null && f.grp != null && f.grp != stopped;
 			C.emit('warn', 'iptv', 'stream', 'stream_resume', { dur: dur < 1 ? 1 : dur, kbps,
-				igmp: igmp_classify(iptv.stall_since), ch: f.ch, grp: f.grp });
+				igmp: igmp_classify(iptv.stall_since), ch: other ? chn_label(stopped) : f.ch, grp: other ? stopped : f.grp,
+				...(other ? { to_ch: f.ch, to_grp: f.grp } : {}) });
 			iptv.state = 'playing';
 			iptv.stall_zap = false;
 			iptv.dip = false;
@@ -2148,7 +2192,11 @@ function sample_iptv(devres) {
 		/* another channel has its own bitrate: from an HD channel (8 Mbit/s)
 		 * to an SD one (3) was a "dip", and as the average is held during a
 		 * dip, the card stayed yellow for as long as the SD channel played */
-		let chans = join(',', igmp.groups ?? []);
+		/* the channel being watched (the group the helper sees the data on),
+		 * else the joined groups: on a router whose bridge does not snoop
+		 * (the second router, behind the main one) no group is ever listed -
+		 * a switch from TVN HD (11 Mbit/s) to Polsat HD (4) was a dip "usual 11.1" */
+		let chans = iptv.watch ?? join(',', igmp.groups ?? []);
 		if (iptv.avg_ch != null && chans != iptv.avg_ch) {
 			iptv.avg = kbps;
 			iptv.dip = false;
@@ -2525,4 +2573,4 @@ function iptv_shift(by) {
 	if (tsq.flow) mv(tsq.flow, [ 'ts' ]);
 }
 
-export { grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };

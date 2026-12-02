@@ -414,7 +414,11 @@ function eventText(e) {
 	case 'errors':          return _('%s: %d port errors, of them CRC/frame: %d').format(d.dev, d.err, d.crc) +
 		(d.crc > 0 ? ' · ' + _('cable or connector') : '');
 	case 'drops':           return _('%s: %d dropped packets').format(d.dev, d.n);
-	case 'target_degraded': return (d.loss > 0)
+	/* one ping per collectd reading (as luci-app-statistics ships it: ping every
+	 * 30 s): one lost ping is 100 % of that reading - no outage of 30 s */
+	case 'target_degraded': return d.one
+		? _('%s: 1 ping lost (collectd sends one ping every %s)').format(targetName(e.src, d.host), fmtDur(d.read_s || 30))
+		: (d.loss > 0)
 		? _('%s: %d%% packet loss (avg %s)').format(targetName(e.src, d.host), d.loss, fmtMs(d.rtt))
 		: (d.why === 'jitter')
 		? _('%s: high jitter %s (ping %s)').format(targetName(e.src, d.host), fmtMs(d.jitter), fmtMs(d.rtt))
@@ -425,7 +429,11 @@ function eventText(e) {
 		? _('%s: heavy packet loss (%d%%)').format(targetName(e.src, d.host), d.loss)
 		: _('%s: not responding (%d%% loss)').format(targetName(e.src, d.host), d.loss != null ? d.loss : 100)) +
 		(d.others_ok ? ' · ' + _('the other targets answer: this host, not the line') : '');
-	case 'target_ok':       return _('%s: OK again after %s (%s)').format(targetName(e.src, d.host), fmtDur(d.dur), fmtMs(d.rtt));
+	/* back at the next reading: the trouble was inside one reading (30 s by
+	 * default) - how long it really lasted is not known */
+	case 'target_ok':       return d.read_s
+		? _('%s: OK again at the next reading (%s)').format(targetName(e.src, d.host), fmtMs(d.rtt))
+		: _('%s: OK again after %s (%s)').format(targetName(e.src, d.host), fmtDur(d.dur), fmtMs(d.rtt));
 	case 'wan_down':        return _('INTERNET DOWN – no target responds');
 	case 'wan_up':          return _('Internet back after %s').format(fmtDur(d.dur));
 	case 'stream_start':    return (d.svc
@@ -434,9 +442,14 @@ function eventText(e) {
 	case 'stream_stall':    return (d.zap
 		? _('IPTV: the new channel did not start after a channel change (was %s)').format(fmtRate(d.avg))
 		: _('IPTV STREAM STOPPED (was %s)').format(fmtRate(d.avg))) + chNote(d.ch);
-	case 'stream_resume':   return _('IPTV stream resumed after %s').format(fmtDur(d.dur)) + igmpNote(d.igmp) + chNote(d.ch);
+	/* to_ch: it came back on another channel - the viewer switched away from
+	 * the frozen one (ch is the channel that stopped) */
+	case 'stream_resume':   return _('IPTV stream resumed after %s').format(fmtDur(d.dur)) + igmpNote(d.igmp) + chNote(d.ch) +
+		(d.to_ch ? ' · ' + _('then switched to %s').format(d.to_ch) : '');
 	case 'stream_off':      return d.svc
-		? _('Decoders fetched data in standby (programme guide or update): %s, %s').format(fmtRate(d.avg), fmtDur(d.dur))
+		/* avg is the highest rate of its pieces, dur from the first piece to
+		 * the last - pauses included (hours, when the guide trickles all night) */
+		? _('Decoders fetched data in standby (programme guide or update): up to %s, over %s').format(fmtRate(d.avg), fmtDur(d.dur))
 		: d.uplink
 		? _('IPTV stream ended: the link towards the ISP went down (%s) – not the viewer').format(d.uplink)
 		: d.unwatched
@@ -1446,7 +1459,8 @@ return view.extend({
 					t.own ? E('small', { 'class': 'ispt-muted' }, ' – ' + _('this router\'s own address: does not test the line')) : '' ]),
 				E('td', { 'class': 'n' + (t.loss ? ' bad' : (t.loss === 0 ? ' zero' : '')) }, (t.loss == null) ? '–' : num(t.loss) + ' %'),
 				E('td', { 'class': 'n' }, fmtMs(t.rtt)),
-				/* (a stable line's jitter is hundredths of a ms: 0.0 said "not measured") */
+				/* (a stable line's jitter is hundredths of a ms: 0.0 said "not measured";
+				 * with one ping per reading there is none: null, shown as –) */
 				E('td', { 'class': 'n' }, (t.jitter != null && t.jitter < 1) ? num(t.jitter, 2) + ' ms' : fmtMs(t.jitter))
 			]);
 		});
@@ -1476,6 +1490,10 @@ return view.extend({
 				w.source.type === 'unixsock' ? _('collectd (live)')
 				: w.source.type === 'rrd' ? _('collectd RRD files (delayed; enable the UnixSock plugin for live values)')
 				: _('none')));
+		if (w.ping_coarse)
+			conn.push(E('span', { 'class': 'k' }, _('Ping rate')), E('span', { 'class': 'ispt-warn-text' },
+				_('1 ping every %s: loss is only 0 or 100 %%, no jitter, one lost ping looks like a 30 s outage. Set the interval of the Ping plugin to 1 s (Statistics → Setup → Network plugins → Ping).')
+					.format(fmtDur(w.ping_coarse.read_s || 30))));
 		var head = [];
 		if (w.session) {
 			var ss = w.session;

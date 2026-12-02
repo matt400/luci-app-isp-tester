@@ -3,7 +3,7 @@
 /* IPTV module: decoder DHCP (lib/iptv.uc) */
 
 import { eq, ok, done } from './t.uc';
-import { iptv_init, iptv_update, iptv, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { iptv_init, iptv_update, iptv, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
 let log = [], evs = [];
 const CFG = { interval: 10, iptv: { dhcp: true, dec_labels: {}, channels: {}, min_kbps: 500, stall_after: 2, idle_after: 60,
@@ -288,5 +288,40 @@ for (let i = 0; i < 5; i++) push(st, [ 10000, i == 0 ? () => flows(A, 10000) : n
 run(st);
 eq('old leave: the stop is still a freeze', log, [ 'stream_start', 'stream_stall', 'stream_resume' ]);
 
+
+/* ---- a freeze, then the viewer switches away from the frozen channel
+ * (real export 2.12 16:57: TVN HD stopped 26 s, back on Polsat HD) */
+reset();
+st = [];
+for (let i = 0; i < 20; i++) push(st, [ 10000, i == 0 ? () => flows(A, 10000) : null ]);
+for (let i = 0; i < 10; i++) push(st, [ 10, i == 0 ? () => flows(null) : null ]);
+push(st, [ 10, zap_to(B, A) ]);
+for (let i = 0; i < 5; i++) push(st, [ 8000, i == 0 ? () => flows(B, 8000) : null ]);
+run(st);
+let res = filter(evs, (e) => e.type == 'stream_resume')[0];
+eq('switched away: freeze and resume', log, [ 'stream_start', 'stream_stall', 'stream_resume' ]);
+eq('switched away: the resume is about the channel that stopped', res?.d.grp, A);
+eq('switched away: and says where it came back', res?.d.to_grp, B);
+
+/* ---- a stream already playing when the collector starts: no join seen yet,
+ * the helper not read - the start had the list of all joined groups */
+reset();
+igmp.joined = {};
+igmp.groups = [ S, A ];
+st = [];
+for (let i = 0; i < 6; i++) push(st, [ 10000, i == 3 ? () => flows(A, 10000) : null ]);
+run(st);
+eq('start at monitor start: one start', log, [ 'stream_start' ]);
+eq('start at monitor start: its channel filled in once known', evs[0].d.grp, A);
+
+/* ---- a stream that played for hours is not "unwatched" (counters blind) */
+reset();
+iptv.state = 'playing'; iptv.since = time() - 3 * 3600;
+iptv.fw_seen = false; iptv.fw_n = 5; iptv.fw_up = 1000; iptv.fw_dn = 0;
+CFG.iptv.vlan = 100;
+ok('long stream: not unwatched', !unwatched());
+iptv.since = time() - 60;
+ok('a minute of a stream that reached no port: unwatched', unwatched());
+CFG.iptv.vlan = null;
 
 done('test_iptv');

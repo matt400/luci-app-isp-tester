@@ -2984,8 +2984,8 @@ msgstr "dekoder jest włączony"
 msgid "this router's own address: does not test the line"
 msgstr "własny adres tego routera – nie sprawdza łącza"
 
-msgid "Decoders fetched data in standby (programme guide or update): %s, %s"
-msgstr "Dekodery pobrały dane w czuwaniu (EPG lub aktualizacja): %s, %s"
+msgid "Decoders fetched data in standby (programme guide or update): up to %s, over %s"
+msgstr "Dekodery pobrały dane w czuwaniu (EPG lub aktualizacja): do %s, w ciągu %s"
 
 msgid "Decoder data stream below (kbit/s)"
 msgstr "Strumień danych dekodera poniżej (kbit/s)"
@@ -3151,3 +3151,18 @@ msgstr "Skanowanie nie powiodło się%s"
 
 msgid "Listening on %s for %d s…"
 msgstr "Nasłuch na %s przez %d s…"
+
+msgid "%s: 1 ping lost (collectd sends one ping every %s)"
+msgstr "%s: zgubiony 1 ping (collectd wysyła 1 ping co %s)"
+
+msgid "%s: OK again at the next reading (%s)"
+msgstr "%s: znów OK przy następnym odczycie (%s)"
+
+msgid "Ping rate"
+msgstr "Częstość pingów"
+
+msgid "1 ping every %s: loss is only 0 or 100 %%, no jitter, one lost ping looks like a 30 s outage. Set the interval of the Ping plugin to 1 s (Statistics → Setup → Network plugins → Ping)."
+msgstr "1 ping co %s: straty tylko 0 albo 100 %%, bez jittera, jeden zgubiony ping wygląda jak 30-sekundowa przerwa. Ustaw interwał wtyczki Ping na 1 s (Statystyki → Ustawienia → Wtyczki sieciowe → Ping)."
+
+msgid "then switched to %s"
+msgstr "potem przełączono na %s"

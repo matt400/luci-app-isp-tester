@@ -181,7 +181,9 @@ return baseclass.extend({
 		var bloatLag = function(e) { return e.type === 'target_degraded' && e.d && !(e.d.loss > 0) && inBloat(e.ts); };
 		/* IPv6 targets are judged on their own (IPv6 can break while IPv4 works) */
 		var isV6 = function(e) { return !!(e.d && e.d.fam === 6); };
-		var isLoss = function(e) { return e.area === 'wan' && (e.type === 'target_degraded' || e.type === 'target_fail') && !isJitter(e) && !bloatLag(e) && !isV6(e); };
+		/* (not one lost ping of a collectd reading with one ping: 1 of 1 lost is
+		 * "100 %", no outage) */
+		var isLoss = function(e) { return e.area === 'wan' && (e.type === 'target_degraded' || e.type === 'target_fail') && !isJitter(e) && !bloatLag(e) && !isV6(e) && !(e.d && e.d.one); };
 		var gwJitter = by(function(e) { return e.area === 'wan' && e.src === 'gateway' && isJitter(e) && !bloatLag(e); });
 
 		/* (not a port without link yet while the router starts) */

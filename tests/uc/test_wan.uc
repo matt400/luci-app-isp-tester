@@ -3,10 +3,12 @@
 /* WAN side (lib/wan.uc): which DNS servers are judged */
 
 import { eq, ok, done } from './t.uc';
-import { wan_init, dns, dns_norm, dns_wanted, dns_log_line, dns_judge_servers } from '../../root/usr/share/isp-tester/lib/wan.uc';
+import { wan_init, dns, dns_norm, dns_wanted, dns_log_line, dns_judge_servers, ping_judge, targets, wanst } from '../../root/usr/share/isp-tester/lib/wan.uc';
 
 let evs = [];
-wan_init({ cfg: { interval: 10, wan: { interface: 'wan' }, dns: { warn_pct: 10 } },
+let cfg = { interval: 10, wan: { interface: 'wan', gateway: '192.0.2.1', loss_warn: 1, loss_fail: 50, rtt_warn: 80,
+	jitter_warn: 0, trace: false, ping_per_read: 30, ping_read_s: 30 }, dns: { warn_pct: 10 } };
+wan_init({ cfg,
 	emit: (lvl, area, src, type, d) => push(evs, { lvl, src, type, d }) });
 
 eq('IPv4 kept', dns_norm('1.1.1.1'), '1.1.1.1');
@@ -31,5 +33,36 @@ line('1.1.1.1', 200, 0); line('10.0.0.53', 200, 90);
 dns_judge_servers();
 eq('only the WAN server has statistics', sort(keys(dns.srv)), [ '1.1.1.1' ]);
 eq('the other one\'s failures are no warning', filter(evs, (e) => e.type == 'dns_server_bad'), []);
+
+/* ---- ping judging */
+let ts = 1000;
+let rd = (a, b) => { ts += 30; ping_judge({ '1.1.1.1': { ts, ping: a == null ? null : a, ping_droprate: a == null ? 1 : 0, ping_stddev: 0.3 },
+	'8.8.8.8': { ts, ping: b == null ? null : b, ping_droprate: b == null ? 1 : 0, ping_stddev: 0.3 } }); };
+let types = () => map(evs, (e) => `${e.src}:${e.type}${e.d?.others_ok ? '+others' : ''}${e.d?.one ? '+one' : ''}`);
+
+/* both lose in the same reading: no "the other targets answer" for either */
+evs = [];
+rd(8, 7);
+rd(null, null);
+eq('both lost: two failures and the outage, nobody "answers"', types(), [ '1.1.1.1:target_fail', '8.8.8.8:target_fail', 'wan:wan_down' ]);
+rd(8, 7);
+evs = [];
+
+/* one ping per reading (luci-app-statistics as shipped): one lost ping is no outage */
+cfg.wan.ping_per_read = 1;
+rd(null, null);
+eq('one lost ping each: a lost ping, no outage', types(), [ '1.1.1.1:target_degraded+one', '8.8.8.8:target_degraded+one' ]);
+eq('no jitter measured with one ping', targets['1.1.1.1'].res.jitter, null);
+ok('not down', wanst.down == null);
+evs = [];
+rd(null, null);
+eq('lost again in the next reading: now an outage', types(), [ '1.1.1.1:target_fail', '8.8.8.8:target_fail', 'wan:wan_down' ]);
+evs = [];
+rd(8, 7);
+eq('back', types(), [ '1.1.1.1:target_ok', '8.8.8.8:target_ok', 'wan:wan_up' ]);
+evs = [];
+rd(null, 7);
+rd(8, 7);
+ok('one lost ping of one host: back "at the next reading"', evs[1]?.type == 'target_ok' && evs[1]?.d?.read_s == 30);
 
 done('test_wan');

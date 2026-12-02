@@ -396,7 +396,8 @@ function fam_count(fam) {
 	for (let k, t in targets) {
 		if (!t.active || t.own || t.res == null || t.fam != fam) continue;
 		all++;
-		if (t.res.loss >= 100) failed++;
+		/* (the judged level: one lost ping of a 1-ping reading is no outage) */
+		if (t.state == 'fail') failed++;
 	}
 	return { all, failed };
 }
@@ -469,24 +470,22 @@ function collectd_ping() {
 	return { type: null, error: 'no_collectd' };
 }
 
+/* collectd sends one ping (or none) per reading: loss is 0 or 100 %, no jitter */
+function ping_coarse() {
+	let n = C.cfg.wan.ping_per_read;
+	return n != null && n < 2;
+}
+
 function gateway_ip() {
 	return C.cfg.wan.gateway || C.cfg.wan.gw || default_gateway(C.cfg.wan.device) || default_gateway(null);
 }
 
-function sample_pings() {
-	if (!C.cfg.wan.enabled) return;
-	let r = collectd_ping();
-	source.type = r.type;
-	source.error = r.error;
-	source.ping_plugin = C.cfg.wan.ping_plugin;
-	if (!r.hosts) {
-		for (let k, t in targets) t.active = false;
-		return;
-	}
-
+/* one read of collectd's ping values (host -> { ts, ping, ping_droprate,
+ * ping_stddev }): the targets' levels, their events, "Internet down" */
+function ping_judge(hosts) {
 	let gw = gateway_ip(), t_now = now();
-	let seen = {};
-	for (let host, v in r.hosts) {
+	let seen = {}, changed = [];
+	for (let host, v in hosts) {
 		if (!valid_host(host)) continue;
 		seen[host] = true;
 		let t = targets[host] ??= { host, state: 'ok', since: t_now, res: null, last_ts: null,
@@ -504,30 +503,52 @@ function sample_pings() {
 		t.last_ts = v.ts;
 		let loss = (v.ping_droprate != null) ? round(v.ping_droprate * 100, 0) : null;
 		if (loss == null && v.ping == null) continue;
+		/* one ping per reading (see ping_coarse): its stddev is always 0 - no
+		 * jitter was measured, it is no "0 ms" */
+		let coarse = ping_coarse();
 		/* jitter to 0.01 ms: a stable line's few hundredths all came out as 0 */
-		let res = { loss: loss ?? 0, rtt: round(v.ping, 1), jitter: round(v.ping_stddev, 2), ts: v.ts };
+		let res = { loss: loss ?? 0, rtt: round(v.ping, 1), jitter: coarse ? null : round(v.ping_stddev, 2), ts: v.ts };
 		t.res = res;
 		/* this router itself: shown, never judged */
-		if (t.own) { t.state = 'ok'; continue; }
+		if (t.own) { t.state = 'ok'; t.lost_n = 0; continue; }
 
+		t.lost_n = (res.loss >= 100) ? (t.lost_n ?? 0) + 1 : 0;
 		let lvl = target_level(res);
+		/* one ping lost of the one sent in this reading: a lost ping, not a
+		 * host that stopped answering - "not responding" only when the next
+		 * reading lost its ping too */
+		if (coarse && lvl == 'fail' && t.lost_n < 2) { lvl = 'warn'; res.one = true; }
+		push(changed, { t, lvl, res, v });
+	}
+
+	/* the levels of all targets first, then the events: judged one by one, the
+	 * first of two targets that both lost in this reading saw the other still
+	 * "ok" - "1.1.1.1: the other targets answer: this host, not the line" in
+	 * the same second as "8.8.8.8: not responding" and "Internet down" */
+	for (let x in changed) x.t.new_lvl = x.lvl;
+	for (let x in changed) {
+		let t = x.t, lvl = x.lvl, res = x.res, v = x.v;
 		if (lvl != t.state) {
 			let fam = (t.fam == 6) ? 6 : null;
 			if (lvl == 'ok')
-				C.emit('info', 'wan', t.label, 'target_ok', { host, dur: t_now - t.since, loss: res.loss, rtt: res.rtt, fam });
+				C.emit('info', 'wan', t.label, 'target_ok', { host: t.host, dur: t_now - t.since, loss: res.loss, rtt: res.rtt, fam,
+					/* the trouble was one reading: how long it really lasted is not known */
+					...((t_now - t.since <= (C.cfg.wan.ping_read_s ?? 30) + 15) ? { read_s: C.cfg.wan.ping_read_s ?? 30 } : {}) });
 			else {
 				/* one far host not answering while the others (of the same
 				 * family, the gateway among them) do is that host or its ICMP
 				 * limit, not the line: a warning, said so */
 				let others = 0;
-				for (let k, x in targets)
-					if (x != t && x.active && !x.own && x.fam == t.fam && x.res && x.state == 'ok') others++;
+				for (let k, y in targets)
+					if (y != t && y.active && !y.own && y.fam == t.fam && y.res && (y.new_lvl ?? y.state) == 'ok') others++;
 				let lone = lvl == 'fail' && others > 0;
 				C.emit((lvl == 'fail' && !lone) ? 'err' : 'warn', 'wan', t.label, lvl == 'fail' ? 'target_fail' : 'target_degraded',
-					{ host, loss: res.loss, rtt: res.rtt, jitter: res.jitter, why: target_why(res), fam, ...(lone ? { others_ok: others } : {}) }, v.ts);
+					{ host: t.host, loss: res.loss, rtt: res.rtt, jitter: res.jitter, why: target_why(res), fam,
+						...(lone ? { others_ok: others } : {}),
+						...(res.one ? { one: true, read_s: C.cfg.wan.ping_read_s ?? 30 } : {}) }, v.ts);
 			}
-			/* a loss started: one snapshot of the path */
-			if (lvl != 'ok' && target_why(res) == 'loss') {
+			/* a loss started: one snapshot of the path (not for one lost ping) */
+			if (lvl != 'ok' && target_why(res) == 'loss' && !res.one) {
 				let tt = trace_target(t);
 				trace_request(tt.host, tt.label, lvl == 'fail' ? 'target_fail' : 'target_degraded', v.ts);
 			}
@@ -535,10 +556,24 @@ function sample_pings() {
 			t.since = t_now;
 		}
 	}
+	for (let x in changed) delete x.t.new_lvl;
 	for (let k, t in targets)
 		if (!seen[k]) t.active = false;
 
 	check_wan_down();
+}
+
+function sample_pings() {
+	if (!C.cfg.wan.enabled) return;
+	let r = collectd_ping();
+	source.type = r.type;
+	source.error = r.error;
+	source.ping_plugin = C.cfg.wan.ping_plugin;
+	if (!r.hosts) {
+		for (let k, t in targets) t.active = false;
+		return;
+	}
+	ping_judge(r.hosts);
 }
 
 /* ----------------------------------------------------------- WAN session */
@@ -1005,4 +1040,4 @@ function wan_shift(by) {
 	for (let k, x in dns.raw_prev) mv(x, [ 'ts' ]);
 }
 
-export { dns_norm, dns_allowed, dns_wanted, wan_init, wan_shift, targets, source, wansess, v6s, wanst, trace, bloat, sfp, dns, target_why, target_level, trace_file, trace_request, trace_target, bloat_load_peak, bloat_target, bloat_tick, bloat_out, sfp_device, sample_sfp, sfp_out, fam_count, check_wan_down, collectd_ping, gateway_ip, sample_pings, wan_session, v6_prefixes, v6_session, v6_out, dnsmasq_metrics, dns_log_line, dns_judge_servers, sample_dns, iface_status, wan_status, refresh_wan6, refresh_wan_device };
+export { dns_norm, dns_allowed, dns_wanted, wan_init, wan_shift, targets, source, wansess, v6s, wanst, trace, bloat, sfp, dns, target_why, target_level, trace_file, trace_request, trace_target, ping_coarse, bloat_load_peak, bloat_target, bloat_tick, bloat_out, sfp_device, sample_sfp, sfp_out, fam_count, check_wan_down, collectd_ping, gateway_ip, sample_pings, ping_judge, wan_session, v6_prefixes, v6_session, v6_out, dnsmasq_metrics, dns_log_line, dns_judge_servers, sample_dns, iface_status, wan_status, refresh_wan6, refresh_wan_device };

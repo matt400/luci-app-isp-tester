@@ -2981,7 +2981,7 @@ msgstr ""
 msgid "this router's own address: does not test the line"
 msgstr ""
 
-msgid "Decoders fetched data in standby (programme guide or update): %s, %s"
+msgid "Decoders fetched data in standby (programme guide or update): up to %s, over %s"
 msgstr ""
 
 msgid "Decoder data stream below (kbit/s)"
@@ -3147,4 +3147,19 @@ msgid "The scan failed%s"
 msgstr ""
 
 msgid "Listening on %s for %d s…"
+msgstr ""
+
+msgid "%s: 1 ping lost (collectd sends one ping every %s)"
+msgstr ""
+
+msgid "%s: OK again at the next reading (%s)"
+msgstr ""
+
+msgid "Ping rate"
+msgstr ""
+
+msgid "1 ping every %s: loss is only 0 or 100 %%, no jitter, one lost ping looks like a 30 s outage. Set the interval of the Ping plugin to 1 s (Statistics → Setup → Network plugins → Ping)."
+msgstr ""
+
+msgid "then switched to %s"
 msgstr ""
