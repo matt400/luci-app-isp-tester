@@ -318,6 +318,12 @@ How it works: UDP (default port 51477), one JSON message per datagram, signed wi
 | `/tmp/isp-tester/alive.json` | last sign of life of the collector and the boot id (once a minute) |
 | `/var/run/isp-tester/ntp.last`, `ntp.pending` | what the NTP client reported (hotplug), newest / not read yet (always RAM) |
 
+## VLANs from the ISP
+
+Which VLANs the operator actually sends, also the ones not set up on the router. At the bottom of the status page choose the port towards the ISP (preselected: *Port towards the ISP* from the IPTV settings, else `eth1`) and a duration (5–20 s) and press *Scan*. `isp-tester-tsmon -S` then listens on that port, in promiscuous mode for the time of the scan, counts every incoming frame per VLAN tag (taken from the kernel when the driver strips it, else from the frame; a second tag is shown as QinQ) and notes what each VLAN carries: multicast streams, IGMP, DHCP, PPPoE, IPv4/IPv6, ARP. The table shows frames, data, average bitrate and a guess (*IPTV*, *Internet (PPPoE)*, *little traffic: management / VoIP / unused?*). Only headers are read, nothing is stored or changed; the scan runs in the background, so rpcd is not blocked.
+
+Limit: some switch chips drop VLANs that are not set up on the router before any software sees them – a VLAN missing from the table may still be sent. Needs `isp-tester-tsmon` with `-S` (an older one is reported as such).
+
 ## Choosing what to measure IPTV on
 
 **Simplest: enter the IPTV VLAN** (Settings → IPTV → *IPTV VLAN*, e.g. `387`). This is meant for the common setup where the ISP's IPTV VLAN is only bridged to the decoders (they get their address from the ISP) and the router has no `eth1.387` / `br-lan.387` device:

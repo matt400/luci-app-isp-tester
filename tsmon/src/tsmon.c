@@ -4,6 +4,7 @@
  *
  *   isp-tester-tsmon -i DEV [-v VID [-u]] [-d in|out] -o STATE.json [-g GAP_MS] [-D] [-Q] [-M] [-I]
  *   isp-tester-tsmon -r CAPTURE.pcap [-g GAP_MS] [-D] [-Q] [-M]
+ *   isp-tester-tsmon -i DEV -S SECS   (VLANs arriving on DEV, see run_vscan)
  *
  * Live mode listens on DEV with a packet socket. The kernel filter (classic
  * BPF) passes only IPv4 UDP multicast (not 224.0.0.x), in VLAN VID when -v is
@@ -1098,6 +1099,187 @@ static uint32_t rd32(const uint8_t *p, int le)
 	          : (((uint32_t)p[0] << 24) | (p[1] << 16) | (p[2] << 8) | p[3]);
 }
 
+/* ------------------------------------------------------- VLAN scan (-S) */
+
+/*
+ * -S SECS: which VLANs arrive on DEV. For SECS seconds every incoming frame
+ * (nothing is filtered, the port is put in promiscuous mode for the time)
+ * is counted per VLAN tag, and what the VLAN carries is noted: IPv4 / IPv6,
+ * IPTV multicast, IGMP, DHCP, PPPoE, ARP. Prints one JSON object and ends.
+ * The tag comes from the kernel (PACKET_AUXDATA) when the driver removed it,
+ * otherwise from the frame itself; a second tag (QinQ) is noted as "inner".
+ * Only headers are read (no payload kept), outgoing frames are skipped.
+ */
+#define VS_MAX 64
+struct vscan {
+	int vid;                 /* -1 = untagged, 0 = priority tag only */
+	int inner;               /* QinQ inner VID, -1 = none */
+	uint64_t frames, bytes, bcast, mcast, ipv4, ipv6, arp, pppoe, dhcp, igmp, iptv, other;
+};
+static struct vscan vs[VS_MAX];
+static int vs_n;
+static uint64_t vs_over;     /* frames of VLANs beyond VS_MAX */
+static int scan_mode;
+
+static struct vscan *vs_get(int vid, int inner)
+{
+	for (int i = 0; i < vs_n; i++)
+		if (vs[i].vid == vid && vs[i].inner == inner) return &vs[i];
+	if (vs_n >= VS_MAX) return NULL;
+	struct vscan *v = &vs[vs_n++];
+	memset(v, 0, sizeof(*v));
+	v->vid = vid;
+	v->inner = inner;
+	return v;
+}
+
+/* f = frame as read, len = bytes read, wire = its length on the wire,
+ * tag = VID the kernel took out of the frame, -1 = none */
+static void vscan_frame(const uint8_t *f, int len, int wire, int tag)
+{
+	if (len < 14) return;
+	int off = 12, vid = tag, inner = -1;
+	unsigned et = be16(f + off);
+	if ((et == 0x8100 || et == 0x88a8) && len >= off + 6) {
+		int v = be16(f + off + 2) & 0xfff;
+		if (vid < 0) vid = v; else inner = v;
+		off += 4;
+		et = be16(f + off);
+		if (inner < 0 && et == 0x8100 && len >= off + 6) {
+			inner = be16(f + off + 2) & 0xfff;
+			off += 4;
+			et = be16(f + off);
+		}
+	}
+	struct vscan *v = vs_get(vid, inner);
+	if (!v) { vs_over++; return; }
+	v->frames++;
+	v->bytes += (uint64_t)wire;
+	static const uint8_t bc[6] = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
+	if (!memcmp(f, bc, 6)) v->bcast++;
+	else if (f[0] & 1) v->mcast++;
+
+	const uint8_t *p = f + off + 2;
+	int n = len - off - 2;
+	switch (et) {
+	case 0x0800: {
+		v->ipv4++;
+		if (n < 20 || (p[0] >> 4) != 4) break;
+		int ihl = (p[0] & 15) * 4;
+		if (p[9] == 2) { v->igmp++; break; }
+		if (p[9] != 17 || n < ihl + 8) break;
+		unsigned sp = be16(p + ihl), dp = be16(p + ihl + 2);
+		if ((sp == 67 && dp == 68) || (sp == 68 && dp == 67)) v->dhcp++;
+		/* UDP to a multicast group outside 224.0.0.x: a stream */
+		if (p[16] >= 224 && p[16] <= 239 && !(p[16] == 224 && p[17] == 0 && p[18] == 0)) v->iptv++;
+		break;
+	}
+	case 0x86dd: v->ipv6++; break;
+	case 0x0806: v->arp++; break;
+	case 0x8863: case 0x8864: v->pppoe++; break;
+	default: v->other++;
+	}
+}
+
+static int vs_cmp(const void *a, const void *b)
+{
+	const struct vscan *x = a, *y = b;
+	if (x->vid != y->vid) return x->vid - y->vid;
+	return x->inner - y->inner;
+}
+
+static void vscan_json(FILE *o, const char *dev, double secs, uint64_t drops, int promisc)
+{
+	qsort(vs, vs_n, sizeof(vs[0]), vs_cmp);
+	fputs("{\"dev\":", o);
+	json_str(o, dev ? dev : "");
+	fprintf(o, ",\"seconds\":%.1f,\"drops\":%llu,\"promisc\":%s,\"over\":%llu,\"vlans\":[",
+		secs, (unsigned long long)drops, promisc ? "true" : "false", (unsigned long long)vs_over);
+	for (int i = 0; i < vs_n; i++) {
+		struct vscan *v = &vs[i];
+		fprintf(o, "%s{\"vid\":", i ? "," : "");
+		if (v->vid < 0) fputs("null", o); else fprintf(o, "%d", v->vid);
+		if (v->inner >= 0) fprintf(o, ",\"inner\":%d", v->inner);
+		fprintf(o, ",\"frames\":%llu,\"bytes\":%llu,\"bcast\":%llu,\"mcast\":%llu,\"ipv4\":%llu,"
+			"\"ipv6\":%llu,\"arp\":%llu,\"pppoe\":%llu,\"dhcp\":%llu,\"igmp\":%llu,\"iptv\":%llu,\"other\":%llu}",
+			(unsigned long long)v->frames, (unsigned long long)v->bytes, (unsigned long long)v->bcast,
+			(unsigned long long)v->mcast, (unsigned long long)v->ipv4, (unsigned long long)v->ipv6,
+			(unsigned long long)v->arp, (unsigned long long)v->pppoe, (unsigned long long)v->dhcp,
+			(unsigned long long)v->igmp, (unsigned long long)v->iptv, (unsigned long long)v->other);
+	}
+	fputs("]}\n", o);
+}
+
+static int run_vscan(const char *dev, int secs)
+{
+	unsigned ifindex = if_nametoindex(dev);
+	if (!ifindex) die(3, "no such device: %s", dev);
+	int fd = socket(AF_PACKET, SOCK_RAW, htons(ETH_P_ALL));
+	if (fd < 0) die(4, "packet socket: %s", strerror(errno));
+	int one = 1;
+	if (setsockopt(fd, SOL_PACKET, PACKET_AUXDATA, &one, sizeof(one)) < 0)
+		die(4, "auxdata: %s", strerror(errno));
+	int rcv = 2 * 1024 * 1024;
+	if (setsockopt(fd, SOL_SOCKET, SO_RCVBUFFORCE, &rcv, sizeof(rcv)) < 0)
+		setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &rcv, sizeof(rcv));
+	struct sockaddr_ll sll = { .sll_family = AF_PACKET, .sll_protocol = htons(ETH_P_ALL), .sll_ifindex = ifindex };
+	if (bind(fd, (struct sockaddr *)&sll, sizeof(sll)) < 0)
+		die(4, "bind %s: %s", dev, strerror(errno));
+	/* VLANs the router has not set up are dropped by the port otherwise;
+	 * the membership ends with the socket */
+	struct packet_mreq mr = { .mr_ifindex = ifindex, .mr_type = PACKET_MR_PROMISC };
+	int promisc = setsockopt(fd, SOL_PACKET, PACKET_ADD_MEMBERSHIP, &mr, sizeof(mr)) == 0;
+	{
+		struct tpacket_stats ps;
+		socklen_t pl = sizeof(ps);
+		getsockopt(fd, SOL_PACKET, PACKET_STATISTICS, &ps, &pl);
+	}
+
+	uint8_t buf[256];        /* headers only: MSG_TRUNC gives the real length */
+	union { struct cmsghdr h; char b[CMSG_SPACE(sizeof(struct tpacket_auxdata))]; } cbuf;
+	double t0 = mono_now(), end = t0 + secs;
+	uint64_t drops = 0;
+	while (!stop) {
+		double now = mono_now();
+		if (now >= end) break;
+		struct pollfd pfd = { .fd = fd, .events = POLLIN };
+		int r = poll(&pfd, 1, (int)((end - now) * 1000) + 1);
+		if (r < 0) { if (errno == EINTR) continue; die(5, "poll: %s", strerror(errno)); }
+		if (r == 0) continue;
+		if (pfd.revents & (POLLHUP | POLLNVAL)) die(6, "%s: device went away", dev);
+		for (int burst = 0; burst < 4096; burst++) {
+			struct sockaddr_ll from;
+			struct iovec iov = { buf, sizeof(buf) };
+			struct msghdr mh = { .msg_name = &from, .msg_namelen = sizeof(from),
+				.msg_iov = &iov, .msg_iovlen = 1, .msg_control = &cbuf, .msg_controllen = sizeof(cbuf) };
+			ssize_t n = recvmsg(fd, &mh, MSG_DONTWAIT | MSG_TRUNC);
+			if (n < 0) {
+				if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) break;
+				if (errno == ENETDOWN) { usleep(200000); break; }
+				die(6, "recv: %s", strerror(errno));
+			}
+			if (from.sll_pkttype == PACKET_OUTGOING) continue;
+			int tag = -1, wire = (int)n;
+			for (struct cmsghdr *c = CMSG_FIRSTHDR(&mh); c; c = CMSG_NXTHDR(&mh, c)) {
+				if (c->cmsg_level != SOL_PACKET || c->cmsg_type != PACKET_AUXDATA) continue;
+				struct tpacket_auxdata aux;
+				memcpy(&aux, CMSG_DATA(c), sizeof(aux));
+				if (aux.tp_vlan_tci || (aux.tp_status & TP_STATUS_VLAN_VALID)) {
+					tag = aux.tp_vlan_tci & 0xfff;
+					wire += 4;
+				}
+			}
+			vscan_frame(buf, n > (ssize_t)sizeof(buf) ? (int)sizeof(buf) : (int)n, wire, tag);
+		}
+	}
+	struct tpacket_stats ps;
+	socklen_t pl = sizeof(ps);
+	if (getsockopt(fd, SOL_PACKET, PACKET_STATISTICS, &ps, &pl) == 0) drops = ps.tp_drops;
+	close(fd);
+	vscan_json(stdout, dev, mono_now() - t0, drops, promisc);
+	return 0;
+}
+
 static int run_pcap(const char *file)
 {
 	FILE *f = fopen(file, "rb");
@@ -1121,11 +1303,16 @@ static int run_pcap(const char *file)
 		if (fread(buf, 1, incl, f) != incl) break;
 		t = rd32(rec, le) + rd32(rec + 4, le) / tdiv;
 		if (t0 < 0) t0 = t;
+		if (scan_mode) { vscan_frame(buf, (int)incl, (int)orig, -1); continue; }
 		/* no direction in a capture: queries and reports are told by type */
 		handle_frame(buf, incl, orig, t, 0);
 		if (want_members) handle_frame(buf, incl, orig, t, 1);
 	}
 	fclose(f);
+	if (scan_mode) {
+		vscan_json(stdout, file, t0 >= 0 ? t - t0 : 0, 0, 0);
+		return 0;
+	}
 	/* rates over the whole file */
 	for (int i = 0; i < MAX_GROUPS; i++)
 		if (groups[i].used) groups[i].rep_t = groups[i].t_first;
@@ -1379,20 +1566,22 @@ static void usage(void)
 	fprintf(stderr,
 		"usage: isp-tester-tsmon -i DEV [-v VID [-u]] [-d in|out] -o STATE.json [-g GAP_MS] [-D] [-Q] [-M] [-I]\n"
 		"       isp-tester-tsmon -r CAPTURE.pcap [-g GAP_MS] [-D] [-Q] [-M]\n"
+		"       isp-tester-tsmon -i DEV -S SECS     (or -r CAPTURE.pcap -S 0)\n"
 		"  -D  also note the DHCP server's replies (lease of the decoders)\n"
 		"  -Q  also note the IGMP queries of the operator (time since the last general query)\n"
 		"  -M  also note the decoders' own IGMP reports and leaves, per MAC address\n"
 		"  -I  with -Q / -M: only IGMP, do not look at the IPTV streams\n"
-		"  -u  with -v: VID is the port's PVID, also take its untagged frames\n");
+		"  -u  with -v: VID is the port's PVID, also take its untagged frames\n"
+		"  -S  only list the VLANs arriving on DEV for SECS seconds (1-60), print JSON and end\n");
 	exit(2);
 }
 
 int main(int argc, char **argv)
 {
 	const char *dev = NULL, *state = NULL, *pcap = NULL;
-	int vid = 0, dir_out = 0, c;
+	int vid = 0, dir_out = 0, scan_secs = 0, c;
 
-	while ((c = getopt(argc, argv, "i:v:d:o:g:r:hDQMIu")) != -1) {
+	while ((c = getopt(argc, argv, "i:v:d:o:g:r:S:hDQMIu")) != -1) {
 		switch (c) {
 		case 'D': want_dhcp = 1; break;
 		case 'Q': want_igmp = 1; break;
@@ -1409,12 +1598,23 @@ int main(int argc, char **argv)
 		case 'o': state = optarg; break;
 		case 'g': gap_ms = (unsigned)atoi(optarg); break;
 		case 'r': pcap = optarg; break;
+		case 'S':
+			scan_mode = 1;
+			scan_secs = atoi(optarg);
+			if (scan_secs < 0 || scan_secs > 60) usage();
+			break;
 		default: usage();
 		}
 	}
 	if (!want_stream && !want_igmp && !want_members) usage();
 	crc_init();
 	if (pcap) return run_pcap(pcap);
+	if (scan_mode) {
+		if (!dev || strlen(dev) >= IFNAMSIZ || scan_secs < 1) usage();
+		signal(SIGTERM, on_signal);
+		signal(SIGINT, on_signal);
+		return run_vscan(dev, scan_secs);
+	}
 	if (!dev || !state || strlen(dev) >= IFNAMSIZ) usage();
 
 	prctl(PR_SET_PDEATHSIG, SIGTERM);

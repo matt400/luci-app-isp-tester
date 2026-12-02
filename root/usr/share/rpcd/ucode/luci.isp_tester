@@ -1,7 +1,7 @@
 // luci-app-isp-tester - rpcd ucode plugin
 'use strict';
 
-import { readfile, writefile, stat, mkdir, open, popen, rename } from 'fs';
+import { readfile, writefile, stat, mkdir, open, popen, rename, readlink, lsdir, unlink } from 'fs';
 import { cursor } from 'uci';
 
 const RUNDIR = '/tmp/isp-tester';           /* timeline, history, CSV (may link to USB) */
@@ -22,6 +22,37 @@ function is_enabled() {
 function service_running() {
 	let pid = trim(readfile('/var/run/isp_tester.pid') ?? '');
 	return pid != '' && stat(`/proc/${pid}`) != null;
+}
+
+
+/* ------------------------------------------------------------ VLAN scan */
+
+/* which VLANs the operator sends on a port: isp-tester-tsmon -S listens for
+ * a few seconds (in the background: rpcd must not be blocked meanwhile) and
+ * prints one JSON object; vlan_scan_status picks it up */
+const TSMON_BIN = '/usr/sbin/isp-tester-tsmon';
+const VS = `${VARDIR}/vlan_scan`;
+
+function valid_dev(d) {
+	return type(d) == 'string' && length(d) > 0 && length(d) < 16 && match(d, /^[A-Za-z0-9._@-]+$/) != null;
+}
+
+/* physical ports (with a driver behind them), Wi-Fi radios left out */
+function phys_ports() {
+	let out = [];
+	for (let d in (lsdir('/sys/class/net') ?? [])) {
+		if (!valid_dev(d) || stat(`/sys/class/net/${d}/phy80211`) || stat(`/sys/class/net/${d}/wireless`)) continue;
+		if (readlink(`/sys/class/net/${d}/device`) != null) push(out, d);
+	}
+	return sort(out);
+}
+
+/* the port towards the ISP as set under IPTV -> Advanced, else eth1 when it exists */
+function default_port() {
+	let c = cursor();
+	for (let d in [ c.get('isp_tester', 'iptv', 'upstream'), c.get('isp_tester', 'wan', 'sfp_device') ])
+		if (valid_dev(d) && stat(`/sys/class/net/${d}`)) return d;
+	return stat('/sys/class/net/eth1') ? 'eth1' : null;
 }
 
 
@@ -193,6 +224,57 @@ return {
 				mkdir(VARDIR);
 				system(`/bin/sh ${PUSH_SH} send >/dev/null 2>&1 &`);
 				return { result: true };
+			}
+		},
+
+		/* start listing the VLANs that arrive on a port (in the background) */
+		vlan_scan: {
+			args: { device: '', seconds: 10 },
+			call: function(req) {
+				if (!stat(TSMON_BIN)) return { result: false, error: 'no_helper' };
+				let dev = `${req.args.device ?? ''}` || default_port();
+				if (!valid_dev(dev) || !stat(`/sys/class/net/${dev}`)) return { result: false, error: 'no_device' };
+				let secs = int(+(req.args.seconds ?? 10));
+				if (!(secs >= 3 && secs <= 30)) secs = 10;
+				let meta = read_json('vlan_scan.json', null, VARDIR);
+				if (meta?.state == 'running' && stat(`${VS}.rc`) == null && time() - meta.ts < meta.seconds + 10)
+					return { result: false, error: 'busy' };
+				mkdir(VARDIR);
+				for (let x in [ 'out', 'err', 'rc' ]) unlink(`${VS}.${x}`);
+				let ts = time();
+				writefile(`${VS}.json`, sprintf('%J', { state: 'running', ts, dev, seconds: secs }));
+				system(`(${TSMON_BIN} -i ${dev} -S ${secs} >${VS}.out 2>${VS}.err; echo $? >${VS}.rc) </dev/null >/dev/null 2>&1 &`);
+				return { result: true, ts, dev, seconds: secs };
+			}
+		},
+
+		/* the last scan: running / done (with the VLANs) / failed; and the ports to choose from */
+		vlan_scan_status: {
+			call: function() {
+				let r = { ports: phys_ports(), default: default_port(), helper: stat(TSMON_BIN) != null };
+				let meta = read_json('vlan_scan.json', null, VARDIR);
+				if (type(meta) != 'object') return r;
+				r.ts = meta.ts; r.dev = meta.dev; r.seconds = meta.seconds;
+				let rc = readfile(`${VS}.rc`);
+				if (rc == null) {
+					r.state = (time() - meta.ts < meta.seconds + 10) ? 'running' : 'failed';
+					if (r.state == 'failed') r.error = 'timeout';
+					return r;
+				}
+				let res;
+				try { res = json(readfile(`${VS}.out`) || 'null'); } catch (e) { res = null; }
+				if (int(trim(rc)) == 0 && type(res) == 'object') {
+					r.state = 'done';
+					r.scan = res;
+				}
+				else {
+					let err = trim(readfile(`${VS}.err`) ?? '');
+					r.state = 'failed';
+					/* an isp-tester-tsmon from before -S prints its usage */
+					r.error = match(err, /usage:/) ? 'old_helper' : 'helper';
+					r.out = substr(err, 0, 300);
+				}
+				return r;
 			}
 		},
 

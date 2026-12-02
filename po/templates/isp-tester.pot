@@ -3028,3 +3028,123 @@ msgstr ""
 
 msgid "servers from the ISP"
 msgstr ""
+
+msgid "no tag"
+msgstr ""
+
+msgid "0 (priority tag only)"
+msgstr ""
+
+msgid "%s, inner %d (QinQ)"
+msgstr ""
+
+msgid "multicast streams (%d)"
+msgstr ""
+
+msgid "IGMP (%d)"
+msgstr ""
+
+msgid "DHCP (%d)"
+msgstr ""
+
+msgid "PPPoE (%d)"
+msgstr ""
+
+msgid "IPv4 (%d)"
+msgstr ""
+
+msgid "IPv6 (%d)"
+msgstr ""
+
+msgid "ARP (%d)"
+msgstr ""
+
+msgid "other (%d)"
+msgstr ""
+
+msgid "Internet (PPPoE)"
+msgstr ""
+
+msgid "Internet or other unicast traffic"
+msgstr ""
+
+msgid "IPTV (only IGMP now)"
+msgstr ""
+
+msgid "little traffic: management / VoIP / unused?"
+msgstr ""
+
+msgid "VLAN"
+msgstr ""
+
+msgid "Frames"
+msgstr ""
+
+msgid "Data"
+msgstr ""
+
+msgid "Average"
+msgstr ""
+
+msgid "Carries (frames)"
+msgstr ""
+
+msgid "Probably"
+msgstr ""
+
+msgid "Port %s, %s, listened for %s s."
+msgstr ""
+
+msgid "Nothing arrived – is the cable plugged in and the link up?"
+msgstr ""
+
+msgid "The port could not be put in promiscuous mode: VLANs not set up on the router may be missing."
+msgstr ""
+
+msgid "%d frames of further VLANs were not listed."
+msgstr ""
+
+msgid "%d frames were missed (router busy): the counts are a little low."
+msgstr ""
+
+msgid "Some switch chips drop VLANs that are not set up on the router before they can be seen; a VLAN missing here may still be sent by the ISP."
+msgstr ""
+
+msgid "Scan"
+msgstr ""
+
+msgid "VLANs from the ISP"
+msgstr ""
+
+msgid "Listens on the port towards the ISP for a few seconds and lists every VLAN tag that arrives on it – also the ones not set up on the router – and what each one carries. Only reads: nothing is changed."
+msgstr ""
+
+msgid "Duration"
+msgstr ""
+
+msgid "Unable to start the scan: %s"
+msgstr ""
+
+msgid "%s (towards the ISP)"
+msgstr ""
+
+msgid "Needs the isp-tester-tsmon package."
+msgstr ""
+
+msgid "The installed isp-tester-tsmon is too old for this – update it."
+msgstr ""
+
+msgid "The port was not found."
+msgstr ""
+
+msgid "A scan is already running."
+msgstr ""
+
+msgid "The scan did not finish."
+msgstr ""
+
+msgid "The scan failed%s"
+msgstr ""
+
+msgid "Listening on %s for %d s…"
+msgstr ""
