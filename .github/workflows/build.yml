@@ -95,6 +95,8 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
+      # 18 SDK images pulled at once make ghcr.io cut downloads off more often
+      max-parallel: 6
       matrix:
         arch:
           - aarch64_cortex-a53
