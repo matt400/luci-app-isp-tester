@@ -37,6 +37,18 @@ jobs:
           sed -i "s/^PKG_VERSION:=.*/PKG_VERSION:=${ver}/" src/Makefile src/tsmon/Makefile
           grep '^PKG_VERSION' src/Makefile src/tsmon/Makefile
 
+      # ghcr.io sometimes cuts a layer download off ("failed to copy ... EOF"):
+      # pull with retries first, so one network hiccup does not fail the build
+      - name: Pull OpenWrt SDK image
+        run: |
+          img=ghcr.io/openwrt/sdk:x86_64-openwrt-${{ matrix.release }}
+          for i in 1 2 3 4 5; do
+            docker pull -q "$img" && exit 0
+            echo "::warning::docker pull failed (attempt $i/5), retrying in $((i * 15)) s"
+            sleep $((i * 15))
+          done
+          exit 1
+
       - name: Build in OpenWrt SDK
         run: |
           mkdir -p out && chmod 777 out
@@ -111,6 +123,18 @@ jobs:
           ver="${GITHUB_REF_NAME#v}"
           sed -i "s/^PKG_VERSION:=.*/PKG_VERSION:=${ver}/" src/tsmon/Makefile
           grep '^PKG_VERSION' src/tsmon/Makefile
+
+      # ghcr.io sometimes cuts a layer download off ("failed to copy ... EOF"):
+      # pull with retries first, so one network hiccup does not fail the build
+      - name: Pull OpenWrt SDK image
+        run: |
+          img=ghcr.io/openwrt/sdk:${{ matrix.arch }}-openwrt-${{ matrix.release }}
+          for i in 1 2 3 4 5; do
+            docker pull -q "$img" && exit 0
+            echo "::warning::docker pull failed (attempt $i/5), retrying in $((i * 15)) s"
+            sleep $((i * 15))
+          done
+          exit 1
 
       - name: Build in OpenWrt SDK
         run: |
