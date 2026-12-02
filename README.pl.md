@@ -1,0 +1,221 @@
+# luci-app-isp-tester
+
+[English](README.md) | **Polski**
+
+Pakiet OpenWrt z interfejsem LuCI, który pilnuje łącza internetowego, strumienia IPTV i portów switcha, i zapisuje każdy problem ze znacznikiem czasu. Powstał z myślą o usterkach sporadycznych – np. IPTV zawieszającej się w losowych momentach – żeby przy rozmowie z operatorem mieć konkretne dowody.
+
+- **Wersje OpenWrt:** 24.10 (opkg) oraz 25.12+ (apk)
+- **Technologia:** ucode + rpcd + LuCI JS, niezależny od architektury; opcjonalny pomocnik w C `isp-tester-tsmon` do pomiaru jakości obrazu IPTV
+- **Języki interfejsu:** angielski, polski
+
+![Przegląd: baner stanu, prawdopodobna przyczyna i karty na żywo](docs/screenshots/overview.png)
+
+## Funkcje
+
+- **Stan na pierwszy rzut oka** – zielony / żółty / czerwony baner oraz karty Internet, IPTV i porty.
+- **Prawdopodobna przyczyna** – werdykt *operator*, *router / sieć domowa* albo *mieszane*, wraz z ustaleniami.
+- **Historia (do 24 h) i oś czasu** – ping z pasmami strat, bitrate IPTV z pasmami zacięć, błędy interfejsów; kliknięcie zdarzenia przybliża wykresy.
+- **⚑ Problem teraz** – zaznacz moment, gdy obraz się zawiesza; analiza powie, czy router coś wtedy zmierzył.
+- **Raport dla operatora** – podsumowanie do druku (pokrycie pomiarem, awarie, zacięcia, werdykt, dziennik zdarzeń) z wyborem dni i godzin; eksport CSV.
+- **Pracuję przy sieci** – oznacz własne prace, żeby nie zostały policzone jako awaria.
+- **Powiadomienia** – ntfy, Telegram albo webhook.
+
+Pakiet nie dubluje tego, co OpenWrt już robi: ping pochodzi z collectd, stan sesji z netifd, komunikaty z logu systemowego. Własne pomiary to tylko bitrate IPTV co 1 s oraz opcjonalny pomiar jakości obrazu.
+
+<details>
+<summary>Zrzuty ekranu</summary>
+
+Prawdopodobna przyczyna:
+
+![Panel prawdopodobnej przyczyny](docs/screenshots/probable-cause.png)
+
+Historia z ostatnich 24 h:
+
+![Historia 24 h](docs/screenshots/history-24h.png)
+
+Przybliżenie do godziny – okresowe zacięcia IPTV:
+
+![Przybliżenie 1 h na zacięcia IPTV](docs/screenshots/history-zoom.png)
+
+Oś czasu:
+
+![Oś czasu](docs/screenshots/timeline.png)
+
+</details>
+
+## Co monitoruje
+
+| Obszar | Źródło | Przykładowe zdarzenia |
+|--------|--------|-----------------------|
+| Internet | wtyczka Ping w collectd | straty pakietów, duże opóźnienie/jitter, brak Internetu |
+| Sesja WAN | netifd | zerwana sesja PPPoE/DHCP, zmiana adresu WAN |
+| IPv6 | netifd (`wan6`) + ping IPv6 z collectd | IPv6 nie działa, utrata/zmiana prefiksu, brak router advertisement |
+| DNS | statystyki dnsmasq | DNS nie odpowiada, serwer nadrzędny ponawia/zawodzi |
+| Sygnał optyczny (SFP/ONT) | `ethtool -m` | brak światła, słabszy sygnał, alarm modułu |
+| Log systemowy | `logread` | timeouty LCP, utrata dzierżawy DHCP, zawieszony sterownik, pełna tablica conntrack |
+| IPTV | liczniki VLAN mostka (co 1 s) | strumień zatrzymany/wznowiony, dekoder wyłączony |
+| IGMP | MDB mostka, stan queriera, zapytania operatora | utrata członkostwa, brak zapytań od operatora, zmiana queriera |
+| Jakość obrazu *(opcja)* | `isp-tester-tsmon` | błędy ciągłości MPEG-TS (zgubione pakiety) |
+| Nazwy kanałów | DVB SDT/PAT lub ręcznie | nazwa kanału w zdarzeniach i raportach |
+| Dekodery | tablica MAC mostka, link portu, raporty IGMP | dekoder zrestartowany / wyłączony / wrócił |
+| Porty | `/sys/class/net` | utrata/miganie linku, zmiana prędkości, błędy CRC, dropy |
+| Router | `/proc` | przeciążenie CPU/RAM, pełna tablica conntrack |
+| Trasa | `mtr` lub `traceroute` przy stratach | skok, od którego zaczynają się straty |
+| Bufferbloat | ping vs. obciążenie WAN | ping rośnie tylko przy pełnym łączu |
+| Luki | boot id, `alive.json`, watchdog procd | restart routera, brak pomiaru od X do Y |
+| Drugi router *(opcja)* | zdarzenia przez UDP z innego routera | jego zdarzenia na tej samej osi czasu |
+
+## Instalacja
+
+Gotowe pakiety są dołączone do każdego [wydania](https://github.com/matt400/luci-app-isp-tester/releases). `isp-tester-tsmon` (jakość obrazu, nazwy kanałów, zapytania IGMP, skan VLAN) jest opcjonalny i budowany osobno dla każdej architektury.
+
+**OpenWrt 24.10 (opkg):**
+
+```sh
+opkg update
+opkg install https://github.com/matt400/luci-app-isp-tester/releases/latest/download/luci-app-isp-tester.ipk
+. /etc/os-release
+opkg install https://github.com/matt400/luci-app-isp-tester/releases/latest/download/isp-tester-tsmon_${OPENWRT_ARCH}.ipk   # opcjonalnie
+opkg install https://github.com/matt400/luci-app-isp-tester/releases/latest/download/luci-i18n-isp-tester-pl.ipk          # polski interfejs, opcjonalnie
+```
+
+**OpenWrt 25.12+ (apk):**
+
+```sh
+apk update
+base=https://github.com/matt400/luci-app-isp-tester/releases/latest/download
+. /etc/os-release
+for p in luci-app-isp-tester isp-tester-tsmon_${OPENWRT_ARCH} luci-i18n-isp-tester-pl; do
+  wget -O /tmp/$p.apk $base/$p.apk && apk add --allow-untrusted /tmp/$p.apk
+done
+```
+
+`--allow-untrusted` jest potrzebne, bo pakiety nie są podpisane kluczem OpenWrt.
+
+Architektury `tsmon` w wydaniach: `aarch64_cortex-a53`, `aarch64_cortex-a72`, `aarch64_generic`, `arm_cortex-a7_neon-vfpv4`, `arm_cortex-a9_vfpv3-d16`, `arm_cortex-a15_neon-vfpv4`, `mipsel_24kc`, `mips_24kc`, `x86_64`. Dla innych trzeba go zbudować samemu (niżej).
+
+## Konfiguracja
+
+### 1. Ping (collectd)
+
+```sh
+opkg install luci-app-statistics collectd-mod-ping collectd-mod-unixsock
+```
+
+W *Statystyki → Ustawienia → Wtyczki sieciowe → Ping* dodaj bramę operatora i jeden–dwa odległe hosty (np. `1.1.1.1`, `8.8.8.8`; dla IPv6 np. `2606:4700:4700::1111`). Włącz *UnixSock*, żeby tester dostawał wartości na bieżąco. Straty już do bramy wskazują na linię/sieć dostępową; straty tylko do odległych hostów – na głębszą część sieci operatora.
+
+### 2. IPTV
+
+*Usługi → ISP Tester → Ustawienia → IPTV*:
+
+- **VLAN IPTV** (zalecane) – dla VLAN-u zmostkowanego do dekoderów. Mostek, port w stronę operatora i porty dekoderów są wykrywane automatycznie; bitrate pochodzi z liczników VLAN mostka.
+- **Urządzenie IPTV** (w *Zaawansowane*) – urządzenie, przez które płynie wyłącznie IPTV: podinterfejs VLAN od operatora (kierunek *przychodzący*) albo port dekodera (kierunek *wychodzący*).
+
+Włącz telewizor i sprawdź, czy przegląd pokazuje kilka Mbit/s, potem ustaw *Próg strumienia* poniżej najniższego normalnego bitrate (domyślnie 500 kbit/s).
+
+### 3. Opcjonalnie
+
+| Ustawienie | Co robi |
+|---|---|
+| *Jakość obrazu*, *Rozpoznawaj nazwy kanałów* | wymaga `isp-tester-tsmon` |
+| *Obserwuj zapytania IGMP operatora* | ostrzega, gdy operator przestaje wysyłać zapytania IGMP (wymaga `tsmon`) |
+| *Querier IGMP → Kto pyta* | zapisuje systemowy skrypt hotplug `/etc/hotplug.d/iface/99-iptv-querier` (zostaje po usunięciu pakietu i po sysupgrade). Tryby: *Nie zarządzaj* (domyślnie), *Tylko operator*, *Operator, router jako rezerwa*, *Tylko router* (odrzuca zapytania operatora; wymaga `kmod-nft-bridge`). Tryby z routerem wymagają `ip-full` |
+| *Zapisuj dane w* | folder na zamontowanym pendrivie, żeby dane przetrwały restart |
+| *Wysyłanie danych na inne urządzenie* | cykliczne wysyłanie `.tar.gz` przez SSH (dropbear `dbclient`) – historia dłuższa niż 24 h |
+| *Drugi router* | AP za głównym routerem wysyła swoje zdarzenia przez UDP (port 51477, klucz HMAC) na wspólną oś czasu |
+| *Powiadomienia* | ntfy / Telegram / webhook; z `ucode-mod-uclient` sekrety nie trafiają na listę procesów |
+| *Dekodery* | nazwy dla adresów MAC dekoderów |
+
+**Skan VLAN** na dole przeglądu pokazuje tagi VLAN, które operator faktycznie wysyła na danym porcie (wymaga `tsmon`).
+
+## Jak ustalana jest prawdopodobna przyczyna
+
+Analiza patrzy na to, co działo się w tym samym czasie (do 30 s). Kilka przykładów:
+
+| Obserwacja | Wskazuje na |
+|---|---|
+| Straty już do bramy operatora, brak Internetu przy aktywnym linku WAN, zerwane sesje | operatora |
+| Spadek mocy optycznej / brak światła | linię operatora (światłowód, złącze) |
+| Zgubione pakiety w przychodzącym strumieniu IPTV, zacięcie mimo subskrypcji kanału | multicast operatora |
+| Zacięcia IPTV w regularnych odstępach (~125 s / ~260 s) | timeout IGMP – konfigurację routera |
+| Zacięcie razem z utratą linku lub błędami portu LAN | kabel / switch w domu |
+| Problemy przy przeciążeniu CPU/RAM/conntrack | router |
+| Zacięcie podczas restartu lub wyłączenia dekodera | nie liczone przeciw operatorowi |
+
+Powtarzające się ustalenia liczą się maksymalnie 5×. Werdykt to *operator* albo *dom*, gdy jedna strona ma co najmniej dwukrotnie większą wagę, w przeciwnym razie *mieszane*. To wskazówka, nie dowód – dowodem dla operatora jest oś czasu.
+
+## Przechowywanie danych
+
+| Ścieżka | Zawartość |
+|---------|-----------|
+| `/var/run/isp-tester/state.json` | bieżący stan + ostatnia godzina próbek co 10 s (RAM) |
+| `/tmp/isp-tester/history.json` | 24 h agregatów minutowych |
+| `/tmp/isp-tester/events.json` | oś czasu (bufor cykliczny, domyślnie 1000 wpisów) |
+| `/tmp/isp-tester/samples.csv` | jeden wiersz na interwał (domyślnie 24 h) |
+| `/tmp/isp-tester/channels.json` | poznane nazwy kanałów |
+
+Domyślnie wszystko jest w RAM – pamięć flash nie jest zapisywana. Przed restartem pobierz pliki CSV albo ustaw *Zapisuj dane w* na folder na pendrivie.
+
+## Wiersz poleceń
+
+```sh
+/etc/init.d/isp_tester restart
+logread -e isp-tester
+ubus call luci.isp_tester status
+ubus call luci.isp_tester events '{"limit":20}'
+```
+
+## Rozwój
+
+### Budowanie
+
+W OpenWrt SDK:
+
+```sh
+git clone https://github.com/matt400/luci-app-isp-tester package/luci-app-isp-tester
+./scripts/feeds update -a && ./scripts/feeds install -a
+make package/luci-app-isp-tester/compile V=s
+cp -r package/luci-app-isp-tester/tsmon package/isp-tester-tsmon
+make package/isp-tester-tsmon/compile V=s
+```
+
+Pakiety lądują w `bin/packages/*/base/`. Wydanie powstaje po wypchnięciu taga np. `v0.2.0` – GitHub Actions buduje `.ipk`, `.apk` i `tsmon` dla każdej architektury.
+
+### Szybki test (kopiowanie plików)
+
+```sh
+ROUTER=root@192.168.1.1
+ssh $ROUTER 'opkg update && opkg install ucode-mod-fs ucode-mod-uloop ucode-mod-uci ucode-mod-ubus ucode-mod-socket ucode-mod-digest rpcd-mod-ucode ip-bridge'
+scp -O -r root/* $ROUTER:/
+scp -O -r htdocs/luci-static/resources/* $ROUTER:/www/luci-static/resources/
+ssh $ROUTER 'chmod +x /etc/init.d/isp_tester && sh /etc/uci-defaults/80_luci-isp-tester'
+```
+
+To nadpisuje `/etc/config/isp_tester` i nie instaluje tłumaczeń.
+
+### Poza routerem
+
+Kolektor działa na dowolnym Linuksie z ucode na sztucznych danych (`ISP_TESTER_RUNDIR`, `ISP_TESTER_SYSNET`, `ISP_TESTER_CONFIG`, `ISP_TESTER_VARDIR`, `ISP_TESTER_PROC`, …):
+
+```sh
+ISP_TESTER_RUNDIR=/tmp/t/run ISP_TESTER_SYSNET=/tmp/t/sys \
+ISP_TESTER_CONFIG=/tmp/t/cfg.json ISP_TESTER_VARDIR=/tmp/t/var \
+ISP_TESTER_ROUTE=/tmp/t/route ucode root/usr/share/isp-tester/collector.uc
+```
+
+`isp-tester-tsmon -r capture.pcap` analizuje nagranie z `tcpdump -w` i wypisuje JSON.
+
+### Lint i testy
+
+CI uruchamia `.github/workflows/test.yml` przy każdym pushu i PR. Lokalnie (wymaga ucode, shellcheck, gcc, python3, node):
+
+```sh
+npm install --no-save eslint@9 @eslint/js@9 globals
+sh tests/run.sh          # albo: sh tests/run.sh lint | test
+```
+
+Błąd znaleziony na routerze najlepiej najpierw dodać jako test (nagranie, linia logu, lista zdarzeń), a dopiero potem naprawić.
+
+## Licencja
+
+Apache-2.0
