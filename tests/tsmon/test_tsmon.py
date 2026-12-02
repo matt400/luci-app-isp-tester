@@ -384,5 +384,44 @@ class TestIgmp(unittest.TestCase):
 		self.assertEqual(j['members'], [], 'SSDP joins (TV, phone) must not make a decoder')
 
 
+class TestVlanScan(unittest.TestCase):
+	"""-S: the VLANs seen in a capture and what each one carries (example VIDs)"""
+
+	def scan(self, frames):
+		j = run(frames, '-S', '0')
+		return {(v['vid'], v.get('inner')): v for v in j['vlans']}
+
+	def test_tagged_untagged_and_kinds(self):
+		bc = bytes.fromhex('ffffffffffff')
+		s = Stream()
+		fr = []
+		for i in range(5):
+			fr.append((1000 + i * 0.01, stream_frame(s.datagram(), vid=20)))
+		fr.append((1000.1, eth(mcast_mac('224.0.0.1'), ISP_MAC, ipv4(ISP_IP, '224.0.0.1', 2, igmp(0x11, 100, '0.0.0.0')), vid=20)))
+		dhcp = udp(67, 68, bytes(240))
+		fr.append((1000.2, eth(bc, ISP_MAC, ipv4(ISP_IP, '255.255.255.255', 17, dhcp, ttl=64), vid=10)))
+		fr.append((1000.3, eth(bc, ISP_MAC, bytes(28), vid=10, et=0x0806)))
+		fr.append((1000.4, eth(DEC_MAC, ISP_MAC, bytes(40), et=0x86dd)))
+		fr.append((1000.5, eth(DEC_MAC, ISP_MAC, bytes(20), vid=30, et=0x8864)))
+		v = self.scan(fr)
+		self.assertEqual(set(v), {(None, None), (10, None), (20, None), (30, None)})
+		self.assertEqual(v[(20, None)]['iptv'], 5)
+		self.assertEqual(v[(20, None)]['igmp'], 1)
+		self.assertEqual(v[(20, None)]['frames'], 6)
+		self.assertEqual(v[(10, None)]['dhcp'], 1)
+		self.assertEqual(v[(10, None)]['arp'], 1)
+		self.assertEqual(v[(10, None)]['bcast'], 2)
+		self.assertEqual(v[(None, None)]['ipv6'], 1)
+		self.assertEqual(v[(30, None)]['pppoe'], 1)
+
+	def test_qinq_and_order(self):
+		inner = struct.pack('!HH', 0x8100, 40) + struct.pack('!H', 0x0806) + bytes(28)
+		fr = [(1000.0, DEC_MAC + ISP_MAC + struct.pack('!HH', 0x88a8, 50) + inner),
+			(1000.1, eth(DEC_MAC, ISP_MAC, bytes(28), vid=5, et=0x0806))]
+		j = run(fr, '-S', '0')
+		self.assertEqual([(x['vid'], x.get('inner')) for x in j['vlans']], [(5, None), (50, 40)])
+		self.assertEqual(j['vlans'][1]['arp'], 1)
+
+
 if __name__ == '__main__':
 	unittest.main(verbosity=2)

@@ -3,7 +3,7 @@
 		"description": "Grant access to ISP Tester",
 		"read": {
 			"ubus": {
-				"luci.isp_tester": [ "status", "events", "channels", "push_status" ]
+				"luci.isp_tester": [ "status", "events", "channels", "push_status", "vlan_scan_status" ]
 			},
 			"file": {
 				"/tmp/isp-tester/samples.csv": [ "read" ],
@@ -16,7 +16,7 @@
 		"write": {
 			"ubus": {
 				"luci.isp_tester": [ "clear", "set_enabled", "mark", "test_notify", "channels_forget", "maint",
-					"push_pubkey", "push_test", "push_now" ]
+					"push_pubkey", "push_test", "push_now", "vlan_scan" ]
 			},
 			"uci": [ "isp_tester" ]
 		}

@@ -3031,3 +3031,123 @@ msgstr "serwery wpisane w WAN"
 
 msgid "servers from the ISP"
 msgstr "serwery od operatora"
+
+msgid "no tag"
+msgstr "bez tagu"
+
+msgid "0 (priority tag only)"
+msgstr "0 (tylko tag priorytetu)"
+
+msgid "%s, inner %d (QinQ)"
+msgstr "%s, wewnętrzny %d (QinQ)"
+
+msgid "multicast streams (%d)"
+msgstr "strumienie multicast (%d)"
+
+msgid "IGMP (%d)"
+msgstr "IGMP (%d)"
+
+msgid "DHCP (%d)"
+msgstr "DHCP (%d)"
+
+msgid "PPPoE (%d)"
+msgstr "PPPoE (%d)"
+
+msgid "IPv4 (%d)"
+msgstr "IPv4 (%d)"
+
+msgid "IPv6 (%d)"
+msgstr "IPv6 (%d)"
+
+msgid "ARP (%d)"
+msgstr "ARP (%d)"
+
+msgid "other (%d)"
+msgstr "inne (%d)"
+
+msgid "Internet (PPPoE)"
+msgstr "Internet (PPPoE)"
+
+msgid "Internet or other unicast traffic"
+msgstr "Internet lub inny ruch unicast"
+
+msgid "IPTV (only IGMP now)"
+msgstr "IPTV (teraz tylko IGMP)"
+
+msgid "little traffic: management / VoIP / unused?"
+msgstr "mały ruch: zarządzanie / VoIP / nieużywany?"
+
+msgid "VLAN"
+msgstr "VLAN"
+
+msgid "Frames"
+msgstr "Ramki"
+
+msgid "Data"
+msgstr "Dane"
+
+msgid "Average"
+msgstr "Średnio"
+
+msgid "Carries (frames)"
+msgstr "Przenosi (ramki)"
+
+msgid "Probably"
+msgstr "Prawdopodobnie"
+
+msgid "Port %s, %s, listened for %s s."
+msgstr "Port %s, %s, nasłuch przez %s s."
+
+msgid "Nothing arrived – is the cable plugged in and the link up?"
+msgstr "Nic nie przyszło – czy kabel jest podłączony, a link aktywny?"
+
+msgid "The port could not be put in promiscuous mode: VLANs not set up on the router may be missing."
+msgstr "Nie udało się przełączyć portu w tryb promiscuous: może brakować VLAN-ów, których router nie ma skonfigurowanych."
+
+msgid "%d frames of further VLANs were not listed."
+msgstr "%d ramek kolejnych VLAN-ów nie zostało wypisanych."
+
+msgid "%d frames were missed (router busy): the counts are a little low."
+msgstr "%d ramek pominięto (router zajęty): liczby są nieco zaniżone."
+
+msgid "Some switch chips drop VLANs that are not set up on the router before they can be seen; a VLAN missing here may still be sent by the ISP."
+msgstr "Niektóre układy switcha odrzucają VLAN-y nieskonfigurowane na routerze, zanim da się je zobaczyć; VLAN, którego tu brak, operator może mimo to wysyłać."
+
+msgid "Scan"
+msgstr "Skanuj"
+
+msgid "VLANs from the ISP"
+msgstr "VLAN-y od operatora"
+
+msgid "Listens on the port towards the ISP for a few seconds and lists every VLAN tag that arrives on it – also the ones not set up on the router – and what each one carries. Only reads: nothing is changed."
+msgstr "Przez kilka sekund nasłuchuje na porcie od operatora i wypisuje każdy VLAN, który na niego przychodzi – także te nieskonfigurowane na routerze – oraz co każdy z nich przenosi. Tylko odczyt: nic nie jest zmieniane."
+
+msgid "Duration"
+msgstr "Czas"
+
+msgid "Unable to start the scan: %s"
+msgstr "Nie udało się uruchomić skanowania: %s"
+
+msgid "%s (towards the ISP)"
+msgstr "%s (od operatora)"
+
+msgid "Needs the isp-tester-tsmon package."
+msgstr "Wymaga pakietu isp-tester-tsmon."
+
+msgid "The installed isp-tester-tsmon is too old for this – update it."
+msgstr "Zainstalowany isp-tester-tsmon jest za stary – zaktualizuj go."
+
+msgid "The port was not found."
+msgstr "Nie znaleziono portu."
+
+msgid "A scan is already running."
+msgstr "Skanowanie już trwa."
+
+msgid "The scan did not finish."
+msgstr "Skanowanie się nie zakończyło."
+
+msgid "The scan failed%s"
+msgstr "Skanowanie nie powiodło się%s"
+
+msgid "Listening on %s for %d s…"
+msgstr "Nasłuch na %s przez %d s…"
