@@ -347,6 +347,7 @@ function reasonText(r) {
 			apply_failed: _('The IGMP querier script did not work when it was run – see Settings → IPTV → IGMP querier and the system log (iptv-querier)')
 		})[r.err] || _('The IGMP querier script cannot be written: %s (Settings → IPTV → IGMP querier)').format(r.err);
 	case 'querier_diff':    return _('The bridge does not match the IGMP querier setting (%s) – a network restart without the script, or the script was changed by hand').format((r.what || []).join(', '));
+	case 'querier_membership_short': return _('The bridge forgets a channel after %d s without a report, but the ISP asks only every ~%d s (needs at least %d s) – the decoder\'s channel can drop out between two queries. Raise the IPTV VLAN\'s mcast_membership_interval or let the router ask (Settings → IPTV → IGMP querier).').format(r.membership, r.isp, r.need);
 	case 'querier_block_fail': return _('The ISP (%s) is still the IGMP querier although its queries should be blocked – the filter does not catch them').format(r.addr || '?');
 	case 'querier_none':    return _('No IGMP querier on VLAN %d for %s – the channels expire').format(r.vlan, fmtDur(rnow() - r.since));
 	case 'stream_stalled':  return _('Stream stopped %s ago').format(fmtDur(rnow() - r.since));
@@ -441,7 +442,11 @@ function eventText(e) {
 		: _('IPTV stream started (%s)').format(fmtRate(d.kbps))) + chNote(d.ch);
 	case 'stream_stall':    return (d.zap
 		? _('IPTV: the new channel did not start after a channel change (was %s)').format(fmtRate(d.avg))
-		: _('IPTV STREAM STOPPED (was %s)').format(fmtRate(d.avg))) + chNote(d.ch);
+		: _('IPTV STREAM STOPPED (was %s)').format(fmtRate(d.avg))) + chNote(d.ch) +
+		/* the ISP had heard nothing about this channel for longer than it keeps one */
+		(!d.zap && d.limit && d.rep_ago != null && d.rep_ago > d.limit
+			? ' · ' + (d.no_rep ? _('no IGMP report for it went to the ISP in %s') : _('the last IGMP report for it went to the ISP %s before')).format(fmtDur(d.rep_ago))
+			: '');
 	/* to_ch: it came back on another channel - the viewer switched away from
 	 * the frozen one (ch is the channel that stopped) */
 	case 'stream_resume':   return _('IPTV stream resumed after %s').format(fmtDur(d.dur)) + igmpNote(d.igmp) + chNote(d.ch) +
@@ -472,6 +477,8 @@ function eventText(e) {
 	case 'igmp_noquery':    return _('No IGMP query from the operator for %s (usually every %s)').format(fmtDur(d.silent), fmtDur(d.expected)) +
 		(d.router ? ' – ' + _('the router asks the decoders itself, the channels are not affected') : '');
 	case 'igmp_noquery_ok': return _('IGMP queries from the operator again after %s').format(fmtDur(d.dur));
+	case 'igmp_noanswer':   return _('No answer to the operator\'s IGMP query about %s: no report from here reached the ISP while the channel was playing').format(d.ch || d.grp || '?') +
+		(d.n > 1 ? ' (' + _('%d×').format(d.n) + ')' : '');
 	case 'igmp_querier':    return _('IGMP querier of VLAN %s: %s → %s').format(d.vlan || '?', querierName(d.from, d.prev_addr, d.prev_port), querierName(d.to, d.addr, d.port)) +
 		(d.from === 'isp' && d.to === 'router' && d.after ? ' · ' + _('no query from the ISP for %s').format(fmtDur(d.after)) : '') +
 		(d.held ? ' · ' + _('the previous one asked for %s').format(fmtDur(d.held)) : '') +
@@ -1735,6 +1742,13 @@ return view.extend({
 				qs = [ dot(iq.never ? 'warn' : 'ok'), iq.never ? _('none seen in %s').format(fmtDur(iq.seen_for)) : _('waiting for the first query') ];
 			igmp.push(E('span', { 'class': 'k', 'title': _('General IGMP queries sent by the operator on the IPTV VLAN, seen by the router. Without them the memberships time out.') },
 				_('ISP IGMP queries')), E('span', {}, qs));
+			/* did a report for every playing channel go back to the ISP in time */
+			var a = iq.ans;
+			if (a && iq.ans_judged && (a.ok + a.late + a.miss) > 0)
+				igmp.push(E('span', { 'class': 'k', 'title': _('For every general query of the operator: did a report for each channel playing at that moment go out to the ISP within the query\'s response time? The router does not answer itself – it passes the query to the decoders and their reports back. Without answers the ISP stops the channel.') },
+					_('Answers to the ISP')), E('span', {}, [ dot(a.miss ? 'warn' : 'ok'),
+					_('in time %d, late %d, none %d').format(a.ok, a.late, a.miss) +
+					(a.lat_ms != null && (a.ok + a.late) ? ' · ' + _('last after %s, longest %s').format((a.lat_ms / 1000).toFixed(1) + ' s', (a.lat_max_ms / 1000).toFixed(1) + ' s') : '') ]));
 		}
 		if (t.bridge && t.bridge.membership_interval)
 			igmp.push(E('span', { 'class': 'k', 'title': _('Settings of this router\'s bridge, not what the operator sends – see "ISP IGMP queries".') }, _('IGMP timers')), E('span', {},

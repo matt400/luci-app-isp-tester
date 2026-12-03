@@ -59,6 +59,7 @@ let q = {
 	br: null, vlan: null, up: null,
 	script: null, script_m: null, diff: null,            /* the hotplug script's outcome, what differs from the mode */
 	nft_m: null, nft_ok: false, nft_since: null, drops: null, drop_ts: null,
+	iq: null,                                            /* the operator's queries as the helper saw them (igmpq_out) */
 	ifn: {}                                              /* ifindex -> name */
 };
 
@@ -256,6 +257,7 @@ function querier_tick(vl, iq) {
 	let br = C.cfg.iptv.bridge || vl?.bridge || null;
 	let vid = C.cfg.iptv.vlan || 0;
 	q.up = (vid && vl?.upstream) ? vl.upstream : null;
+	q.iq = iq;
 	if (!C.cfg.iptv.enabled || !br || !valid_dev(br) || !BRIDGE) { q.br = null; return; }
 	if (q.br != br || q.vlan != vid) {
 		/* other bridge / VLAN (first tick): start over */
@@ -314,6 +316,25 @@ function querier_tick(vl, iq) {
 	q.diff = mismatch(Q.mode, q.conf);
 }
 
+/*
+ * The bridge forgets a group on a port when no report for it came for its
+ * membership interval (260 s by default) - a time of this router, not the
+ * operator's. While the operator is the querier the decoders report only
+ * when it asks: an operator asking less often than that (interval seen,
+ * twice, plus the response time) lets the bridge drop the decoder's channel
+ * between two queries. What happens to the stream then depends on the port
+ * (flooded with mcast_flood on, cut with it off): a freeze of the router,
+ * not of the ISP. null = fine or unknown.
+ */
+function membership_short() {
+	let iq = q.iq, mi = q.conf?.membership;
+	if (q.who != 'isp' || !(mi > 0) || type(iq) != 'object' || !(iq.gen >= 3) || !(iq.expected > 0)) return null;
+	let need = 2 * iq.expected + ((iq.max_resp > 0) ? iq.max_resp / 10.0 : 10);
+	/* 15 s of slack: the defaults on both sides give exactly 260 s, and an
+	 * interval seen as 126 s instead of 125 s is no fault */
+	return (mi + 15 < need) ? { membership: mi, need: round(need, 0), isp: iq.expected } : null;
+}
+
 /* the filter is in place, yet the ISP is (still) the elected querier. Right
  * after the filter was set the bridge keeps the ISP for its "other querier
  * present" interval (255 s): only after that it means the rule misses them */
@@ -337,6 +358,8 @@ function querier_out() {
 	if (length(q.diff ?? [])) push(reasons, { c: 'querier_diff', what: q.diff, mode: Q.mode });
 	if (filter_failing(t)) push(reasons, { c: 'querier_block_fail', addr: q.addr, port: q.port });
 	if (q.none_open) push(reasons, { c: 'querier_none', since: q.none_since, vlan: q.vlan });
+	let ms = membership_short();
+	if (ms) push(reasons, { c: 'querier_membership_short', ...ms });
 	o.reasons = reasons;
 	return o;
 }

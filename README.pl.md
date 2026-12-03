@@ -54,7 +54,7 @@ Oś czasu:
 | Sygnał optyczny (SFP/ONT) | `ethtool -m` | brak światła, słabszy sygnał, alarm modułu |
 | Log systemowy | `logread` | timeouty LCP, utrata dzierżawy DHCP, zawieszony sterownik, pełna tablica conntrack |
 | IPTV | liczniki VLAN mostka (co 1 s) | strumień zatrzymany/wznowiony, dekoder wyłączony |
-| IGMP | MDB mostka, stan queriera, zapytania operatora | utrata członkostwa, brak zapytań od operatora, zmiana queriera |
+| IGMP | MDB mostka, stan queriera, zapytania operatora i raporty wracające do niego | utrata członkostwa, brak zapytań od operatora, zapytanie bez odpowiedzi, zmiana queriera |
 | Jakość obrazu *(opcja)* | `isp-tester-tsmon` | błędy ciągłości MPEG-TS (zgubione pakiety) |
 | Nazwy kanałów | DVB SDT/PAT lub ręcznie | nazwa kanału w zdarzeniach i raportach |
 | Dekodery | tablica MAC mostka, link portu, raporty IGMP | dekoder zrestartowany / wyłączony / wrócił |
@@ -118,7 +118,7 @@ Włącz telewizor i sprawdź, czy przegląd pokazuje kilka Mbit/s, potem ustaw *
 | Ustawienie | Co robi |
 |---|---|
 | *Jakość obrazu*, *Rozpoznawaj nazwy kanałów* | wymaga `isp-tester-tsmon` |
-| *Obserwuj zapytania IGMP operatora* | ostrzega, gdy operator przestaje wysyłać zapytania IGMP (wymaga `tsmon`) |
+| *Obserwuj zapytania IGMP operatora* | ostrzega, gdy operator przestaje wysyłać zapytania IGMP oraz gdy na zapytanie nie wraca od dekoderów raport o lecącym kanale (wymaga `tsmon`) |
 | *Querier IGMP → Kto pyta* | zapisuje systemowy skrypt hotplug `/etc/hotplug.d/iface/99-iptv-querier` (zostaje po usunięciu pakietu i po sysupgrade). Tryby: *Nie zarządzaj* (domyślnie), *Tylko operator*, *Operator, router jako rezerwa*, *Tylko router* (odrzuca zapytania operatora; wymaga `kmod-nft-bridge`). Tryby z routerem wymagają `ip-full` |
 | *Zapisuj dane w* | folder na zamontowanym pendrivie, żeby dane przetrwały restart |
 | *Wysyłanie danych na inne urządzenie* | cykliczne wysyłanie `.tar.gz` przez SSH (dropbear `dbclient`) – historia dłuższa niż 24 h |
@@ -138,6 +138,7 @@ Analiza patrzy na to, co działo się w tym samym czasie (do 30 s). Kilka przyk�
 | Spadek mocy optycznej / brak światła | linię operatora (światłowód, złącze) |
 | Zgubione pakiety w przychodzącym strumieniu IPTV, zacięcie mimo subskrypcji kanału | multicast operatora |
 | Zacięcia IPTV w regularnych odstępach (~125 s / ~260 s) | timeout IGMP – konfigurację routera |
+| Zacięcie, gdy operator nie dostał na czas raportu IGMP o kanale | router albo dekoder (odpowiedź nie dotarła do operatora) |
 | Zacięcie razem z utratą linku lub błędami portu LAN | kabel / switch w domu |
 | Problemy przy przeciążeniu CPU/RAM/conntrack | router |
 | Zacięcie podczas restartu lub wyłączenia dekodera | nie liczone przeciw operatorowi |

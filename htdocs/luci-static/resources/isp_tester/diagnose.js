@@ -411,7 +411,16 @@ return baseclass.extend({
 			if (e.type === 'target_degraded' && e.d && !(e.d.loss > 0)) return false;
 			return !(oneHost != null && e.src === oneHost && farOnly.indexOf(e) >= 0);
 		});
-		var withWan = [], withPort = [], withDev = [], withProxy = [], withNoQuery = [], withQSwitch = [], withNoQuerier = [], lonely = [];
+		var withWan = [], withPort = [], withDev = [], withProxy = [], withNoQuery = [], withQSwitch = [], withNoQuerier = [], withNoReport = [], lonely = [];
+		/* the ISP had no report for the channel for longer than it keeps one
+		 * (d.rep_ago, d.limit: stream_stall), or a query about it went
+		 * unanswered shortly before: the answer did not get from here to the ISP */
+		var noAnswer = by(function(e) { return e.type === 'igmp_noanswer'; });
+		var unheard = function(s) {
+			if (s.d && s.d.limit && s.d.rep_ago != null && s.d.rep_ago > s.d.limit + 5) return true;
+			return noAnswer.some(function(e) { return e.ts <= s.ts && s.ts - e.ts <= ((e.d && e.d.limit) || 260) &&
+				(!e.d || !e.d.grp || !s.d || !s.d.grp || e.d.grp === s.d.grp); });
+		};
 		stalls.forEach(function(s) {
 			if (near(proxyBad, s.ts, 60)) withProxy.push(s);
 			else if (near(wanHard, s.ts)) withWan.push(s);
@@ -421,6 +430,7 @@ return baseclass.extend({
 			else if (near(qSwitch, s.ts, 90)) withQSwitch.push(s);
 			else if (inPeriods(noQuerier, s.ts, 30)) withNoQuerier.push(s);
 			else if (inPeriods(noQuery, s.ts, 30)) withNoQuery.push(s);
+			else if (unheard(s)) withNoReport.push(s);
 			else lonely.push(s);
 		});
 		/* lonely freezes where the membership was dropped: IGMP timeout */
@@ -456,6 +466,9 @@ return baseclass.extend({
 		add('info', 0, 'igmp_noquery', by(function(e) { return e.type === 'igmp_noquery' && !qRouter(e); }).filter(function(e) { return withNoQuery.length === 0; }));
 		add('isp', 3, 'stall_querier_switch', withQSwitch, { total: stalls.length });
 		add('home', 3, 'stall_no_querier', withNoQuerier, { total: stalls.length });
+		add('home', 3, 'stall_no_report', withNoReport, { total: stalls.length });
+		if (!withNoReport.length)
+			add('info', 0, 'igmp_noanswer', noAnswer);
 		if (!withQSwitch.length)
 			add('info', 0, 'querier_switches', qSwitch);
 		/* the operator never asked at all while the freezes went on */
@@ -666,6 +679,8 @@ return baseclass.extend({
 		case 'igmp_noquery':    return _('The operator\'s IGMP queries stopped %d× (see the timeline).').format(f.n);
 		case 'stall_querier_switch': return _('%d of %d IPTV freezes came within a minute and a half of the IGMP querier passing from the ISP to the router – the ISP asks irregularly, and during the 255 s hand-over it lets the channel expire. Fix on the router: Settings → IPTV → IGMP querier → Who asks: “Only the router”; also worth reporting to the ISP.').format(f.n, a.total);
 		case 'stall_no_querier': return _('%d of %d IPTV freezes happened while nobody sent IGMP queries on the IPTV VLAN – the channels expire. Switch the router\'s querier on: Settings → IPTV → IGMP querier → Who asks.').format(f.n, a.total);
+		case 'stall_no_report': return _('%d of %d IPTV freezes: the ISP had not received an IGMP report for the channel for longer than it keeps one, or its query shortly before went unanswered – it stopped the channel because no answer came from here. The router (query not passed to the decoder, report not passed to the ISP) or the decoder, not the ISP\'s network; compare with the decoder connected straight to the ISP\'s line.').format(f.n, a.total);
+		case 'igmp_noanswer':   return _('%d× an IGMP query of the operator got no answer from here while the channel was playing (no freeze followed) – see the timeline.').format(f.n);
 		case 'querier_switches': return _('The IGMP querier passed from the ISP to the router %d× – the ISP\'s queries paused for over 4 minutes (no freeze at those moments).').format(f.n);
 		case 'isp_no_queries':  return _('No IGMP query from the operator was seen in %d min although IPTV freezes occurred – the ISP side does not keep the memberships alive (check that the capture port faces the ISP).').format(a.mins);
 		case 'stall_igmp_left': return _('%d of %d IPTV freezes started when the IGMP membership was dropped, then the decoder joined again – IGMP timeout on the router/switch (querier, snooping, proxy).').format(f.n, a.total);

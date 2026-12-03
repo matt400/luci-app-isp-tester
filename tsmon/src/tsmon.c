@@ -117,6 +117,10 @@ struct group {
 	int pmt_pid;             /* 0 = not known (no PAT yet) */
 	int pmt_seen, pmt_new, has_video, has_audio;
 	struct psibuf psi[3];    /* PID 0, PID 0x11, the PMT's PID */
+	/* -Q: the answers to the operator's general queries (see ans_query) */
+	double t_rep;            /* last report for this group sent towards the ISP, < 0 = none */
+	double q_t, q_dl;        /* a general query waiting for its answer (< 0 = none), until when it is in time */
+	int q_other;             /* another subscriber of the VLAN answered it (IGMPv2 report suppression) */
 };
 
 static struct group groups[MAX_GROUPS];
@@ -170,6 +174,31 @@ static struct {
 	int ver;                         /* 1, 2 or 3 */
 	unsigned max_resp_ds, qqic, qrv; /* 1/10 s, s, robustness (v3) */
 } igmpq = { .t_gen = -1, .t_any = -1 };
+/*
+ * Did the ISP hear an answer to its general query (-Q)? Nothing in between
+ * answers for the decoders here (no IGMP proxy): the router passes the query
+ * down to them and their reports back up, and the ISP keeps sending a
+ * channel only while reports for it come. For every group that flowed when
+ * a general query came in, the first report for that group sent out of this
+ * port is looked for: within the query's max response time (+ ANS_GRACE for
+ * a second router or switch in between) it is "ok", later "late"; none at
+ * all within ANS_WAIT after that while the stream still flowed = "miss" -
+ * the decoder did not hear the query, or its report did not get out.
+ * Not judged: a stream that stopped before the answer was due (switched
+ * off, channel changed) or one the decoder left meanwhile; and a query that
+ * another subscriber of a shared VLAN answered first (IGMPv2 hosts keep
+ * quiet after hearing someone else's report: "other").
+ */
+#define ANS_GRACE 2.0
+#define ANS_WAIT  10.0
+static struct {
+	uint64_t ok, late, miss, other;
+	unsigned lat_ms, lat_max_ms;     /* the last answer's delay, the longest */
+	uint32_t miss_grp;               /* the group of the last miss */
+	double t_miss;                   /* when the answer was due, < 0 = no miss */
+} ans = { .t_miss = -1 };
+/* -r: no direction in a capture, every IGMP message is taken both ways */
+static int pcap_mode;
 static unsigned next_id = 1;
 static unsigned gap_ms = 500;
 static uint64_t other, sock_drops;
@@ -545,6 +574,7 @@ static struct group *group_get(uint32_t addr, double t)
 	g->id = next_id++;
 	g->t_first = g->t_psi = g->rep_t = t;
 	g->t_last = -1;             /* no datagram yet */
+	g->t_rep = g->q_t = g->q_dl = -1;
 	cc_reset(g);
 	psi_reset(g);
 	return g;
@@ -726,10 +756,98 @@ static void members_expire(double t)
 	}
 }
 
+/* the followed group of addr, NULL = no stream of it */
+static struct group *group_find(uint32_t addr)
+{
+	for (int i = 0; i < MAX_GROUPS; i++)
+		if (groups[i].used && groups[i].addr == addr) return &groups[i];
+	return NULL;
+}
+
+/* a query of g with no answer yet: judged once its time is over (force: a
+ * new query came, the old one is judged now or dropped) */
+static void ans_settle(struct group *g, double t, int force)
+{
+	if (g->q_t < 0) return;
+	if (!force && t < g->q_dl + ANS_WAIT) return;
+	/* not due yet, or the stream stopped before it was: nothing to judge */
+	if (t > g->q_dl && g->t_last >= g->q_dl) {
+		if (g->q_other) ans.other++;
+		else { ans.miss++; ans.miss_grp = g->addr; ans.t_miss = g->q_dl; }
+	}
+	g->q_t = -1;
+}
+
+/* a general query came in: every group flowing now waits for its answer */
+static void ans_query(double t, double max_resp)
+{
+	for (int i = 0; i < MAX_GROUPS; i++) {
+		struct group *g = &groups[i];
+		if (!g->used || g->t_last < 0 || t - g->t_last > 2.0) continue;
+		ans_settle(g, t, 1);
+		g->q_t = t;
+		g->q_dl = t + max_resp + ANS_GRACE;
+		g->q_other = 0;
+	}
+}
+
+/* a report for grp: out = sent towards the ISP by a decoder here, else
+ * another subscriber's coming in (a shared VLAN) */
+static void ans_report(uint32_t grp, double t, int out)
+{
+	struct group *g = group_find(grp);
+	if (!g) return;
+	if (!out) { if (g->q_t >= 0 && t >= g->q_t) g->q_other = 1; return; }
+	g->t_rep = t;
+	if (g->q_t < 0 || t < g->q_t) return;
+	unsigned ms = (unsigned)((t - g->q_t) * 1000 + 0.5);
+	if (t <= g->q_dl) ans.ok++; else ans.late++;
+	ans.lat_ms = ms;
+	if (ms > ans.lat_max_ms) ans.lat_max_ms = ms;
+	g->q_t = -1;
+}
+
+/* the groups an IGMP report or leave is about, for the answers (-Q) */
+static void ans_frame(const uint8_t *g, int n, double t, int out)
+{
+	uint32_t grp;
+	if (n < 8) return;
+	if (g[0] == 0x12 || g[0] == 0x16) { memcpy(&grp, g + 4, 4); ans_report(grp, t, out); return; }
+	if (g[0] == 0x17 && out) {
+		/* the decoder left it: no answer is due any more */
+		memcpy(&grp, g + 4, 4);
+		struct group *x = group_find(grp);
+		if (x) x->q_t = -1;
+		return;
+	}
+	if (g[0] != 0x22 || !out) return;    /* IGMPv3 has no report suppression */
+	int nrec = be16(g + 6), p = 8;
+	for (int r = 0; r < nrec && p + 8 <= n; r++) {
+		int type = g[p], aux = g[p + 1], ns = be16(g + p + 2);
+		memcpy(&grp, g + p + 4, 4);
+		if (type == 2 || type == 4 || ((type == 1 || type == 3 || type == 5) && ns > 0)) ans_report(grp, t, 1);
+		else if ((type == 1 || type == 3) && ns == 0) {
+			struct group *x = group_find(grp);
+			if (x) x->q_t = -1;
+		}
+		p += 8 + 4 * ns + 4 * aux;
+	}
+}
+
+/* queries whose answer is over due are judged (once a second) */
+static void ans_expire(double t)
+{
+	for (int i = 0; i < MAX_GROUPS; i++)
+		if (groups[i].used) ans_settle(&groups[i], t, 0);
+}
+
 /* IGMP membership query (type 0x11), g = IGMP message, n bytes of it, src = the IP source */
 static void igmp_frame(const uint8_t *g, int n, const uint8_t *src, double t)
 {
-	if (!want_igmp || n < 8 || g[0] != 0x11) return;
+	if (!want_igmp || n < 8) return;
+	/* a report coming in: another subscriber answered (not in a capture,
+	 * where the decoders' own come this way too) */
+	if (g[0] != 0x11) { if (!pcap_mode) ans_frame(g, n, t, 0); return; }
 	uint32_t grp;
 	memcpy(&grp, g + 4, 4);
 	igmpq.total++;
@@ -754,6 +872,8 @@ static void igmp_frame(const uint8_t *g, int n, const uint8_t *src, double t)
 		igmpq.qqic = 0;
 		igmpq.qrv = 0;
 	}
+	/* IGMPv1 has no max response time: 10 s */
+	ans_query(t, igmpq.max_resp_ds ? igmpq.max_resp_ds / 10.0 : 10.0);
 }
 
 /* frame: Ethernet frame as received (VLAN tag inline or already removed by
@@ -778,7 +898,10 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 			int len = tot > caplen - ip - l4 ? caplen - ip - l4 : tot;
 			/* the operator's queries come with the stream, the decoders'
 			 * reports go the other way */
-			if (rev) { if (want_members) member_frame(h + l4, len, h + 12, f + 6, t); }
+			if (rev) {
+				if (want_members) member_frame(h + l4, len, h + 12, f + 6, t);
+				if (want_igmp) ans_frame(h + l4, len, t, 1);
+			}
 			else igmp_frame(h + l4, len, h + 12, t);
 		}
 		return;
@@ -967,7 +1090,7 @@ static void write_json(FILE *o, double t, double up, const char *dev, int vid, t
 		fprintf(o, "%s{\"grp\":\"%s\",\"id\":%u,\"age\":%.1f,\"idle\":%.1f,\"kbps\":%u,\"pps\":%u,"
 			"\"pkts\":%llu,\"ts_pkts\":%llu,\"cc\":%llu,\"lost\":%llu,\"tei\":%llu,\"sync\":%llu,"
 			"\"gaps\":%llu,\"gap_last_ms\":%u,\"gap_max_ms\":%u,\"restarts\":%llu,"
-			"\"rtp\":%s,\"rtp_lost\":%llu,\"psi\":{\"pat\":%s,\"sdt\":%s,\"pmt\":%s},\"av\":%s",
+			"\"rtp\":%s,\"rtp_lost\":%llu,\"psi\":{\"pat\":%s,\"sdt\":%s,\"pmt\":%s},\"av\":%s,\"rep_age\":%.1f",
 			first ? "" : ",", ip, g->id, t - g->t_first, g->t_last >= 0 ? t - g->t_last : 0.0,
 			g->kbps, g->pps,
 			(unsigned long long)g->pkts, (unsigned long long)g->ts_pkts,
@@ -977,7 +1100,8 @@ static void write_json(FILE *o, double t, double up, const char *dev, int vid, t
 			(unsigned long long)g->restarts,
 			g->rtp ? "true" : "false", (unsigned long long)g->rtp_lost,
 			g->pat_seen ? "true" : "false", g->sdt_seen ? "true" : "false", g->pmt_seen ? "true" : "false",
-			!g->pmt_seen ? "null" : g->has_video ? "\"video\"" : g->has_audio ? "\"audio\"" : "\"none\"");
+			!g->pmt_seen ? "null" : g->has_video ? "\"video\"" : g->has_audio ? "\"audio\"" : "\"none\"",
+			g->t_rep >= 0 ? t - g->t_rep : -1.0);
 		const struct service *sv = group_service(g);
 		if (sv) {
 			fprintf(o, ",\"svc\":{\"sid\":%d,\"type\":%d,\"name\":", sv->sid, sv->type);
@@ -1028,10 +1152,18 @@ static void write_json(FILE *o, double t, double up, const char *dev, int vid, t
 		char a[INET_ADDRSTRLEN] = "";
 		if (igmpq.src) inet_ntop(AF_INET, &igmpq.src, a, sizeof(a));
 		fprintf(o, ",\"igmp\":{\"q\":%llu,\"gen\":%llu,\"gen_age\":%.1f,\"any_age\":%.1f,\"src\":\"%s\","
-			"\"ver\":%d,\"max_resp\":%u,\"qqic\":%u,\"qrv\":%u}",
+			"\"ver\":%d,\"max_resp\":%u,\"qqic\":%u,\"qrv\":%u",
 			(unsigned long long)igmpq.total, (unsigned long long)igmpq.general,
 			igmpq.t_gen >= 0 ? t - igmpq.t_gen : -1.0, igmpq.t_any >= 0 ? t - igmpq.t_any : -1.0,
 			a, igmpq.ver, igmpq.max_resp_ds, igmpq.qqic, igmpq.qrv);
+		/* the answers to its general queries (see ans_query) */
+		char mg[INET_ADDRSTRLEN] = "";
+		if (ans.t_miss >= 0) inet_ntop(AF_INET, &ans.miss_grp, mg, sizeof(mg));
+		fprintf(o, ",\"ans\":{\"ok\":%llu,\"late\":%llu,\"miss\":%llu,\"other\":%llu,\"lat_ms\":%u,\"lat_max_ms\":%u,"
+			"\"miss_grp\":\"%s\",\"miss_age\":%.1f}",
+			(unsigned long long)ans.ok, (unsigned long long)ans.late, (unsigned long long)ans.miss, (unsigned long long)ans.other,
+			ans.lat_ms, ans.lat_max_ms, mg, ans.t_miss >= 0 ? t - ans.t_miss : -1.0);
+		fputc('}', o);
 	}
 	if (want_members) {
 		char a[INET_ADDRSTRLEN];
@@ -1286,6 +1418,7 @@ static int run_pcap(const char *file)
 	if (!f) die(1, "cannot open %s: %s", file, strerror(errno));
 	uint8_t hdr[24], rec[16];
 	static uint8_t buf[262144];
+	pcap_mode = 1;
 	if (fread(hdr, 1, 24, f) != 24) die(1, "%s: not a pcap file", file);
 	int le = 0;
 	double tdiv = 1e6;
@@ -1306,7 +1439,7 @@ static int run_pcap(const char *file)
 		if (scan_mode) { vscan_frame(buf, (int)incl, (int)orig, -1); continue; }
 		/* no direction in a capture: queries and reports are told by type */
 		handle_frame(buf, incl, orig, t, 0);
-		if (want_members) handle_frame(buf, incl, orig, t, 1);
+		if (want_members || want_igmp) handle_frame(buf, incl, orig, t, 1);
 	}
 	fclose(f);
 	if (scan_mode) {
@@ -1317,6 +1450,7 @@ static int run_pcap(const char *file)
 	for (int i = 0; i < MAX_GROUPS; i++)
 		if (groups[i].used) groups[i].rep_t = groups[i].t_first;
 	members_expire(t);
+	ans_expire(t);
 	update_rates(t);
 	write_json(stdout, t, t0 >= 0 ? t - t0 : 0, file, 0, time(NULL));
 	return 0;
@@ -1530,7 +1664,7 @@ static int run_live(const char *dev, int vid, int dir_out, const char *state)
 			}
 			int outgoing = from.sll_pkttype == PACKET_OUTGOING;
 			int rev = outgoing != dir_out;
-			if (rev && !want_members) continue;
+			if (rev && !want_members && !want_igmp) continue;
 			int caplen = (n > (ssize_t)sizeof(buf)) ? (int)sizeof(buf) : (int)n;
 			int wire = (int)n;
 			/* the kernel removed the VLAN tag: count it in the length */
@@ -1544,6 +1678,7 @@ static int run_live(const char *dev, int vid, int dir_out, const char *state)
 			socklen_t pl = sizeof(ps);
 			if (getsockopt(fd, SOL_PACKET, PACKET_STATISTICS, &ps, &pl) == 0)
 				sock_drops += ps.tp_drops;
+			ans_expire(nowm);
 			groups_expire(nowm);
 			members_expire(nowm);
 			update_rates(nowm);

@@ -54,7 +54,7 @@ Timeline:
 | Optical signal (SFP/ONT) | `ethtool -m` | no light, weaker signal, module alarm |
 | System log | `logread` | LCP timeouts, DHCP lease lost, driver hang, conntrack full |
 | IPTV | bridge per-VLAN counters (1 s) | stream stopped/resumed, decoder switched off |
-| IGMP | bridge MDB, querier state, operator queries | membership dropped, no query from the operator, querier hand-over |
+| IGMP | bridge MDB, querier state, operator queries and the reports going back | membership dropped, no query from the operator, query left unanswered, querier hand-over |
 | Picture quality *(optional)* | `isp-tester-tsmon` | MPEG-TS continuity errors (lost packets) |
 | Channel names | DVB SDT/PAT or manual | channel named in events and reports |
 | Decoders | bridge MAC table, port link, IGMP reports | decoder restarted / switched off / back |
@@ -118,7 +118,7 @@ Turn the TV on and check that the overview shows a few Mbit/s, then set *stream 
 | Setting | What it does |
 |---|---|
 | *Picture quality*, *Identify channel names* | needs `isp-tester-tsmon` |
-| *Watch the operator's IGMP queries* | warns when the ISP stops sending IGMP queries (needs `tsmon`) |
+| *Watch the operator's IGMP queries* | warns when the ISP stops sending IGMP queries, and when a query gets no report back from the decoders for a channel that plays (needs `tsmon`) |
 | *IGMP querier → Who asks* | writes a system hotplug script `/etc/hotplug.d/iface/99-iptv-querier` (kept after removing the package and over sysupgrade). Modes: *Do not manage* (default), *The ISP alone*, *The ISP, the router as a backup*, *Only the router* (drops the ISP's queries; needs `kmod-nft-bridge`). *backup* and *router* need `ip-full` |
 | *Keep data on* | folder on a mounted USB stick, so data survives a reboot |
 | *Send data to another device* | periodic `.tar.gz` upload over SSH (dropbear `dbclient`) for history longer than 24 h |
@@ -138,6 +138,7 @@ The analysis looks at what happened at the same time (within 30 s). A few exampl
 | Optical power fell / no light | ISP line (fibre, connector) |
 | Lost packets in the incoming IPTV stream, freeze while still subscribed | ISP multicast |
 | IPTV freezes at a regular interval (~125 s / ~260 s) | IGMP timeout – router configuration |
+| Freeze after the ISP got no IGMP report for the channel in time | router or decoder (the answer did not reach the ISP) |
 | Freeze together with a LAN port drop or errors | cable / switch at home |
 | Problems during CPU/RAM/conntrack overload | router |
 | Freeze during a decoder restart or switch-off | not counted against the ISP |

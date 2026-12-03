@@ -54,7 +54,9 @@ let igmp = { groups: null, joined: {}, hist: [], proxy: null, proxy_seen: false,
  * dropped/drop_ts = packets the router could not count */
 const IGQ_RING = 8;
 let igq = { on: false, pid: null, gen: 0, total: 0, last_ts: null, ivals: [], src: null, ver: null, qqic: null,
-	max_resp: null, since: null, silent: false, silent_ref: 0, silent_router: false, ever: false };
+	max_resp: null, since: null, silent: false, silent_ref: 0, silent_router: false, ever: false,
+	/* the answers to its queries (helper's "ans", cumulative per helper run): ans = the last read */
+	ans: null };
 
 /* declared here, before their first use: ucode does not hoist functions */
 function igmpq_expected() {
@@ -69,6 +71,7 @@ function igmpq_limit() {
 let tsq = { proc: null, args: null, started: 0, fails: 0, next: 0, err: null, seen: {}, drops: null, flow: null,
 	win: [], last: null, pend: {}, last_ev: {}, last_lvl: {}, cc_acc: null, dropped: 0, drop_ts: 0, read_t: null, zap_skip: 0,
 	no_u: false,     /* the helper has no -u (older isp-tester-tsmon) */
+	reps: {},        /* group -> times of its last reports sent towards the ISP (see tsm_read) */
 	peek_until: 0, peek_m: 0 };   /* read every second until then (channel change, see tsm_peek) */
 /* s the helper's output is read every second after a channel change or a
  * start/stop of the stream: the new channel and its name (SDT, sent every
@@ -1315,6 +1318,33 @@ function tsm_peek() {
  * "stopped" but shown as "none seen".
  */
 
+/*
+ * "Does the router answer in time?" Nothing on the router answers the
+ * operator's queries itself (no IGMP proxy): the bridge passes the query to
+ * the decoders and their reports back to the ISP, which keeps a channel only
+ * while reports for it come. The helper checks every general query against
+ * the groups flowing at that moment (tsmon.c, ans_query): a report for the
+ * group sent out of the ISP-side port in time (ok), late, or none while the
+ * stream went on (miss: the decoder did not get the query, or its report did
+ * not get out). Logged per miss; not in mode "router" (the operator's
+ * queries are dropped on purpose and the decoders answer the router's own)
+ * nor while the router is the elected querier.
+ */
+function ans_ingest(a, t) {
+	if (type(a) != 'object') return;
+	let p = igq.ans;
+	igq.ans = { ok: a.ok ?? 0, late: a.late ?? 0, miss: a.miss ?? 0, other: a.other ?? 0, lat_ms: a.lat_ms, lat_max_ms: a.lat_max_ms };
+	if (p == null) return;
+	let dm = igq.ans.miss - p.miss;
+	if (dm <= 0 || C.cfg.querier?.mode == 'router' || C.querier_router()) return;
+	let grp = valid_group(a.miss_grp) ? a.miss_grp : null;
+	let f = ch_fields(grp);
+	/* dated when the answer was due */
+	let ts = int(t - ((a.miss_age ?? -1) >= 0 ? a.miss_age : 0) + 0.5);
+	C.emit('warn', 'iptv', 'igmp', 'igmp_noanswer', { n: dm, ch: grp ? f.ch : null, grp,
+		max_resp: (igq.max_resp > 0) ? igq.max_resp / 10.0 : null, limit: round(igmpq_limit(), 0), src: igq.src }, min(ts, int(t)));
+}
+
 function igmpq_ingest(m, t, pid) {
 	if (type(m) != 'object') { igq.on = false; return; }
 	igq.on = true;
@@ -1326,6 +1356,8 @@ function igmpq_ingest(m, t, pid) {
 		/* the queries the old one saw may have been missed in between:
 		 * the gap to its last one is no interval */
 		igq.fresh = true;
+		/* its answer counters start from zero too: nothing is new yet */
+		igq.ans = null;
 		/* a silence in progress stays open (and ends with igmp_noquery_ok at
 		 * the next query): reset quietly, it never ended on the timeline and
 		 * the analysis counted every later freeze as "no queries" */
@@ -1354,6 +1386,7 @@ function igmpq_ingest(m, t, pid) {
 		igq.ever = true;
 	}
 	if (m.src) igq.src = m.src;
+	ans_ingest(m.ans, t);
 	igq.ver = m.ver || igq.ver;
 	igq.qqic = (m.qqic > 0) ? m.qqic : igq.qqic;
 	igq.max_resp = (m.max_resp > 0) ? m.max_resp : igq.max_resp;
@@ -1399,6 +1432,7 @@ function igmpq_out() {
 	return { gen: igq.total, last: igq.last_ts, age: igq.last_ts != null ? round(t - igq.last_ts, 0) : null,
 		expected: igmpq_expected(), limit: igmpq_limit(), silent: igq.silent, router: igq.silent ? igq.silent_router : null, since: igq.silent ? igq.silent_ref : null,
 		src: igq.src, ver: igq.ver, qqic: igq.qqic, max_resp: igq.max_resp, seen_for: round(seen_for, 0),
+		ans: igq.ans, ans_judged: C.cfg.querier?.mode != 'router',
 		/* nothing at all in more than the time the memberships last */
 		never: !igq.ever && seen_for > igmpq_limit() + 60 };
 }
@@ -1730,6 +1764,23 @@ function tmin_keep() {
 	iptv.tmin = null;
 }
 
+/*
+ * When did the ISP last hear about the channel that stopped? A report for
+ * it sent out of the ISP-side port (seen by the helper with the operator's
+ * queries, -Q). Older than the time the operator keeps a channel without one
+ * (twice its query interval plus the response time) = it dropped the channel
+ * because no answer came from here: the router or the decoder, not the ISP.
+ * Empty without the helper's data (no queries seen, an older helper).
+ */
+function stall_rep(grp, ts) {
+	if (grp == null || ts == null || !igq.on || !igq.ever || tsq.flow == null || now() - tsq.flow.ts > 30) return {};
+	let lim = round(igmpq_limit(), 0), last = null;
+	for (let x in (tsq.reps?.[grp] ?? [])) if (x <= ts) last = x;
+	if (last != null) return { rep_ago: ts - last, limit: lim };
+	/* none since the helper started: evidence only once that is longer ago than the limit */
+	return (igq.since != null && ts - igq.since > lim) ? { rep_ago: ts - igq.since, limit: lim, no_rep: 1 } : {};
+}
+
 /* log the start of a stall (ts = moment the data stopped). The channel is
  * the one that stopped (iptv.watch), not the one being switched to: at a
  * channel change the new group is already joined, it was the freeze's
@@ -1737,7 +1788,8 @@ function tmin_keep() {
 function iptv_flag_stall(kbps, zap) {
 	let f = ch_fields(iptv.watch);
 	C.emit(zap ? 'warn' : 'err', 'iptv', 'stream', 'stream_stall', { kbps, avg: round(iptv.avg, 0),
-		groups: igmp.groups != null ? length(igmp.groups) : null, ch: f.ch, grp: f.grp, zap: zap ? 1 : null }, iptv.low_w);
+		groups: igmp.groups != null ? length(igmp.groups) : null, ch: f.ch, grp: f.grp, zap: zap ? 1 : null,
+		...stall_rep(f.grp, iptv.low_w) }, iptv.low_w);
 	iptv.state = 'stalled';
 	iptv.stall_zap = !!zap;
 	iptv.stall_since = iptv.low_w;
@@ -2400,6 +2452,17 @@ function tsm_read() {
 	chn_kinds(r);
 	tsq.flow = { ts: t, groups: map(filter(r.groups, (g) => valid_group(g?.grp)),
 		(g) => ({ grp: g.grp, kbps: g.kbps, idle: g.idle })) };
+	/* the last reports for each group sent towards the ISP: a decoder that
+	 * joins again after a freeze sends a new one, and the one before the
+	 * freeze is what tells whether the ISP heard from here in time */
+	let reps = {};
+	for (let g in r.groups) {
+		if (!valid_group(g?.grp) || !((g.rep_age ?? -1) >= 0)) continue;
+		let ts = int(t - g.rep_age + 0.5), l = tsq.reps?.[g.grp] ?? [];
+		if (!length(l) || ts > l[length(l) - 1] + 1) { l = [ ...l, ts ]; if (length(l) > 4) l = slice(l, -4); }
+		reps[g.grp] = l;
+	}
+	tsq.reps = reps;
 
 	let seen = {}, list = [], fresh = [], named = [];
 	/* (an entry "from the future" after the clock was set back is dropped too) */
@@ -2569,6 +2632,7 @@ function iptv_shift(by) {
 	for (let e in tsq.win) e.ts += by;
 	mv(tsq, [ 'read_t' ]);
 	for (let g, t in tsq.last_ev) tsq.last_ev[g] = t + by;
+	for (let g, l in tsq.reps) tsq.reps[g] = map(l, (x) => x + by);
 	for (let g, p in tsq.pend) mv(p, [ 'since' ]);
 	if (tsq.flow) mv(tsq.flow, [ 'ts' ]);
 }
