@@ -2517,7 +2517,7 @@ return view.extend({
 			if (qr.diff && qr.diff.length) msub.push(E('span', { 'class': 'ispt-warn-text' }, _('the bridge differs (%s)').format(qr.diff.join(', '))));
 			if (qr.nft && qr.nft.ok) msub.push(_('ISP queries blocked: %d').format(qr.nft.drops || 0) +
 				(qr.nft.last ? ' (' + _('last %s ago').format(fmtDur(rnow() - qr.nft.last)) + ')' : ''));
-			if (qr.nft && qr.nft.ok && qr.nft.out != null) msub.push(_('own queries kept from the ISP: %d').format(qr.nft.out));
+			if (qr.nft && qr.nft.out_ok && qr.nft.out != null) msub.push(_('own queries kept from the ISP: %d').format(qr.nft.out));
 			igmp.push(kk(_('Querier setup'), _('Settings → IPTV → IGMP querier, kept in the system script /etc/hotplug.d/iface/99-iptv-querier.')),
 				vv([ dot(bad ? 'warn' : 'ok'), modeTxt ], msub));
 		}
