@@ -2837,7 +2837,7 @@ msgstr ""
 msgid "the port towards the ISP is not a multicast router port"
 msgstr ""
 
-msgid "the filter of the ISP's queries is missing (kmod-nft-bridge installed?)"
+msgid "the IGMP query filter is missing (kmod-nft-bridge installed?)"
 msgstr ""
 
 msgid "cannot be read"
@@ -2882,7 +2882,7 @@ msgstr ""
 msgid "<strong>The ISP alone</strong> – the router does not ask. The script stays, switched off, so you can switch it on again later, also without ISP Tester (<code>MODE='backup'</code> in the file). If the ISP stops asking, the channels expire."
 msgstr ""
 
-msgid "<strong>The ISP, the router as a backup</strong> – the router's querier is on, but asks only when the ISP has not asked for 255 s. The ISP may let the channel expire in that time: a freeze around each hand-over."
+msgid "<strong>The ISP, the router as a backup</strong> – the router's querier is on, but asks only when the ISP has not asked for 255 s. The ISP may let the channel expire in that time: a freeze around each hand-over. The router's own queries are not sent to the ISP (they come from 0.0.0.0 and could make the ISP's router stop asking; nftables table <code>bridge isp_tester</code>, needs <code>kmod-nft-bridge</code>)."
 msgstr ""
 
 msgid "A script of the same name that ISP Tester did not write is kept as <code>/etc/isp-tester/99-iptv-querier.orig</code> before it is replaced."
@@ -2945,7 +2945,7 @@ msgstr ""
 msgid "snooping off in the other VLANs"
 msgstr ""
 
-msgid "the filter of the ISP's queries (kmod-nft-bridge installed?)"
+msgid "the IGMP query filter (kmod-nft-bridge installed?)"
 msgstr ""
 
 msgid "The script does not work: %s"

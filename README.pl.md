@@ -119,7 +119,7 @@ Włącz telewizor i sprawdź, czy przegląd pokazuje kilka Mbit/s, potem ustaw *
 |---|---|
 | *Jakość obrazu*, *Rozpoznawaj nazwy kanałów* | wymaga `isp-tester-tsmon` |
 | *Obserwuj zapytania IGMP operatora* | ostrzega, gdy operator przestaje wysyłać zapytania IGMP oraz gdy na zapytanie nie wraca od dekoderów raport o lecącym kanale (wymaga `tsmon`) |
-| *Querier IGMP → Kto pyta* | zapisuje systemowy skrypt hotplug `/etc/hotplug.d/iface/99-iptv-querier` (zostaje po usunięciu pakietu i po sysupgrade). Tryby: *Nie zarządzaj* (domyślnie), *Tylko operator*, *Operator, router jako rezerwa*, *Tylko router* (odrzuca zapytania operatora; wymaga `kmod-nft-bridge`). Tryby z routerem wymagają `ip-full` |
+| *Querier IGMP → Kto pyta* | zapisuje systemowy skrypt hotplug `/etc/hotplug.d/iface/99-iptv-querier` (zostaje po usunięciu pakietu i po sysupgrade). Tryby: *Nie zarządzaj* (domyślnie), *Tylko operator*, *Operator, router jako rezerwa*, *Tylko router* (odrzuca zapytania operatora). Tryby z routerem wymagają `ip-full` i `kmod-nft-bridge` (własne zapytania routera, wysyłane z 0.0.0.0, nie idą do operatora, żeby jego router nie przestał pytać) |
 | *Zapisuj dane w* | folder na zamontowanym pendrivie, żeby dane przetrwały restart |
 | *Wysyłanie danych na inne urządzenie* | cykliczne wysyłanie `.tar.gz` przez SSH (dropbear `dbclient`) – historia dłuższa niż 24 h |
 | *Drugi router* | AP za głównym routerem wysyła swoje zdarzenia przez UDP (port 51477, klucz HMAC) na wspólną oś czasu |

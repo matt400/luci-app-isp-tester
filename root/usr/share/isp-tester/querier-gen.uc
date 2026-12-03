@@ -15,12 +15,15 @@
  *   mode backup     per-VLAN snooping, the router's querier in the IPTV VLAN
  *                   (asks when the ISP does not), the port towards the ISP a
  *                   permanent multicast router port, optionally no snooping
- *                   in the other VLANs
+ *                   in the other VLANs. The router's own queries are not
+ *                   sent out of the port towards the ISP (nft table "bridge
+ *                   isp_tester", chains own_queries_*): they go out from
+ *                   0.0.0.0, the lowest address there is, and an ISP router
+ *                   that took part in the election stopped asking itself
  *   mode router     as backup, and the ISP's general queries arriving on the
- *                   port towards the ISP are dropped (nft table
- *                   "bridge isp_tester"): only the router asks. Its own
- *                   queries are not sent out of that port either: towards
- *                   the ISP go only the decoders' reports, as before
+ *                   port towards the ISP are dropped too (chain isp_queries):
+ *                   only the router asks. Towards the ISP go only the
+ *                   decoders' reports, as in backup
  *
  * The file is rewritten only when its content changes (no flash writes on
  * every boot), then run once at once. A script of the same name that was not
@@ -131,10 +134,10 @@ ${MARK} (Settings -> IPTV -> IGMP querier).
 #
 # Who sends the IGMP queries on the IPTV VLAN, so the decoders keep their channels:
 #   MODE='off'     the ISP alone - this script does nothing
-#   MODE='backup'  the ISP, and the router when the ISP stops (it waits 255 s)
-#   MODE='router'  only the router; the ISP's queries on $UP are dropped,
-#                  and the router's own are not sent to the ISP
-#                  (needs kmod-nft-bridge)
+#   MODE='backup'  the ISP, and the router when the ISP stops (it waits 255 s);
+#                  the router's own queries are not sent to the ISP
+#   MODE='router'  only the router; also the ISP's queries on $UP are dropped
+#   (backup and router need kmod-nft-bridge for the filter)
 MODE='${Q.mode}'
 BR='${br}'
 VID='${vid}'
@@ -180,16 +183,22 @@ if [ -n "$OTHERS" ]; then
 	[ "$F" = "$FO" ] || F="$FO others"
 fi
 
-if [ "$MODE" = router ]; then
-	# set once (every interface going up runs this): kept, so its counter goes on
-	if [ "$1" = apply ] || ! nft list table bridge isp_tester >/dev/null 2>&1; then
-		nft -f - <<EOF || { F="$F filter"; E="$E; filter: nft -f failed"; }
-table bridge isp_tester
-delete table bridge isp_tester
-table bridge isp_tester {
+# the router's own queries kept from the ISP (both modes); in mode router
+# also the ISP's dropped as they come in
+ISPQ=
+[ "$MODE" = router ] && ISPQ=$(cat <<EOF
 	chain isp_queries {
 		type filter hook prerouting priority -300; policy accept;
 ${rules}	}
+EOF
+)
+# set once (every interface going up runs this): kept, so its counters go on
+if [ "$1" = apply ] || ! nft list table bridge isp_tester >/dev/null 2>&1; then
+	nft -f - <<EOF || { F="$F filter"; E="$E; filter: nft -f failed"; }
+table bridge isp_tester
+delete table bridge isp_tester
+table bridge isp_tester {
+$ISPQ
 	chain own_queries_out {
 		type filter hook output priority -300; policy accept;
 ${own('out')}	}
@@ -198,9 +207,6 @@ ${own('out')}	}
 ${own('post')}	}
 }
 EOF
-	fi
-else
-	nft delete table bridge isp_tester 2>/dev/null
 fi
 if [ -n "$F" ]; then
 	logger -t iptv-querier "IGMP querier of VLAN $VID on $BR ($MODE): failed:$F (ip-full, kmod-nft-bridge installed?)"
@@ -236,7 +242,7 @@ if (index(split(su, '\n'), SCRIPT) < 0)
 /* ---- in effect now, not at the next reboot. Also when the filter should be
  * there and is not (kmod-nft-bridge installed after the setting was saved):
  * the script sets it only when an interface comes up */
-let nft_missing = Q.mode == 'router' && sh('nft list table bridge isp_tester').code != 0;
+let nft_missing = (Q.mode == 'router' || Q.mode == 'backup') && sh('nft list table bridge isp_tester').code != 0;
 if (changed || force || nft_missing) {
 	if (Q.mode == 'off') {
 		/* the ISP alone from now on: the router's querier and the filter go */
