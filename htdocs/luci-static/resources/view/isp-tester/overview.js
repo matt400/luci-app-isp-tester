@@ -73,19 +73,6 @@ var callMaint = rpc.declare({
 	expect: { '': {} }
 });
 
-var callVlanScan = rpc.declare({
-	object: 'luci.isp_tester',
-	method: 'vlan_scan',
-	params: [ 'device', 'seconds' ],
-	expect: { '': {} }
-});
-
-var callVlanScanStatus = rpc.declare({
-	object: 'luci.isp_tester',
-	method: 'vlan_scan_status',
-	expect: { '': {} }
-});
-
 var callSetEnabled = rpc.declare({
 	object: 'luci.isp_tester',
 	method: 'set_enabled',
@@ -117,8 +104,13 @@ var CSS = [
 	'.ispt-card h3 .chip{margin-left:auto;font-size:.75em;padding:.15em .6em;border-radius:1em;color:#fff}',
 	/* cards: status and the key numbers first, details below (folded) */
 	'.ispt-card{display:flex;flex-direction:column;line-height:1.45}',
-	'.ispt-kv{display:grid;grid-template-columns:minmax(7.5em,max-content) 1fr;gap:.35em 1em;font-size:.93em;align-items:baseline}',
-	'.ispt-kv .k{opacity:.65}',
+	/* one label and one value per row, a thin line between rows (easier to
+	 * follow a row across); labels at 75 %: still over 4.5:1 contrast */
+	'.ispt-kv{display:grid;grid-template-columns:minmax(8em,13em) 1fr;column-gap:1em;font-size:.93em;align-items:baseline}',
+	'.ispt-kv>span{padding:.32em 0;border-bottom:1px solid rgba(128,128,128,.13)}',
+	'.ispt-kv>span:nth-last-child(-n+2){border-bottom:0}',
+	'.ispt-kv .k{opacity:.75}',
+	'.ispt-subv{display:block;font-size:.9em;opacity:.75;margin-top:.1em}',
 	'.ispt-kv>span:nth-child(2n){overflow-wrap:anywhere}',
 	'.ispt-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(5.6em,1fr));gap:.5em;margin:.1em 0 .8em 0}',
 	'.ispt-kpi{border-radius:6px;padding:.4em .6em;background:rgba(128,128,128,.08);border-top:3px solid transparent;min-width:0}',
@@ -126,7 +118,7 @@ var CSS = [
 	'.ispt-kpi .l{font-size:.75em;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
 	'.ispt-kpi .v{font-size:1.3em;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.25;white-space:nowrap}',
 	'.ispt-kpi .u{font-size:.65em;font-weight:normal;opacity:.7;margin-left:.2em}',
-	'.ispt-sec{font-size:.8em;font-weight:600;opacity:.6;margin:.9em 0 .35em 0;padding-top:.5em;border-top:1px solid rgba(128,128,128,.18)}',
+	'.ispt-sec{font-size:.85em;font-weight:600;opacity:.85;margin:1em 0 .3em 0;padding-top:.55em;border-top:1px solid rgba(128,128,128,.25);text-transform:uppercase;letter-spacing:.03em}',
 	'.ispt-more{margin-top:.6em}',
 	'.ispt-more>summary{cursor:pointer;font-size:.9em;opacity:.8;padding:.2em 0;user-select:none}',
 	'.ispt-more>summary:hover{opacity:1}',
@@ -171,7 +163,7 @@ var CSS = [
 	'.ispt-tl .when{white-space:nowrap;opacity:.8;font-size:.92em}',
 	'.ispt-tl .area{white-space:nowrap;font-size:.85em;opacity:.75}',
 	'.ispt-actions{display:flex;gap:.5em;flex-wrap:wrap;margin:1em 0}',
-	'.ispt-muted{opacity:.6}',
+	'.ispt-muted{opacity:.75}',
 	'.ispt-hours{display:flex;align-items:flex-end;gap:2px;height:90px;margin:.4em 0 .2em 0}',
 	'.ispt-hours div{flex:1;background:#d4774a;min-height:1px;border-radius:2px 2px 0 0}',
 	'.ispt-hours div.zero{background:rgba(128,128,128,.2)}',
@@ -180,7 +172,34 @@ var CSS = [
 	'.ispt-markbtn{font-weight:bold}',
 	'.ispt-choices{display:flex;flex-wrap:wrap;gap:.5em;margin:.6em 0}',
 	'.ispt-groups{font-family:monospace;font-size:.9em}',
-	'.ispt-warn-text{color:#d64541;font-weight:bold}',
+	/* darker red: #d64541 on white was 4.4:1, under the 4.5:1 of WCAG AA */
+	'.ispt-warn-text{color:#b3261e;font-weight:600}',
+	'[data-darkmode="true"] .ispt-warn-text{color:#ff8a80}',
+	/* a hint with a fix: a box with an icon and a title, the text in the normal
+	 * colour (red is kept for faults; long red text is hard to read) */
+	'.ispt-note{display:flex;gap:.65em;align-items:flex-start;margin:.7em 0;padding:.6em .8em;border-radius:6px;border:1px solid;border-left-width:5px;font-size:.92em;line-height:1.5}',
+	'.ispt-note.warn{background:rgba(224,161,0,.10);border-color:rgba(224,161,0,.6)}',
+	'.ispt-note.fail{background:rgba(214,69,65,.08);border-color:rgba(214,69,65,.55)}',
+	'.ispt-note.info{background:rgba(59,130,196,.08);border-color:rgba(59,130,196,.5)}',
+	'.ispt-note .ispt-dot{margin-top:.2em;width:1.1em;height:1.1em}',
+	'.ispt-note .t{display:block;font-weight:600}',
+	'.ispt-note .fix{display:block;margin-top:.3em}',
+	'.ispt-path{font-weight:600;white-space:nowrap}',
+	/* channels and ports as tags; a small table for lists of devices */
+	'.ispt-tags{display:flex;flex-wrap:wrap;gap:.3em}',
+	'.ispt-ch{display:inline-block;padding:.05em .5em;border-radius:4px;background:rgba(128,128,128,.12);font-size:.92em;white-space:nowrap}',
+	'.ispt-ch .ip{font-family:monospace;font-size:.92em;opacity:.75;margin-left:.3em}',
+	'.ispt-port{display:inline-block;padding:0 .45em;border-radius:4px;border:1px solid rgba(128,128,128,.35);font-family:monospace;font-size:.92em;white-space:nowrap}',
+	'.ispt-dtab{width:100%;border-collapse:collapse;font-size:.92em;margin:.2em 0 .3em 0}',
+	'.ispt-dtab th{text-align:left;font-weight:normal;opacity:.75;font-size:.9em;padding:.25em .4em;border-bottom:1px solid rgba(128,128,128,.25);white-space:nowrap}',
+	'.ispt-dtab td{padding:.4em .4em;border-bottom:1px solid rgba(128,128,128,.13);vertical-align:top}',
+	'.ispt-dtab tr:last-child td{border-bottom:0}',
+	'.ispt-dtab .mac{font-family:monospace;font-size:.92em}',
+	/* counters side by side: in time | late | none */
+	'.ispt-stats{display:inline-flex;flex-wrap:wrap;gap:.3em}',
+	'.ispt-stat{padding:.05em .5em;border-radius:4px;background:rgba(128,128,128,.12);white-space:nowrap}',
+	'.ispt-stat b{font-variant-numeric:tabular-nums;margin-left:.25em}',
+	'.ispt-stat.bad{background:rgba(214,69,65,.14)}',
 	'.ispt-host{display:inline-block;font-size:.8em;padding:0 .45em;margin-right:.35em;border-radius:1em;background:rgba(59,111,192,.18);white-space:nowrap}',
 	'.ispt-bg-maint{background:rgba(59,130,196,.12);border-color:rgba(59,130,196,.5)}',
 	'.ispt-tl tr.maint td{opacity:.55}',
@@ -567,68 +586,6 @@ function fmtKB(kb) {
 	return kb == null ? '–' : (kb >= 1024 ? _('%s MB').format(num(kb / 1024, 1)) : _('%s kB').format(num(kb)));
 }
 
-/* ---- VLAN scan result */
-function vlanName(v) {
-	if (v.vid == null) return _('no tag');
-	var n = v.vid === 0 ? _('0 (priority tag only)') : String(v.vid);
-	return v.inner != null ? _('%s, inner %d (QinQ)').format(n, v.inner) : n;
-}
-
-/* what the VLAN carries, and what it probably is for */
-function vlanKinds(v) {
-	var k = [];
-	if (v.iptv) k.push(_('multicast streams (%d)').format(v.iptv));
-	if (v.igmp) k.push(_('IGMP (%d)').format(v.igmp));
-	if (v.dhcp) k.push(_('DHCP (%d)').format(v.dhcp));
-	if (v.pppoe) k.push(_('PPPoE (%d)').format(v.pppoe));
-	if (v.ipv4) k.push(_('IPv4 (%d)').format(v.ipv4));
-	if (v.ipv6) k.push(_('IPv6 (%d)').format(v.ipv6));
-	if (v.arp) k.push(_('ARP (%d)').format(v.arp));
-	if (v.other) k.push(_('other (%d)').format(v.other));
-	return k.join(', ');
-}
-
-function vlanGuess(v) {
-	if (v.iptv >= 50 || (v.iptv && v.igmp)) return _('IPTV');
-	if (v.pppoe) return _('Internet (PPPoE)');
-	if (v.ipv4 + v.ipv6 > v.bcast + v.mcast + 20) return _('Internet or other unicast traffic');
-	if (v.igmp) return _('IPTV (only IGMP now)');
-	if (v.dhcp || v.arp) return _('little traffic: management / VoIP / unused?');
-	return '–';
-}
-
-function vlanTable(r) {
-	var sc = r.scan, secs = sc.seconds || r.seconds || 1, rows = [];
-	rows.push(E('tr', { 'class': 'tr table-titles' }, [
-		E('th', { 'class': 'th' }, _('VLAN')),
-		E('th', { 'class': 'th' }, _('Frames')),
-		E('th', { 'class': 'th' }, _('Data')),
-		E('th', { 'class': 'th' }, _('Average')),
-		E('th', { 'class': 'th' }, _('Carries (frames)')),
-		E('th', { 'class': 'th' }, _('Probably'))
-	]));
-	(sc.vlans || []).forEach(function(v) {
-		rows.push(E('tr', { 'class': 'tr' }, [
-			E('td', { 'class': 'td', 'style': 'font-weight:bold' }, vlanName(v)),
-			E('td', { 'class': 'td' }, num(v.frames)),
-			E('td', { 'class': 'td' }, fmtKB(v.bytes / 1024)),
-			E('td', { 'class': 'td' }, fmtRate(v.bytes * 8 / 1000 / secs)),
-			E('td', { 'class': 'td' }, vlanKinds(v)),
-			E('td', { 'class': 'td' }, vlanGuess(v))
-		]));
-	});
-	var notes = [ _('Port %s, %s, listened for %s s.').format(sc.dev || r.dev, fmtTime(r.ts), num(secs, 1)) ];
-	if (!(sc.vlans || []).length) notes.push(_('Nothing arrived – is the cable plugged in and the link up?'));
-	if (!sc.promisc) notes.push(_('The port could not be put in promiscuous mode: VLANs not set up on the router may be missing.'));
-	if (sc.over) notes.push(_('%d frames of further VLANs were not listed.').format(sc.over));
-	if (sc.drops) notes.push(_('%d frames were missed (router busy): the counts are a little low.').format(sc.drops));
-	notes.push(_('Some switch chips drop VLANs that are not set up on the router before they can be seen; a VLAN missing here may still be sent by the ISP.'));
-	return E('div', {}, [
-		E('table', { 'class': 'table' }, rows),
-		E('div', { 'class': 'ispt-muted', 'style': 'font-size:.85em;margin-top:.4em' }, notes.join(' '))
-	]);
-}
-
 /* what the tester itself uses: proof that it does not load the router */
 function selfTitle(s) {
 	var t = _('Share of the router\'s whole CPU (%d cores) used by the tester:').format(s.ncpu || 1) + '\n' +
@@ -760,16 +717,63 @@ function chLabel(t, grp) {
 	return n ? '%s (%s)'.format(n, grp) : grp;
 }
 
-/* "lan1: TVP 1 (239.0.0.1), 239.0.0.2 · lan2: …" – one entry per decoder port */
-function groupsByPort(mdb, t) {
+/* ---- building blocks of the card details */
+
+/* a label of a details row */
+function kk(label, title) {
+	return E('span', { 'class': 'k', 'title': title || null }, label);
+}
+
+/* a value: the main text, then lines of detail under it (smaller) */
+function vv(main, subs, cls) {
+	var out = [ main ];
+	(subs || []).forEach(function(x) { if (x != null && x !== '') out.push(E('span', { 'class': 'ispt-subv' }, x)); });
+	return E('span', { 'class': cls || null }, out);
+}
+
+/* a hint with a fix (title, what it means, how to fix it) */
+function note(level, title, text, fix) {
+	return E('div', { 'class': 'ispt-note ' + level, 'role': level === 'info' ? 'note' : 'alert' }, [
+		dot(level),
+		E('div', {}, [ E('span', { 'class': 't' }, title), text,
+			fix ? E('span', { 'class': 'fix' }, fix) : '' ])
+	]);
+}
+
+/* a channel as a tag: its name, then the group (the group alone when it has no name) */
+function chTag(t, grp) {
+	var n = chName(t, grp);
+	return E('span', { 'class': 'ispt-ch', 'title': grp }, n ? [ n, E('span', { 'class': 'ip' }, grp) ] : grp);
+}
+
+function chTags(t, groups) {
+	return E('span', { 'class': 'ispt-tags' }, groups.map(function(g) { return chTag(t, g); }));
+}
+
+function portTag(p) {
+	return E('span', { 'class': 'ispt-port' }, p);
+}
+
+/* a small table for the details: header texts, rows of cells */
+function dtab(head, rows) {
+	return E('table', { 'class': 'ispt-dtab' }, [
+		E('tr', {}, head.map(function(h) { return E('th', {}, h); }))
+	].concat(rows.map(function(r) { return E('tr', {}, r.map(function(c) { return E('td', {}, c); })); })));
+}
+
+/* "since 21:18 (2 min 15 s)": the clock time and how long */
+function sinceText(ts) {
+	return _('since %s (%s)').format(fmtWhen(ts), fmtDur(rnow() - ts));
+}
+
+/* [ [ 'lan1', [ groups ] ], … ]: the groups of each decoder port, by port name */
+function groupsByPort(mdb) {
 	var by = {}, order = [];
 	mdb.forEach(function(m) {
 		if (!by[m.port]) { by[m.port] = []; order.push(m.port); }
 		if (by[m.port].indexOf(m.grp) < 0) by[m.port].push(m.grp);
 	});
-	return order.sort().map(function(p) {
-		return p + ': ' + by[p].map(function(g) { return chLabel(t, g); }).join(', ');
-	}).join(' · ');
+	return order.sort().map(function(p) { return [ p, by[p] ]; });
 }
 
 /* the one channel being watched now: its name, or "unknown" when the
@@ -1497,10 +1501,15 @@ return view.extend({
 				w.source.type === 'unixsock' ? _('collectd (live)')
 				: w.source.type === 'rrd' ? _('collectd RRD files (delayed; enable the UnixSock plugin for live values)')
 				: _('none')));
-		if (w.ping_coarse)
-			conn.push(E('span', { 'class': 'k' }, _('Ping rate')), E('span', { 'class': 'ispt-warn-text' },
-				_('1 ping every %s: loss is only 0 or 100 %%, no jitter, one lost ping looks like a 30 s outage. Set the interval of the Ping plugin to 1 s (Statistics → Setup → Network plugins → Ping).')
-					.format(fmtDur(w.ping_coarse.read_s || 30))));
+		/* a setup hint, not a fault: a box with the fix, by the ping table */
+		var coarse = '';
+		if (w.ping_coarse) {
+			var every = fmtDur(w.ping_coarse.read_s || 30);
+			coarse = note('warn', _('Ping only every %s – too rarely for reliable results').format(every),
+				_('Loss can only show 0 or 100 %%, jitter is not measured, and one lost ping looks like an outage of %s.').format(every),
+				[ _('How to fix:') + ' ', _('set the interval of the Ping plugin to 1 s in'), ' ',
+					E('span', { 'class': 'ispt-path' }, _('Statistics → Setup → Network plugins → Ping')), '.' ]);
+		}
 		var head = [];
 		if (w.session) {
 			var ss = w.session;
@@ -1511,48 +1520,51 @@ return view.extend({
 		}
 		var v6kv = [], dnskv = [], linekv = [];
 		if (w.v6) {
-			var v6 = w.v6, v6t = [];
-			if (!v6.found) v6t.push(_('no DHCPv6 interface (wan6)'));
-			else if (!v6.up) v6t.push(E('span', { 'class': v6.pd_seen ? 'ispt-warn-text' : '' }, _('%s down').format(v6.iface)));
+			var v6 = w.v6;
+			if (!v6.found)
+				v6kv.push(kk(_('State')), E('span', { 'class': 'ispt-muted' }, _('no DHCPv6 interface (wan6)')));
+			else if (!v6.up)
+				v6kv.push(kk(_('State')), E('span', { 'class': v6.pd_seen ? 'ispt-warn-text' : '' }, _('%s down').format(v6.iface)));
 			else {
-				v6t.push(v6.prefixes && v6.prefixes.length ? _('prefix %s').format(v6.prefixes.join(', '))
-					: E('span', { 'class': v6.pd_seen ? 'ispt-warn-text' : '' }, v6.pd_seen ? _('prefix lost') : _('no prefix from the ISP')));
-				v6t.push(v6.route ? _('RA OK') : E('span', { 'class': v6.route_seen ? 'ispt-warn-text' : '' }, _('no default route')));
+				v6kv.push(kk(_('Prefix')), v6.prefixes && v6.prefixes.length ? E('span', {}, v6.prefixes.join(', '))
+					: E('span', { 'class': v6.pd_seen ? 'ispt-warn-text' : 'ispt-muted' }, v6.pd_seen ? _('prefix lost') : _('no prefix from the ISP')));
+				v6kv.push(kk(_('Default route')), v6.route ? E('span', {}, _('RA OK'))
+					: E('span', { 'class': v6.route_seen ? 'ispt-warn-text' : 'ispt-muted' }, _('no default route')));
 			}
 			if (v6.targets)
-				v6t.push(E('span', { 'class': v6.down ? 'ispt-warn-text' : '' }, _('ping %d/%d').format(v6.targets_ok, v6.targets)));
+				v6kv.push(kk(_('Ping')), E('span', { 'class': v6.down ? 'ispt-warn-text' : '' }, _('%d of %d answer').format(v6.targets_ok, v6.targets)));
 			else if (v6.found && v6.up)
-				v6t.push(E('span', { 'class': 'ispt-muted', 'title': _('Add an IPv6 host (e.g. 2606:4700:4700::1111) to the collectd Ping plugin') }, _('no IPv6 ping target')));
-			var v6p = [];
-			v6t.forEach(function(x, i) { if (i) v6p.push(' · '); v6p.push(x); });
-			v6kv.push(E('span', { 'class': 'k' }, 'IPv6'), E('span', {}, v6p));
+				v6kv.push(kk(_('Ping')), E('span', { 'class': 'ispt-muted', 'title': _('Add an IPv6 host (e.g. 2606:4700:4700::1111) to the collectd Ping plugin') }, _('no IPv6 ping target')));
 		}
 		if (w.dns) {
-			var dn = w.dns, dl = dn.last || {}, dt = [];
-			if (dn.err) dt.push(E('span', { 'class': 'ispt-muted' }, _('no statistics from dnsmasq (ubus)')));
+			var dn = w.dns, dl = dn.last || {}, dsub = [];
+			if (dn.err)
+				dnskv.push(kk(_('Statistics'), _('DNS of the router, from dnsmasq\'s own statistics')), E('span', { 'class': 'ispt-muted' }, _('no statistics from dnsmasq (ubus)')));
 			else {
-				dt.push(_('%s queries/min').format(num(dl.q || 0)));
-				if (dl.q) dt.push(_('%d%% from the cache').format(Math.round(dl.local * 100 / dl.q)));
-				if (dn.unans) dt.push(E('span', { 'class': dn.bad ? 'ispt-warn-text' : '' }, _('%d%% unanswered').format(dl.pct || 0)));
+				dnskv.push(kk(_('Queries'), _('DNS of the router, from dnsmasq\'s own statistics')), vv(_('%s queries/min').format(num(dl.q || 0)),
+					[ dl.q ? _('%d%% from the cache').format(Math.round(dl.local * 100 / dl.q)) : '' ]));
+				if (dn.unans)
+					dnskv.push(kk(_('Unanswered')), E('span', { 'class': dn.bad ? 'ispt-warn-text' : '' }, _('%d%% unanswered').format(dl.pct || 0)));
 			}
 			(dn.servers || []).forEach(function(x) {
-				var d = x.d || {};
-				dt.push(E('span', { 'class': x.bad ? 'ispt-warn-text' : '', 'title': _('Since the previous statistics: %d sent, %d retried, %d failed').format(d.sent || 0, d.retried || 0, d.failed || 0) },
-					x.server + (x.lat != null ? ' ' + num(x.lat) + ' ms' : '') + (d.sent ? ' ' + _('%d%% bad').format(Math.round((d.bad || 0) * 100 / d.sent)) : '')));
+				var d = x.d || {}, bits = [];
+				if (x.lat != null) bits.push(num(x.lat) + ' ms');
+				if (d.sent) bits.push(_('%d%% bad').format(Math.round((d.bad || 0) * 100 / d.sent)));
+				dnskv.push(kk(_('Server %s').format(x.server)), E('span', { 'class': x.bad ? 'ispt-warn-text' : '',
+					'title': _('Since the previous statistics: %d sent, %d retried, %d failed').format(d.sent || 0, d.retried || 0, d.failed || 0) }, bits.join(' · ') || '–'));
 			});
 			/* only the WAN's servers are judged (entered there, else the ISP's) */
 			if (dn.only && !dn.logqueries && !dn.err && !(dn.servers || []).length)
-				dt.push(E('span', { 'class': 'ispt-muted' }, dn.only.length
+				dsub.push(dn.only.length
 					? _('WAN servers %s: no statistics yet').format(dn.only.join(', '))
-					: _('the WAN has no DNS servers (none entered, none from the ISP)')));
+					: _('the WAN has no DNS servers (none entered, none from the ISP)'));
 			else if (dn.only && dn.servers && dn.servers.length)
-				dt.push(E('span', { 'class': 'ispt-muted' }, dn.only_src === 'wan' ? _('servers entered on the WAN') : _('servers from the ISP')));
+				dsub.push(dn.only_src === 'wan' ? _('servers entered on the WAN') : _('servers from the ISP'));
 			if (dn.logqueries && !dn.err)
-				dt.push(E('span', { 'class': 'ispt-muted', 'title': _('dnsmasq logs every query, so it is not asked for its per-server statistics (it would also write its whole cache to the log).') },
+				dsub.push(E('span', { 'title': _('dnsmasq logs every query, so it is not asked for its per-server statistics (it would also write its whole cache to the log).') },
 					_('no per-server statistics')));
-			var dp = [];
-			dt.forEach(function(x, i) { if (i) dp.push(' · '); dp.push(x); });
-			dnskv.push(E('span', { 'class': 'k', 'title': _('DNS of the router, from dnsmasq\'s own statistics') }, _('DNS')), E('span', {}, dp));
+			if (dsub.length)
+				dnskv.push(kk(_('Servers')), E('span', { 'class': 'ispt-muted' }, dsub.map(function(x, i) { return i ? [ ' · ', x ] : x; })));
 		}
 		if (w.bloat) {
 			var b = w.bloat;
@@ -1585,6 +1597,7 @@ return view.extend({
 				E('tr', {}, [ E('th', {}, _('Target')), E('th', { 'class': 'n' }, _('Loss')), E('th', { 'class': 'n' }, _('Ping')),
 					E('th', { 'class': 'n', 'title': _('Standard deviation of the ping time (collectd)') }, _('Jitter')) ])
 			].concat(rows.length ? rows : [ E('tr', {}, E('td', { colspan: 4, 'class': 'ispt-muted' }, _('Waiting for ping results…'))) ])),
+			coarse,
 			this.details('wan', head, [
 				[ _('Connection'), conn ], [ 'IPv6', v6kv ], [ 'DNS', dnskv ], [ _('Line'), linekv ]
 			])
@@ -1602,14 +1615,16 @@ return view.extend({
 			idle: _('No stream (decoder off?)')
 		}[t.state] || t.state;
 
-		var v = t.vlan;
-		var where = v ? [
-			E('span', { 'class': 'k' }, _('Measured on')), E('span', {}, _('VLAN %d on %s').format(v.id, v.bridge || '?')),
-			E('span', { 'class': 'k' }, _('Ports')), E('span', {}, (v.upstream ? v.upstream + ' (' + _('ISP') + ') → ' : '') +
-				(v.ports || []).filter(function(p) { return p !== v.upstream; }).join(', '))
-		] : [
-			E('span', { 'class': 'k' }, _('Device')), E('span', {}, '%s (%s)'.format(t.device, t.direction === 'tx' ? _('outgoing') : _('incoming')))
-		];
+		var v = t.vlan, where;
+		if (v) {
+			var home = (v.ports || []).filter(function(p) { return p !== v.upstream; }).sort();
+			where = [ kk(_('VLAN')), E('span', {}, String(v.id)), kk(_('Bridge')), E('span', {}, v.bridge || '?') ];
+			if (v.upstream)
+				where.push(kk(_('Port towards the ISP')), E('span', {}, portTag(v.upstream)));
+			where.push(kk(_('Ports in the home')), E('span', { 'class': 'ispt-tags' }, home.length ? home.map(portTag) : '–'));
+		}
+		else
+			where = [ kk(_('Device')), E('span', {}, '%s (%s)'.format(t.device, t.direction === 'tx' ? _('outgoing') : _('incoming'))) ];
 
 		/* the key numbers: state, bitrate now and usually, packets */
 		var stLvl = t.state === 'stalled' ? 'fail' : t.state === 'playing' ? 'ok' : 'unknown';
@@ -1626,40 +1641,49 @@ return view.extend({
 			E('span', { 'class': 'k' }, _('State')), E('span', { 'class': t.state === 'stalled' ? 'ispt-warn-text' : '' },
 				stateText + ' · ' + _('for %s').format(fmtDur(rnow() - t.since)))
 		];
-		var kv = [], decs = [], igmp = [];
+		var kv = [], igmp = [], qry = [];
 
 		var wv = watching(t);
 		if (wv)
 			head.push(E('span', { 'class': 'k' }, _('Watching')), E('span', {}, wv));
 
-		/* decoders found in the bridge MAC table of the IPTV VLAN */
-		(t.decoders || []).forEach(function(x) {
-			decs.push(E('span', { 'class': 'k' }, _('Decoder %s').format(x.label || x.mac)), E('span', { 'class': (x.present || x.off) ? '' : 'ispt-warn-text' },
-				(x.present && !x.off)
-					? [ dot(x.quiet ? 'warn' : 'ok'), _('on %s, for %s').format(x.port, fmtDur(rnow() - x.since)) +
-						(x.quiet ? ' · ' + _('silent for %s').format(fmtDur(rnow() - x.active)) : '') +
-						/* its own IGMP reports (isp-tester-tsmon): told apart from another decoder on the same port */
-						((x.groups || []).length ? ' · ' + (x.igmp ? _('reports %s') : _('channels on its port: %s')).format(
-							x.groups.map(function(g) { return chLabel(t, g); }).join(', ')) : '') ]
-					: [ dot(x.off ? 'unknown' : 'fail'), (x.off ? _('off / unplugged since %s') : _('not visible for %s')).format(
-						/* with the day when it is not today (off since last night showed only "22:15") */
-						x.off ? fmtWhen(x.since) : fmtDur(rnow() - x.since)) + ' (' + x.port + ')' ]));
+		/* decoders found in the bridge MAC table of the IPTV VLAN: one row each */
+		var decBad = false;
+		var decRows = (t.decoders || []).map(function(x) {
+			var on = x.present && !x.off;
+			if (!on && !x.off) decBad = true;
+			if (on && x.quiet) decBad = true;
+			var state = on
+				? vv(_('since %s').format(fmtWhen(x.since)), [ fmtDur(rnow() - x.since) ].concat(x.quiet ? [ E('span', { 'class': 'ispt-warn-text' }, _('silent for %s').format(fmtDur(rnow() - x.active))) ] : []))
+				: E('span', { 'class': x.off ? 'ispt-muted' : 'ispt-warn-text' },
+					/* with the day when it is not today (off since last night showed only "22:15") */
+					x.off ? _('off / unplugged since %s').format(fmtWhen(x.since)) : _('not visible for %s').format(fmtDur(rnow() - x.since)));
+			/* its own IGMP reports (isp-tester-tsmon): told apart from another decoder on the same port */
+			var g = x.groups || [];
+			var chans = g.length ? vv(chTags(t, g), x.igmp ? [] : [ _('all channels on its port') ]) : E('span', { 'class': 'ispt-muted' }, '–');
+			return [
+				E('span', { 'style': 'white-space:nowrap' }, [ dot(on ? (x.quiet ? 'warn' : 'ok') : (x.off ? 'unknown' : 'fail')), E('span', { 'class': x.label ? '' : 'mac' }, x.label || x.mac) ]),
+				portTag(x.port), state, chans
+			];
 		});
+		var decs = decRows.length ? { node: dtab([ _('Decoder'), _('Port'), _('Visible'), _('Channels it asks for') ], decRows), alert: decBad } : null;
 
 		/* the decoders' DHCP lease from the operator */
-		(t.dhcp || []).forEach(function(x) {
-			var bits = [ x.ip || '–' ];
-			if (x.lease) bits.push(_('lease %s').format(fmtDur(x.lease)));
-			if (x.last_ack) bits.push(_('renewed %s ago').format(fmtDur(rnow() - x.last_ack)));
-			bits.push(_('%d renewals').format(x.renew));
+		var dhcpBad = false;
+		var dhcpRows = (t.dhcp || []).map(function(x) {
 			var bad = [];
 			if (x.changes) bad.push(_('IP changed %d×').format(x.changes));
 			if (x.naks) bad.push(_('refused %d×').format(x.naks));
 			if (x.expired) bad.push(_('lease expired'));
-			decs.push(E('span', { 'class': 'k', 'title': _('Seen from the operator\'s DHCP replies (%s)').format(x.via === 'dnsmasq' ? 'dnsmasq' : _('in the IPTV VLAN')) },
-				_('DHCP %s').format(x.label || x.mac)),
-				E('span', { 'class': bad.length ? 'ispt-warn-text' : '' }, bits.join(' · ') + (bad.length ? ' · ' + bad.join(' · ') : '')));
+			if (bad.length) dhcpBad = true;
+			return [
+				E('span', { 'class': x.label ? '' : 'mac', 'title': _('Seen from the operator\'s DHCP replies (%s)').format(x.via === 'dnsmasq' ? 'dnsmasq' : _('in the IPTV VLAN')) }, x.label || x.mac),
+				x.ip || '–',
+				vv(x.lease ? fmtDur(x.lease) : '–', [ x.last_ack ? _('renewed %s ago').format(fmtDur(rnow() - x.last_ack)) : '', _('%d renewals').format(x.renew) ]),
+				bad.length ? E('span', { 'class': 'ispt-warn-text' }, bad.join(', ')) : E('span', { 'class': 'ispt-muted' }, _('none'))
+			];
 		});
+		var dhcp = dhcpRows.length ? { node: dtab([ _('Decoder'), _('IP address'), _('Lease'), _('Problems') ], dhcpRows), alert: dhcpBad } : null;
 
 		if (t.quality) {
 			var q = t.quality, qe = {
@@ -1678,16 +1702,15 @@ return view.extend({
 			else
 				qv = q.last.groups.map(function(g) {
 					var bad = g.cc + g.tei;
-					return E('div', {}, [ dot(g.lvl === 'err' ? 'fail' : g.lvl), ' ', chLabel(t, g.grp), ': ',
-						bad ? _('%d lost-packet gaps (~%d packets) in the last minute').format(bad, g.lost) : _('no errors in the last minute'),
-						g.gap >= 100 ? ' · ' + _('longest pause %d ms').format(g.gap) : '',
-						g.total ? ' · ' + _('%d since the channel started').format(g.total) : '' ]);
+					return E('div', {}, [ dot(g.lvl === 'err' ? 'fail' : g.lvl), chTag(t, g.grp), ' ',
+						vv(bad ? _('%d lost-packet gaps (~%d packets) in the last minute').format(bad, g.lost) : _('no errors in the last minute'), [
+							g.gap >= 100 ? _('longest pause %d ms').format(g.gap) : '',
+							g.total ? _('%d since the channel started').format(g.total) : '' ]) ]);
 				});
 
 			head.push(E('span', { 'class': 'k' }, _('Picture quality')), E('span', {}, qv));
 			if (q.running && q.since && !qe)
-				kv.push(E('span', { 'class': 'k' }, _('Measuring')),
-					E('span', {}, _('continuously, every packet, for %s').format(fmtDur(rnow() - q.since))));
+				kv.push(kk(_('Measuring')), vv(_('continuously, every packet'), [ sinceText(q.since) ]));
 			if (q.drop_ts && rnow() - q.drop_ts < 600)
 				kv.push(E('span', { 'class': 'k' }, _('Not counted')),
 					E('span', {}, [ dot('warn'), ' ', _('%d packets the router was too busy to count (last %s ago) – errors at that time are not logged').format(q.dropped, fmtDur(rnow() - q.drop_ts)) ]));
@@ -1697,27 +1720,25 @@ return view.extend({
 		}
 
 		if (t.bridge) {
-			igmp.push(E('span', { 'class': 'k' }, t.bridge.per_vlan && t.vlan
-					? _('IGMP snooping (%s, VLAN %d)').format(t.bridge.name, t.vlan.id) : _('IGMP snooping (%s)').format(t.bridge.name)),
-				E('span', {}, t.bridge.snooping == null ? '–' : (t.bridge.snooping === '1' ? _('on') : _('off'))));
+			igmp.push(kk(_('IGMP snooping')), vv(t.bridge.snooping == null ? '–' : (t.bridge.snooping === '1' ? _('on') : _('off')),
+				[ t.bridge.per_vlan && t.vlan ? _('%s, VLAN %d').format(t.bridge.name, t.vlan.id) : t.bridge.name ]));
 			igmp.push(E('span', { 'class': 'k', 'title': _('Whether this router\'s own querier is switched on. It asks only while no other querier (the ISP) is elected.') }, _('Router\'s querier')),
 				E('span', {}, t.bridge.querier == null ? '–' : (t.bridge.querier === '1' ? _('on') : _('off'))));
 		}
 		var qr = t.querier;
 		if (qr && qr.who && qr.who !== 'off') {
-			var qwho, qlvl = 'ok';
+			var qwho, qlvl = 'ok', qaddr = qr.addr;
 			switch (qr.who) {
-			case 'isp':    qwho = _('the ISP') + (qr.addr ? ' · ' + qr.addr : '') + (qr.port ? ' (' + qr.port + ')' : ''); break;
-			case 'other':  qwho = _('another device') + ' · ' + (qr.addr || '?') + (qr.port ? ' (' + qr.port + ')' : ''); qlvl = 'warn'; break;
-			case 'router': qwho = _('this router'); break;
-			case 'wire':   qwho = _('an unelected querier') + ' · ' + (qr.addr || '0.0.0.0'); break;
-			default:       qwho = _('nobody – the channels will expire'); qlvl = 'fail';
+			case 'isp':    qwho = _('the ISP'); break;
+			case 'other':  qwho = _('another device'); qaddr = qaddr || '?'; qlvl = 'warn'; break;
+			case 'router': qwho = _('this router'); qaddr = null; break;
+			case 'wire':   qwho = _('an unelected querier'); qaddr = qaddr || '0.0.0.0'; break;
+			default:       qwho = _('nobody – the channels will expire'); qaddr = null; qlvl = 'fail';
 			}
 			if ((qr.reasons || []).some(function(r) { return r.c === 'querier_block_fail'; })) qlvl = 'warn';
-			var qrv = [ dot(qlvl), qwho ];
-			if (qr.since) qrv.push(' · ' + _('since %s').format(fmtWhen(qr.since)));
-			igmp.push(E('span', { 'class': 'k', 'title': _('Who sends the IGMP queries on the IPTV VLAN right now, as elected by the bridge. Every change is in the timeline.') }, _('Asks now')),
-				E('span', {}, qrv));
+			igmp.push(kk(_('Asks now'), _('Who sends the IGMP queries on the IPTV VLAN right now, as elected by the bridge. Every change is in the timeline.')),
+				vv([ dot(qlvl), qwho ], [ qaddr ? (qr.port ? _('%s on %s').format(qaddr, qr.port) : qaddr) : '', qr.since ? _('since %s').format(fmtWhen(qr.since)) : '' ],
+					qlvl === 'ok' ? '' : 'ispt-warn-text'));
 		}
 		/* also when nobody is known to ask, or snooping is off: exactly what a
 		 * script that did not work leaves behind - the line with "the bridge
@@ -1725,37 +1746,46 @@ return view.extend({
 		if (qr && qr.mode && qr.mode !== 'unmanaged') {
 			var modeTxt = { off: _('the ISP alone'), backup: _('the ISP, the router as a backup'), router: _('only the router') }[qr.mode] || qr.mode;
 			var bad = (qr.diff && qr.diff.length) || (qr.script && qr.script.err);
-			var mv = [ dot(bad ? 'warn' : 'ok'), _('set: %s').format(modeTxt) ];
-			if (qr.diff && qr.diff.length) mv.push(' · ' + _('the bridge differs (%s)').format(qr.diff.join(', ')));
-			if (qr.nft && qr.nft.ok) mv.push(' · ' + _('ISP queries blocked: %d').format(qr.nft.drops || 0) +
+			var msub = [];
+			if (qr.diff && qr.diff.length) msub.push(E('span', { 'class': 'ispt-warn-text' }, _('the bridge differs (%s)').format(qr.diff.join(', '))));
+			if (qr.nft && qr.nft.ok) msub.push(_('ISP queries blocked: %d').format(qr.nft.drops || 0) +
 				(qr.nft.last ? ' (' + _('last %s ago').format(fmtDur(rnow() - qr.nft.last)) + ')' : ''));
-			if (qr.nft && qr.nft.ok && qr.nft.out != null) mv.push(' · ' + _('own queries kept from the ISP: %d').format(qr.nft.out));
-			igmp.push(E('span', { 'class': 'k', 'title': _('Settings → IPTV → IGMP querier, kept in the system script /etc/hotplug.d/iface/99-iptv-querier.') }, _('Querier setup')), E('span', {}, mv));
+			if (qr.nft && qr.nft.ok && qr.nft.out != null) msub.push(_('own queries kept from the ISP: %d').format(qr.nft.out));
+			igmp.push(kk(_('Querier setup'), _('Settings → IPTV → IGMP querier, kept in the system script /etc/hotplug.d/iface/99-iptv-querier.')),
+				vv([ dot(bad ? 'warn' : 'ok'), modeTxt ], msub));
 		}
 
 		if (t.igmpq) {
-			var iq = t.igmpq, qs;
-			if (iq.gen > 0)
-				qs = [ dot(iq.silent ? 'fail' : 'ok'), _('last query %s ago').format(fmtDur(iq.age)) + ' · ' + _('every ~%s').format(fmtDur(iq.expected)) +
-					(iq.src ? ' · ' + iq.src : '') + (iq.ver ? ' (IGMPv' + iq.ver + ')' : '') + (iq.silent ? ' · ' + _('SILENT, memberships can expire') : '') ];
+			var iq = t.igmpq, qtip = _('General IGMP queries sent by the operator on the IPTV VLAN, seen by the router. Without them the memberships time out.');
+			if (iq.gen > 0) {
+				qry.push(kk(_('Last query'), qtip), vv([ dot(iq.silent ? 'fail' : 'ok'), _('%s ago').format(fmtDur(iq.age)) ],
+					iq.silent ? [ _('SILENT, memberships can expire') ] : [], iq.silent ? 'ispt-warn-text' : ''));
+				qry.push(kk(_('Interval')), E('span', {}, _('every ~%s').format(fmtDur(iq.expected))));
+				if (iq.src)
+					qry.push(kk(_('Sent by')), E('span', {}, iq.src + (iq.ver ? ' · IGMPv' + iq.ver : '')));
+			}
 			else
-				qs = [ dot(iq.never ? 'warn' : 'ok'), iq.never ? _('none seen in %s').format(fmtDur(iq.seen_for)) : _('waiting for the first query') ];
-			igmp.push(E('span', { 'class': 'k', 'title': _('General IGMP queries sent by the operator on the IPTV VLAN, seen by the router. Without them the memberships time out.') },
-				_('ISP IGMP queries')), E('span', {}, qs));
+				qry.push(kk(_('Last query'), qtip), vv([ dot(iq.never ? 'warn' : 'ok'), iq.never ? _('none seen in %s').format(fmtDur(iq.seen_for)) : _('waiting for the first query') ],
+					[], iq.never ? 'ispt-warn-text' : ''));
 			/* did a report for every playing channel go back to the ISP in time */
 			var a = iq.ans;
 			if (a && iq.ans_judged && (a.ok + a.late + a.miss) > 0)
-				igmp.push(E('span', { 'class': 'k', 'title': _('For every general query of the operator: did a report for each channel playing at that moment go out to the ISP within the query\'s response time? The router does not answer itself – it passes the query to the decoders and their reports back. Without answers the ISP stops the channel.') },
-					_('Answers to the ISP')), E('span', {}, [ dot(a.miss ? 'warn' : 'ok'),
-					_('in time %d, late %d, none %d').format(a.ok, a.late, a.miss) +
-					(a.lat_ms != null && (a.ok + a.late) ? ' · ' + _('last after %s, longest %s').format((a.lat_ms / 1000).toFixed(1) + ' s', (a.lat_max_ms / 1000).toFixed(1) + ' s') : '') ]));
+				qry.push(kk(_('Answers to the ISP'), _('For every general query of the operator: did a report for each channel playing at that moment go out to the ISP within the query\'s response time? The router does not answer itself – it passes the query to the decoders and their reports back. Without answers the ISP stops the channel.')),
+					vv([ dot(a.miss ? 'warn' : 'ok'), E('span', { 'class': 'ispt-stats' }, [
+						E('span', { 'class': 'ispt-stat' }, [ _('in time'), E('b', {}, num(a.ok)) ]),
+						E('span', { 'class': 'ispt-stat' + (a.late ? ' bad' : '') }, [ _('late'), E('b', {}, num(a.late)) ]),
+						E('span', { 'class': 'ispt-stat' + (a.miss ? ' bad ispt-warn-text' : '') }, [ _('none'), E('b', {}, num(a.miss)) ]) ]) ],
+					[ a.lat_ms != null && (a.ok + a.late) ? _('last after %s, longest %s').format(num(a.lat_ms / 1000, 1) + ' s', num(a.lat_max_ms / 1000, 1) + ' s') : '' ]));
 		}
 		if (t.bridge && t.bridge.membership_interval)
-			igmp.push(E('span', { 'class': 'k', 'title': _('Settings of this router\'s bridge, not what the operator sends – see "ISP IGMP queries".') }, _('IGMP timers')), E('span', {},
-				_('membership %d s, query %d s').format(t.bridge.membership_interval, t.bridge.query_interval || 0)));
+			igmp.push(kk(_('Membership timeout'), _('Settings of this router\'s bridge, not what the operator sends.')), E('span', {}, _('%d s').format(t.bridge.membership_interval)),
+				kk(_('Query interval'), _('Settings of this router\'s bridge, not what the operator sends.')), E('span', {}, _('%d s').format(t.bridge.query_interval || 0)));
+		/* channels on the bridge: one row per port */
+		var mdb = null;
 		if (t.bridge && t.bridge.mdb)
-			igmp.push(E('span', { 'class': 'k' }, _('Bridge groups')), E('span', { 'class': 'ispt-groups' },
-				t.bridge.mdb.length ? groupsByPort(t.bridge.mdb, t) : _('none')));
+			mdb = { node: t.bridge.mdb.length
+				? dtab([ _('Port'), _('Channels') ], groupsByPort(t.bridge.mdb).map(function(r) { return [ portTag(r[0]), chTags(t, r[1]) ]; }))
+				: E('div', { 'class': 'ispt-muted' }, _('none')) };
 		if (t.igmp) {
 			var ig = t.igmp;
 			if (!v || ig.proxy_seen) igmp.push(E('span', { 'class': 'k' }, _('Multicast proxy')), E('span', {},
@@ -1772,7 +1802,8 @@ return view.extend({
 			this.reasons(t.reasons),
 			kpis,
 			this.details('iptv', head, [
-				[ _('Where it is measured'), where ], [ _('Picture quality'), kv ], [ _('Decoders'), decs ], [ 'IGMP / multicast', igmp ]
+				[ _('Where it is measured'), where ], [ _('Picture quality'), kv ], [ _('Decoders'), decs ], [ _('DHCP of the decoders'), dhcp ],
+				[ _('IGMP snooping and querier'), igmp ], [ _('IGMP queries from the ISP'), qry ], [ _('Channels on the bridge'), mdb ]
 			])
 		]);
 	},
@@ -1880,8 +1911,15 @@ return view.extend({
 		var self = this, shown = head.slice(), more = [];
 		this.opened = this.opened || {};
 
+		var blocks = [];
 		sections.forEach(function(sec) {
 			var kv = sec[1], rest = [];
+			if (!kv) return;
+			/* a block (a table): kept open when it shows a problem */
+			if (!Array.isArray(kv)) {
+				(kv.alert ? blocks : more).push(E('div', { 'class': 'ispt-sec' }, sec[0]), kv.node);
+				return;
+			}
 			for (var i = 0; i + 1 < kv.length; i += 2) {
 				if (isAlert(kv[i + 1])) shown.push(kv[i], kv[i + 1]);
 				else rest.push(kv[i], kv[i + 1]);
@@ -1891,6 +1929,7 @@ return view.extend({
 
 		return E([], [
 			shown.length ? E('div', { 'class': 'ispt-kv', 'style': 'margin-top:.6em' }, shown) : '',
+			E([], blocks),
 			more.length ? E('details', {
 				'class': 'ispt-more',
 				'open': this.opened[key] ? '' : null,
@@ -2522,97 +2561,6 @@ return view.extend({
 		]);
 	},
 
-	/* ---- VLANs from the ISP: what arrives on the port towards it (tsmon -S).
-	 * Its own node, outside the 5 s redraw: the choice and result stay put */
-	renderVlans: function() {
-		var self = this;
-		this.vsNode = E('div', { 'class': 'cbi-section' });
-		this.vsPort = E('select', { 'class': 'cbi-input-select' });
-		this.vsSecs = E('select', { 'class': 'cbi-input-select' }, [ 5, 10, 20 ].map(function(n) {
-			return E('option', { 'value': n, 'selected': n === 10 ? '' : null }, _('%d s').format(n));
-		}));
-		this.vsBtn = E('button', { 'class': 'cbi-button cbi-button-action', 'click': function() { self.vlanScan(); } }, _('Scan'));
-		this.vsBody = E('div');
-		dom.content(this.vsNode, [
-			E('h3', {}, _('VLANs from the ISP')),
-			E('div', { 'class': 'ispt-muted', 'style': 'font-size:.9em' },
-				_('Listens on the port towards the ISP for a few seconds and lists every VLAN tag that arrives on it – also the ones not set up on the router – and what each one carries. Only reads: nothing is changed.')),
-			E('div', { 'class': 'ispt-actions', 'style': 'align-items:center' }, [
-				E('label', {}, [ _('Port') + ' ', this.vsPort ]),
-				E('label', {}, [ _('Duration') + ' ', this.vsSecs ]),
-				this.vsBtn
-			]),
-			this.vsBody
-		]);
-		callVlanScanStatus().then(function(r) { self.vlanDraw(r, true); }).catch(function() {});
-		return this.vsNode;
-	},
-
-	vlanScan: function() {
-		var self = this;
-		this.vsBtn.disabled = true;
-		return callVlanScan(this.vsPort.value, +this.vsSecs.value).then(function(r) {
-			if (!r || !r.result) {
-				self.vsBtn.disabled = false;
-				self.vlanDraw({ state: 'failed', error: r && r.error || 'helper' });
-				return;
-			}
-			self.vlanPoll();
-		}).catch(function(e) {
-			self.vsBtn.disabled = false;
-			ui.addNotification(null, E('p', _('Unable to start the scan: %s').format(e.message)), 'error');
-		});
-	},
-
-	vlanPoll: function() {
-		var self = this;
-		return callVlanScanStatus().then(function(r) {
-			self.vlanDraw(r);
-			if (r && r.state === 'running') window.setTimeout(function() { self.vlanPoll(); }, 1500);
-		}).catch(function() {
-			window.setTimeout(function() { self.vlanPoll(); }, 3000);
-		});
-	},
-
-	vlanDraw: function(r, first) {
-		r = r || {};
-		if (first || !this.vsPort.options.length) {
-			var ports = r.ports || [], cur = r.dev || r['default'];
-			if (cur && ports.indexOf(cur) < 0) ports = [ cur ].concat(ports);
-			dom.content(this.vsPort, ports.map(function(d) {
-				return E('option', { 'value': d, 'selected': d === cur ? '' : null }, d === r['default'] ? _('%s (towards the ISP)').format(d) : d);
-			}));
-		}
-		var running = r.state === 'running';
-		this.vsBtn.disabled = running || r.helper === false;
-		var err = {
-			no_helper: _('Needs the isp-tester-tsmon package.'),
-			old_helper: _('The installed isp-tester-tsmon is too old for this – update it.'),
-			no_device: _('The port was not found.'),
-			busy: _('A scan is already running.'),
-			timeout: _('The scan did not finish.'),
-			helper: _('The scan failed%s').format(r.out ? ': ' + r.out : '.')
-		};
-		if (r.helper === false && !r.state) {
-			dom.content(this.vsBody, E('div', { 'class': 'ispt-warn-text' }, err.no_helper));
-			return;
-		}
-		if (running) {
-			dom.content(this.vsBody, E('div', { 'class': 'ispt-muted' }, [ E('span', { 'class': 'spinning' }, ' '),
-				_('Listening on %s for %d s…').format(r.dev, r.seconds) ]));
-			return;
-		}
-		if (r.state === 'failed') {
-			dom.content(this.vsBody, E('div', { 'class': 'ispt-warn-text' }, err[r.error] || err.helper));
-			return;
-		}
-		if (r.state !== 'done' || !r.scan) {
-			dom.content(this.vsBody, '');
-			return;
-		}
-		dom.content(this.vsBody, vlanTable(r));
-	},
-
 	/* ---- assembly */
 	redraw: function() {
 		if (!this.root || !this.last) return;
@@ -2667,8 +2615,7 @@ return view.extend({
 			E('style', {}, CSS),
 			E('h2', {}, _('ISP Tester')),
 			E('div', { 'class': 'cbi-map-descr' }, _('Watches the Internet connection, IPTV stream and switch ports, and records every problem with a timestamp – so you have proof when you call your ISP.')),
-			this.root,
-			this.renderVlans()
+			this.root
 		]);
 	},
 
