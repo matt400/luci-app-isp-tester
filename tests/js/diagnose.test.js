@@ -134,3 +134,33 @@ test('a freeze after the decoder came back is still counted', () => {
 	const r = diagnose.analyze(e, T0, T0 + H, { iptv_on: true });
 	assert.ok(codes(r).some((c) => /^stall_upstream/.test(c)), codes(r).join());
 });
+
+test('a freeze the ISP had heard no report about for too long is the home side', () => {
+	const e = [
+		ev(0, 'iptv', 'stream_start', { lvl: 'info', d: { kbps: 11400, grp: '239.1.1.1' } }),
+		ev(600, 'iptv', 'stream_stall', { lvl: 'err', d: { kbps: 9, avg: 11400, grp: '239.1.1.1', rep_ago: 300, limit: 260 } }),
+		ev(630, 'iptv', 'stream_resume', { d: { dur: 30, grp: '239.1.1.1' } })
+	];
+	const r = diagnose.analyze(e, T0, T0 + H, { iptv_on: true });
+	assert.ok(codes(r).includes('stall_no_report'), codes(r).join());
+});
+
+test('a freeze after an unanswered query about its channel is the home side', () => {
+	const e = [
+		ev(0, 'iptv', 'stream_start', { lvl: 'info', d: { kbps: 11400, grp: '239.1.1.1' } }),
+		ev(400, 'iptv', 'igmp_noanswer', { d: { grp: '239.1.1.1', limit: 260, n: 1 } }),
+		ev(600, 'iptv', 'stream_stall', { lvl: 'err', d: { kbps: 9, avg: 11400, grp: '239.1.1.1' } }),
+		ev(630, 'iptv', 'stream_resume', { d: { dur: 30, grp: '239.1.1.1' } })
+	];
+	const r = diagnose.analyze(e, T0, T0 + H, { iptv_on: true });
+	assert.ok(codes(r).includes('stall_no_report'), codes(r).join());
+});
+
+test('a report sent in time keeps the freeze where it was', () => {
+	const e = [
+		ev(600, 'iptv', 'stream_stall', { lvl: 'err', d: { kbps: 9, avg: 11400, grp: '239.1.1.1', rep_ago: 80, limit: 260 } }),
+		ev(630, 'iptv', 'stream_resume', { d: { dur: 30, grp: '239.1.1.1' } })
+	];
+	const r = diagnose.analyze(e, T0, T0 + H, { iptv_on: true });
+	assert.ok(!codes(r).includes('stall_no_report'), codes(r).join());
+});

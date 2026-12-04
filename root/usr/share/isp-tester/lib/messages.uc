@@ -14,7 +14,7 @@ const MSG = {
 		link_down: '%s: link DOWN', link_up: '%s: link up again after %s', link_up_first: '%s: link up', link_down_boot: '%s: no link yet (router starting)', link_flap: '%s: link dropped for a moment',
 		speed_change: '%s: link speed %s -> %s Mbit/s', errors: '%s: %d port errors (%d CRC)', drops: '%s: %d dropped packets',
 		dev_missing: 'Device %s disappeared', dev_present: 'Device %s is back',
-		target_degraded: '%s: degraded (loss %d%%, ping %s ms, jitter %s ms)', target_fail: '%s: not responding (%d%% loss)', target_loss: '%s: heavy packet loss (%d%%)', target_ok: '%s: OK again after %s',
+		target_degraded: '%s: degraded (loss %d%%, ping %s ms, jitter %s ms)', target_fail: '%s: not responding (%d%% loss)', target_loss: '%s: heavy packet loss (%d%%)', target_ok: '%s: OK again after %s', target_one: '%s: 1 ping lost (collectd sends one ping per reading)',
 		wan_down: 'INTERNET DOWN - no target responds', wan_up: 'Internet back after %s',
 		wan_if_down: 'WAN interface %s went down', wan_if_up: 'WAN interface %s up again after %s', wan_if_first: 'WAN interface %s is up', wan_reconnect: 'WAN session restarted (was up %s)',
 		wan_ip_change: 'WAN address changed %s -> %s',
@@ -25,6 +25,7 @@ const MSG = {
 		proxy_down: 'Multicast proxy %s is not running', proxy_up: 'Multicast proxy %s running again', proxy_restart: 'Multicast proxy %s restarted',
 		cpu_high: 'Router CPU busy: %d%% (softirq %d%%)', mem_low: 'Router RAM low: %d%% free', conntrack_full: 'Connection table %d%% full',
 		igmp_noquery: 'No IGMP query from the operator for %s (usually every %s)', igmp_noquery_ok: 'IGMP queries from the operator again after %s',
+		igmp_noanswer: 'No answer to the operator\'s IGMP query for %s - no report from here reached the ISP',
 		igmp_querier: 'IGMP querier of VLAN %s: %s -> %s', igmp_no_querier: 'NO IGMP querier on VLAN %s - the memberships will expire',
 		igmp_no_querier_ok: 'IGMP querier on VLAN %s again after %s: %s',
 		sfp_rx_drop: 'Optical signal weak: RX %s dBm (usually %s dBm)', sfp_los: 'NO LIGHT from the line on %s (SFP RX)',
@@ -58,7 +59,7 @@ const MSG = {
 		link_down: '%s: BRAK ŁĄCZA', link_up: '%s: łącze wróciło po %s', link_up_first: '%s: łącze działa', link_down_boot: '%s: łącze jeszcze nie wstało (start routera)', link_flap: '%s: łącze na chwilę zanikło',
 		speed_change: '%s: prędkość łącza %s -> %s Mbit/s', errors: '%s: błędy portu: %d (CRC: %d)', drops: '%s: %d odrzuconych pakietów',
 		dev_missing: 'Urządzenie %s zniknęło', dev_present: 'Urządzenie %s wróciło',
-		target_degraded: '%s: problemy (straty %d%%, ping %s ms, jitter %s ms)', target_fail: '%s: nie odpowiada (%d%% strat)', target_loss: '%s: duże straty pakietów (%d%%)', target_ok: '%s: znów OK po %s',
+		target_degraded: '%s: problemy (straty %d%%, ping %s ms, jitter %s ms)', target_fail: '%s: nie odpowiada (%d%% strat)', target_loss: '%s: duże straty pakietów (%d%%)', target_ok: '%s: znów OK po %s', target_one: '%s: zgubiony 1 ping (collectd wysyła 1 ping na odczyt)',
 		wan_down: 'BRAK INTERNETU - żaden cel nie odpowiada', wan_up: 'Internet wrócił po %s',
 		wan_if_down: 'Interfejs WAN %s rozłączony', wan_if_up: 'Interfejs WAN %s znów działa po %s', wan_if_first: 'Interfejs WAN %s działa', wan_reconnect: 'Sesja WAN zestawiona od nowa (trwała %s)',
 		wan_ip_change: 'Zmiana adresu WAN %s -> %s',
@@ -69,6 +70,7 @@ const MSG = {
 		proxy_down: 'Proxy multicast %s nie działa', proxy_up: 'Proxy multicast %s znów działa', proxy_restart: 'Proxy multicast %s zrestartowany',
 		cpu_high: 'Router przeciążony: CPU %d%% (softirq %d%%)', mem_low: 'Mało RAM: wolne %d%%', conntrack_full: 'Tablica połączeń zajęta w %d%%',
 		igmp_noquery: 'Brak zapytań IGMP od operatora od %s (zwykle co %s)', igmp_noquery_ok: 'Zapytania IGMP od operatora wróciły po %s',
+		igmp_noanswer: 'Brak odpowiedzi na zapytanie IGMP operatora o %s - żaden raport stąd nie dotarł do operatora',
 		igmp_querier: 'Querier IGMP w VLAN %s: %s -> %s', igmp_no_querier: 'BRAK queriera IGMP w VLAN %s - subskrypcje wygasną',
 		igmp_no_querier_ok: 'Querier IGMP w VLAN %s znów jest po %s: %s',
 		sfp_rx_drop: 'Słaby sygnał optyczny: RX %s dBm (zwykle %s dBm)', sfp_los: 'BRAK ŚWIATŁA z linii na %s (RX SFP)',
@@ -146,6 +148,7 @@ function event_text(e, lang) {
 	/* "not responding" only when nothing came back: 1 of 2 pings lost was that too */
 	if (e.type == 'target_fail' && d.loss != null && d.loss < 100) f = m.target_loss;
 	if (e.type == 'dhcp_expired' && d.unk) f = m.dhcp_expired_unk;
+	if (e.type == 'target_degraded' && d.one) f = m.target_one;
 	if (!f) return e.type;
 	switch (e.type) {
 	case 'link_down': case 'link_flap': return sprintf(f, d.dev);
@@ -154,7 +157,7 @@ function event_text(e, lang) {
 	case 'errors': return sprintf(f, d.dev, d.err, d.crc);
 	case 'drops': return sprintf(f, d.dev, d.n);
 	case 'dev_missing': case 'dev_present': return sprintf(f, d.dev);
-	case 'target_degraded': return sprintf(f, e.src, d.loss, d.rtt ?? '-', d.jitter ?? '-');
+	case 'target_degraded': return d.one ? sprintf(f, e.src) : sprintf(f, e.src, d.loss, d.rtt ?? '-', d.jitter ?? '-');
 	case 'target_fail': case 'target_loss': return sprintf(f, e.src, d.loss ?? 100);
 	case 'target_ok': return sprintf(f, e.src, dur_txt(d.dur));
 	case 'wan_up': case 'stream_resume': case 'stream_lost': return sprintf(f, dur_txt(d.dur));
@@ -178,6 +181,7 @@ function event_text(e, lang) {
 	case 'sfp_alarm_ok': case 'cpu_high_ok': case 'mem_low_ok': case 'conntrack_full_ok':
 		return sprintf(f, dur_txt(d.dur));
 	case 'igmp_noquery': return sprintf(f, dur_txt(d.silent), dur_txt(d.expected));
+	case 'igmp_noanswer': return sprintf(f, d.ch ?? d.grp ?? '?');
 	case 'igmp_noquery_ok': return sprintf(f, dur_txt(d.dur));
 	case 'igmp_querier': return sprintf(f, d.vlan ?? '?', querier_name(d.from, d.prev_addr, d.prev_port, lang), querier_name(d.to, d.addr, d.port, lang));
 	case 'igmp_no_querier': return sprintf(f, d.vlan ?? '?');

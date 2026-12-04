@@ -68,7 +68,7 @@ function default_config() {
 		wan: {
 			enabled: true, interface: 'wan', device: '', gateway: '',
 			loss_warn: 1, loss_fail: 50, rtt_warn: 80, jitter_warn: 0,
-			collectd_socket: '', rrd_dir: '',
+			collectd_socket: '', rrd_dir: '', ping_per_read: null, ping_read_s: null,
 			/* one traceroute/mtr when a loss starts, at most every trace_cooldown s */
 			trace: true, trace_cooldown: 600,
 			/* bufferbloat: ping vs. WAN load; down/up_mbit 0 = learn the line's speed */
@@ -192,6 +192,16 @@ function load_config() {
 		c.wan.rrd_dir = w.rrd_dir || rr.DataDir || '/tmp/rrd';
 		c.wan.ping_plugin = bool(pg.enable, false);
 		c.wan.ping_hosts = aslist(pg.Hosts);
+		/* pings per collectd reading: luci-app-statistics ships the ping
+		 * plugin with Interval 30 and collectd with Interval 30 - one ping per
+		 * reading. Then loss is 0 or 100 %, the jitter (stddev of one ping)
+		 * is always 0 and one lost ping was "not responding" for 30 s, both
+		 * targets losing one in the same reading an "Internet outage"
+		 * (collectd's ping plugin pings every 1 s without the option) */
+		let cd = cur.get_all('luci_statistics', 'collectd') || {};
+		let cd_iv = num(cd.Interval, 30), pg_iv = num(pg.Interval, 1);
+		c.wan.ping_read_s = cd_iv;
+		c.wan.ping_per_read = (cd_iv > 0 && pg_iv > 0) ? max(1, int(cd_iv / pg_iv + 0.001)) : null;
 
 		c.iptv.decoders    = bool(t.decoders, true);
 		c.iptv.dhcp        = bool(t.dhcp, true);

@@ -1,7 +1,7 @@
 'use strict';
 
 /* luci-app-isp-tester: second router (see ../collector.uc); init(ctx) gives it
- * cfg, hostname, started(), maint_on(), maint_until(), store_event, save_events, emit,
+ * cfg, hostname, started(), maint_on(), maint_until(), store_event, save_events, emit, events(),
  * clock_check() */
 
 import * as uloop from 'uloop';
@@ -205,6 +205,23 @@ function peer_load() {
 }
 
 /* receiver: one datagram from the second router */
+/*
+ * The DHCP of a decoder behind the second router passes the main router too:
+ * both logged the same lease, expiry or new address within seconds, and the
+ * timeline showed each one twice. The second router's copy of an entry this
+ * router already has (same type, device, address, <= 15 s apart) is dropped.
+ */
+function peer_dup(e) {
+	if (!match(e.type, /^dhcp_/) || !C.events) return false;
+	let evs = C.events();
+	for (let i = length(evs) - 1; i >= 0; i--) {
+		let x = evs[i];
+		if (x.ts < e.ts - 15) break;
+		if (!x.host && x.type == e.type && (x.d?.mac ?? x.src) == (e.d?.mac ?? e.src) && x.d?.ip == e.d?.ip && x.ts <= e.ts + 15) return true;
+	}
+	return false;
+}
+
 function peer_ingest(o, addr) {
 	let name = `${o.h ?? ''}`;
 	if (!match(name, /^[A-Za-z0-9._-]{1,32}$/) || name == C.hostname) return;
@@ -241,7 +258,7 @@ function peer_ingest(o, addr) {
 		if (lo != null && q != p.last + 1) break;
 		let e = peer_event(x.e, name, off);
 		p.last = q;
-		if (!e) continue;
+		if (!e || peer_dup(e)) continue;
 		C.store_event(e);
 		added++;
 	}

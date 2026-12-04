@@ -384,6 +384,65 @@ class TestIgmp(unittest.TestCase):
 		self.assertEqual(j['members'], [], 'SSDP joins (TV, phone) must not make a decoder')
 
 
+class TestAnswers(unittest.TestCase):
+	"""-Q: was the ISP's general query answered by a report for each group that flowed?"""
+
+	def stream(self, secs, t0=1000.0):
+		s = Stream()
+		return [(t0 + i * 0.1, stream_frame(s.datagram())) for i in range(int(secs * 10))]
+
+	def test_answered_in_time(self):
+		fr = self.stream(30)
+		fr.append((1001.0, igmp_query_v2(maxresp=100)))
+		fr.append((1004.5, igmp_report_v2()))
+		fr.sort(key=lambda x: x[0])
+		j = run(fr, '-Q')
+		a = j['igmp']['ans']
+		self.assertEqual((a['ok'], a['late'], a['miss']), (1, 0, 0))
+		self.assertEqual(a['lat_ms'], 3500)
+		g = one_group(j)
+		self.assertAlmostEqual(g['rep_age'], 1029.9 - 1004.5, delta=0.2)
+
+	def test_late_answer(self):
+		fr = self.stream(30)
+		fr.append((1001.0, igmp_query_v2(maxresp=10)))   # 1 s + 2 s grace
+		fr.append((1006.0, igmp_report_v2()))
+		fr.sort(key=lambda x: x[0])
+		a = run(fr, '-Q')['igmp']['ans']
+		self.assertEqual((a['ok'], a['late'], a['miss']), (0, 1, 0))
+
+	def test_no_answer_while_the_stream_flows_is_a_miss(self):
+		fr = self.stream(30)
+		fr.append((1001.0, igmp_query_v2(maxresp=10)))
+		fr.sort(key=lambda x: x[0])
+		j = run(fr, '-Q')
+		a = j['igmp']['ans']
+		self.assertEqual((a['ok'], a['miss']), (0, 1))
+		self.assertEqual(a['miss_grp'], GRP)
+		self.assertEqual(one_group(j)['rep_age'], -1.0)
+
+	def test_stream_stopped_before_the_answer_was_due(self):
+		fr = self.stream(2)                               # ends at ~1002
+		fr.append((1001.0, igmp_query_v2(maxresp=100)))
+		fr.append((1030.0, igmp_query_v2(maxresp=100)))   # moves the clock on
+		fr.sort(key=lambda x: x[0])
+		a = run(fr, '-Q')['igmp']['ans']
+		self.assertEqual((a['ok'], a['late'], a['miss']), (0, 0, 0))
+
+	def test_leave_cancels_the_wait(self):
+		fr = self.stream(30)
+		fr.append((1001.0, igmp_query_v2(maxresp=10)))
+		fr.append((1001.5, igmp_leave_v2()))
+		fr.sort(key=lambda x: x[0])
+		a = run(fr, '-Q')['igmp']['ans']
+		self.assertEqual(a['miss'], 0)
+
+	def test_no_ans_without_queries(self):
+		a = run(self.stream(5), '-Q')['igmp']['ans']
+		self.assertEqual((a['ok'], a['late'], a['miss'], a['other']), (0, 0, 0, 0))
+		self.assertEqual(a['miss_age'], -1.0)
+
+
 class TestVlanScan(unittest.TestCase):
 	"""-S: the VLANs seen in a capture and what each one carries (example VIDs)"""
 

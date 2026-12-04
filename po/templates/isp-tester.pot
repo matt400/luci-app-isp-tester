@@ -2981,7 +2981,7 @@ msgstr ""
 msgid "this router's own address: does not test the line"
 msgstr ""
 
-msgid "Decoders fetched data in standby (programme guide or update): %s, %s"
+msgid "Decoders fetched data in standby (programme guide or update): up to %s, over %s"
 msgstr ""
 
 msgid "Decoder data stream below (kbit/s)"
@@ -3147,4 +3147,49 @@ msgid "The scan failed%s"
 msgstr ""
 
 msgid "Listening on %s for %d s…"
+msgstr ""
+
+msgid "%s: 1 ping lost (collectd sends one ping every %s)"
+msgstr ""
+
+msgid "%s: OK again at the next reading (%s)"
+msgstr ""
+
+msgid "Ping rate"
+msgstr ""
+
+msgid "1 ping every %s: loss is only 0 or 100 %%, no jitter, one lost ping looks like a 30 s outage. Set the interval of the Ping plugin to 1 s (Statistics → Setup → Network plugins → Ping)."
+msgstr ""
+
+msgid "then switched to %s"
+msgstr ""
+
+msgid "no IGMP report for it went to the ISP in %s"
+msgstr ""
+
+msgid "the last IGMP report for it went to the ISP %s before"
+msgstr ""
+
+msgid "No answer to the operator's IGMP query about %s: no report from here reached the ISP while the channel was playing"
+msgstr ""
+
+msgid "For every general query of the operator: did a report for each channel playing at that moment go out to the ISP within the query's response time? The router does not answer itself – it passes the query to the decoders and their reports back. Without answers the ISP stops the channel."
+msgstr ""
+
+msgid "Answers to the ISP"
+msgstr ""
+
+msgid "in time %d, late %d, none %d"
+msgstr ""
+
+msgid "last after %s, longest %s"
+msgstr ""
+
+msgid "%d of %d IPTV freezes: the ISP had not received an IGMP report for the channel for longer than it keeps one, or its query shortly before went unanswered – it stopped the channel because no answer came from here. The router (query not passed to the decoder, report not passed to the ISP) or the decoder, not the ISP's network; compare with the decoder connected straight to the ISP's line."
+msgstr ""
+
+msgid "%d× an IGMP query of the operator got no answer from here while the channel was playing (no freeze followed) – see the timeline."
+msgstr ""
+
+msgid "The bridge forgets a channel after %d s without a report, but the ISP asks only every ~%d s (needs at least %d s) – the decoder's channel can drop out between two queries. Raise the IPTV VLAN's mcast_membership_interval or let the router ask (Settings → IPTV → IGMP querier)."
 msgstr ""

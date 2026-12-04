@@ -2984,8 +2984,8 @@ msgstr "dekoder jest włączony"
 msgid "this router's own address: does not test the line"
 msgstr "własny adres tego routera – nie sprawdza łącza"
 
-msgid "Decoders fetched data in standby (programme guide or update): %s, %s"
-msgstr "Dekodery pobrały dane w czuwaniu (EPG lub aktualizacja): %s, %s"
+msgid "Decoders fetched data in standby (programme guide or update): up to %s, over %s"
+msgstr "Dekodery pobrały dane w czuwaniu (EPG lub aktualizacja): do %s, w ciągu %s"
 
 msgid "Decoder data stream below (kbit/s)"
 msgstr "Strumień danych dekodera poniżej (kbit/s)"
@@ -3151,3 +3151,48 @@ msgstr "Skanowanie nie powiodło się%s"
 
 msgid "Listening on %s for %d s…"
 msgstr "Nasłuch na %s przez %d s…"
+
+msgid "%s: 1 ping lost (collectd sends one ping every %s)"
+msgstr "%s: zgubiony 1 ping (collectd wysyła 1 ping co %s)"
+
+msgid "%s: OK again at the next reading (%s)"
+msgstr "%s: znów OK przy następnym odczycie (%s)"
+
+msgid "Ping rate"
+msgstr "Częstość pingów"
+
+msgid "1 ping every %s: loss is only 0 or 100 %%, no jitter, one lost ping looks like a 30 s outage. Set the interval of the Ping plugin to 1 s (Statistics → Setup → Network plugins → Ping)."
+msgstr "1 ping co %s: straty tylko 0 albo 100 %%, bez jittera, jeden zgubiony ping wygląda jak 30-sekundowa przerwa. Ustaw interwał wtyczki Ping na 1 s (Statystyki → Ustawienia → Wtyczki sieciowe → Ping)."
+
+msgid "then switched to %s"
+msgstr "potem przełączono na %s"
+
+msgid "no IGMP report for it went to the ISP in %s"
+msgstr "żaden raport IGMP o nim nie poszedł do operatora przez %s"
+
+msgid "the last IGMP report for it went to the ISP %s before"
+msgstr "ostatni raport IGMP o nim poszedł do operatora %s wcześniej"
+
+msgid "No answer to the operator's IGMP query about %s: no report from here reached the ISP while the channel was playing"
+msgstr "Brak odpowiedzi na zapytanie IGMP operatora o %s: żaden raport stąd nie dotarł do operatora, choć kanał leciał"
+
+msgid "For every general query of the operator: did a report for each channel playing at that moment go out to the ISP within the query's response time? The router does not answer itself – it passes the query to the decoders and their reports back. Without answers the ISP stops the channel."
+msgstr "Dla każdego ogólnego zapytania operatora: czy raport o każdym kanale, który wtedy leciał, wyszedł do operatora w czasie odpowiedzi z zapytania? Router nie odpowiada sam – przekazuje zapytanie dekoderom, a ich raporty z powrotem. Bez odpowiedzi operator wyłącza kanał."
+
+msgid "Answers to the ISP"
+msgstr "Odpowiedzi do operatora"
+
+msgid "in time %d, late %d, none %d"
+msgstr "na czas %d, spóźnione %d, brak %d"
+
+msgid "last after %s, longest %s"
+msgstr "ostatnia po %s, najdłuższa %s"
+
+msgid "%d of %d IPTV freezes: the ISP had not received an IGMP report for the channel for longer than it keeps one, or its query shortly before went unanswered – it stopped the channel because no answer came from here. The router (query not passed to the decoder, report not passed to the ISP) or the decoder, not the ISP's network; compare with the decoder connected straight to the ISP's line."
+msgstr "%d z %d zacięć IPTV: operator nie dostał raportu IGMP o kanale dłużej, niż go trzyma, albo jego zapytanie chwilę wcześniej zostało bez odpowiedzi – wyłączył kanał, bo stąd nie przyszła odpowiedź. Router (zapytanie nie dotarło do dekodera, raport nie wyszedł do operatora) albo dekoder, nie sieć operatora; porównaj z dekoderem podłączonym prosto do linii operatora."
+
+msgid "%d× an IGMP query of the operator got no answer from here while the channel was playing (no freeze followed) – see the timeline."
+msgstr "%d× zapytanie IGMP operatora zostało stąd bez odpowiedzi, choć kanał leciał (bez zacięcia po nim) – zobacz oś czasu."
+
+msgid "The bridge forgets a channel after %d s without a report, but the ISP asks only every ~%d s (needs at least %d s) – the decoder's channel can drop out between two queries. Raise the IPTV VLAN's mcast_membership_interval or let the router ask (Settings → IPTV → IGMP querier)."
+msgstr "Mostek zapomina kanał po %d s bez raportu, a operator pyta tylko co ~%d s (potrzeba co najmniej %d s) – kanał dekodera może wypaść między dwoma zapytaniami. Zwiększ mcast_membership_interval VLAN-u IPTV albo niech pyta router (Ustawienia → IPTV → Querier IGMP)."
