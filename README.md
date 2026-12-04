@@ -119,7 +119,7 @@ Turn the TV on and check that the overview shows a few Mbit/s, then set *stream 
 |---|---|
 | *Picture quality*, *Identify channel names* | needs `isp-tester-tsmon` |
 | *Watch the operator's IGMP queries* | warns when the ISP stops sending IGMP queries, and when a query gets no report back from the decoders for a channel that plays (needs `tsmon`) |
-| *IGMP querier → Who asks* | writes a system hotplug script `/etc/hotplug.d/iface/99-iptv-querier` (kept after removing the package and over sysupgrade). Modes: *Do not manage* (default), *The ISP alone*, *The ISP, the router as a backup*, *Only the router* (drops the ISP's queries; needs `kmod-nft-bridge`). *backup* and *router* need `ip-full` |
+| *IGMP querier → Who asks* | writes a system hotplug script `/etc/hotplug.d/iface/99-iptv-querier` (kept after removing the package and over sysupgrade). Modes: *Do not manage* (default), *The ISP alone*, *The ISP, the router as a backup*, *Only the router* (drops the ISP's queries). *backup* and *router* need `ip-full` and `kmod-nft-bridge` (the router's own queries, sent from 0.0.0.0, are kept from the ISP so its router does not stop asking) |
 | *Keep data on* | folder on a mounted USB stick, so data survives a reboot |
 | *Send data to another device* | periodic `.tar.gz` upload over SSH (dropbear `dbclient`) for history longer than 24 h |
 | *Second router* | an AP behind the main router sends its events over UDP (port 51477, HMAC key) to one shared timeline |

@@ -58,7 +58,7 @@ let q = {
 	vsnoop: null, vsnoop_m: null,                        /* per-VLAN snooping of the bridge (ip link), null = unknown */
 	br: null, vlan: null, up: null,
 	script: null, script_m: null, diff: null,            /* the hotplug script's outcome, what differs from the mode */
-	nft_m: null, nft_ok: false, nft_since: null, drops: null, drop_ts: null,
+	nft_m: null, nft_ok: false, nft_since: null, drops: null, drop_ts: null, out_ok: false, out: null,
 	iq: null,                                            /* the operator's queries as the helper saw them (igmpq_out) */
 	ifn: {}                                              /* ifindex -> name */
 };
@@ -160,7 +160,7 @@ function nft_read() {
 	if (!NFT) return null;
 	let j = json_of(`${NFT} -j list table bridge ${TABLE}`);
 	if (type(j?.nftables) != 'array') return null;
-	let n = 0, pk = 0, out = null;
+	let n = 0, pk = 0, out = null, nout = 0;
 	for (let o in j.nftables) {
 		let r = o?.rule, c = r?.comment ?? '';
 		if (type(r) != 'object') continue;
@@ -170,20 +170,22 @@ function nft_read() {
 		for (let x in (r.expr ?? []))
 			if (x?.counter) p += int(x.counter.packets ?? 0);
 		if (isin) { n++; pk += p; }
-		else out = (out ?? 0) + p;
+		else { nout++; out = (out ?? 0) + p; }
 	}
-	return { rules: n, packets: pk, out };
+	return { rules: n, packets: pk, out, out_rules: nout };
 }
 
 function nft_check(t) {
 	let cur = nft_read();
 	q.nft_ok = cur != null && cur.rules > 0;
-	if (!q.nft_ok) { q.nft_since = null; q.drops = null; q.out = null; return; }
+	/* the router's own queries kept from the ISP (modes backup and router) */
+	q.out_ok = cur != null && cur.out_rules > 0;
+	q.out = q.out_ok ? cur.out : null;
+	if (!q.nft_ok) { q.nft_since = null; q.drops = null; return; }
 	q.nft_since ??= t;
 	/* the counter starts again when the table is set again (the script with "apply") */
 	if (q.drops != null && cur.packets > q.drops) q.drop_ts = t;
 	q.drops = cur.packets;
-	q.out = cur.out;
 }
 
 /* what the bridge shows differs from the chosen mode: [ what, ... ] */
@@ -196,7 +198,7 @@ function mismatch(mode, conf) {
 	if (conf.querier !== 1) push(out, 'querier');
 	if (conf.version != null && conf.version != C.cfg.querier.igmp_version) push(out, 'version');
 	if (q.up && conf.routers != null && index(conf.routers, q.up) < 0) push(out, 'router_port');
-	if (mode == 'router' && !q.nft_ok) push(out, 'filter');
+	if ((mode == 'router' && !q.nft_ok) || !q.out_ok) push(out, 'filter');
 	return out;
 }
 
@@ -352,7 +354,8 @@ function querier_out() {
 	o.version = Q.igmp_version;
 	o.script = q.script;
 	o.diff = q.diff;
-	if (q.nft_ok || Q.mode == 'router') o.nft = { ok: q.nft_ok, drops: q.drops, last: q.drop_ts, out: q.out };
+	if (q.nft_ok || q.out_ok || Q.mode == 'router' || Q.mode == 'backup')
+		o.nft = { ok: q.nft_ok, drops: q.drops, last: q.drop_ts, out_ok: q.out_ok, out: q.out };
 	let reasons = [];
 	if (q.script?.err && Q.mode != 'unmanaged') push(reasons, { c: 'querier_script_err', err: q.script.err });
 	if (length(q.diff ?? [])) push(reasons, { c: 'querier_diff', what: q.diff, mode: Q.mode });

@@ -2840,8 +2840,8 @@ msgstr "inna wersja IGMP"
 msgid "the port towards the ISP is not a multicast router port"
 msgstr "port do operatora nie jest portem routera multicast"
 
-msgid "the filter of the ISP's queries is missing (kmod-nft-bridge installed?)"
-msgstr "brak filtra zapytań operatora (czy kmod-nft-bridge jest zainstalowany?)"
+msgid "the IGMP query filter is missing (kmod-nft-bridge installed?)"
+msgstr "brak filtra zapytań IGMP (czy kmod-nft-bridge jest zainstalowany?)"
 
 msgid "cannot be read"
 msgstr "nie da się odczytać"
@@ -2885,8 +2885,8 @@ msgstr "<strong>Nie zarządzaj</strong> – skrypt zostaje taki, jaki jest: Twó
 msgid "<strong>The ISP alone</strong> – the router does not ask. The script stays, switched off, so you can switch it on again later, also without ISP Tester (<code>MODE='backup'</code> in the file). If the ISP stops asking, the channels expire."
 msgstr "<strong>Tylko operator</strong> – router nie pyta. Skrypt zostaje, ale wyłączony, więc możesz go później włączyć, także bez ISP Testera (<code>MODE='backup'</code> w pliku). Jeśli operator przestanie pytać, kanały wygasną."
 
-msgid "<strong>The ISP, the router as a backup</strong> – the router's querier is on, but asks only when the ISP has not asked for 255 s. The ISP may let the channel expire in that time: a freeze around each hand-over."
-msgstr "<strong>Operator, router jako rezerwa</strong> – querier routera jest włączony, ale pyta dopiero, gdy operator nie pytał przez 255 s. W tym czasie operator może pozwolić kanałowi wygasnąć: zacięcie przy każdym przejęciu."
+msgid "<strong>The ISP, the router as a backup</strong> – the router's querier is on, but asks only when the ISP has not asked for 255 s. The ISP may let the channel expire in that time: a freeze around each hand-over. The router's own queries are not sent to the ISP (they come from 0.0.0.0 and could make the ISP's router stop asking; nftables table <code>bridge isp_tester</code>, needs <code>kmod-nft-bridge</code>)."
+msgstr "<strong>Operator, router jako rezerwa</strong> – querier routera jest włączony, ale pyta dopiero, gdy operator nie pytał przez 255 s. W tym czasie operator może pozwolić kanałowi wygasnąć: zacięcie przy każdym przejęciu. Własne zapytania routera nie są wysyłane do operatora (idą z adresu 0.0.0.0 i mogłyby sprawić, że router operatora przestanie pytać; tabela nftables <code>bridge isp_tester</code>, wymaga <code>kmod-nft-bridge</code>)."
 
 msgid "A script of the same name that ISP Tester did not write is kept as <code>/etc/isp-tester/99-iptv-querier.orig</code> before it is replaced."
 msgstr "Skrypt o tej samej nazwie, którego nie zapisał ISP Tester, jest przed zastąpieniem zachowywany jako <code>/etc/isp-tester/99-iptv-querier.orig</code>."
@@ -2948,8 +2948,8 @@ msgstr "port do operatora jako port routera multicast"
 msgid "snooping off in the other VLANs"
 msgstr "wyłączenie snoopingu w pozostałych VLAN-ach"
 
-msgid "the filter of the ISP's queries (kmod-nft-bridge installed?)"
-msgstr "filtr zapytań operatora (czy jest zainstalowany kmod-nft-bridge?)"
+msgid "the IGMP query filter (kmod-nft-bridge installed?)"
+msgstr "filtr zapytań IGMP (czy jest zainstalowany kmod-nft-bridge?)"
 
 msgid "The script does not work: %s"
 msgstr "Skrypt nie działa: %s"
