@@ -455,9 +455,6 @@ msgstr "od %s"
 msgid "Packets/s"
 msgstr "Pakiety/s"
 
-msgid "IGMP snooping (%s)"
-msgstr "IGMP snooping (%s)"
-
 msgid "on"
 msgstr "wł."
 
@@ -466,15 +463,6 @@ msgstr "wył."
 
 msgid "IGMP querier"
 msgstr "Querier IGMP"
-
-msgid "IGMP timers"
-msgstr "Timery IGMP"
-
-msgid "membership %d s, query %d s"
-msgstr "członkostwo %d s, zapytania %d s"
-
-msgid "Bridge groups"
-msgstr "Grupy na mostku"
 
 msgid "Multicast proxy"
 msgstr "Proxy multicast"
@@ -1190,9 +1178,6 @@ msgstr "Nie można odczytać liczników VLAN %d z mostka."
 msgid "Set the IPTV VLAN (or device) in Settings."
 msgstr "Ustaw VLAN IPTV (lub urządzenie) w ustawieniach."
 
-msgid "Measured on"
-msgstr "Pomiar na"
-
 msgid "VLAN %d on %s"
 msgstr "VLAN %d na %s"
 
@@ -1339,9 +1324,6 @@ msgstr "Router był w ostatnich minutach zbyt zajęty, by policzyć każdy pakie
 
 msgid "Warn from (errors per minute)"
 msgstr "Ostrzeżenie od (błędów na minutę)"
-
-msgid "continuously, every packet, for %s"
-msgstr "ciągły, każdy pakiet, od %s"
 
 msgid "needs the isp-tester-tsmon package"
 msgstr "wymaga pakietu isp-tester-tsmon"
@@ -1688,9 +1670,6 @@ msgstr "%d z %d zacięć IPTV – to wyłączenie dekodera (%s), nie awaria. Nie
 msgid "Decoder %s"
 msgstr "Dekoder %s"
 
-msgid "on %s, for %s"
-msgstr "na %s, od %s"
-
 msgid "silent for %s"
 msgstr "cisza od %s"
 
@@ -2024,9 +2003,6 @@ msgstr "brak interfejsu DHCPv6 (wan6)"
 msgid "%s down"
 msgstr "%s rozłączony"
 
-msgid "prefix %s"
-msgstr "prefiks %s"
-
 msgid "prefix lost"
 msgstr "utrata prefiksu"
 
@@ -2039,8 +2015,6 @@ msgstr "RA OK"
 msgid "no default route"
 msgstr "brak trasy domyślnej"
 
-msgid "ping %d/%d"
-msgstr "ping %d/%d"
 
 msgid "Add an IPv6 host (e.g. 2606:4700:4700::1111) to the collectd Ping plugin"
 msgstr "Dodaj host IPv6 (np. 2606:4700:4700::1111) do wtyczki Ping w collectd"
@@ -2089,9 +2063,6 @@ msgstr "Z odpowiedzi DHCP operatora (%s)"
 
 msgid "in the IPTV VLAN"
 msgstr "w VLAN-ie IPTV"
-
-msgid "DHCP %s"
-msgstr "DHCP %s"
 
 msgid "from"
 msgstr "od"
@@ -2372,9 +2343,6 @@ msgstr "Z samego modułu SFP (ethtool -m %s)"
 msgid "Optical signal"
 msgstr "Sygnał optyczny"
 
-msgid "last query %s ago"
-msgstr "ostatnie zapytanie %s temu"
-
 msgid "every ~%s"
 msgstr "co ~%s"
 
@@ -2389,12 +2357,6 @@ msgstr "czekam na pierwsze zapytanie"
 
 msgid "General IGMP queries sent by the operator on the IPTV VLAN, seen by the router. Without them the memberships time out."
 msgstr "Ogólne zapytania IGMP wysyłane przez operatora w VLAN-ie IPTV, widziane przez router. Bez nich członkostwa wygasają."
-
-msgid "ISP IGMP queries"
-msgstr "Zapytania IGMP od operatora"
-
-msgid "Settings of this router's bridge, not what the operator sends – see \"ISP IGMP queries\"."
-msgstr "Ustawienia mostu tego routera, nie to, co wysyła operator – zobacz „Zapytania IGMP od operatora\"."
 
 msgid "No light"
 msgstr "Brak światła"
@@ -2723,9 +2685,6 @@ msgstr "IGMP snooping wyłączony w VLAN %s – querier niepotrzebny (po %s)"
 msgid "IGMP querier on VLAN %s again after %s: %s"
 msgstr "Querier IGMP w VLAN %s znów jest po %s: %s"
 
-msgid "IGMP snooping (%s, VLAN %d)"
-msgstr "IGMP snooping (%s, VLAN %d)"
-
 msgid "Whether this router's own querier is switched on. It asks only while no other querier (the ISP) is elected."
 msgstr "Czy własny querier tego routera jest włączony. Pyta tylko wtedy, gdy nie jest wybrany inny querier (operator)."
 
@@ -2797,9 +2756,6 @@ msgstr "operator, router jako rezerwa"
 
 msgid "only the router"
 msgstr "tylko router"
-
-msgid "set: %s"
-msgstr "ustawione: %s"
 
 msgid "the bridge differs (%s)"
 msgstr "bridge się różni (%s)"
@@ -2920,12 +2876,6 @@ msgstr "Zmiany kanału"
 
 msgid "%d errors right after a channel change not counted (zapping away and back restarts the stream at the operator)"
 msgstr "%d błędów tuż po zmianie kanału nie liczonych (szybkie przełączenie tam i z powrotem uruchamia strumień u operatora od nowa)"
-
-msgid "reports %s"
-msgstr "zgłasza %s"
-
-msgid "channels on its port: %s"
-msgstr "kanały na jego porcie: %s"
 
 msgid "the ip command of busybox knows no bridge options: install ip-full"
 msgstr "polecenie ip z busyboksa nie zna opcji mostka: zainstaluj ip-full"
@@ -3158,12 +3108,6 @@ msgstr "%s: zgubiony 1 ping (collectd wysyła 1 ping co %s)"
 msgid "%s: OK again at the next reading (%s)"
 msgstr "%s: znów OK przy następnym odczycie (%s)"
 
-msgid "Ping rate"
-msgstr "Częstość pingów"
-
-msgid "1 ping every %s: loss is only 0 or 100 %%, no jitter, one lost ping looks like a 30 s outage. Set the interval of the Ping plugin to 1 s (Statistics → Setup → Network plugins → Ping)."
-msgstr "1 ping co %s: straty tylko 0 albo 100 %%, bez jittera, jeden zgubiony ping wygląda jak 30-sekundowa przerwa. Ustaw interwał wtyczki Ping na 1 s (Statystyki → Ustawienia → Wtyczki sieciowe → Ping)."
-
 msgid "then switched to %s"
 msgstr "potem przełączono na %s"
 
@@ -3182,9 +3126,6 @@ msgstr "Dla każdego ogólnego zapytania operatora: czy raport o każdym kanale,
 msgid "Answers to the ISP"
 msgstr "Odpowiedzi do operatora"
 
-msgid "in time %d, late %d, none %d"
-msgstr "na czas %d, spóźnione %d, brak %d"
-
 msgid "last after %s, longest %s"
 msgstr "ostatnia po %s, najdłuższa %s"
 
@@ -3196,3 +3137,123 @@ msgstr "%d× zapytanie IGMP operatora zostało stąd bez odpowiedzi, choć kana�
 
 msgid "The bridge forgets a channel after %d s without a report, but the ISP asks only every ~%d s (needs at least %d s) – the decoder's channel can drop out between two queries. Raise the IPTV VLAN's mcast_membership_interval or let the router ask (Settings → IPTV → IGMP querier)."
 msgstr "Mostek zapomina kanał po %d s bez raportu, a operator pyta tylko co ~%d s (potrzeba co najmniej %d s) – kanał dekodera może wypaść między dwoma zapytaniami. Zwiększ mcast_membership_interval VLAN-u IPTV albo niech pyta router (Ustawienia → IPTV → Querier IGMP)."
+
+msgid "%s ago"
+msgstr "%s temu"
+
+msgid "%s on %s"
+msgstr "%s na %s"
+
+msgid "%s, VLAN %d"
+msgstr "%s, VLAN %d"
+
+msgid "Bridge"
+msgstr "Mostek"
+
+msgid "Channels"
+msgstr "Kanały"
+
+msgid "Channels it asks for"
+msgstr "Zamawiane kanały"
+
+msgid "Channels on the bridge"
+msgstr "Kanały na mostku"
+
+msgid "Decoder"
+msgstr "Dekoder"
+
+msgid "Default route"
+msgstr "Trasa domyślna"
+
+msgid "How to fix:"
+msgstr "Jak naprawić:"
+
+msgid "IGMP queries from the ISP"
+msgstr "Zapytania IGMP od operatora"
+
+msgid "IGMP snooping"
+msgstr "IGMP snooping"
+
+msgid "IGMP snooping and querier"
+msgstr "IGMP snooping i querier"
+
+msgid "IP address"
+msgstr "Adres IP"
+
+msgid "Interval"
+msgstr "Odstęp"
+
+msgid "Last query"
+msgstr "Ostatnie zapytanie"
+
+msgid "Lease"
+msgstr "Dzierżawa"
+
+msgid "Loss can only show 0 or 100 %%, jitter is not measured, and one lost ping looks like an outage of %s."
+msgstr "Strata może wynosić tylko 0 albo 100 %%, jitter nie jest mierzony, a jeden zgubiony ping wygląda jak przerwa trwająca %s."
+
+msgid "Membership timeout"
+msgstr "Wygasanie członkostwa"
+
+msgid "Ping only every %s – too rarely for reliable results"
+msgstr "Ping tylko co %s – za rzadko na wiarygodny pomiar"
+
+msgid "Ports in the home"
+msgstr "Porty w domu"
+
+msgid "Prefix"
+msgstr "Prefiks"
+
+msgid "Problems"
+msgstr "Problemy"
+
+msgid "Queries"
+msgstr "Zapytania"
+
+msgid "Query interval"
+msgstr "Odstęp zapytań"
+
+msgid "Sent by"
+msgstr "Wysyła"
+
+msgid "Server %s"
+msgstr "Serwer %s"
+
+msgid "Servers"
+msgstr "Serwery"
+
+msgid "Settings of this router's bridge, not what the operator sends."
+msgstr "Ustawienia mostka tego routera, nie to, co wysyła operator."
+
+msgid "Statistics"
+msgstr "Statystyki"
+
+msgid "Statistics → Setup → Network plugins → Ping"
+msgstr "Statystyki → Ustawienia → Wtyczki sieciowe → Ping"
+
+msgid "Unanswered"
+msgstr "Bez odpowiedzi"
+
+msgid "Visible"
+msgstr "Widoczny"
+
+msgid "all channels on its port"
+msgstr "wszystkie kanały na jego porcie"
+
+msgid "continuously, every packet"
+msgstr "ciągły, każdy pakiet"
+
+msgid "in time"
+msgstr "na czas"
+
+msgid "late"
+msgstr "spóźnione"
+
+msgid "set the interval of the Ping plugin to 1 s in"
+msgstr "ustaw interwał wtyczki Ping na 1 s w"
+
+msgid "since %s (%s)"
+msgstr "od %s (%s)"
+
+msgid "%d of %d answer"
+msgstr "odpowiada %d z %d"

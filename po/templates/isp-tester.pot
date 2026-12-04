@@ -452,9 +452,6 @@ msgstr ""
 msgid "Packets/s"
 msgstr ""
 
-msgid "IGMP snooping (%s)"
-msgstr ""
-
 msgid "on"
 msgstr ""
 
@@ -462,15 +459,6 @@ msgid "off"
 msgstr ""
 
 msgid "IGMP querier"
-msgstr ""
-
-msgid "IGMP timers"
-msgstr ""
-
-msgid "membership %d s, query %d s"
-msgstr ""
-
-msgid "Bridge groups"
 msgstr ""
 
 msgid "Multicast proxy"
@@ -1187,9 +1175,6 @@ msgstr ""
 msgid "Set the IPTV VLAN (or device) in Settings."
 msgstr ""
 
-msgid "Measured on"
-msgstr ""
-
 msgid "VLAN %d on %s"
 msgstr ""
 
@@ -1335,9 +1320,6 @@ msgid "The router was too busy to count every IPTV packet in the last minutes, s
 msgstr ""
 
 msgid "Warn from (errors per minute)"
-msgstr ""
-
-msgid "continuously, every packet, for %s"
 msgstr ""
 
 msgid "needs the isp-tester-tsmon package"
@@ -1685,9 +1667,6 @@ msgstr ""
 msgid "Decoder %s"
 msgstr ""
 
-msgid "on %s, for %s"
-msgstr ""
-
 msgid "silent for %s"
 msgstr ""
 
@@ -2021,9 +2000,6 @@ msgstr ""
 msgid "%s down"
 msgstr ""
 
-msgid "prefix %s"
-msgstr ""
-
 msgid "prefix lost"
 msgstr ""
 
@@ -2036,8 +2012,6 @@ msgstr ""
 msgid "no default route"
 msgstr ""
 
-msgid "ping %d/%d"
-msgstr ""
 
 msgid "Add an IPv6 host (e.g. 2606:4700:4700::1111) to the collectd Ping plugin"
 msgstr ""
@@ -2085,9 +2059,6 @@ msgid "Seen from the operator's DHCP replies (%s)"
 msgstr ""
 
 msgid "in the IPTV VLAN"
-msgstr ""
-
-msgid "DHCP %s"
 msgstr ""
 
 msgid "from"
@@ -2369,9 +2340,6 @@ msgstr ""
 msgid "Optical signal"
 msgstr ""
 
-msgid "last query %s ago"
-msgstr ""
-
 msgid "every ~%s"
 msgstr ""
 
@@ -2385,12 +2353,6 @@ msgid "waiting for the first query"
 msgstr ""
 
 msgid "General IGMP queries sent by the operator on the IPTV VLAN, seen by the router. Without them the memberships time out."
-msgstr ""
-
-msgid "ISP IGMP queries"
-msgstr ""
-
-msgid "Settings of this router's bridge, not what the operator sends – see \"ISP IGMP queries\"."
 msgstr ""
 
 msgid "No light"
@@ -2720,9 +2682,6 @@ msgstr ""
 msgid "IGMP querier on VLAN %s again after %s: %s"
 msgstr ""
 
-msgid "IGMP snooping (%s, VLAN %d)"
-msgstr ""
-
 msgid "Whether this router's own querier is switched on. It asks only while no other querier (the ISP) is elected."
 msgstr ""
 
@@ -2793,9 +2752,6 @@ msgid "the ISP, the router as a backup"
 msgstr ""
 
 msgid "only the router"
-msgstr ""
-
-msgid "set: %s"
 msgstr ""
 
 msgid "the bridge differs (%s)"
@@ -2916,12 +2872,6 @@ msgid "Channel changes"
 msgstr ""
 
 msgid "%d errors right after a channel change not counted (zapping away and back restarts the stream at the operator)"
-msgstr ""
-
-msgid "reports %s"
-msgstr ""
-
-msgid "channels on its port: %s"
 msgstr ""
 
 msgid "the ip command of busybox knows no bridge options: install ip-full"
@@ -3155,12 +3105,6 @@ msgstr ""
 msgid "%s: OK again at the next reading (%s)"
 msgstr ""
 
-msgid "Ping rate"
-msgstr ""
-
-msgid "1 ping every %s: loss is only 0 or 100 %%, no jitter, one lost ping looks like a 30 s outage. Set the interval of the Ping plugin to 1 s (Statistics → Setup → Network plugins → Ping)."
-msgstr ""
-
 msgid "then switched to %s"
 msgstr ""
 
@@ -3179,9 +3123,6 @@ msgstr ""
 msgid "Answers to the ISP"
 msgstr ""
 
-msgid "in time %d, late %d, none %d"
-msgstr ""
-
 msgid "last after %s, longest %s"
 msgstr ""
 
@@ -3192,4 +3133,124 @@ msgid "%d× an IGMP query of the operator got no answer from here while the chan
 msgstr ""
 
 msgid "The bridge forgets a channel after %d s without a report, but the ISP asks only every ~%d s (needs at least %d s) – the decoder's channel can drop out between two queries. Raise the IPTV VLAN's mcast_membership_interval or let the router ask (Settings → IPTV → IGMP querier)."
+msgstr ""
+
+msgid "%s ago"
+msgstr ""
+
+msgid "%s on %s"
+msgstr ""
+
+msgid "%s, VLAN %d"
+msgstr ""
+
+msgid "Bridge"
+msgstr ""
+
+msgid "Channels"
+msgstr ""
+
+msgid "Channels it asks for"
+msgstr ""
+
+msgid "Channels on the bridge"
+msgstr ""
+
+msgid "Decoder"
+msgstr ""
+
+msgid "Default route"
+msgstr ""
+
+msgid "How to fix:"
+msgstr ""
+
+msgid "IGMP queries from the ISP"
+msgstr ""
+
+msgid "IGMP snooping"
+msgstr ""
+
+msgid "IGMP snooping and querier"
+msgstr ""
+
+msgid "IP address"
+msgstr ""
+
+msgid "Interval"
+msgstr ""
+
+msgid "Last query"
+msgstr ""
+
+msgid "Lease"
+msgstr ""
+
+msgid "Loss can only show 0 or 100 %%, jitter is not measured, and one lost ping looks like an outage of %s."
+msgstr ""
+
+msgid "Membership timeout"
+msgstr ""
+
+msgid "Ping only every %s – too rarely for reliable results"
+msgstr ""
+
+msgid "Ports in the home"
+msgstr ""
+
+msgid "Prefix"
+msgstr ""
+
+msgid "Problems"
+msgstr ""
+
+msgid "Queries"
+msgstr ""
+
+msgid "Query interval"
+msgstr ""
+
+msgid "Sent by"
+msgstr ""
+
+msgid "Server %s"
+msgstr ""
+
+msgid "Servers"
+msgstr ""
+
+msgid "Settings of this router's bridge, not what the operator sends."
+msgstr ""
+
+msgid "Statistics"
+msgstr ""
+
+msgid "Statistics → Setup → Network plugins → Ping"
+msgstr ""
+
+msgid "Unanswered"
+msgstr ""
+
+msgid "Visible"
+msgstr ""
+
+msgid "all channels on its port"
+msgstr ""
+
+msgid "continuously, every packet"
+msgstr ""
+
+msgid "in time"
+msgstr ""
+
+msgid "late"
+msgstr ""
+
+msgid "set the interval of the Ping plugin to 1 s in"
+msgstr ""
+
+msgid "since %s (%s)"
+msgstr ""
+
+msgid "%d of %d answer"
 msgstr ""

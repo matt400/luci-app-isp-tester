@@ -18,6 +18,14 @@
 			"path": "isp-tester/overview"
 		}
 	},
+	"admin/services/isp_tester/vlans": {
+		"title": "VLANs from the ISP",
+		"order": 15,
+		"action": {
+			"type": "view",
+			"path": "isp-tester/vlans"
+		}
+	},
 	"admin/services/isp_tester/settings": {
 		"title": "Settings",
 		"order": 20,
