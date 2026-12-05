@@ -726,7 +726,9 @@ function kk(label, title) {
 
 /* a value: the main text, then lines of detail under it (smaller) */
 function vv(main, subs, cls) {
-	var out = [ main ];
+	/* main may be a list (a dot and a text): LuCI's E() does not flatten
+	 * nested lists, it would print them as "[object HTMLSpanElement],..." */
+	var out = Array.isArray(main) ? main.slice() : [ main ];
 	(subs || []).forEach(function(x) { if (x != null && x !== '') out.push(E('span', { 'class': 'ispt-subv' }, x)); });
 	return E('span', { 'class': cls || null }, out);
 }
