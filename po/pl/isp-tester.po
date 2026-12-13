@@ -3257,3 +3257,15 @@ msgstr "od %s (%s)"
 
 msgid "%d of %d answer"
 msgstr "odpowiada %d z %d"
+
+msgid "switched to %s"
+msgstr "przełączono na %s"
+
+msgid "IPTV: the channel switched to did not start within %s (not in the subscription, or the ISP does not send it)"
+msgstr "IPTV: kanał, na który przełączono, nie ruszył w ciągu %s (poza pakietem albo operator go nie nadaje)"
+
+msgid "the main router saw the decoder switch off at that moment – not an outage"
+msgstr "główny router widział w tej chwili wyłączenie dekodera – nie awaria"
+
+msgid "during a standby data fetch of the decoders (seen by the main router) – not an outage"
+msgstr "podczas pobierania danych przez dekodery w czuwaniu (wg głównego routera) – nie awaria"

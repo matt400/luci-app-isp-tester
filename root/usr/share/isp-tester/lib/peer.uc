@@ -222,6 +222,67 @@ function peer_dup(e) {
 	return false;
 }
 
+/*
+ * Receiver: a decoder behind the second router switched off or fetching its
+ * guide in standby. The second router's switch passes the decoder's IGMP
+ * leave port to port, so it sees only the stream stop: "IPTV STREAM STOPPED"
+ * (err) and "did not come back within 1 min" every time, and its status red
+ * for a minute and yellow for the next 15 - on the main router's samples as
+ * peer:fail / peer:warn. This router sees the leave (and the standby
+ * fetches): a stop of the second router at a moment this router logged
+ * the decoder switching off (+-10 s) or within a standby fetch is marked
+ * (d.main: 'off' / 'svc') and taken as info, not a fault.
+ */
+const PEER_EXPLAIN = { stream_stall: true, stream_lost: true };
+
+/* when the stream stopped on the second router (lost: dur after the stop) */
+function peer_stop_ts(e) {
+	return (e.type == 'stream_lost') ? e.ts - int(e.d?.dur ?? 0) : e.ts;
+}
+
+/* why the stream stopped at ts, as this router saw it: 'off', 'svc' or null */
+function local_end(ts, x) {
+	if (x.host || x.area != 'iptv' || x.type != 'stream_off' || x.d?.uplink) return null;
+	if (x.d?.svc) return (ts >= x.ts - int(x.d.dur ?? 0) - 15 && ts <= x.ts + 15) ? 'svc' : null;
+	return (ts >= x.ts - 10 && ts <= x.ts + 10) ? 'off' : null;
+}
+
+function peer_mark(e, why) {
+	e.d = { ...e.d, main: why };
+	e.lvl = 'info';
+	let p = peer.peers[e.host];
+	if (p) p.expl_until = now() + (C.cfg.warn_window ?? 900) + 60;
+}
+
+/* an event just received: explained by what this router logged already? */
+function peer_explain(e) {
+	if (!PEER_EXPLAIN[e.type] || e.area != 'iptv' || e.d?.main || !C.events) return false;
+	let ts = peer_stop_ts(e), evs = C.events();
+	for (let i = length(evs) - 1; i >= 0; i--) {
+		let x = evs[i];
+		if (x.ts < ts - 15) break;
+		let why = local_end(ts, x);
+		if (why) { peer_mark(e, why); return true; }
+	}
+	return false;
+}
+
+/* an event this router just logged: does it explain stops of the second
+ * router received before it (the end of a standby fetch is logged when it
+ * is over, minutes after the stop)? */
+function peer_local(e) {
+	if (C.cfg.peer?.role != 'receive' || e.host || e.type != 'stream_off' || !C.events) return;
+	let from = e.d?.svc ? e.ts - int(e.d.dur ?? 0) - 15 : e.ts - 10, evs = C.events(), n = 0;
+	for (let i = length(evs) - 1; i >= 0; i--) {
+		let x = evs[i];
+		if (x.ts < from - 120) break;
+		if (!x.host || !PEER_EXPLAIN[x.type] || x.area != 'iptv' || x.d?.main) continue;
+		let why = local_end(peer_stop_ts(x), e);
+		if (why) { peer_mark(x, why); n++; }
+	}
+	if (n) C.save_events();
+}
+
 function peer_ingest(o, addr) {
 	let name = `${o.h ?? ''}`;
 	if (!match(name, /^[A-Za-z0-9._-]{1,32}$/) || name == C.hostname) return;
@@ -259,6 +320,8 @@ function peer_ingest(o, addr) {
 		let e = peer_event(x.e, name, off);
 		p.last = q;
 		if (!e || peer_dup(e)) continue;
+		/* a freeze there that this router cannot explain: its status counts again */
+		if (!peer_explain(e) && e.type == 'stream_stall' && e.lvl == 'err') p.expl_until = null;
 		C.store_event(e);
 		added++;
 	}
@@ -354,6 +417,11 @@ function peer_tick(hb) {
 		if (!p.seen) continue;
 		/* a router that did not report for an hour is shown, but not judged */
 		let pl = p.online ? (p.hb?.lvl ?? 'unknown') : (t - p.seen < 3600 ? 'warn' : 'unknown');
+		/* its IPTV status after a stop explained here (decoder off, standby
+		 * fetch) - not while one of its ports is as bad */
+		if (p.online && p.expl_until && t < p.expl_until && (pl == 'warn' || pl == 'fail') &&
+		    p.hb?.iptv?.lvl == pl && !length(filter(p.hb?.ports ?? [], (x) => x?.lvl == pl)))
+			pl = 'ok';
 		if (!p.online && pl == 'warn') push(reasons, { c: 'peer_offline', name: n, since: p.seen });
 		else if (pl == 'warn' || pl == 'fail') push(reasons, { c: 'peer_level', name: n, lvl: pl });
 		if (LEVEL[pl] != null) level = worst(level, pl);
@@ -383,8 +451,8 @@ function peer_out() {
 function peer_shift(by) {
 	let mv = (o, ks) => { for (let k in ks) if (type(o[k]) == 'int' || type(o[k]) == 'double') o[k] += by; };
 	mv(peer, [ 'last_send', 'last_ack', 'bad_ts', 'send_err' ]);
-	for (let n, p in peer.peers) mv(p, [ 'seen', 'lost_at' ]);
+	for (let n, p in peer.peers) mv(p, [ 'seen', 'lost_at', 'expl_until' ]);
 	peer_saved.ts = 0;
 }
 
-export { peer_shift, peer_init, peer_queue, peer_start, peer_hb, peer_tick, peer_out };
+export { peer_shift, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out };

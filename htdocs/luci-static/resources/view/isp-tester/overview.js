@@ -462,6 +462,7 @@ function eventText(e) {
 	case 'stream_stall':    return (d.zap
 		? _('IPTV: the new channel did not start after a channel change (was %s)').format(fmtRate(d.avg))
 		: _('IPTV STREAM STOPPED (was %s)').format(fmtRate(d.avg))) + chNote(d.ch) +
+		(d.zap && d.to_ch ? ' · ' + _('switched to %s').format(d.to_ch) : '') + mainNote(d.main) +
 		/* the ISP had heard nothing about this channel for longer than it keeps one */
 		(!d.zap && d.limit && d.rep_ago != null && d.rep_ago > d.limit
 			? ' · ' + (d.no_rep ? _('no IGMP report for it went to the ISP in %s') : _('the last IGMP report for it went to the ISP %s before')).format(fmtDur(d.rep_ago))
@@ -479,9 +480,11 @@ function eventText(e) {
 		: d.unwatched
 		? _('IPTV stream ended: this router passed it on to no device at home (nobody watched it here, not an outage)')
 		: _('IPTV stream ended: decoder switched off (no channel subscribed)');
-	case 'stream_lost':     return ((d.groups > 0 && !d.left)
+	case 'stream_lost':     return (d.zap
+		? _('IPTV: the channel switched to did not start within %s (not in the subscription, or the ISP does not send it)').format(fmtDur(d.dur))
+		: (d.groups > 0 && !d.left && !d.main)
 		? _('IPTV stream did not come back within %s (channel still subscribed: outage)').format(fmtDur(d.dur))
-		: _('IPTV stream did not come back within %s (decoder off or outage)').format(fmtDur(d.dur))) + chNote(d.ch);
+		: _('IPTV stream did not come back within %s (decoder off or outage)').format(fmtDur(d.dur))) + chNote(d.ch) + mainNote(d.main);
 	case 'stream_dip':      return _('IPTV bitrate dropped to %s (usual %s)').format(fmtRate(d.kbps), fmtRate(d.avg)) + chNote(d.ch);
 	case 'ts_errors':       return _('%s: ~%d IPTV packets lost in %s (%d gaps) – possible picture glitch').format(
 			d.ch ? '%s (%s)'.format(d.ch, d.grp) : (d.grp || '?'), d.lost, fmtDur(d.win), d.cc + (d.tei || 0)) +
@@ -703,6 +706,14 @@ function hostBadge(e) {
 /* the channel(s) being watched, stored with the event */
 function chNote(ch) {
 	return ch ? ' · ' + _('channel %s').format(ch) : '';
+}
+
+/* a stop of the second router explained by the main one (it saw the decoder's
+ * leave or its standby fetch, which the second router cannot see) */
+function mainNote(why) {
+	return why === 'off' ? ' · ' + _('the main router saw the decoder switch off at that moment – not an outage')
+		: why === 'svc' ? ' · ' + _('during a standby data fetch of the decoders (seen by the main router) – not an outage')
+		: '';
 }
 
 /* channel name of a multicast group, from the status (null = not known) */
