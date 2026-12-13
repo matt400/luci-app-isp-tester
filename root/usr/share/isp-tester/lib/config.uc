@@ -67,7 +67,7 @@ function default_config() {
 		logread: true,
 		wan: {
 			enabled: true, interface: 'wan', device: '', gateway: '',
-			loss_warn: 1, loss_fail: 50, rtt_warn: 80, jitter_warn: 0,
+			loss_warn: 5, loss_fail: 50, rtt_warn: 80, jitter_warn: 0,
 			collectd_socket: '', rrd_dir: '', ping_per_read: null, ping_read_s: null,
 			/* one traceroute/mtr when a loss starts, at most every trace_cooldown s */
 			trace: true, trace_cooldown: 600,
