@@ -1777,7 +1777,13 @@ function stall_rep(grp, ts) {
 	let lim = round(igmpq_limit(), 0), last = null;
 	for (let x in (tsq.reps?.[grp] ?? [])) if (x <= ts) last = x;
 	if (last != null) return { rep_ago: ts - last, limit: lim };
-	/* none since the helper started: evidence only once that is longer ago than the limit */
+	/* none since the helper started: evidence only once that is longer ago
+	 * than the limit - and only where reports are seen at all. On a router
+	 * whose switch forwards the decoder's reports port to port in hardware
+	 * (a second router behind the main one, bridge snooping off) the helper
+	 * never sees one: every freeze there said "no IGMP report for it went to
+	 * the ISP in 5 d 8 h" - the time since the helper started */
+	if (!tsq.rep_ever) return {};
 	return (igq.since != null && ts - igq.since > lim) ? { rep_ago: ts - igq.since, limit: lim, no_rep: 1 } : {};
 }
 
@@ -1785,10 +1791,28 @@ function stall_rep(grp, ts) {
  * the one that stopped (iptv.watch), not the one being switched to: at a
  * channel change the new group is already joined, it was the freeze's
  * channel. zap: the new channel did not start after a channel change */
+/* the channel switched to that does not come: the group joined last (not
+ * the one watched before, not a data group) */
+function zap_target() {
+	let t = now(), gs = igmp.groups ?? [];
+	for (let i = length(igmp.hist) - 1; i >= 0; i--) {
+		let h = igmp.hist[i];
+		if (h.ts < t - 30) break;
+		for (let x in (h.after ?? []))
+			if (index(h.before ?? [], x) < 0 && x != iptv.watch && index(gs, x) >= 0 && !is_data(x)) return x;
+	}
+	return null;
+}
+
 function iptv_flag_stall(kbps, zap) {
 	let f = ch_fields(iptv.watch);
+	/* zap: ch is the channel left, to_ch the one that did not start - the
+	 * old one alone read "the new channel did not start · HBO HD" for a zap
+	 * away from HBO HD */
+	let to = zap ? zap_target() : null;
 	C.emit(zap ? 'warn' : 'err', 'iptv', 'stream', 'stream_stall', { kbps, avg: round(iptv.avg, 0),
 		groups: igmp.groups != null ? length(igmp.groups) : null, ch: f.ch, grp: f.grp, zap: zap ? 1 : null,
+		...(to != null ? { to_ch: chn_label(to), to_grp: to } : {}),
 		...stall_rep(f.grp, iptv.low_w) }, iptv.low_w);
 	iptv.state = 'stalled';
 	iptv.stall_zap = !!zap;
@@ -2072,8 +2096,12 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 		}
 		if (iptv.state == 'stalled' && m - iptv.stall_m >= C.cfg.iptv.idle_after) {
 			let f = ch_fields(null);
+			/* zap: the channel switched to never came - outside the
+			 * subscription, or the ISP does not send it; not a stream that
+			 * stopped while watched */
 			C.emit('warn', 'iptv', 'stream', 'stream_lost', { dur: round(m - iptv.stall_m, 0),
-				groups: igmp.groups != null ? length(igmp.groups) : null, left: watch_left() || null, ch: f.ch, grp: f.grp });
+				groups: igmp.groups != null ? length(igmp.groups) : null, left: watch_left() || null, ch: f.ch, grp: f.grp,
+				zap: iptv.stall_zap ? 1 : null });
 			iptv.state = 'idle';
 			iptv.stall_zap = false;
 			iptv.since = w;
@@ -2461,6 +2489,7 @@ function tsm_read() {
 		let ts = int(t - g.rep_age + 0.5), l = tsq.reps?.[g.grp] ?? [];
 		if (!length(l) || ts > l[length(l) - 1] + 1) { l = [ ...l, ts ]; if (length(l) > 4) l = slice(l, -4); }
 		reps[g.grp] = l;
+		tsq.rep_ever = true;
 	}
 	tsq.reps = reps;
 

@@ -3254,3 +3254,15 @@ msgstr ""
 
 msgid "%d of %d answer"
 msgstr ""
+
+msgid "switched to %s"
+msgstr ""
+
+msgid "IPTV: the channel switched to did not start within %s (not in the subscription, or the ISP does not send it)"
+msgstr ""
+
+msgid "the main router saw the decoder switch off at that moment – not an outage"
+msgstr ""
+
+msgid "during a standby data fetch of the decoders (seen by the main router) – not an outage"
+msgstr ""
