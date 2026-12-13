@@ -38,6 +38,12 @@ uci -q delete isp_tester.general.archive_days
 # options of the old sampled picture quality scan (now continuous)
 uci -q delete isp_tester.iptv.q_window
 uci -q delete isp_tester.iptv.q_interval
+# one lost ping of a 30-ping reading (3 %) was a warning and kept the status
+# yellow for 15 min, several times a day: the old default 1 becomes 5, once
+uci -q get isp_tester.wan.loss_warn_v2 >/dev/null || {
+	[ "$(uci -q get isp_tester.wan.loss_warn)" = 1 ] && uci -q set isp_tester.wan.loss_warn=5
+	uci -q get isp_tester.wan >/dev/null && uci -q set isp_tester.wan.loss_warn_v2=1
+}
 uci -q commit isp_tester
 
 # busybox ntpd tells hotplug only when its state changes: restart it once,

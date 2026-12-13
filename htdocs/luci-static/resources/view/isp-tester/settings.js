@@ -396,7 +396,7 @@ return view.extend({
 
 		o = s.option(form.Value, 'loss_warn', _('Loss for warning (%)'));
 		o.datatype = 'range(1,100)';
-		o.placeholder = '1';
+		o.placeholder = '5';
 
 		o = s.option(form.Value, 'loss_fail', _('Loss for fault (%)'));
 		o.datatype = 'range(1,100)';

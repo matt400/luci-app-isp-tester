@@ -29,8 +29,9 @@ config wan 'wan'
 	option interface 'wan'
 	# which collectd ping host is the ISP gateway; empty = gateway from netifd
 	option gateway ''
-	# packet loss % (per collectd interval) for yellow / red
-	option loss_warn '1'
+	# packet loss % (per collectd interval) for yellow / red; 5 = two pings
+	# of a 30-ping reading (one lost ping alone is noise, not a warning)
+	option loss_warn '5'
 	option loss_fail '50'
 	# average RTT (ms) for yellow, 0 = off
 	option rtt_warn '80'
