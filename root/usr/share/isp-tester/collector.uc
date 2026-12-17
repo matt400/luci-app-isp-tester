@@ -41,7 +41,7 @@ import { RUNDIR, NO_UBUS, VARDIR, PROC, LOGREAD, MTR, TRACEROUTE, LEVEL, now, mo
 import { parse_log_line } from './lib/parsers.uc';
 import { read_dev, pid_usage, read_cpus, meminfo } from './lib/sysinfo.uc';
 import { load_config } from './lib/config.uc';
-import { tstamp } from './lib/messages.uc';
+import { tstamp_off } from './lib/messages.uc';
 import { iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll } from './lib/iptv.uc';
 import { wan_init, wan_shift, targets, source, wansess, wanst, trace, bloat, sfp, target_why, target_level, bloat_load_peak, bloat_tick, bloat_out, sample_sfp, sfp_out, gateway_ip, sample_pings, ping_coarse, v6_out, dns_log_line, dns_judge_servers, sample_dns, refresh_wan6, refresh_wan_device } from './lib/wan.uc';
 import { clock_init, clk, clk_fields, clk_check, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
@@ -1358,7 +1358,7 @@ function tick() {
 		 * appending would make a file without the header line */
 		if (join(',', cols) != csv_header || !fs.stat(`${RUNDIR}/samples.csv`)) csv_open(cols);
 
-		let row = [ tstamp(t), overall, length(why) ? join(' ', why) : null ];
+		let row = [ tstamp_off(t), overall, length(why) ? join(' ', why) : null ];
 		for (let x in tlist) push(row, x.t?.res?.loss, x.t?.res?.rtt, x.t?.res?.jitter);
 		if (iptv_on()) {
 			/* no quoting in this CSV: commas and quotes in names become spaces */
@@ -1423,11 +1423,13 @@ function csv_shift(t0, by) {
 	if (data == null) return;
 	let lines = split(trim(data), '\n'), n = 0;
 	for (let i = 1; i < length(lines); i++) {
-		let m = match(lines[i], /^([0-9]{4})-([0-9]{2})-([0-9]{2}) ([0-9]{2}):([0-9]{2}):([0-9]{2}),/);
+		/* with the UTC offset, or without it (rows from an older version) */
+		let m = match(lines[i], /^([0-9]{4})-([0-9]{2})-([0-9]{2}) ([0-9]{2}):([0-9]{2}):([0-9]{2})(([+-])([0-9]{2}):([0-9]{2}))?,/);
 		if (!m) continue;
-		let ts = timelocal({ year: +m[1], mon: +m[2], mday: +m[3], hour: +m[4], min: +m[5], sec: +m[6] });
+		let tm = { year: +m[1], mon: +m[2], mday: +m[3], hour: +m[4], min: +m[5], sec: +m[6] };
+		let ts = m[7] ? timegm(tm) - (m[8] == '-' ? -60 : 60) * (+m[9] * 60 + +m[10]) : timelocal(tm);
 		if (ts == null || ts < t0 - 1) continue;
-		lines[i] = tstamp(ts + by) + substr(lines[i], 19);
+		lines[i] = tstamp_off(ts + by) + substr(lines[i], m[7] ? 25 : 19);
 		n++;
 	}
 	if (n) write_atomic(path, join('\n', lines) + '\n');

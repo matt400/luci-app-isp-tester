@@ -5,8 +5,16 @@
 import { eq, ok, done } from './t.uc';
 import { num, bool, aslist, valid_host, valid_dev, valid_group, valid_ip, mc_ignored, round, worst, is_collector }
 	from '../../root/usr/share/isp-tester/lib/common.uc';
-import { MSG, GAP_WHY_EN, GAP_WHY_PL, MARK_EN, MARK_PL, dur_txt, event_text }
+import { MSG, GAP_WHY_EN, GAP_WHY_PL, MARK_EN, MARK_PL, dur_txt, event_text, tstamp_off }
 	from '../../root/usr/share/isp-tester/lib/messages.uc';
+
+/* ---- the time of a samples.csv row carries its UTC offset */
+eq('tstamp_off UTC', tstamp_off(0), '1970-01-01 00:00:00+00:00');
+for (let x in [ [ 'CET-1', '1970-01-01 01:00:00+01:00' ], [ 'EST5', '1969-12-31 19:00:00-05:00' ], [ 'IST-5:30', '1970-01-01 05:30:00+05:30' ] ]) {
+	let p = require('fs').popen(`TZ=${x[0]} ${getenv('UCODE') || 'ucode'} -L '${getenv('PWD')}/tests/uc/stub/*.uc' -e 'import { tstamp_off } from "${getenv('PWD')}/root/usr/share/isp-tester/lib/messages.uc"; print(tstamp_off(0));'`);
+	eq(`tstamp_off ${x[0]}`, p?.read('all'), x[1]);
+	p?.close();
+}
 
 /* ---- num / bool / aslist */
 eq('num', num('12.5', 0), 12.5);

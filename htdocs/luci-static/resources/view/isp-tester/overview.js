@@ -254,6 +254,15 @@ function num(v, dec) {
 }
 
 /* "2026-11-21 18:29:03": for CSV files and file names (machine-readable) */
+/* samples.csv carries the router's time with its UTC offset: written in the
+ * browser's time, as the timeline export is. Rows from an older version have
+ * no offset and stay as they are. */
+function samplesCsv(data) {
+	return (data || '').replace(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)([+-]\d\d:\d\d),/gm, function(m, d, t, off) {
+		return isoTime(Date.parse(d + 'T' + t + off) / 1000) + ',';
+	});
+}
+
 function isoTime(ts) {
 	var d = new Date(ts * 1000);
 	var pad = function(n) { return (n < 10 ? '0' : '') + n; };
@@ -2542,13 +2551,13 @@ return view.extend({
 
 	exportSamples: function() {
 		return fs.read_direct('/tmp/isp-tester/samples.csv').then(function(data) {
-			download('isp-tester-samples-' + stamp() + '.csv', data);
+			download('isp-tester-samples-' + stamp() + '.csv', samplesCsv(data));
 			/* the measurements from before the columns last changed (a ping target
 			 * or a port added) are kept in their own file: offered too, it was
 			 * readable by nobody but the data push */
 			return fs.read_direct('/tmp/isp-tester/samples.prev.csv').then(function(prev) {
 				if (prev && prev.indexOf('\n') > 0 && prev.indexOf('\n') < prev.length - 1)
-					download('isp-tester-samples-' + stamp() + '-previous.csv', prev);
+					download('isp-tester-samples-' + stamp() + '-previous.csv', samplesCsv(prev));
 			}).catch(function() {});
 		}).catch(function(e) {
 			ui.addNotification(null, E('p', _('Unable to read measurements: %s').format(e.message)), 'error');

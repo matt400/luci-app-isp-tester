@@ -250,4 +250,14 @@ function event_msg(e, lang) {
 	return s;
 }
 
-export { tstamp, MSG, GAP_WHY_EN, GAP_WHY_PL, MARK_EN, MARK_PL, dur_txt, event_text, event_msg };
+/* the time of a samples.csv row: with its UTC offset. The collector's time
+ * zone is not always the browser's (musl reads /etc/TZ once, a router may
+ * have none set), and the export converts it to the browser's, as the
+ * timeline export is */
+function tstamp_off(t) {
+	let lt = localtime(t);
+	let off = int((timegm(lt) - t) / 60), a = (off < 0) ? -off : off;
+	return tstamp(t) + sprintf('%s%02d:%02d', (off < 0) ? '-' : '+', int(a / 60), a % 60);
+}
+
+export { tstamp_off, tstamp, MSG, GAP_WHY_EN, GAP_WHY_PL, MARK_EN, MARK_PL, dur_txt, event_text, event_msg };
