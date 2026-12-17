@@ -456,6 +456,20 @@ class TestAnswers(unittest.TestCase):
 		fr.sort(key=lambda x: x[0])
 		self.assertEqual(one_group(run(fr, '-Q'))['frep_age'], -1.0)
 
+	def test_join_report_before_the_first_packet(self):
+		# the decoder joins, then the stream starts: that report counts
+		fr = [(999.0, igmp_report_v2())] + self.stream(30)
+		g = one_group(run(fr, '-Q'))
+		self.assertAlmostEqual(g['rep_age'], 1029.9 - 999.0, delta=0.2)
+
+	def test_report_outlives_a_pause_of_the_stream(self):
+		# a stream silent for over GROUP_IDLE is forgotten, its last report is not
+		fr = self.stream(10) + [(1005.0, igmp_report_v2())] + self.stream(10, t0=1100.0)
+		fr.append((1060.0, igmp_query_v2()))
+		fr.sort(key=lambda x: x[0])
+		g = one_group(run(fr, '-Q'))
+		self.assertAlmostEqual(g['rep_age'], 1109.9 - 1005.0, delta=0.3)
+
 	def test_no_ans_without_queries(self):
 		a = run(self.stream(5), '-Q')['igmp']['ans']
 		self.assertEqual((a['ok'], a['late'], a['miss'], a['other']), (0, 0, 0, 0))

@@ -1855,7 +1855,13 @@ function stall_rep(grp, ts) {
 	 * never sees one: every freeze there said "no IGMP report for it went to
 	 * the ISP in 5 d 8 h" - the time since the helper started */
 	if (!tsq.rep_ever) return {};
-	return (igq.since != null && ts - igq.since > lim) ? { rep_ago: ts - igq.since, limit: lim, no_rep: 1 } : {};
+	/* counted from when this channel was first seen flowing, not from the
+	 * helper's start: a channel switched on a minute ago had "no report for
+	 * 6 days" */
+	let seen = tsq.first?.[grp]?.from;
+	if (igq.since == null || seen == null) return {};
+	let from = max(igq.since, seen);
+	return (ts - from > lim) ? { rep_ago: ts - from, limit: lim, no_rep: 1 } : {};
 }
 
 /* log the start of a stall (ts = moment the data stopped). The channel is
@@ -2688,7 +2694,16 @@ function tsm_read() {
 	/* the last reports for each group sent towards the ISP: a decoder that
 	 * joins again after a freeze sends a new one, and the one before the
 	 * freeze is what tells whether the ISP heard from here in time */
-	let reps = {};
+	/* a group not flowing right now keeps what is known of its reports */
+	let reps = {}, first = {};
+	for (let g, l in (tsq.reps ?? {}))
+		if (length(l) && t - l[length(l) - 1] < 86400) reps[g] = l;
+	/* since when each group flows (a gap of up to 2 min is the same session) */
+	for (let g, x in (tsq.first ?? {}))
+		if (t - x.last < 120) first[g] = x;
+	for (let g in r.groups)
+		if (valid_group(g?.grp)) first[g.grp] = { from: first[g.grp]?.from ?? t, last: t };
+	tsq.first = first;
 	for (let g in r.groups) {
 		if (!valid_group(g?.grp) || !((g.rep_age ?? -1) >= 0)) continue;
 		let ts = int(t - g.rep_age + 0.5), l = tsq.reps?.[g.grp] ?? [];
@@ -2860,6 +2875,7 @@ function iptv_shift(by) {
 	 * ago" (forgotten, a decoder again), a step back held the next check */
 	mv(dec_other, [ 't' ]);
 	for (let k, c in pw.cand) c.t0 += by;
+	for (let g, x in (tsq.first ?? {})) { x.from += by; x.last += by; }
 	for (let x in [ sup.ports, sup.up ]) if (x) x.ts += by;
 	for (let k, ts in pw.first) if (ts > 0) pw.first[k] = ts + by;
 	for (let mac, ts in dec_other.seen) dec_other.seen[mac] = ts + by;
@@ -2875,4 +2891,4 @@ function iptv_shift(by) {
 	if (tsq.flow) mv(tsq.flow, [ 'ts' ]);
 }
 
-export { blind, port_blind, uplink_state, sup, sup_ports, sup_uplink, sup_out, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { stall_rep, blind, port_blind, uplink_state, sup, sup_ports, sup_uplink, sup_out, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };

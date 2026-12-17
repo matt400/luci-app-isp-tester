@@ -3,7 +3,8 @@
 /* IPTV module: decoder DHCP (lib/iptv.uc) */
 
 import { eq, ok, done } from './t.uc';
-import { iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, blind, port_blind, uplink_state, sup, sup_ports, sup_uplink, sup_out, pw, port_watch, vl, dec } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { round } from '../../root/usr/share/isp-tester/lib/common.uc';
+import { iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_ports, sup_uplink, sup_out, pw, port_watch, vl, dec } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
 let log = [], evs = [];
 const CFG = { interval: 10, iptv: { dhcp: true, dec_labels: {}, channels: {}, min_kbps: 500, stall_after: 2, idle_after: 60,
@@ -531,5 +532,20 @@ ok('dsa: the uplink carrying the stream with 0 rx', blind.ports.up0.on);
 blind.ports = {}; blind.dsa = () => false;
 for (let i = 0; i < 5; i++) port_blind(P2, true, zero, io('0', []));
 ok('not a switch port: never', !blind.ports[P2].on);
+
+/* ---- "no IGMP report for it went to the ISP in X": X counts from when the
+ * channel flowed, not from the helper's start days ago */
+reset();
+let RT = time();
+igq.on = true; igq.ever = true; igq.since = RT - 6 * 86400; igq.expected = 125; igq.ivals = [];
+tsq.flow = { ts: RT, groups: [] }; tsq.reps = {}; tsq.rep_ever = true;
+tsq.first = {};
+eq('no_rep: a channel never seen flowing: nothing claimed', stall_rep(CH, RT), {});
+tsq.first = { [CH]: { from: RT - 60, last: RT } };
+eq('no_rep: a channel that flows for a minute: nothing claimed', stall_rep(CH, RT), {});
+tsq.first = { [CH]: { from: RT - 900, last: RT } };
+eq('no_rep: 15 min without a report: 15 min, not 6 days', stall_rep(CH, RT).rep_ago, 900);
+tsq.reps = { [CH]: [ RT - 40 ] };
+eq('no_rep: a report that was seen', stall_rep(CH, RT), { rep_ago: 40, limit: round(igmpq_limit(), 0) });
 
 done('test_iptv');

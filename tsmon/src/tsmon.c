@@ -561,6 +561,30 @@ static void cc_reset(struct group *g)
 	g->tei_open = 0;
 }
 
+/* the last report sent towards the ISP per group, kept apart from the
+ * streams: a join report comes before the channel's first packet, and a
+ * stream is forgotten after GROUP_IDLE s without data */
+#define MAX_REPS 64
+static struct { uint32_t addr; double t; } reps[MAX_REPS];
+
+static void rep_note(uint32_t addr, double t)
+{
+	int slot = 0;
+	for (int i = 0; i < MAX_REPS; i++) {
+		if (reps[i].addr == addr) { slot = i; break; }
+		if (reps[i].t < reps[slot].t || (!reps[i].addr && reps[slot].addr)) slot = i;
+	}
+	reps[slot].addr = addr;
+	reps[slot].t = t;
+}
+
+static double rep_last(uint32_t addr)
+{
+	for (int i = 0; i < MAX_REPS; i++)
+		if (reps[i].addr == addr) return reps[i].t;
+	return -1;
+}
+
 static struct group *group_get(uint32_t addr, double t)
 {
 	struct group *free_g = NULL, *oldest = NULL;
@@ -577,7 +601,8 @@ static struct group *group_get(uint32_t addr, double t)
 	g->id = next_id++;
 	g->t_first = g->t_psi = g->rep_t = t;
 	g->t_last = -1;             /* no datagram yet */
-	g->t_rep = g->t_frep = g->q_t = g->q_dl = -1;
+	g->t_frep = g->q_t = g->q_dl = -1;
+	g->t_rep = rep_last(addr);
 	cc_reset(g);
 	psi_reset(g);
 	return g;
@@ -798,6 +823,7 @@ static void ans_query(double t, double max_resp)
  * another subscriber's coming in (a shared VLAN) */
 static void ans_report(uint32_t grp, double t, int out)
 {
+	if (out) rep_note(grp, t);
 	struct group *g = group_find(grp);
 	if (!g) return;
 	if (!out) { g->t_frep = t; if (g->q_t >= 0 && t >= g->q_t) g->q_other = 1; return; }
