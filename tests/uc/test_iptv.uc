@@ -479,4 +479,34 @@ eq('uplink: an outgoing device cannot tell', uplink_state(CH, UT), 'unknown');
 CFG.iptv.direction = 'rx';
 eq('uplink: an incoming device without the helper', uplink_state(CH, UT), 'gone');
 
+/* ---- bursts on the service groups with no channel flowing (decoder off):
+ * no stream, no freeze - they were a stall/resume loop with the list of
+ * groups as the channel */
+reset();
+chn.db = {}; chn_kinds({ groups: [ { grp: A, av: 'video' } ] });
+igmp.groups = sort([ S, X, U ]); igmp.joined = {}; iptv.unid = false;
+st = [];
+for (let n = 0; n < 8; n++)
+	for (let i = 0; i < 16; i++)
+		push(st, [ i < 5 ? 4500 : 20, () => flows(null) ]);
+run(st);
+eq('service bursts: nothing logged', log, []);
+eq('service bursts: idle in between', iptv.state, 'idle');
+
+/* a channel that shows up a few seconds into such traffic is logged, and its
+ * freeze is still a freeze */
+reset();
+igmp.groups = sort([ S, X, U ]); igmp.joined = {}; iptv.unid = false;
+st = [];
+for (let i = 0; i < 3; i++) push(st, [ 4500, () => flows(null) ]);
+for (let i = 0; i < 40; i++) push(st, [ 10000, () => { igmp.groups = sort([ S, X, U, A ]); flows(A, 10000); } ]);
+run(st);
+eq('channel after service traffic: its start', log, [ 'stream_start' ]);
+eq('channel after service traffic: named by its group', evs[0]?.d.grp, A);
+st = [];
+for (let i = 0; i < 30; i++) push(st, [ 10, () => flows(null) ]);
+run(st);
+ok('channel after service traffic: its freeze is reported', index(log, 'stream_stall') >= 0);
+eq('channel after service traffic: with its group', filter(evs, (e) => e.type == 'stream_stall')[0]?.d.grp, A);
+
 done('test_iptv');

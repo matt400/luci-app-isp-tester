@@ -32,7 +32,7 @@ let iptv = {
 	 * bitrate (learned), sess_avg = highest average of this stream, svc = this
 	 * stream is one, svc_q = a quiet one (not logged), svc_until = until when
 	 * a new low stream continues the data fetch just ended */
-	typ: null, sess_avg: null, svc: false, svc_q: false, svc_until: 0,
+	typ: null, sess_avg: null, svc: false, svc_q: false, unid: false, svc_until: 0,
 	svc_t1: null,                           /* start of the data fetch whose entry is not written yet */
 	sess_named: false,                      /* a named channel played in this stream: no data fetch */
 	sess_av: false,                         /* a group with video or audio played in this stream: no data fetch */
@@ -1960,11 +1960,25 @@ function svc_late() {
 /* a quiet piece (taken for the next piece of a data fetch) that is a
  * channel after all: its start is logged now, with the time it began */
 function svc_q_end() {
-	iptv.svc_q = false;
+	iptv.svc_q = iptv.unid = false;
 	svc_flush(true);
 	iptv.svc_t0 = iptv.since;
 	let f = ch_fields(iptv.watch);
 	C.emit('info', 'iptv', 'stream', 'stream_start', { kbps: round(iptv.avg, 0), ch: f.ch, grp: f.grp }, iptv.since);
+}
+
+/*
+ * Traffic above min_kbps that belongs to no channel: several groups joined
+ * (the guide and other service groups a decoder keeps also when off) and the
+ * helper sees none of them carrying a stream. A burst on them was a "stream"
+ * with the list of groups as its channel, and its end a freeze - a stall /
+ * resume pair every ~10 s for as long as the bursts went on. Without the
+ * helper it cannot be told: then nothing changes.
+ */
+function no_channel() {
+	return iptv.watch == null && !iptv.sess_named && !iptv.sess_av && C.cfg.iptv.igmp &&
+		length(igmp.groups ?? []) > 1 && tsq.flow != null && now() - tsq.flow.ts <= 30 &&
+		chn_current() == null;
 }
 
 function iptv_update(kbps, m, w, from_m, from_w) {
@@ -2043,8 +2057,10 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 			iptv.sess_av = is_av(iptv.watch);
 			/* the next piece of a fetch (low, unnamed, soon after it), or a
 			 * group known to carry data: not logged as a channel */
-			iptv.svc_q = !iptv.sess_av && (is_data(iptv.watch) ||
-				(lim > 0 && now() < iptv.svc_until && kbps < lim && !iptv.sess_named && grp_kind(iptv.watch) == null));
+			/* no channel to name yet: logged once one shows (svc_q_end) */
+			iptv.unid = no_channel();
+			iptv.svc_q = iptv.unid || (!iptv.sess_av && (is_data(iptv.watch) ||
+				(lim > 0 && now() < iptv.svc_until && kbps < lim && !iptv.sess_named && grp_kind(iptv.watch) == null)));
 			/* the first piece of a new fetch starts here (svc_t0 was the
 			 * start of the last channel, hours ago) */
 			if (iptv.svc_q && iptv.svc_end == null) iptv.svc_t0 = w;
@@ -2090,7 +2106,8 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 			if (iptv.watch != null && chn_name(iptv.watch) != null) iptv.sess_named = true;
 			if (is_av(iptv.watch)) iptv.sess_av = true;
 			start_channel();
-			if (iptv.svc_q && (iptv.sess_named || iptv.sess_av)) svc_q_end();
+			if (iptv.unid && is_data(iptv.watch)) iptv.unid = false;
+			if (iptv.svc_q && (iptv.sess_named || iptv.sess_av || (iptv.unid && iptv.watch != null))) svc_q_end();
 			else svc_late();
 			break;
 		}
@@ -2112,6 +2129,17 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 			}
 		}
 		if (m - iptv.low_m >= C.cfg.iptv.stall_after - 0.05) {
+			/* it never was a channel: over, with nothing to report */
+			if (iptv.unid && !iptv.held) {
+				iptv.state = 'idle';
+				iptv.since = w;
+				iptv.unid = iptv.svc_q = iptv.zap = iptv.pend = iptv.dip = false;
+				iptv.low_m = iptv.low_w = null;
+				iptv.hold_def = 0;
+				iptv.tmin = null;
+				off = true;
+				break;
+			}
 			if (!iptv.held && !iptv.unw && zap_seen(iptv.low_w)) {
 				iptv.zap = true;
 				iptv.pend = false;
@@ -2466,7 +2494,7 @@ function sample_iptv(devres) {
 			iptv.sess_avg = max(iptv.sess_avg ?? kbps, iptv.avg, (iptv.tick && !(iptv.tick.stall_s > 0) && !iptv.low_m) ? kbps : 0);
 		/* a quiet piece that turned out to be a channel after all: now logged */
 		/* (not one known to carry data: a nightly update runs at TV bitrates) */
-		if (iptv.svc_q && !(iptv.sess_avg < C.cfg.iptv.svc_kbps) && !is_data(iptv.watch)) svc_q_end();
+		if (iptv.svc_q && !iptv.unid && !(iptv.sess_avg < C.cfg.iptv.svc_kbps) && !is_data(iptv.watch)) svc_q_end();
 		if (!iptv.svc && !iptv.svc_q && now() - iptv.since >= 120 && !iptv.dip && iptv.avg >= C.cfg.iptv.svc_kbps && !is_data(iptv.watch))
 			iptv.typ = (iptv.typ == null) ? iptv.avg : max(iptv.typ * 0.9995, iptv.avg);
 	}
