@@ -2140,11 +2140,96 @@ function min_note(a, kbps) {
 	else if (iptv.state == 'playing' && (iptv.tmin == null || kbps < iptv.tmin)) iptv.tmin = kbps;
 }
 
+/*
+ * One port losing a channel the others keep. The stream state machine above
+ * works on the whole VLAN's bitrate: while one decoder keeps a channel, a
+ * second one whose membership the bridge dropped froze without a trace here
+ * (report suppression: it heard the first one's IGMPv2 report, kept quiet, and
+ * its port's entry expired). Judged per port, from the bridge's table: a
+ * channel that
+ *   - leaves one port's entries while another home port keeps it,
+ *   - with the port's link up, no leave of it from a decoder there and no
+ *     other group joined on the port around then (a switch-off, a zap),
+ *   - and still arrives on the port towards the ISP (helper),
+ * was stopped by this router. Without the decoders' leaves (tsmon -M) a
+ * switch-off cannot be told from it: nothing is said then.
+ */
+const PORT_CONFIRM = 10;    /* s the channel must be gone; the leaves are read once a tick */
+const PORT_GIVEUP = 60;     /* s to find the evidence in */
+const PORT_MAX = 900;       /* s a port is watched for the channel's return */
+let pw = { prev: null, first: {}, cand: {} };
+
+function port_entries() {
+	let out = {};
+	for (let e in (vl.mdb ?? []))
+		if (mdb_downstream(e)) (out[e.port] ??= {})[e.grp] = true;
+	return out;
+}
+
+function port_left_it(c) {
+	for (let mac, h in (mem.hosts ?? {})) {
+		if (h?.leave == null || h.leave < c.t0 - 15) continue;
+		let p = dec.list[mac]?.port;
+		if (p != null && p != c.port) continue;
+		if (h.leave_grp == c.grp || (p == c.port && mem_left(mac, h))) return true;
+	}
+	return false;
+}
+
+function port_watch(t) {
+	if (!C.cfg.iptv.vlan || !C.cfg.iptv.igmp || vl.mdb == null || vl.error) {
+		pw.prev = null; pw.first = {}; pw.cand = {};
+		return;
+	}
+	let cur = port_entries(), holders = {}, first = {};
+	for (let p, gs in cur)
+		for (let g in keys(gs)) {
+			push(holders[g] ??= [], p);
+			first[`${p}|${g}`] = pw.first[`${p}|${g}`] ?? (pw.prev == null ? 0 : t);
+		}
+	for (let p, gs in (pw.prev ?? {}))
+		for (let g in keys(gs))
+			if (!cur[p]?.[g] && length(holders[g] ?? []) && !is_data(g) && pw.cand[`${p}|${g}`] == null)
+				pw.cand[`${p}|${g}`] = { port: p, grp: g, t0: t, flagged: false };
+	pw.prev = cur;
+	pw.first = first;
+
+	for (let k in keys(pw.cand)) {
+		let c = pw.cand[k], others = sort(filter(holders[c.grp] ?? [], (p) => p != c.port));
+		if (cur[c.port]?.[c.grp]) {
+			if (c.flagged)
+				C.emit('info', 'iptv', c.port, 'port_resume', { port: c.port, ch: chn_label(c.grp), grp: c.grp, dur: max(1, t - c.t0) });
+			delete pw.cand[k];
+			continue;
+		}
+		if (!length(others) || rd(c.port, 'carrier') == '0' || t - c.t0 > PORT_MAX) { delete pw.cand[k]; continue; }
+		if (c.flagged) continue;
+
+		let zapped = false;
+		for (let g in keys(cur[c.port] ?? {}))
+			if (!is_data(g) && (first[`${c.port}|${g}`] ?? 0) >= c.t0 - 10) zapped = true;
+		if (zapped || port_left_it(c) || t - c.t0 > PORT_GIVEUP) { delete pw.cand[k]; continue; }
+
+		let f = tsq.flow;
+		if (!f || t - f.ts > 3) { tsq.peek_until = mono() + PEEK_S; continue; }
+		let up = filter(f.groups, (x) => x.grp == c.grp && (x.idle ?? 0) <= 2)[0];
+		if (!up || !((up.kbps ?? 0) >= C.cfg.iptv.min_kbps)) { delete pw.cand[k]; continue; }
+		/* a service group trickling along is no channel */
+		if (!is_av(c.grp) && chn_name(c.grp) == null && up.kbps < C.cfg.iptv.svc_kbps) { delete pw.cand[k]; continue; }
+		if (t - c.t0 < PORT_CONFIRM) continue;
+		/* the decoders' leaves, read after the channel went */
+		if (mem.hosts == null || mem.ts == null || mem.ts < c.t0 + 3) continue;
+		c.flagged = true;
+		C.emit('warn', 'iptv', c.port, 'port_stall', { port: c.port, ch: chn_label(c.grp), grp: c.grp, others }, c.t0);
+	}
+}
+
 /* fast sampler: one counter reading per sample_interval */
 function iptv_fast_sample() {
 	if (C.cfg.iptv.vlan) vlan_sample();
 	igmp_poll();
 	tsm_peek();
+	port_watch(now());
 	let c = iptv_counters(), m = mono(), w = now();
 	if (!c) {
 		iptv.prev = null;
@@ -2653,6 +2738,8 @@ function iptv_shift(by) {
 	/* the switch's MAC seen in another VLAN: a step forward made it "a day
 	 * ago" (forgotten, a decoder again), a step back held the next check */
 	mv(dec_other, [ 't' ]);
+	for (let k, c in pw.cand) c.t0 += by;
+	for (let k, ts in pw.first) if (ts > 0) pw.first[k] = ts + by;
 	for (let mac, ts in dec_other.seen) dec_other.seen[mac] = ts + by;
 	/* the operator's queries: a step forward would look like a long silence
 	 * (a false igmp_noquery), the decoders' leases like expired ones */
@@ -2666,4 +2753,4 @@ function iptv_shift(by) {
 	if (tsq.flow) mv(tsq.flow, [ 'ts' ]);
 }
 
-export { grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };

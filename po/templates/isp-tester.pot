@@ -3266,3 +3266,12 @@ msgstr ""
 
 msgid "during a standby data fetch of the decoders (seen by the main router) – not an outage"
 msgstr ""
+
+msgid "The router stopped passing the channel to %s (%s) – it still arrives from the uplink and goes to %s"
+msgstr ""
+
+msgid "The router passes the channel to %s again after %s (%s)"
+msgstr ""
+
+msgid "%d× the router stopped passing a channel to one port (%s) while the channel kept arriving and another port got it – IGMP snooping on the router, typically report suppression between two decoders: see Port isolation. Not the ISP."
+msgstr ""

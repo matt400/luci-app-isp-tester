@@ -21,7 +21,7 @@ function notify_init(ctx) { C = ctx; }
  * no light, weak, alarm, gone), and one "open" flag per source let the end
  * of an unsent one ("IPv6 interface up again") take the place of the end of
  * the one that was sent ("IPv6 back"), which then never came. */
-const RECOVERY = { wan_up: [ 'wan_down' ], stream_resume: [ 'stream_stall' ], stream_lost: [ 'stream_stall' ],
+const RECOVERY = { wan_up: [ 'wan_down' ], stream_resume: [ 'stream_stall' ], port_resume: [ 'port_stall' ], stream_lost: [ 'stream_stall' ],
 	stream_off: [ 'stream_stall' ], link_up: [ 'link_down' ], wan_if_up: [ 'wan_if_down' ], proxy_up: [ 'proxy_down' ],
 	target_ok: [ 'target_fail', 'target_degraded' ], dev_present: [ 'dev_missing' ], peer_back: [ 'peer_lost' ],
 	bufferbloat_ok: [ 'bufferbloat' ], v6_up: [ 'v6_down' ], v6_if_up: [ 'v6_if_down' ], v6_pd_back: [ 'v6_pd_lost' ],

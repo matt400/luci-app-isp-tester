@@ -486,6 +486,8 @@ function eventText(e) {
 		? _('IPTV stream did not come back within %s (channel still subscribed: outage)').format(fmtDur(d.dur))
 		: _('IPTV stream did not come back within %s (decoder off or outage)').format(fmtDur(d.dur))) + chNote(d.ch) + mainNote(d.main);
 	case 'stream_dip':      return _('IPTV bitrate dropped to %s (usual %s)').format(fmtRate(d.kbps), fmtRate(d.avg)) + chNote(d.ch);
+	case 'port_stall':      return _('The router stopped passing the channel to %s (%s) – it still arrives from the uplink and goes to %s').format(d.port, d.ch || d.grp || '?', (d.others || []).join(', '));
+	case 'port_resume':     return _('The router passes the channel to %s again after %s (%s)').format(d.port, fmtDur(d.dur), d.ch || d.grp || '?');
 	case 'ts_errors':       return _('%s: ~%d IPTV packets lost in %s (%d gaps) – possible picture glitch').format(
 			d.ch ? '%s (%s)'.format(d.ch, d.grp) : (d.grp || '?'), d.lost, fmtDur(d.win), d.cc + (d.tei || 0)) +
 		(d.gap >= 100 ? ' · ' + _('longest pause %d ms').format(d.gap) : '');

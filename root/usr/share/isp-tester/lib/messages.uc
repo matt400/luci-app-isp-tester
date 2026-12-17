@@ -21,6 +21,7 @@ const MSG = {
 		log: '%s: %s',
 		stream_stall: 'IPTV STREAM STOPPED', stream_stall_zap: 'IPTV: the new channel did not start after a channel change', stream_resume: 'IPTV stream resumed after %s', stream_lost: 'IPTV stream did not come back within %s', stream_off: 'IPTV stream ended: decoder switched off (no channel subscribed)', stream_unwatched: 'IPTV stream ended - this router passed it to no device at home (not an outage)', stream_uplink: 'IPTV stream ended - the link towards the ISP went down (%s)', stream_svc: 'Decoders fetched data in standby (guide or update) for %s', stream_svc_start: 'Decoders began fetching data in standby (guide or update)',
 		stream_dip: 'IPTV bitrate dropped to %d kbit/s',
+		port_stall: 'IPTV: the router stopped passing %s to %s (the channel still arrives)', port_resume: 'IPTV: %s is passed to %s again after %s',
 		ts_errors: '%s: ~%d IPTV packets lost in %ss (%d gaps) - possible picture glitch',
 		proxy_down: 'Multicast proxy %s is not running', proxy_up: 'Multicast proxy %s running again', proxy_restart: 'Multicast proxy %s restarted',
 		cpu_high: 'Router CPU busy: %d%% (softirq %d%%)', mem_low: 'Router RAM low: %d%% free', conntrack_full: 'Connection table %d%% full',
@@ -66,6 +67,7 @@ const MSG = {
 		log: '%s: %s',
 		stream_stall: 'STRUMIEŃ IPTV ZATRZYMANY', stream_stall_zap: 'IPTV: nowy kanał nie ruszył po zmianie kanału', stream_resume: 'Strumień IPTV wrócił po %s', stream_lost: 'Strumień IPTV nie wrócił w ciągu %s', stream_off: 'Strumień IPTV zakończony: dekoder wyłączony (brak subskrybowanego kanału)', stream_unwatched: 'Strumień IPTV zakończony - ten router nie przekazywał go do żadnego urządzenia w domu (nie awaria)', stream_uplink: 'Strumień IPTV zakończony - zanikło łącze w stronę operatora (%s)', stream_svc: 'Dekodery pobrały dane w czuwaniu (EPG lub aktualizacja) przez %s', stream_svc_start: 'Dekodery zaczęły pobierać dane w czuwaniu (EPG lub aktualizacja)',
 		stream_dip: 'Bitrate IPTV spadł do %d kbit/s',
+		port_stall: 'IPTV: router przestał podawać kanał %s na %s (kanał nadal przychodzi)', port_resume: 'IPTV: kanał %s znów jest podawany na %s, po %s',
 		ts_errors: '%s: zgubione pakiety IPTV ~%d w %ss (przerw: %d) - możliwe zakłócenie obrazu',
 		proxy_down: 'Proxy multicast %s nie działa', proxy_up: 'Proxy multicast %s znów działa', proxy_restart: 'Proxy multicast %s zrestartowany',
 		cpu_high: 'Router przeciążony: CPU %d%% (softirq %d%%)', mem_low: 'Mało RAM: wolne %d%%', conntrack_full: 'Tablica połączeń zajęta w %d%%',
@@ -168,6 +170,8 @@ function event_text(e, lang) {
 	case 'wan_ip_change': return sprintf(f, d.from, d.to);
 	case 'log': return sprintf(f, d.prog, d.msg) + ((d.n > 1) ? ` (${d.n}x)` : '');
 	case 'stream_dip': return sprintf(f, d.kbps);
+	case 'port_stall': return sprintf(f, d.ch ?? d.grp ?? '?', d.port ?? '?');
+	case 'port_resume': return sprintf(f, d.ch ?? d.grp ?? '?', d.port ?? '?', dur_txt(d.dur));
 	case 'ts_errors': return sprintf(f, d.ch ? `${d.ch} (${d.grp})` : (d.grp ?? '?'), d.lost, d.win, d.cc + (d.tei ?? 0));
 	case 'proxy_down': case 'proxy_up': case 'proxy_restart': return sprintf(f, d.name);
 	case 'cpu_high': return sprintf(f, d.cpu, d.sirq);

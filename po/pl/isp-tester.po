@@ -3269,3 +3269,12 @@ msgstr "główny router widział w tej chwili wyłączenie dekodera – nie awar
 
 msgid "during a standby data fetch of the decoders (seen by the main router) – not an outage"
 msgstr "podczas pobierania danych przez dekodery w czuwaniu (wg głównego routera) – nie awaria"
+
+msgid "The router stopped passing the channel to %s (%s) – it still arrives from the uplink and goes to %s"
+msgstr "Router przestał podawać kanał na %s (%s) – kanał nadal przychodzi z uplinku i idzie na %s"
+
+msgid "The router passes the channel to %s again after %s (%s)"
+msgstr "Router znów podaje kanał na %s, po %s (%s)"
+
+msgid "%d× the router stopped passing a channel to one port (%s) while the channel kept arriving and another port got it – IGMP snooping on the router, typically report suppression between two decoders: see Port isolation. Not the ISP."
+msgstr "%d× router przestał podawać kanał na jeden port (%s), choć kanał dalej przychodził i szedł na inny port – IGMP snooping na routerze, typowo tłumienie raportów (report suppression) między dwoma dekoderami: zobacz Port isolation. To nie operator."

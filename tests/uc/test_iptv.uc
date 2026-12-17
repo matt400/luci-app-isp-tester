@@ -3,7 +3,7 @@
 /* IPTV module: decoder DHCP (lib/iptv.uc) */
 
 import { eq, ok, done } from './t.uc';
-import { iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, pw, port_watch, vl, dec } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
 let log = [], evs = [];
 const CFG = { interval: 10, iptv: { dhcp: true, dec_labels: {}, channels: {}, min_kbps: 500, stall_after: 2, idle_after: 60,
@@ -344,5 +344,89 @@ igmpq_ingest(ansq(5), time(), 4343);
 eq('mode router: the ISP queries are dropped on purpose, no event', length(log), 1);
 ok('the counters are still kept', igq.ans.miss == 5);
 CFG.querier = null;
+
+/* ---- two decoders on the same channel: one port loses it (report
+ * suppression) while the uplink and the other port keep it. The VLAN-wide
+ * state stays "playing", so it needs an event of its own */
+const P1 = 'p1', P2 = 'p2', CH = '239.55.0.1', CH2 = '239.55.0.2', D1 = 'aa:bb:cc:dd:ee:11', D2 = 'aa:bb:cc:dd:ee:12';
+function mdb(list) { vl.mdb = map(list, (x) => ({ port: x[0], grp: x[1] })); }
+function ports_reset() {
+	reset();
+	CFG.iptv.vlan = 999; CFG.iptv.svc_kbps = 3000;
+	vl.upstream = 'up0'; vl.bridge = 'brt'; vl.ports = [ 'up0', P1, P2 ]; vl.error = null;
+	chn.db = {}; chn_kinds({ groups: [ { grp: CH, av: 'video' }, { grp: CH2, av: 'video' } ] });
+	pw.prev = null; pw.first = {}; pw.cand = {};
+	dec.list = { [D1]: { port: P1 }, [D2]: { port: P2 } };
+	mem.hosts = {}; mem.ts = time();
+	igmp.groups = [ CH ];
+}
+function pstep(t, list, flowing) {
+	mdb(list);
+	flows(flowing === false ? null : CH, 11000);
+	mem.ts = time();
+	port_watch(t);
+}
+let PT = time() - 100;
+const BOTH = [ [ P1, CH ], [ P2, CH ] ], ONLY1 = [ [ P1, CH ] ];
+
+ports_reset();
+pstep(PT, BOTH);
+for (let i = 1; i <= 9; i++) pstep(PT + i, ONLY1);
+eq('two decoders: nothing before it lasted', log, []);
+for (let i = 10; i <= 15; i++) pstep(PT + i, ONLY1);
+eq('two decoders: one event for the port that lost the channel', log, [ 'port_stall' ]);
+eq('two decoders: the port', evs[0]?.d.port, P2);
+eq('two decoders: who still gets it', evs[0]?.d.others, [ P1 ]);
+eq('two decoders: dated to when it went', evs[0]?.ts, PT + 1);
+pstep(PT + 75, BOTH);
+eq('two decoders: and its end', log, [ 'port_stall', 'port_resume' ]);
+eq('two decoders: how long', evs[1]?.d.dur, 74);
+
+/* switched off / zapped away: the decoder's own leave */
+ports_reset();
+pstep(PT, BOTH);
+mem.hosts = { [D2]: { groups: {}, leave: PT, leave_grp: CH } };
+for (let i = 1; i <= 30; i++) pstep(PT + i, ONLY1);
+eq('decoder left the channel: no port event', log, []);
+
+/* a leave from the decoder on the OTHER port explains nothing */
+ports_reset();
+pstep(PT, BOTH);
+mem.hosts = { [D1]: { groups: { [CH]: PT + 5 }, leave: PT, leave_grp: CH } };
+for (let i = 1; i <= 15; i++) pstep(PT + i, ONLY1);
+eq('leave from another port: still a port stall', log, [ 'port_stall' ]);
+
+/* zap with the leave not seen: another channel appears on the port */
+ports_reset();
+pstep(PT, BOTH);
+pstep(PT + 1, [ [ P1, CH ], [ P2, CH ], [ P2, CH2 ] ]);
+for (let i = 3; i <= 30; i++) pstep(PT + i, [ [ P1, CH ], [ P2, CH2 ] ]);
+eq('zap on the port: no port event', log, []);
+
+/* the operator stopped the channel: not this router's doing */
+ports_reset();
+pstep(PT, BOTH);
+for (let i = 1; i <= 30; i++) pstep(PT + i, ONLY1, false);
+eq('channel gone on the uplink: no port event', log, []);
+
+/* nobody else keeps it: the ordinary switch-off / freeze logic decides */
+ports_reset();
+pstep(PT, BOTH);
+for (let i = 1; i <= 30; i++) pstep(PT + i, []);
+eq('gone from all ports: no port event', log, []);
+
+/* a service group */
+ports_reset();
+chn_kinds({ groups: [ { grp: CH, av: 'none' } ] });
+pstep(PT, BOTH);
+for (let i = 1; i <= 30; i++) pstep(PT + i, ONLY1);
+eq('data group: no port event', log, []);
+
+/* without the decoders' leaves a switch-off looks the same: nothing is said */
+ports_reset();
+mdb(BOTH); port_watch(PT);
+for (let i = 1; i <= 30; i++) { mdb(ONLY1); flows(CH, 11000); mem.hosts = null; port_watch(PT + i); }
+eq('no membership data: no port event', log, []);
+CFG.iptv.vlan = null;
 
 done('test_iptv');
