@@ -3,7 +3,7 @@
 /* IPTV module: decoder DHCP (lib/iptv.uc) */
 
 import { eq, ok, done } from './t.uc';
-import { iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, sup, sup_ports, sup_uplink, sup_out, pw, port_watch, vl, dec } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, uplink_state, sup, sup_ports, sup_uplink, sup_out, pw, port_watch, vl, dec } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
 let log = [], evs = [];
 const CFG = { interval: 10, iptv: { dhcp: true, dec_labels: {}, channels: {}, min_kbps: 500, stall_after: 2, idle_after: 60,
@@ -455,5 +455,28 @@ eq('suppression: no incoming report', sup_out(PT), null);
 sup_uplink([ { grp: CH, frep_age: 5 } ], PT);
 eq('suppression: a report on the second router uplink', sup_out(PT)?.up?.grp, CH);
 CFG.peer = null; CFG.iptv.vlan = null; sup.ports = null; sup.up = null;
+
+/* ---- "the operator stopped sending" only when the channel is gone on the uplink */
+reset();
+CFG.iptv.vlan = 999; vl.upstream = 'up0'; vl.error = null; CFG.peer = null;
+let UT = time() - 10;
+tsq.flow = { ts: time(), groups: [ { grp: CH, kbps: 11000, idle: 0 } ] };
+eq('uplink: the channel still arrives', uplink_state(CH, UT), 'flowing');
+tsq.flow = { ts: time(), groups: [ { grp: CH, kbps: 0, idle: 9 } ] };
+eq('uplink: the channel is idle', uplink_state(CH, UT), 'gone');
+tsq.flow = { ts: time(), groups: [] };
+eq('uplink: the channel is not there', uplink_state(CH, UT), 'gone');
+tsq.flow = { ts: UT - 5, groups: [ { grp: CH, kbps: 11000, idle: 0 } ] };
+eq('uplink: helper data from before the freeze, the counter decides', uplink_state(CH, UT), 'gone');
+tsq.flow = null; vl.error = 'bridge_failed';
+eq('uplink: nothing measured', uplink_state(CH, UT), 'unknown');
+vl.error = null; vl.upstream = null;
+eq('uplink: port towards the ISP not known', uplink_state(CH, UT), 'unknown');
+vl.upstream = 'up0'; CFG.peer = { role: 'send' };
+eq('uplink: a second router cannot tell', uplink_state(CH, UT), 'unknown');
+CFG.peer = null; CFG.iptv.vlan = null; CFG.iptv.direction = 'tx';
+eq('uplink: an outgoing device cannot tell', uplink_state(CH, UT), 'unknown');
+CFG.iptv.direction = 'rx';
+eq('uplink: an incoming device without the helper', uplink_state(CH, UT), 'gone');
 
 done('test_iptv');

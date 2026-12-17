@@ -3287,3 +3287,15 @@ msgstr "Raport IGMP cudzego dekodera dla %s przyszedł na uplink tego routera (%
 
 msgid "Suggested: enable Port isolation on the ports with decoders (on the main router, including the port towards the second router). Warning: isolated ports cannot see each other at all – no file sharing, casting or printing between devices on them. Nothing is changed automatically."
 msgstr "Sugestia: włącz Port isolation na portach z dekoderami (na głównym routerze, także na porcie do drugiego routera). Uwaga: izolowane porty w ogóle się nawzajem nie widzą – bez udostępniania plików, castowania i drukowania między urządzeniami na nich. Nic nie jest włączane automatycznie."
+
+msgid "the ISP stopped sending (the channel was gone on the uplink)"
+msgstr "operator przestał nadawać (kanał zniknął na uplinku)"
+
+msgid "the channel was still arriving on the uplink"
+msgstr "kanał nadal przychodził na uplink"
+
+msgid "whether the ISP stopped sending: undetermined"
+msgstr "czy operator przestał nadawać: nieustalone"
+
+msgid "%d of %d IPTV freezes: undetermined whether the ISP stopped sending – the channel on the uplink could not be checked (a second router, or an event from an older version). Not counted against the ISP."
+msgstr "%d z %d zacięć IPTV: nieustalone, czy operator przestał nadawać – nie dało się sprawdzić kanału na uplinku (drugi router albo zdarzenie ze starszej wersji). Nie liczone przeciwko operatorowi."

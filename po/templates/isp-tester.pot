@@ -3284,3 +3284,15 @@ msgstr ""
 
 msgid "Suggested: enable Port isolation on the ports with decoders (on the main router, including the port towards the second router). Warning: isolated ports cannot see each other at all – no file sharing, casting or printing between devices on them. Nothing is changed automatically."
 msgstr ""
+
+msgid "the ISP stopped sending (the channel was gone on the uplink)"
+msgstr ""
+
+msgid "the channel was still arriving on the uplink"
+msgstr ""
+
+msgid "whether the ISP stopped sending: undetermined"
+msgstr ""
+
+msgid "%d of %d IPTV freezes: undetermined whether the ISP stopped sending – the channel on the uplink could not be checked (a second router, or an event from an older version). Not counted against the ISP."
+msgstr ""

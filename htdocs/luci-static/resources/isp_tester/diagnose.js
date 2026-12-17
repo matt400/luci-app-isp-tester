@@ -495,10 +495,16 @@ return baseclass.extend({
 			if (ctx.iptv_direction === 'tx')
 				add('home', 1, 'stall_router', lonely, { total: stalls.length });
 			else {
+				/* "the ISP stopped sending" only where the channel was seen gone on
+				 * the uplink; a second router, older events: undetermined */
+				var upIs = function(v) { return lonely.filter(function(s) { return ((s.d && s.d.up) || 'unknown') === v; }); };
+				var gone = upIs('gone');
+				add('home', 1, 'stall_router', upIs('flowing'), { total: stalls.length });
+				add('info', 0, 'stall_undetermined', upIs('unknown'), { total: stalls.length });
 				/* still subscribed while the data stopped: stronger hint at the ISP */
-				var joined = lonely.filter(function(s) { return igmpJoined.indexOf(s) >= 0; });
+				var joined = gone.filter(function(s) { return igmpJoined.indexOf(s) >= 0; });
 				add('isp', 1.5, 'stall_upstream_joined', joined, { total: stalls.length });
-				add('isp', 1, 'stall_upstream', lonely.filter(function(s) { return joined.indexOf(s) < 0; }), { total: stalls.length });
+				add('isp', 1, 'stall_upstream', gone.filter(function(s) { return joined.indexOf(s) < 0; }), { total: stalls.length });
 			}
 		}
 
@@ -688,6 +694,7 @@ return baseclass.extend({
 		case 'isp_no_queries':  return _('No IGMP query from the operator was seen in %d min although IPTV freezes occurred – the ISP side does not keep the memberships alive (check that the capture port faces the ISP).').format(a.mins);
 		case 'stall_igmp_left': return _('%d of %d IPTV freezes started when the IGMP membership was dropped, then the decoder joined again – IGMP timeout on the router/switch (querier, snooping, proxy).').format(f.n, a.total);
 		case 'stall_upstream_joined': return _('%d of %d IPTV freezes: the router stayed subscribed to the channel but the ISP stopped sending – ISP multicast side.').format(f.n, a.total);
+		case 'stall_undetermined': return _('%d of %d IPTV freezes: undetermined whether the ISP stopped sending – the channel on the uplink could not be checked (a second router, or an event from an older version). Not counted against the ISP.').format(f.n, a.total);
 		case 'stall_zap':       return _('%d IPTV interruptions were channel changes – ignored.').format(f.n);
 		case 'stall_with_proxy': return _('%d of %d IPTV freezes happened when the multicast proxy stopped or restarted.').format(f.n, a.total);
 		case 'proxy_down':      return _('Multicast proxy %s stopped or restarted (%d×) – router: check its configuration and the system log.').format(a.name || '', f.n);

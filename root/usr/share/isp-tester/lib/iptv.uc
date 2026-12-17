@@ -1847,6 +1847,25 @@ function zap_target() {
 	return null;
 }
 
+/*
+ * Did the channel really stop arriving from the ISP? Only then may the freeze
+ * be called the operator's: 'gone' / 'flowing' / 'unknown'. A second router's
+ * uplink is the main router, and an outgoing device says nothing about what
+ * came in: unknown there.
+ */
+function uplink_state(grp, ts) {
+	if (C.cfg.peer?.role == 'send' || (!C.cfg.iptv.vlan && C.cfg.iptv.direction == 'tx')) return 'unknown';
+	let f = tsq.flow;
+	/* the helper's view, when it is from after the data stopped */
+	if (f && grp != null && ts != null && f.ts >= ts + 2 && now() - f.ts < 30) {
+		let g = filter(f.groups, (x) => x.grp == grp)[0];
+		return (g && (g.idle ?? 0) <= 2 && (g.kbps ?? 0) >= C.cfg.iptv.min_kbps) ? 'flowing' : 'gone';
+	}
+	/* else the counter the freeze was measured on: the port towards the ISP */
+	if (C.cfg.iptv.vlan) return (vl.upstream && !vl.error) ? 'gone' : 'unknown';
+	return (C.cfg.iptv.direction == 'rx') ? 'gone' : 'unknown';
+}
+
 function iptv_flag_stall(kbps, zap) {
 	let f = ch_fields(iptv.watch);
 	/* zap: ch is the channel left, to_ch the one that did not start - the
@@ -1856,6 +1875,7 @@ function iptv_flag_stall(kbps, zap) {
 	C.emit(zap ? 'warn' : 'err', 'iptv', 'stream', 'stream_stall', { kbps, avg: round(iptv.avg, 0),
 		groups: igmp.groups != null ? length(igmp.groups) : null, ch: f.ch, grp: f.grp, zap: zap ? 1 : null,
 		...(to != null ? { to_ch: chn_label(to), to_grp: to } : {}),
+		...(zap ? {} : { up: uplink_state(f.grp, iptv.low_w) }),
 		...stall_rep(f.grp, iptv.low_w) }, iptv.low_w);
 	iptv.state = 'stalled';
 	iptv.stall_zap = !!zap;
@@ -2799,4 +2819,4 @@ function iptv_shift(by) {
 	if (tsq.flow) mv(tsq.flow, [ 'ts' ]);
 }
 
-export { sup, sup_ports, sup_uplink, sup_out, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { uplink_state, sup, sup_ports, sup_uplink, sup_out, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };

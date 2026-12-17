@@ -462,7 +462,7 @@ function eventText(e) {
 	case 'stream_stall':    return (d.zap
 		? _('IPTV: the new channel did not start after a channel change (was %s)').format(fmtRate(d.avg))
 		: _('IPTV STREAM STOPPED (was %s)').format(fmtRate(d.avg))) + chNote(d.ch) +
-		(d.zap && d.to_ch ? ' · ' + _('switched to %s').format(d.to_ch) : '') + mainNote(d.main) +
+		(d.zap && d.to_ch ? ' · ' + _('switched to %s').format(d.to_ch) : '') + uplinkNote(d.up) + mainNote(d.main) +
 		/* the ISP had heard nothing about this channel for longer than it keeps one */
 		(!d.zap && d.limit && d.rep_ago != null && d.rep_ago > d.limit
 			? ' · ' + (d.no_rep ? _('no IGMP report for it went to the ISP in %s') : _('the last IGMP report for it went to the ISP %s before')).format(fmtDur(d.rep_ago))
@@ -814,6 +814,16 @@ function suppressNote(s) {
 	lines.push(_('Suggested: enable Port isolation on the ports with decoders (on the main router, including the port towards the second router). Warning: isolated ports cannot see each other at all – no file sharing, casting or printing between devices on them. Nothing is changed automatically.'));
 	return E('div', { 'class': 'ispt-muted ispt-suppress', 'style': 'font-size:.85em;margin:.4em 0' },
 		lines.map(function(l, i) { return E('div', { 'class': i < lines.length - 1 ? 'ispt-warn-text' : '', 'style': 'margin-top:.3em' }, l); }));
+}
+
+/* whether the channel stopped arriving from the ISP (older events: nothing) */
+function uplinkNote(up) {
+	switch (up) {
+	case 'gone':    return ' · ' + _('the ISP stopped sending (the channel was gone on the uplink)');
+	case 'flowing': return ' · ' + _('the channel was still arriving on the uplink');
+	case 'unknown': return ' · ' + _('whether the ISP stopped sending: undetermined');
+	default:        return '';
+	}
 }
 
 function igmpNote(ig) {
