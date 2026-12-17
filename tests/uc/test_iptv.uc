@@ -3,7 +3,7 @@
 /* IPTV module: decoder DHCP (lib/iptv.uc) */
 
 import { eq, ok, done } from './t.uc';
-import { iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, pw, port_watch, vl, dec } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, sup, sup_ports, sup_uplink, sup_out, pw, port_watch, vl, dec } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
 let log = [], evs = [];
 const CFG = { interval: 10, iptv: { dhcp: true, dec_labels: {}, channels: {}, min_kbps: 500, stall_after: 2, idle_after: 60,
@@ -428,5 +428,32 @@ mdb(BOTH); port_watch(PT);
 for (let i = 1; i <= 30; i++) { mdb(ONLY1); flows(CH, 11000); mem.hosts = null; port_watch(PT + i); }
 eq('no membership data: no port event', log, []);
 CFG.iptv.vlan = null;
+
+/* ---- report suppression: two ports on one channel without isolation */
+ports_reset();
+sup.ports = null; sup.up = null; sup.chk = 0;
+let isol = {};
+sup.iso = (p) => isol[p] ? '1' : '0';
+sup_ports(PT, { [CH]: [ P1 ] });
+eq('suppression: one port alone is fine', sup_out(PT), null);
+sup.chk = 0;
+sup_ports(PT, { [CH]: [ P1, P2 ] });
+eq('suppression: two open ports on one channel', sup_out(PT)?.ports?.ports, [ P1, P2 ]);
+isol = { [P1]: true }; sup.chk = 0;
+sup_ports(PT + 20, { [CH]: [ P1, P2 ] });
+eq('suppression: one isolated port is not enough', sup_out(PT + 20)?.ports?.open, [ P2 ]);
+isol = { [P1]: true, [P2]: true }; sup.chk = 0;
+sup_ports(PT + 40, { [CH]: [ P1, P2 ] });
+eq('suppression: both isolated, the hint goes', sup_out(PT + 40), null);
+/* a foreign report on the uplink: only on a second router */
+CFG.peer = { role: 'receive' };
+sup_uplink([ { grp: CH, frep_age: 5 } ], PT);
+eq('suppression: a report from the ISP side of the main router is no sign', sup_out(PT), null);
+CFG.peer = { role: 'send' };
+sup_uplink([ { grp: CH, frep_age: -1 } ], PT);
+eq('suppression: no incoming report', sup_out(PT), null);
+sup_uplink([ { grp: CH, frep_age: 5 } ], PT);
+eq('suppression: a report on the second router uplink', sup_out(PT)?.up?.grp, CH);
+CFG.peer = null; CFG.iptv.vlan = null; sup.ports = null; sup.up = null;
 
 done('test_iptv');

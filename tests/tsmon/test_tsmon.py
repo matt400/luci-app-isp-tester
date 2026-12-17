@@ -437,6 +437,25 @@ class TestAnswers(unittest.TestCase):
 		a = run(fr, '-Q')['igmp']['ans']
 		self.assertEqual(a['miss'], 0)
 
+	def test_another_decoders_report_coming_in(self):
+		# -> report suppression: somebody else's IGMPv2 report arrives on the uplink
+		other = '02:00:00:00:00:77'
+		rep = eth(mcast_mac(GRP), bytes.fromhex(other.replace(':', '')), ipv4(DEC_IP, GRP, 2, igmp(0x16, 0, GRP), opts=RA))
+		fr = self.stream(30) + [(1010.0, rep)]
+		fr.sort(key=lambda x: x[0])
+		os.environ['TSMON_PCAP_IN'] = other
+		try:
+			g = one_group(run(fr, '-Q'))
+		finally:
+			del os.environ['TSMON_PCAP_IN']
+		self.assertAlmostEqual(g['frep_age'], 1029.9 - 1010.0, delta=0.2)
+		self.assertEqual(g['rep_age'], -1.0)
+
+	def test_own_report_is_not_a_foreign_one(self):
+		fr = self.stream(30) + [(1010.0, igmp_report_v2())]
+		fr.sort(key=lambda x: x[0])
+		self.assertEqual(one_group(run(fr, '-Q'))['frep_age'], -1.0)
+
 	def test_no_ans_without_queries(self):
 		a = run(self.stream(5), '-Q')['igmp']['ans']
 		self.assertEqual((a['ok'], a['late'], a['miss'], a['other']), (0, 0, 0, 0))

@@ -803,6 +803,19 @@ function watching(t) {
 		n.src === 'manual' ? ' · ' + _('name set by hand') : (n.provider ? ' · ' + n.provider : '') ];
 }
 
+/* IGMPv2 report suppression: the cause and what helps. Advice only - nothing is changed. */
+function suppressNote(s) {
+	if (!s) return '';
+	var lines = [];
+	if (s.ports)
+		lines.push(_('Channel %s goes to several ports (%s) and %s is not isolated. IGMPv2 decoders that hear each other\'s reports stop sending their own, and the router then cuts the channel on the silent decoder\'s port. The switch passes these reports in hardware, so the router may never see them.').format(s.ports.ch || s.ports.grp, s.ports.ports.join(', '), s.ports.open.join(', ')));
+	if (s.up)
+		lines.push(_('Another decoder\'s IGMP report for %s came in on the uplink of this router (%s). A decoder behind this router can keep its own report back because of it, and lose the channel.').format(s.up.ch || s.up.grp, fmtWhen(s.up.ts)));
+	lines.push(_('Suggested: enable Port isolation on the ports with decoders (on the main router, including the port towards the second router). Warning: isolated ports cannot see each other at all – no file sharing, casting or printing between devices on them. Nothing is changed automatically.'));
+	return E('div', { 'class': 'ispt-muted ispt-suppress', 'style': 'font-size:.85em;margin:.4em 0' },
+		lines.map(function(l, i) { return E('div', { 'class': i < lines.length - 1 ? 'ispt-warn-text' : '', 'style': 'margin-top:.3em' }, l); }));
+}
+
 function igmpNote(ig) {
 	switch (ig) {
 	case 'zap':    return ' · ' + _('channel change');
@@ -1815,6 +1828,7 @@ return view.extend({
 		return E('div', { 'class': 'ispt-card l-' + lvl(t.level) }, [
 			E('h3', {}, [ _('IPTV'), chip(t.level) ]),
 			this.reasons(t.reasons),
+			suppressNote(t.suppress),
 			kpis,
 			this.details('iptv', head, [
 				[ _('Where it is measured'), where ], [ _('Picture quality'), kv ], [ _('Decoders'), decs ], [ _('DHCP of the decoders'), dhcp ],
