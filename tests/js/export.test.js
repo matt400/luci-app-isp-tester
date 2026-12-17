@@ -16,7 +16,7 @@ function fn(name) {
 	assert.ok(m, name + ' not found');
 	return m[0];
 }
-const { samplesCsv, isoTime } = new Function(fn('isoTime') + fn('samplesCsv') + 'return { samplesCsv, isoTime };')();
+const { samplesCsv, isoTime } = new Function('_', fn('isoTime') + fn('samplesCsv') + 'return { samplesCsv, isoTime };')((s) => s === 'no data' ? 'brak danych' : s);
 
 const ts = Date.parse('2026-12-10T19:30:05Z') / 1000;
 
@@ -28,6 +28,10 @@ test('samples and timeline exports show the same time, whatever zone the router 
 
 test('summer time is applied per row', () => {
 	assert.equal(samplesCsv('2026-07-10 19:30:05+00:00,ok'), '2026-07-10 21:30:05,ok');
+});
+
+test('a rate that could not be measured reads "no data" in the user\'s language, not 0', () => {
+	assert.equal(samplesCsv('2026-07-10 19:30:05+00:00,up,no data,no data\n'), '2026-07-10 21:30:05,up,brak danych,brak danych\n');
 });
 
 test('rows from an older version stay as they are', () => {

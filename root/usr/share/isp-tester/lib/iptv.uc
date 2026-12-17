@@ -1479,6 +1479,34 @@ function sup_out(t) {
 	return (o.ports || o.up) ? o : null;
 }
 
+/*
+ * A port of a switch chip (DSA) counts, in sysfs, only what passes the CPU:
+ * a stream the chip forwards from port to port is not in it, and the port
+ * read 0 kbit/s while a decoder behind it watched 11 Mbit/s. A port is taken
+ * for blind once a stream that must pass it (towards it: a channel on the
+ * port, or snooping off; from the ISP: the uplink) was missing from its
+ * counters for BLIND_N ticks, and no longer when they show such a stream.
+ */
+const BLIND_N = 3;
+let blind = { ports: {}, dsa: (p) => !!rd(p, 'phys_switch_id') };
+
+function port_blind(dev, up, delta, io) {
+	let s = blind.ports[dev] ??= { n: 0, on: false };
+	if (!up || !delta || !io?.vlan || io.state != 'playing' || !(io.kbps >= 1000) || !blind.dsa(dev))
+		return s.on;
+	if (index(io.vlan.ports ?? [], dev) < 0) return s.on;
+	let bps;
+	if (dev == io.vlan.upstream) bps = delta.rx_bps;
+	else if (io.bridge?.snooping == '0' ||
+	         length(filter(io.bridge?.mdb ?? [], (e) => e?.port == dev && !is_data(e.grp) && (is_av(e.grp) || chn_name(e.grp) != null))))
+		bps = delta.tx_bps;
+	else return s.on;
+	let kbps = bps / 1000.0;
+	if (kbps >= io.kbps * 0.5) { s.n = 0; s.on = false; }
+	else if (kbps < io.kbps * 0.25) { if (++s.n >= BLIND_N) s.on = true; }
+	return s.on;
+}
+
 function iptv_out(devres) {
 	let level = 'ok', reasons = [];
 
@@ -2847,4 +2875,4 @@ function iptv_shift(by) {
 	if (tsq.flow) mv(tsq.flow, [ 'ts' ]);
 }
 
-export { uplink_state, sup, sup_ports, sup_uplink, sup_out, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { blind, port_blind, uplink_state, sup, sup_ports, sup_uplink, sup_out, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };

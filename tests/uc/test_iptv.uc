@@ -3,7 +3,7 @@
 /* IPTV module: decoder DHCP (lib/iptv.uc) */
 
 import { eq, ok, done } from './t.uc';
-import { iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, uplink_state, sup, sup_ports, sup_uplink, sup_out, pw, port_watch, vl, dec } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, blind, port_blind, uplink_state, sup, sup_ports, sup_uplink, sup_out, pw, port_watch, vl, dec } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
 let log = [], evs = [];
 const CFG = { interval: 10, iptv: { dhcp: true, dec_labels: {}, channels: {}, min_kbps: 500, stall_after: 2, idle_after: 60,
@@ -508,5 +508,28 @@ for (let i = 0; i < 30; i++) push(st, [ 10, () => flows(null) ]);
 run(st);
 ok('channel after service traffic: its freeze is reported', index(log, 'stream_stall') >= 0);
 eq('channel after service traffic: with its group', filter(evs, (e) => e.type == 'stream_stall')[0]?.d.grp, A);
+
+/* ---- DSA port counters that do not see a hardware-forwarded stream */
+reset();
+chn.db = {}; chn_kinds({ groups: [ { grp: CH, av: 'video' } ] });
+let io = (snoop, mdbl) => ({ state: 'playing', kbps: 11000, vlan: { upstream: 'up0', ports: [ 'up0', P1, P2 ] },
+	bridge: { snooping: snoop, mdb: mdbl } });
+let zero = { rx_bps: 0, tx_bps: 0 }, full = { rx_bps: 11200000, tx_bps: 11200000 };
+blind.ports = {}; blind.dsa = () => true;
+ok('dsa: one tick is no evidence', !port_blind(P2, true, zero, io('0', [])));
+port_blind(P2, true, zero, io('0', []));
+ok('dsa: snooping off, the stream must go out, counters say 0', port_blind(P2, true, zero, io('0', [])));
+ok('dsa: stays while nothing plays', port_blind(P2, true, zero, { state: 'idle' }));
+ok('dsa: counters that see the stream again', !port_blind(P2, true, full, io('0', [])));
+blind.ports = {};
+for (let i = 0; i < 5; i++) port_blind(P2, true, zero, io('1', [ { port: P1, grp: CH } ]));
+ok('dsa: snooping on and no channel on the port: 0 is true', !blind.ports[P2].on);
+for (let i = 0; i < 3; i++) port_blind(P1, true, zero, io('1', [ { port: P1, grp: CH } ]));
+ok('dsa: a channel on the port and 0 in its counters', blind.ports[P1].on);
+for (let i = 0; i < 3; i++) port_blind('up0', true, zero, io('1', []));
+ok('dsa: the uplink carrying the stream with 0 rx', blind.ports.up0.on);
+blind.ports = {}; blind.dsa = () => false;
+for (let i = 0; i < 5; i++) port_blind(P2, true, zero, io('0', []));
+ok('not a switch port: never', !blind.ports[P2].on);
 
 done('test_iptv');

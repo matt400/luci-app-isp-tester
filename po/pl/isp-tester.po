@@ -3299,3 +3299,12 @@ msgstr "czy operator przestał nadawać: nieustalone"
 
 msgid "%d of %d IPTV freezes: undetermined whether the ISP stopped sending – the channel on the uplink could not be checked (a second router, or an event from an older version). Not counted against the ISP."
 msgstr "%d z %d zacięć IPTV: nieustalone, czy operator przestał nadawać – nie dało się sprawdzić kanału na uplinku (drugi router albo zdarzenie ze starszej wersji). Nie liczone przeciwko operatorowi."
+
+msgid "no data"
+msgstr "brak danych"
+
+msgid "bitrate: no data"
+msgstr "bitrate: brak danych"
+
+msgid "The switch chip forwards this port's traffic by itself, so the router's counters do not see it: the bitrate cannot be measured."
+msgstr "Switch przekazuje ruch tego portu sprzętowo, więc liczniki routera go nie widzą: bitrate'u nie da się zmierzyć."

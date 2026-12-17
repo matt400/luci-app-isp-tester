@@ -42,7 +42,7 @@ import { parse_log_line } from './lib/parsers.uc';
 import { read_dev, pid_usage, read_cpus, meminfo } from './lib/sysinfo.uc';
 import { load_config } from './lib/config.uc';
 import { tstamp_off } from './lib/messages.uc';
-import { iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll } from './lib/iptv.uc';
+import { iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind } from './lib/iptv.uc';
 import { wan_init, wan_shift, targets, source, wansess, wanst, trace, bloat, sfp, target_why, target_level, bloat_load_peak, bloat_tick, bloat_out, sample_sfp, sfp_out, gateway_ip, sample_pings, ping_coarse, v6_out, dns_log_line, dns_judge_servers, sample_dns, refresh_wan6, refresh_wan_device } from './lib/wan.uc';
 import { clock_init, clk, clk_fields, clk_check, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
 import { peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift } from './lib/peer.uc';
@@ -1270,12 +1270,15 @@ function tick() {
 		if (d.area != 'ports') continue;
 		let r = res[d.dev];
 		ports_level = worst(ports_level, r.level);
+		/* counters that do not see what the switch chip forwards: no rate rather than 0 */
+		r.nodata = port_blind(r.dev, r.up, r.delta, iptv_res);
 		push(ports, {
 			dev: r.dev, label: r.label, level: r.level, reasons: r.reasons, present: r.present,
 			up: r.up, speed: r.speed, duplex: r.duplex, since: r.since, expect_up: r.expect_up,
 			err: r.delta?.err, crc: r.delta?.crc, drop: r.delta?.drop,
-			rx_kbps: r.delta ? round(r.delta.rx_bps / 1000, 0) : null,
-			tx_kbps: r.delta ? round(r.delta.tx_bps / 1000, 0) : null,
+			rx_kbps: (r.delta && !r.nodata) ? round(r.delta.rx_bps / 1000, 0) : null,
+			tx_kbps: (r.delta && !r.nodata) ? round(r.delta.tx_bps / 1000, 0) : null,
+			...(r.nodata ? { nodata: true } : {}),
 			totals: r.totals
 		});
 	}
@@ -1375,8 +1378,8 @@ function tick() {
 			if (!r) { push(row, null, null, null, null, null, null, null); continue; }
 			push(row, r.present ? (r.up ? 'up' : 'down') : 'missing', r.speed,
 				r.delta?.err, r.delta?.crc, r.delta?.drop,
-				r.delta ? round(r.delta.rx_bps / 1000, 0) : null,
-				r.delta ? round(r.delta.tx_bps / 1000, 0) : null);
+				r.nodata ? 'no data' : r.delta ? round(r.delta.rx_bps / 1000, 0) : null,
+				r.nodata ? 'no data' : r.delta ? round(r.delta.tx_bps / 1000, 0) : null);
 		}
 		csv_append(row);
 	}

@@ -258,9 +258,10 @@ function num(v, dec) {
  * browser's time, as the timeline export is. Rows from an older version have
  * no offset and stay as they are. */
 function samplesCsv(data) {
+	/* "no data": a counter that does not see the port's traffic (a switch chip) */
 	return (data || '').replace(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)([+-]\d\d:\d\d),/gm, function(m, d, t, off) {
 		return isoTime(Date.parse(d + 'T' + t + off) / 1000) + ',';
-	});
+	}).replace(/,no data(?=,|$)/gm, ',' + _('no data'));
 }
 
 function isoTime(ts) {
@@ -1866,6 +1867,8 @@ return view.extend({
 			var link = !x.present ? E('span', { 'class': 'ispt-warn-text' }, _('missing'))
 				: x.up ? fmtSpeed(x.speed) + (x.duplex && x.duplex !== 'full' ? ' ' + x.duplex : '')
 				: E('span', { 'class': x.level === 'fail' ? 'ispt-warn-text' : 'ispt-muted' }, _('down'));
+			if (x.nodata && x.up)
+				link = E('span', {}, [ link, ' ', E('span', { 'class': 'ispt-muted', 'title': _('The switch chip forwards this port\'s traffic by itself, so the router\'s counters do not see it: the bitrate cannot be measured.') }, _('bitrate: no data')) ]);
 			var tot = x.totals || {};
 			var e = (tot.rx_errors || 0) + (tot.tx_errors || 0), d = (tot.rx_dropped || 0) + (tot.tx_dropped || 0);
 			if (x.up) up++;
