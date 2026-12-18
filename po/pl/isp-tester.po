@@ -3299,8 +3299,8 @@ msgstr "Switch przekazuje ruch tego portu sprzętowo, więc liczniki routera go 
 msgid "Left out (the port towards the ISP): %s"
 msgstr "Pominięty (port w stronę operatora): %s"
 
-msgid "Another decoder's IGMP report for %s came in on the uplink (%s) – a decoder behind this router may keep its own report back and lose the channel"
-msgstr "Raport IGMP innego dekodera o %s przyszedł na uplink (%s) – dekoder za tym routerem może przez to wstrzymać własny raport i stracić kanał"
+msgid "Another decoder reported watching %s (the report came in through %s) – a decoder behind this router may skip its own report because of it. No matter if the main router has “Always feed TV to this port” on its port towards this router"
+msgstr "Inny dekoder zgłosił oglądanie %s (zgłoszenie przyszło przez %s) – dekoder za tym routerem może przez to pominąć własne zgłoszenie. Bez znaczenia, jeśli router główny ma „Zawsze podawaj TV na ten port” na porcie do tego routera"
 
 msgid "%d× a port lost a channel that still arrived and that another port kept (%s; %s)."
 msgstr "%d× port stracił kanał, który dalej przychodził i który miał inny port (%s; %s)."

@@ -581,7 +581,7 @@ function eventText0(e) {
 	case 'stream_dip':      return _('IPTV bitrate dropped to %s (usual %s)').format(fmtRate(d.kbps), fmtRate(d.avg)) + chNote(d.ch);
 	case 'port_stall':      return _('The router stopped passing the channel to %s (%s) – it still arrives from the uplink and goes to %s').format(d.port, d.ch || d.grp || '?', (d.others || []).join(', ')) +
 		(d.expired ? ' · ' + _('no IGMP report came from that port, its membership ran out') : '');
-	case 'igmp_foreign':    return _('Another decoder\'s IGMP report for %s came in on the uplink (%s) – a decoder behind this router may keep its own report back and lose the channel').format(d.ch || d.grp || '?', d.port || '?');
+	case 'igmp_foreign':    return _('Another decoder reported watching %s (the report came in through %s) – a decoder behind this router may skip its own report because of it. No matter if the main router has “Always feed TV to this port” on its port towards this router').format(d.ch || d.grp || '?', d.port || '?');
 	case 'port_resume':     return _('The router passes the channel to %s again after %s (%s)').format(d.port, fmtDur(d.dur), d.ch || d.grp || '?');
 	case 'ts_errors':       return _('%s: ~%d IPTV packets lost in %s (%d gaps) – possible picture glitch').format(
 			d.ch ? '%s (%s)'.format(d.ch, d.grp) : (d.grp || '?'), d.lost, fmtDur(d.win), d.cc + (d.tei || 0)) +
@@ -1307,10 +1307,18 @@ return view.extend({
 	events: function() {
 		var recent = (this.last && this.last[1] && this.last[1].events) || [];
 		var base = this.allEvents || [];
+		/* "another decoder's report came in" says nothing while this router
+		 * feeds TV to a port anyway (Settings -> IPTV -> Always feed TV):
+		 * left out of the timeline then (the second router, which logs them,
+		 * cannot know) */
+		var st = this.last && this.last[0] && this.last[0].state;
+		var tv = st && st.iptv && st.iptv.tvport;
+		var fed = !!(tv && tv.active && tv.active.length);
 		var c = this.evCache;
-		if (c && c.recent === recent && c.base === base) return c.out;
+		if (c && c.recent === recent && c.base === base && c.fed === fed) return c.out;
 		var out = mergeEvents(recent, base);
-		this.evCache = { recent: recent, base: base, out: out };
+		if (fed) out = out.filter(function(e) { return e.type !== 'igmp_foreign'; });
+		this.evCache = { recent: recent, base: base, fed: fed, out: out };
 		return out;
 	},
 
