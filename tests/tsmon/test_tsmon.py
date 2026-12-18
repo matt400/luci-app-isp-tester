@@ -437,6 +437,39 @@ class TestAnswers(unittest.TestCase):
 		a = run(fr, '-Q')['igmp']['ans']
 		self.assertEqual(a['miss'], 0)
 
+	def test_another_decoders_report_coming_in(self):
+		# -> report suppression: somebody else's IGMPv2 report arrives on the uplink
+		other = '02:00:00:00:00:77'
+		rep = eth(mcast_mac(GRP), bytes.fromhex(other.replace(':', '')), ipv4(DEC_IP, GRP, 2, igmp(0x16, 0, GRP), opts=RA))
+		fr = self.stream(30) + [(1010.0, rep)]
+		fr.sort(key=lambda x: x[0])
+		os.environ['TSMON_PCAP_IN'] = other
+		try:
+			g = one_group(run(fr, '-Q'))
+		finally:
+			del os.environ['TSMON_PCAP_IN']
+		self.assertAlmostEqual(g['frep_age'], 1029.9 - 1010.0, delta=0.2)
+		self.assertEqual(g['rep_age'], -1.0)
+
+	def test_own_report_is_not_a_foreign_one(self):
+		fr = self.stream(30) + [(1010.0, igmp_report_v2())]
+		fr.sort(key=lambda x: x[0])
+		self.assertEqual(one_group(run(fr, '-Q'))['frep_age'], -1.0)
+
+	def test_join_report_before_the_first_packet(self):
+		# the decoder joins, then the stream starts: that report counts
+		fr = [(999.0, igmp_report_v2())] + self.stream(30)
+		g = one_group(run(fr, '-Q'))
+		self.assertAlmostEqual(g['rep_age'], 1029.9 - 999.0, delta=0.2)
+
+	def test_report_outlives_a_pause_of_the_stream(self):
+		# a stream silent for over GROUP_IDLE is forgotten, its last report is not
+		fr = self.stream(10) + [(1005.0, igmp_report_v2())] + self.stream(10, t0=1100.0)
+		fr.append((1060.0, igmp_query_v2()))
+		fr.sort(key=lambda x: x[0])
+		g = one_group(run(fr, '-Q'))
+		self.assertAlmostEqual(g['rep_age'], 1109.9 - 1005.0, delta=0.3)
+
 	def test_no_ans_without_queries(self):
 		a = run(self.stream(5), '-Q')['igmp']['ans']
 		self.assertEqual((a['ok'], a['late'], a['miss'], a['other']), (0, 0, 0, 0))

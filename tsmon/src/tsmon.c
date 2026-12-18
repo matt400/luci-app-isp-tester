@@ -119,6 +119,7 @@ struct group {
 	struct psibuf psi[3];    /* PID 0, PID 0x11, the PMT's PID */
 	/* -Q: the answers to the operator's general queries (see ans_query) */
 	double t_rep;            /* last report for this group sent towards the ISP, < 0 = none */
+	double t_frep;           /* last IGMPv1/v2 report for it that came IN, < 0 = none */
 	double q_t, q_dl;        /* a general query waiting for its answer (< 0 = none), until when it is in time */
 	int q_other;             /* another subscriber of the VLAN answered it (IGMPv2 report suppression) */
 };
@@ -199,6 +200,8 @@ static struct {
 } ans = { .t_miss = -1 };
 /* -r: no direction in a capture, every IGMP message is taken both ways */
 static int pcap_mode;
+/* tests only (TSMON_PCAP_IN = source MAC): this frame of a capture counts as received */
+static int pcap_in;
 static unsigned next_id = 1;
 static unsigned gap_ms = 500;
 static uint64_t other, sock_drops;
@@ -558,6 +561,30 @@ static void cc_reset(struct group *g)
 	g->tei_open = 0;
 }
 
+/* the last report sent towards the ISP per group, kept apart from the
+ * streams: a join report comes before the channel's first packet, and a
+ * stream is forgotten after GROUP_IDLE s without data */
+#define MAX_REPS 64
+static struct { uint32_t addr; double t; } reps[MAX_REPS];
+
+static void rep_note(uint32_t addr, double t)
+{
+	int slot = 0;
+	for (int i = 0; i < MAX_REPS; i++) {
+		if (reps[i].addr == addr) { slot = i; break; }
+		if (reps[i].t < reps[slot].t || (!reps[i].addr && reps[slot].addr)) slot = i;
+	}
+	reps[slot].addr = addr;
+	reps[slot].t = t;
+}
+
+static double rep_last(uint32_t addr)
+{
+	for (int i = 0; i < MAX_REPS; i++)
+		if (reps[i].addr == addr) return reps[i].t;
+	return -1;
+}
+
 static struct group *group_get(uint32_t addr, double t)
 {
 	struct group *free_g = NULL, *oldest = NULL;
@@ -574,7 +601,8 @@ static struct group *group_get(uint32_t addr, double t)
 	g->id = next_id++;
 	g->t_first = g->t_psi = g->rep_t = t;
 	g->t_last = -1;             /* no datagram yet */
-	g->t_rep = g->q_t = g->q_dl = -1;
+	g->t_frep = g->q_t = g->q_dl = -1;
+	g->t_rep = rep_last(addr);
 	cc_reset(g);
 	psi_reset(g);
 	return g;
@@ -795,9 +823,10 @@ static void ans_query(double t, double max_resp)
  * another subscriber's coming in (a shared VLAN) */
 static void ans_report(uint32_t grp, double t, int out)
 {
+	if (out) rep_note(grp, t);
 	struct group *g = group_find(grp);
 	if (!g) return;
-	if (!out) { if (g->q_t >= 0 && t >= g->q_t) g->q_other = 1; return; }
+	if (!out) { g->t_frep = t; if (g->q_t >= 0 && t >= g->q_t) g->q_other = 1; return; }
 	g->t_rep = t;
 	if (g->q_t < 0 || t < g->q_t) return;
 	unsigned ms = (unsigned)((t - g->q_t) * 1000 + 0.5);
@@ -847,7 +876,7 @@ static void igmp_frame(const uint8_t *g, int n, const uint8_t *src, double t)
 	if (!want_igmp || n < 8) return;
 	/* a report coming in: another subscriber answered (not in a capture,
 	 * where the decoders' own come this way too) */
-	if (g[0] != 0x11) { if (!pcap_mode) ans_frame(g, n, t, 0); return; }
+	if (g[0] != 0x11) { if (!pcap_mode || pcap_in) ans_frame(g, n, t, 0); return; }
 	uint32_t grp;
 	memcpy(&grp, g + 4, 4);
 	igmpq.total++;
@@ -1090,7 +1119,7 @@ static void write_json(FILE *o, double t, double up, const char *dev, int vid, t
 		fprintf(o, "%s{\"grp\":\"%s\",\"id\":%u,\"age\":%.1f,\"idle\":%.1f,\"kbps\":%u,\"pps\":%u,"
 			"\"pkts\":%llu,\"ts_pkts\":%llu,\"cc\":%llu,\"lost\":%llu,\"tei\":%llu,\"sync\":%llu,"
 			"\"gaps\":%llu,\"gap_last_ms\":%u,\"gap_max_ms\":%u,\"restarts\":%llu,"
-			"\"rtp\":%s,\"rtp_lost\":%llu,\"psi\":{\"pat\":%s,\"sdt\":%s,\"pmt\":%s},\"av\":%s,\"rep_age\":%.1f",
+			"\"rtp\":%s,\"rtp_lost\":%llu,\"psi\":{\"pat\":%s,\"sdt\":%s,\"pmt\":%s},\"av\":%s,\"rep_age\":%.1f,\"frep_age\":%.1f",
 			first ? "" : ",", ip, g->id, t - g->t_first, g->t_last >= 0 ? t - g->t_last : 0.0,
 			g->kbps, g->pps,
 			(unsigned long long)g->pkts, (unsigned long long)g->ts_pkts,
@@ -1101,7 +1130,7 @@ static void write_json(FILE *o, double t, double up, const char *dev, int vid, t
 			g->rtp ? "true" : "false", (unsigned long long)g->rtp_lost,
 			g->pat_seen ? "true" : "false", g->sdt_seen ? "true" : "false", g->pmt_seen ? "true" : "false",
 			!g->pmt_seen ? "null" : g->has_video ? "\"video\"" : g->has_audio ? "\"audio\"" : "\"none\"",
-			g->t_rep >= 0 ? t - g->t_rep : -1.0);
+			g->t_rep >= 0 ? t - g->t_rep : -1.0, g->t_frep >= 0 ? t - g->t_frep : -1.0);
 		const struct service *sv = group_service(g);
 		if (sv) {
 			fprintf(o, ",\"svc\":{\"sid\":%d,\"type\":%d,\"name\":", sv->sid, sv->type);
@@ -1438,8 +1467,13 @@ static int run_pcap(const char *file)
 		if (t0 < 0) t0 = t;
 		if (scan_mode) { vscan_frame(buf, (int)incl, (int)orig, -1); continue; }
 		/* no direction in a capture: queries and reports are told by type */
+		const char *in = getenv("TSMON_PCAP_IN");
+		char mac[18] = "";
+		if (in && incl >= 12)
+			snprintf(mac, sizeof(mac), "%02x:%02x:%02x:%02x:%02x:%02x", buf[6], buf[7], buf[8], buf[9], buf[10], buf[11]);
+		pcap_in = in && !strcasecmp(in, mac);
 		handle_frame(buf, incl, orig, t, 0);
-		if (want_members || want_igmp) handle_frame(buf, incl, orig, t, 1);
+		if ((want_members || want_igmp) && !pcap_in) handle_frame(buf, incl, orig, t, 1);
 	}
 	fclose(f);
 	if (scan_mode) {

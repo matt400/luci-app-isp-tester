@@ -254,6 +254,16 @@ function num(v, dec) {
 }
 
 /* "2026-11-21 18:29:03": for CSV files and file names (machine-readable) */
+/* samples.csv carries the router's time with its UTC offset: written in the
+ * browser's time, as the timeline export is. Rows from an older version have
+ * no offset and stay as they are. */
+function samplesCsv(data) {
+	/* "no data": a counter that does not see the port's traffic (a switch chip) */
+	return (data || '').replace(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)([+-]\d\d:\d\d),/gm, function(m, d, t, off) {
+		return isoTime(Date.parse(d + 'T' + t + off) / 1000) + ',';
+	}).replace(/,no data(?=,|$)/gm, ',' + _('no data'));
+}
+
 function isoTime(ts) {
 	var d = new Date(ts * 1000);
 	var pad = function(n) { return (n < 10 ? '0' : '') + n; };
@@ -462,7 +472,7 @@ function eventText(e) {
 	case 'stream_stall':    return (d.zap
 		? _('IPTV: the new channel did not start after a channel change (was %s)').format(fmtRate(d.avg))
 		: _('IPTV STREAM STOPPED (was %s)').format(fmtRate(d.avg))) + chNote(d.ch) +
-		(d.zap && d.to_ch ? ' · ' + _('switched to %s').format(d.to_ch) : '') + mainNote(d.main) +
+		(d.zap && d.to_ch ? ' · ' + _('switched to %s').format(d.to_ch) : '') + uplinkNote(d.up) + mainNote(d.main) +
 		/* the ISP had heard nothing about this channel for longer than it keeps one */
 		(!d.zap && d.limit && d.rep_ago != null && d.rep_ago > d.limit
 			? ' · ' + (d.no_rep ? _('no IGMP report for it went to the ISP in %s') : _('the last IGMP report for it went to the ISP %s before')).format(fmtDur(d.rep_ago))
@@ -486,6 +496,8 @@ function eventText(e) {
 		? _('IPTV stream did not come back within %s (channel still subscribed: outage)').format(fmtDur(d.dur))
 		: _('IPTV stream did not come back within %s (decoder off or outage)').format(fmtDur(d.dur))) + chNote(d.ch) + mainNote(d.main);
 	case 'stream_dip':      return _('IPTV bitrate dropped to %s (usual %s)').format(fmtRate(d.kbps), fmtRate(d.avg)) + chNote(d.ch);
+	case 'port_stall':      return _('The router stopped passing the channel to %s (%s) – it still arrives from the uplink and goes to %s').format(d.port, d.ch || d.grp || '?', (d.others || []).join(', '));
+	case 'port_resume':     return _('The router passes the channel to %s again after %s (%s)').format(d.port, fmtDur(d.dur), d.ch || d.grp || '?');
 	case 'ts_errors':       return _('%s: ~%d IPTV packets lost in %s (%d gaps) – possible picture glitch').format(
 			d.ch ? '%s (%s)'.format(d.ch, d.grp) : (d.grp || '?'), d.lost, fmtDur(d.win), d.cc + (d.tei || 0)) +
 		(d.gap >= 100 ? ' · ' + _('longest pause %d ms').format(d.gap) : '');
@@ -799,6 +811,29 @@ function watching(t) {
 	if (!n || !n.name) return E('em', {}, _('unknown'));
 	return [ E('strong', {}, n.name), ' ', E('span', { 'class': 'ispt-groups' }, g),
 		n.src === 'manual' ? ' · ' + _('name set by hand') : (n.provider ? ' · ' + n.provider : '') ];
+}
+
+/* IGMPv2 report suppression: the cause and what helps. Advice only - nothing is changed. */
+function suppressNote(s) {
+	if (!s) return '';
+	var lines = [];
+	if (s.ports)
+		lines.push(_('Channel %s goes to several ports (%s) and %s is not isolated. IGMPv2 decoders that hear each other\'s reports stop sending their own, and the router then cuts the channel on the silent decoder\'s port. The switch passes these reports in hardware, so the router may never see them.').format(s.ports.ch || s.ports.grp, s.ports.ports.join(', '), s.ports.open.join(', ')));
+	if (s.up)
+		lines.push(_('Another decoder\'s IGMP report for %s came in on the uplink of this router (%s). A decoder behind this router can keep its own report back because of it, and lose the channel.').format(s.up.ch || s.up.grp, fmtWhen(s.up.ts)));
+	lines.push(_('Suggested: enable Port isolation on the ports with decoders (on the main router, including the port towards the second router). Warning: isolated ports cannot see each other at all – no file sharing, casting or printing between devices on them. Nothing is changed automatically.'));
+	return E('div', { 'class': 'ispt-muted ispt-suppress', 'style': 'font-size:.85em;margin:.4em 0' },
+		lines.map(function(l, i) { return E('div', { 'class': i < lines.length - 1 ? 'ispt-warn-text' : '', 'style': 'margin-top:.3em' }, l); }));
+}
+
+/* whether the channel stopped arriving from the ISP (older events: nothing) */
+function uplinkNote(up) {
+	switch (up) {
+	case 'gone':    return ' · ' + _('the ISP stopped sending (the channel was gone on the uplink)');
+	case 'flowing': return ' · ' + _('the channel was still arriving on the uplink');
+	case 'unknown': return ' · ' + _('whether the ISP stopped sending: undetermined');
+	default:        return '';
+	}
 }
 
 function igmpNote(ig) {
@@ -1813,6 +1848,7 @@ return view.extend({
 		return E('div', { 'class': 'ispt-card l-' + lvl(t.level) }, [
 			E('h3', {}, [ _('IPTV'), chip(t.level) ]),
 			this.reasons(t.reasons),
+			suppressNote(t.suppress),
 			kpis,
 			this.details('iptv', head, [
 				[ _('Where it is measured'), where ], [ _('Picture quality'), kv ], [ _('Decoders'), decs ], [ _('DHCP of the decoders'), dhcp ],
@@ -1831,6 +1867,8 @@ return view.extend({
 			var link = !x.present ? E('span', { 'class': 'ispt-warn-text' }, _('missing'))
 				: x.up ? fmtSpeed(x.speed) + (x.duplex && x.duplex !== 'full' ? ' ' + x.duplex : '')
 				: E('span', { 'class': x.level === 'fail' ? 'ispt-warn-text' : 'ispt-muted' }, _('down'));
+			if (x.nodata && x.up)
+				link = E('span', {}, [ link, ' ', E('span', { 'class': 'ispt-muted', 'title': _('The switch chip forwards this port\'s traffic by itself, so the router\'s counters do not see it: the bitrate cannot be measured.') }, _('bitrate: no data')) ]);
 			var tot = x.totals || {};
 			var e = (tot.rx_errors || 0) + (tot.tx_errors || 0), d = (tot.rx_dropped || 0) + (tot.tx_dropped || 0);
 			if (x.up) up++;
@@ -2516,13 +2554,13 @@ return view.extend({
 
 	exportSamples: function() {
 		return fs.read_direct('/tmp/isp-tester/samples.csv').then(function(data) {
-			download('isp-tester-samples-' + stamp() + '.csv', data);
+			download('isp-tester-samples-' + stamp() + '.csv', samplesCsv(data));
 			/* the measurements from before the columns last changed (a ping target
 			 * or a port added) are kept in their own file: offered too, it was
 			 * readable by nobody but the data push */
 			return fs.read_direct('/tmp/isp-tester/samples.prev.csv').then(function(prev) {
 				if (prev && prev.indexOf('\n') > 0 && prev.indexOf('\n') < prev.length - 1)
-					download('isp-tester-samples-' + stamp() + '-previous.csv', prev);
+					download('isp-tester-samples-' + stamp() + '-previous.csv', samplesCsv(prev));
 			}).catch(function() {});
 		}).catch(function(e) {
 			ui.addNotification(null, E('p', _('Unable to read measurements: %s').format(e.message)), 'error');

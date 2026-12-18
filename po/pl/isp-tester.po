@@ -3269,3 +3269,42 @@ msgstr "główny router widział w tej chwili wyłączenie dekodera – nie awar
 
 msgid "during a standby data fetch of the decoders (seen by the main router) – not an outage"
 msgstr "podczas pobierania danych przez dekodery w czuwaniu (wg głównego routera) – nie awaria"
+
+msgid "The router stopped passing the channel to %s (%s) – it still arrives from the uplink and goes to %s"
+msgstr "Router przestał podawać kanał na %s (%s) – kanał nadal przychodzi z uplinku i idzie na %s"
+
+msgid "The router passes the channel to %s again after %s (%s)"
+msgstr "Router znów podaje kanał na %s, po %s (%s)"
+
+msgid "%d× the router stopped passing a channel to one port (%s) while the channel kept arriving and another port got it – IGMP snooping on the router, typically report suppression between two decoders: see Port isolation. Not the ISP."
+msgstr "%d× router przestał podawać kanał na jeden port (%s), choć kanał dalej przychodził i szedł na inny port – IGMP snooping na routerze, typowo tłumienie raportów (report suppression) między dwoma dekoderami: zobacz Port isolation. To nie operator."
+
+msgid "Channel %s goes to several ports (%s) and %s is not isolated. IGMPv2 decoders that hear each other's reports stop sending their own, and the router then cuts the channel on the silent decoder's port. The switch passes these reports in hardware, so the router may never see them."
+msgstr "Kanał %s idzie na kilka portów (%s), a %s nie jest izolowany. Dekodery IGMPv2, które słyszą nawzajem swoje raporty, przestają wysyłać własne, a router odcina wtedy kanał na porcie milczącego dekodera. Switch przekazuje te raporty sprzętowo, więc router może ich w ogóle nie widzieć."
+
+msgid "Another decoder's IGMP report for %s came in on the uplink of this router (%s). A decoder behind this router can keep its own report back because of it, and lose the channel."
+msgstr "Raport IGMP cudzego dekodera dla %s przyszedł na uplink tego routera (%s). Dekoder za tym routerem może przez to nie wysłać własnego raportu i stracić kanał."
+
+msgid "Suggested: enable Port isolation on the ports with decoders (on the main router, including the port towards the second router). Warning: isolated ports cannot see each other at all – no file sharing, casting or printing between devices on them. Nothing is changed automatically."
+msgstr "Sugestia: włącz Port isolation na portach z dekoderami (na głównym routerze, także na porcie do drugiego routera). Uwaga: izolowane porty w ogóle się nawzajem nie widzą – bez udostępniania plików, castowania i drukowania między urządzeniami na nich. Nic nie jest włączane automatycznie."
+
+msgid "the ISP stopped sending (the channel was gone on the uplink)"
+msgstr "operator przestał nadawać (kanał zniknął na uplinku)"
+
+msgid "the channel was still arriving on the uplink"
+msgstr "kanał nadal przychodził na uplink"
+
+msgid "whether the ISP stopped sending: undetermined"
+msgstr "czy operator przestał nadawać: nieustalone"
+
+msgid "%d of %d IPTV freezes: undetermined whether the ISP stopped sending – the channel on the uplink could not be checked (a second router, or an event from an older version). Not counted against the ISP."
+msgstr "%d z %d zacięć IPTV: nieustalone, czy operator przestał nadawać – nie dało się sprawdzić kanału na uplinku (drugi router albo zdarzenie ze starszej wersji). Nie liczone przeciwko operatorowi."
+
+msgid "no data"
+msgstr "brak danych"
+
+msgid "bitrate: no data"
+msgstr "bitrate: brak danych"
+
+msgid "The switch chip forwards this port's traffic by itself, so the router's counters do not see it: the bitrate cannot be measured."
+msgstr "Switch przekazuje ruch tego portu sprzętowo, więc liczniki routera go nie widzą: bitrate'u nie da się zmierzyć."

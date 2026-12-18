@@ -3,7 +3,8 @@
 /* IPTV module: decoder DHCP (lib/iptv.uc) */
 
 import { eq, ok, done } from './t.uc';
-import { iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { round } from '../../root/usr/share/isp-tester/lib/common.uc';
+import { iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_ports, sup_uplink, sup_out, pw, port_watch, vl, dec } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
 let log = [], evs = [];
 const CFG = { interval: 10, iptv: { dhcp: true, dec_labels: {}, channels: {}, min_kbps: 500, stall_after: 2, idle_after: 60,
@@ -344,5 +345,207 @@ igmpq_ingest(ansq(5), time(), 4343);
 eq('mode router: the ISP queries are dropped on purpose, no event', length(log), 1);
 ok('the counters are still kept', igq.ans.miss == 5);
 CFG.querier = null;
+
+/* ---- two decoders on the same channel: one port loses it (report
+ * suppression) while the uplink and the other port keep it. The VLAN-wide
+ * state stays "playing", so it needs an event of its own */
+const P1 = 'p1', P2 = 'p2', CH = '239.55.0.1', CH2 = '239.55.0.2', D1 = 'aa:bb:cc:dd:ee:11', D2 = 'aa:bb:cc:dd:ee:12';
+function mdb(list) { vl.mdb = map(list, (x) => ({ port: x[0], grp: x[1] })); }
+function ports_reset() {
+	reset();
+	CFG.iptv.vlan = 999; CFG.iptv.svc_kbps = 3000;
+	vl.upstream = 'up0'; vl.bridge = 'brt'; vl.ports = [ 'up0', P1, P2 ]; vl.error = null;
+	chn.db = {}; chn_kinds({ groups: [ { grp: CH, av: 'video' }, { grp: CH2, av: 'video' } ] });
+	pw.prev = null; pw.first = {}; pw.cand = {};
+	dec.list = { [D1]: { port: P1 }, [D2]: { port: P2 } };
+	mem.hosts = {}; mem.ts = time();
+	igmp.groups = [ CH ];
+}
+function pstep(t, list, flowing) {
+	mdb(list);
+	flows(flowing === false ? null : CH, 11000);
+	mem.ts = time();
+	port_watch(t);
+}
+let PT = time() - 100;
+const BOTH = [ [ P1, CH ], [ P2, CH ] ], ONLY1 = [ [ P1, CH ] ];
+
+ports_reset();
+pstep(PT, BOTH);
+for (let i = 1; i <= 9; i++) pstep(PT + i, ONLY1);
+eq('two decoders: nothing before it lasted', log, []);
+for (let i = 10; i <= 15; i++) pstep(PT + i, ONLY1);
+eq('two decoders: one event for the port that lost the channel', log, [ 'port_stall' ]);
+eq('two decoders: the port', evs[0]?.d.port, P2);
+eq('two decoders: who still gets it', evs[0]?.d.others, [ P1 ]);
+eq('two decoders: dated to when it went', evs[0]?.ts, PT + 1);
+pstep(PT + 75, BOTH);
+eq('two decoders: and its end', log, [ 'port_stall', 'port_resume' ]);
+eq('two decoders: how long', evs[1]?.d.dur, 74);
+
+/* switched off / zapped away: the decoder's own leave */
+ports_reset();
+pstep(PT, BOTH);
+mem.hosts = { [D2]: { groups: {}, leave: PT, leave_grp: CH } };
+for (let i = 1; i <= 30; i++) pstep(PT + i, ONLY1);
+eq('decoder left the channel: no port event', log, []);
+
+/* a leave from the decoder on the OTHER port explains nothing */
+ports_reset();
+pstep(PT, BOTH);
+mem.hosts = { [D1]: { groups: { [CH]: PT + 5 }, leave: PT, leave_grp: CH } };
+for (let i = 1; i <= 15; i++) pstep(PT + i, ONLY1);
+eq('leave from another port: still a port stall', log, [ 'port_stall' ]);
+
+/* zap with the leave not seen: another channel appears on the port */
+ports_reset();
+pstep(PT, BOTH);
+pstep(PT + 1, [ [ P1, CH ], [ P2, CH ], [ P2, CH2 ] ]);
+for (let i = 3; i <= 30; i++) pstep(PT + i, [ [ P1, CH ], [ P2, CH2 ] ]);
+eq('zap on the port: no port event', log, []);
+
+/* the operator stopped the channel: not this router's doing */
+ports_reset();
+pstep(PT, BOTH);
+for (let i = 1; i <= 30; i++) pstep(PT + i, ONLY1, false);
+eq('channel gone on the uplink: no port event', log, []);
+
+/* nobody else keeps it: the ordinary switch-off / freeze logic decides */
+ports_reset();
+pstep(PT, BOTH);
+for (let i = 1; i <= 30; i++) pstep(PT + i, []);
+eq('gone from all ports: no port event', log, []);
+
+/* a service group */
+ports_reset();
+chn_kinds({ groups: [ { grp: CH, av: 'none' } ] });
+pstep(PT, BOTH);
+for (let i = 1; i <= 30; i++) pstep(PT + i, ONLY1);
+eq('data group: no port event', log, []);
+
+/* without the decoders' leaves a switch-off looks the same: nothing is said */
+ports_reset();
+mdb(BOTH); port_watch(PT);
+for (let i = 1; i <= 30; i++) { mdb(ONLY1); flows(CH, 11000); mem.hosts = null; port_watch(PT + i); }
+eq('no membership data: no port event', log, []);
+CFG.iptv.vlan = null;
+
+/* ---- report suppression: two ports on one channel without isolation */
+ports_reset();
+sup.ports = null; sup.up = null; sup.chk = 0;
+let isol = {};
+sup.iso = (p) => isol[p] ? '1' : '0';
+sup_ports(PT, { [CH]: [ P1 ] });
+eq('suppression: one port alone is fine', sup_out(PT), null);
+sup.chk = 0;
+sup_ports(PT, { [CH]: [ P1, P2 ] });
+eq('suppression: two open ports on one channel', sup_out(PT)?.ports?.ports, [ P1, P2 ]);
+isol = { [P1]: true }; sup.chk = 0;
+sup_ports(PT + 20, { [CH]: [ P1, P2 ] });
+eq('suppression: one isolated port is not enough', sup_out(PT + 20)?.ports?.open, [ P2 ]);
+isol = { [P1]: true, [P2]: true }; sup.chk = 0;
+sup_ports(PT + 40, { [CH]: [ P1, P2 ] });
+eq('suppression: both isolated, the hint goes', sup_out(PT + 40), null);
+/* a foreign report on the uplink: only on a second router */
+CFG.peer = { role: 'receive' };
+sup_uplink([ { grp: CH, frep_age: 5 } ], PT);
+eq('suppression: a report from the ISP side of the main router is no sign', sup_out(PT), null);
+CFG.peer = { role: 'send' };
+sup_uplink([ { grp: CH, frep_age: -1 } ], PT);
+eq('suppression: no incoming report', sup_out(PT), null);
+sup_uplink([ { grp: CH, frep_age: 5 } ], PT);
+eq('suppression: a report on the second router uplink', sup_out(PT)?.up?.grp, CH);
+CFG.peer = null; CFG.iptv.vlan = null; sup.ports = null; sup.up = null;
+
+/* ---- "the operator stopped sending" only when the channel is gone on the uplink */
+reset();
+CFG.iptv.vlan = 999; vl.upstream = 'up0'; vl.error = null; CFG.peer = null;
+let UT = time() - 10;
+tsq.flow = { ts: time(), groups: [ { grp: CH, kbps: 11000, idle: 0 } ] };
+eq('uplink: the channel still arrives', uplink_state(CH, UT), 'flowing');
+tsq.flow = { ts: time(), groups: [ { grp: CH, kbps: 0, idle: 9 } ] };
+eq('uplink: the channel is idle', uplink_state(CH, UT), 'gone');
+tsq.flow = { ts: time(), groups: [] };
+eq('uplink: the channel is not there', uplink_state(CH, UT), 'gone');
+tsq.flow = { ts: UT - 5, groups: [ { grp: CH, kbps: 11000, idle: 0 } ] };
+eq('uplink: helper data from before the freeze, the counter decides', uplink_state(CH, UT), 'gone');
+tsq.flow = null; vl.error = 'bridge_failed';
+eq('uplink: nothing measured', uplink_state(CH, UT), 'unknown');
+vl.error = null; vl.upstream = null;
+eq('uplink: port towards the ISP not known', uplink_state(CH, UT), 'unknown');
+vl.upstream = 'up0'; CFG.peer = { role: 'send' };
+eq('uplink: a second router cannot tell', uplink_state(CH, UT), 'unknown');
+CFG.peer = null; CFG.iptv.vlan = null; CFG.iptv.direction = 'tx';
+eq('uplink: an outgoing device cannot tell', uplink_state(CH, UT), 'unknown');
+CFG.iptv.direction = 'rx';
+eq('uplink: an incoming device without the helper', uplink_state(CH, UT), 'gone');
+
+/* ---- bursts on the service groups with no channel flowing (decoder off):
+ * no stream, no freeze - they were a stall/resume loop with the list of
+ * groups as the channel */
+reset();
+chn.db = {}; chn_kinds({ groups: [ { grp: A, av: 'video' } ] });
+igmp.groups = sort([ S, X, U ]); igmp.joined = {}; iptv.unid = false;
+st = [];
+for (let n = 0; n < 8; n++)
+	for (let i = 0; i < 16; i++)
+		push(st, [ i < 5 ? 4500 : 20, () => flows(null) ]);
+run(st);
+eq('service bursts: nothing logged', log, []);
+eq('service bursts: idle in between', iptv.state, 'idle');
+
+/* a channel that shows up a few seconds into such traffic is logged, and its
+ * freeze is still a freeze */
+reset();
+igmp.groups = sort([ S, X, U ]); igmp.joined = {}; iptv.unid = false;
+st = [];
+for (let i = 0; i < 3; i++) push(st, [ 4500, () => flows(null) ]);
+for (let i = 0; i < 40; i++) push(st, [ 10000, () => { igmp.groups = sort([ S, X, U, A ]); flows(A, 10000); } ]);
+run(st);
+eq('channel after service traffic: its start', log, [ 'stream_start' ]);
+eq('channel after service traffic: named by its group', evs[0]?.d.grp, A);
+st = [];
+for (let i = 0; i < 30; i++) push(st, [ 10, () => flows(null) ]);
+run(st);
+ok('channel after service traffic: its freeze is reported', index(log, 'stream_stall') >= 0);
+eq('channel after service traffic: with its group', filter(evs, (e) => e.type == 'stream_stall')[0]?.d.grp, A);
+
+/* ---- DSA port counters that do not see a hardware-forwarded stream */
+reset();
+chn.db = {}; chn_kinds({ groups: [ { grp: CH, av: 'video' } ] });
+let io = (snoop, mdbl) => ({ state: 'playing', kbps: 11000, vlan: { upstream: 'up0', ports: [ 'up0', P1, P2 ] },
+	bridge: { snooping: snoop, mdb: mdbl } });
+let zero = { rx_bps: 0, tx_bps: 0 }, full = { rx_bps: 11200000, tx_bps: 11200000 };
+blind.ports = {}; blind.dsa = () => true;
+ok('dsa: one tick is no evidence', !port_blind(P2, true, zero, io('0', [])));
+port_blind(P2, true, zero, io('0', []));
+ok('dsa: snooping off, the stream must go out, counters say 0', port_blind(P2, true, zero, io('0', [])));
+ok('dsa: stays while nothing plays', port_blind(P2, true, zero, { state: 'idle' }));
+ok('dsa: counters that see the stream again', !port_blind(P2, true, full, io('0', [])));
+blind.ports = {};
+for (let i = 0; i < 5; i++) port_blind(P2, true, zero, io('1', [ { port: P1, grp: CH } ]));
+ok('dsa: snooping on and no channel on the port: 0 is true', !blind.ports[P2].on);
+for (let i = 0; i < 3; i++) port_blind(P1, true, zero, io('1', [ { port: P1, grp: CH } ]));
+ok('dsa: a channel on the port and 0 in its counters', blind.ports[P1].on);
+for (let i = 0; i < 3; i++) port_blind('up0', true, zero, io('1', []));
+ok('dsa: the uplink carrying the stream with 0 rx', blind.ports.up0.on);
+blind.ports = {}; blind.dsa = () => false;
+for (let i = 0; i < 5; i++) port_blind(P2, true, zero, io('0', []));
+ok('not a switch port: never', !blind.ports[P2].on);
+
+/* ---- "no IGMP report for it went to the ISP in X": X counts from when the
+ * channel flowed, not from the helper's start days ago */
+reset();
+let RT = time();
+igq.on = true; igq.ever = true; igq.since = RT - 6 * 86400; igq.expected = 125; igq.ivals = [];
+tsq.flow = { ts: RT, groups: [] }; tsq.reps = {}; tsq.rep_ever = true;
+tsq.first = {};
+eq('no_rep: a channel never seen flowing: nothing claimed', stall_rep(CH, RT), {});
+tsq.first = { [CH]: { from: RT - 60, last: RT } };
+eq('no_rep: a channel that flows for a minute: nothing claimed', stall_rep(CH, RT), {});
+tsq.first = { [CH]: { from: RT - 900, last: RT } };
+eq('no_rep: 15 min without a report: 15 min, not 6 days', stall_rep(CH, RT).rep_ago, 900);
+tsq.reps = { [CH]: [ RT - 40 ] };
+eq('no_rep: a report that was seen', stall_rep(CH, RT), { rep_ago: 40, limit: round(igmpq_limit(), 0) });
 
 done('test_iptv');

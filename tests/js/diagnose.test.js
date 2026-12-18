@@ -128,7 +128,7 @@ test('a freeze after the decoder came back is still counted', () => {
 	const e = [
 		ev(43, 'iptv', 'stream_off', { lvl: 'info', d: { avg: 1500 } }),
 		ev(60, 'iptv', 'decoder_on', { lvl: 'info', src: 'aa:bb:cc:dd:ee:ff', d: { dur: 17 } }),
-		ev(103, 'iptv', 'stream_stall', { lvl: 'err', d: { kbps: 9, avg: 11400, groups: 3 } }),
+		ev(103, 'iptv', 'stream_stall', { lvl: 'err', d: { kbps: 9, avg: 11400, groups: 3, up: 'gone' } }),
 		ev(163, 'iptv', 'stream_lost', { d: { dur: 60, groups: 3 } })
 	];
 	const r = diagnose.analyze(e, T0, T0 + H, { iptv_on: true });
@@ -164,3 +164,14 @@ test('a report sent in time keeps the freeze where it was', () => {
 	const r = diagnose.analyze(e, T0, T0 + H, { iptv_on: true });
 	assert.ok(!codes(r).includes('stall_no_report'), codes(r).join());
 });
+
+for (const [ up, code ] of [ [ 'unknown', 'stall_undetermined' ], [ undefined, 'stall_undetermined' ], [ 'flowing', 'stall_router' ], [ 'gone', 'stall_upstream' ] ])
+	test(`a freeze with the uplink ${up || 'not recorded'}: ${code}`, () => {
+		const e = [
+			ev(600, 'iptv', 'stream_stall', { lvl: 'err', d: { kbps: 9, avg: 11400, grp: '239.1.1.1', up } }),
+			ev(630, 'iptv', 'stream_resume', { d: { dur: 30, grp: '239.1.1.1' } })
+		];
+		const c = codes(diagnose.analyze(e, T0, T0 + H, { iptv_on: true }));
+		assert.ok(c.includes(code), c.join());
+		assert.equal(c.some((x) => /^stall_upstream/.test(x)), up === 'gone', c.join());
+	});
