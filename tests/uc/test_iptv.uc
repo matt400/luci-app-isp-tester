@@ -4,7 +4,7 @@
 
 import { eq, ok, done } from './t.uc';
 import { round } from '../../root/usr/share/isp-tester/lib/common.uc';
-import { hwp, port_hw, iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, vl, dec } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { hwp, port_hw, iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, vl, dec, home_held } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
 let log = [], evs = [];
 const CFG = { interval: 10, iptv: { dhcp: true, dec_labels: {}, channels: {}, min_kbps: 500, stall_after: 2, idle_after: 60,
@@ -356,7 +356,8 @@ function ports_reset() {
 	CFG.iptv.vlan = 999; CFG.iptv.svc_kbps = 3000;
 	vl.upstream = 'up0'; vl.bridge = 'brt'; vl.ports = [ 'up0', P1, P2 ]; vl.error = null;
 	chn.db = {}; chn_kinds({ groups: [ { grp: CH, av: 'video' }, { grp: CH2, av: 'video' } ] });
-	pw.prev = null; pw.first = {}; pw.cand = {}; pw.tm = {};
+	pw.prev = null; pw.first = {}; pw.cand = {}; pw.tm = {}; vl.held = {}; vl.held_since = null;
+	pw.router = () => false; pw.tx = () => null;
 	dec.list = { [D1]: { port: P1 }, [D2]: { port: P2 } };
 	mem.hosts = {}; mem.ts = time();
 	igmp.groups = [ CH ];
@@ -462,6 +463,45 @@ dec.list[D2].present = false;
 for (let i = 0; i <= 40; i++) { mdb([ [ P1, CH, 200 ], [ P2, CH, 41 - i ] ]); flows(CH, 11000); mem.hosts = null; port_watch(PT + i); }
 for (let i = 41; i <= 60; i++) { mdb([ [ P1, CH, 200 ] ]); flows(CH, 11000); mem.hosts = null; port_watch(PT + i); }
 eq('decoder on the port gone: no port event', log, []);
+
+/* a permanent multicast router port (mcast_router 2, "always feed TV"):
+ * its entry may run out, the channel still goes there - real log: "the
+ * router stopped passing the channel to lan2" while lan2 sent 11 Mbit/s */
+ports_reset();
+pw.router = (p) => p == P2;
+pstep(PT, BOTH);
+for (let i = 1; i <= 30; i++) pstep(PT + i, ONLY1);
+eq('router port: no port event', log, []);
+
+/* the port's own transmit counter carried the channel all along */
+ports_reset();
+let txb = 0, txm = 0;
+pw.tx = (p) => (p == P2) ? { b: txb, m: txm } : null;
+pstep(PT, BOTH);
+for (let i = 1; i <= 30; i++) { txb += 11000 * 1000 / 8; txm += 1; pstep(PT + i, ONLY1); }
+eq('port kept sending the channel: no port event', log, []);
+
+/* ...but a port that went quiet: the event */
+ports_reset();
+txb = 0; txm = 0;
+pw.tx = (p) => (p == P2) ? { b: txb, m: txm } : null;
+pstep(PT, BOTH);
+for (let i = 1; i <= 30; i++) { txb += 200 * 1000 / 8; txm += 1; pstep(PT + i, ONLY1); }
+eq('port went quiet (only other traffic): the port event', log, [ 'port_stall' ]);
+
+/* the stop of a stream: did a home port still have the channel? */
+ports_reset();
+for (let i = 0; i <= 300; i++) { mdb(i < 200 ? ONLY1 : []); flows(CH, 11000); port_watch(PT - 300 + i); }
+eq('no home entry for 101 s before the stop: said', home_held(CH, PT), 101);
+eq('held up to the stop: nothing', home_held(CH, PT - 101), null);
+ports_reset();
+for (let i = 0; i <= 30; i++) { mdb([]); port_watch(PT - 30 + i); }
+eq('watched too short to tell: nothing', home_held(CH, PT), null);
+CFG.peer = { role: 'send' };
+ports_reset();
+for (let i = 0; i <= 300; i++) { mdb([]); port_watch(PT - 300 + i); }
+eq('a second router: nothing', home_held(CH, PT), null);
+CFG.peer = null;
 
 /* a service group the decoder joins on its own is no zap */
 ports_reset();

@@ -550,7 +550,10 @@ function eventText0(e) {
 	case 'stream_stall':    return (d.zap
 		? _('IPTV: the new channel did not start after a channel change (was %s)').format(fmtRate(d.avg))
 		: _('IPTV STREAM STOPPED (was %s)').format(fmtRate(d.avg))) + chNote(d.ch) +
-		(d.zap && d.to_ch ? ' · ' + _('switched to %s').format(d.to_ch) : '') + (d.main ? '' : uplinkNote(d.up)) + mainNote(d.main) +
+		(d.zap && d.to_ch ? ' · ' + _('switched to %s').format(d.to_ch) : '') + (d.main ? '' : (d.nohome != null && d.up !== 'flowing'
+			/* no home port had the channel any more: nothing reported it to the ISP */
+			? ' · ' + _('no decoder here had the channel in this router\'s table for %s before – no report went to the ISP, so it stopped sending (router side, not the ISP)').format(fmtDur(d.nohome))
+			: uplinkNote(d.up))) + mainNote(d.main) +
 		/* the ISP had heard nothing about this channel for longer than it keeps one */
 		/* (not beyond about twice that: the channel kept coming, so the reports
 		 * went where this router does not see them - older entries said "5 d") */

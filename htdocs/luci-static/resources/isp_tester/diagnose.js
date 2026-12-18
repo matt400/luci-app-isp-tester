@@ -426,6 +426,9 @@ return baseclass.extend({
 		 * unanswered shortly before: the answer did not get from here to the ISP */
 		var noAnswer = by(function(e) { return e.type === 'igmp_noanswer'; });
 		var unheard = function(s) {
+			/* no home port of this router had the channel any more when it
+			 * stopped (d.nohome): nothing reported it, the ISP's stop followed */
+			if (s.d && s.d.nohome != null && s.d.up !== 'flowing') return true;
 			/* (an older entry with days in it: the reports were not seen, not missing) */
 			if (s.d && s.d.limit && s.d.rep_ago != null && s.d.rep_ago > s.d.limit + 5 && s.d.rep_ago <= 2 * s.d.limit + 60) return true;
 			return noAnswer.some(function(e) { return e.ts <= s.ts && s.ts - e.ts <= ((e.d && e.d.limit) || 260) &&
@@ -739,7 +742,7 @@ return baseclass.extend({
 		case 'no_querier':      return _('IGMP snooping is on but the querier is off on %s – streams can time out on the switch.').format(a.bridge);
 		case 'stream_dip':      return _('IPTV bitrate dropped sharply %d× – unstable stream from the ISP.').format(f.n);
 		case 'stall_remote_only': return _('%d of %d IPTV freezes seen by %s did not happen here – the stream is lost between the routers (cable, the second router, its Wi-Fi or switch), not at the ISP.').format(f.n, a.total, a.hosts);
-		case 'port_stall':      return _('%d× the router stopped passing a channel to one port (%s) while the channel kept arriving and another port got it – IGMP snooping on the router, typically report suppression between two decoders (see the suggestion). Not the ISP.').format(f.n, a.ports);
+		case 'port_stall':      return _('%d× the router stopped passing a channel to one port (%s) while the channel kept arriving and another port got it – IGMP snooping on the router, typically report suppression between two IGMPv2 decoders. Fix: Settings → IPTV → “Always feed TV to this port” for that port. Not the ISP.').format(f.n, a.ports);
 		case 'peer_lost':       return _('Router %s stopped reporting %d× – switched off, rebooted or the cable between the routers.').format(a.hosts, f.n);
 		case 'ts_errors':       return _('Lost packets were counted in the IPTV stream (%d×) – the picture glitches come with the stream itself: ISP IPTV/multicast side, not your home network.').format(f.n);
 		case 'port_speed':      return _('Link renegotiated to a lower speed (%s, %d×) – damaged cable or connector (e.g. only 2 pairs working).').format(a.devs, f.n);

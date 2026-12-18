@@ -3320,7 +3320,7 @@ msgstr ""
 msgid "Fix:"
 msgstr ""
 
-msgid "%d× the router stopped passing a channel to one port (%s) while the channel kept arriving and another port got it – IGMP snooping on the router, typically report suppression between two decoders (see the suggestion). Not the ISP."
+msgid "%d× the router stopped passing a channel to one port (%s) while the channel kept arriving and another port got it – IGMP snooping on the router, typically report suppression between two IGMPv2 decoders. Fix: Settings → IPTV → “Always feed TV to this port” for that port. Not the ISP."
 msgstr ""
 
 msgid "router %s was restarting – not a fault"
@@ -3429,4 +3429,7 @@ msgid "%s (has %d, not %d)"
 msgstr ""
 
 msgid "not in effect – see Settings"
+msgstr ""
+
+msgid "no decoder here had the channel in this router's table for %s before – no report went to the ISP, so it stopped sending (router side, not the ISP)"
 msgstr ""

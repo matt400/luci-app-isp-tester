@@ -3323,8 +3323,8 @@ msgstr "Zamknij"
 msgid "Fix:"
 msgstr "Rozwiązanie:"
 
-msgid "%d× the router stopped passing a channel to one port (%s) while the channel kept arriving and another port got it – IGMP snooping on the router, typically report suppression between two decoders (see the suggestion). Not the ISP."
-msgstr "%d× router przestał podawać kanał na jeden port (%s), choć kanał dalej przychodził i dostawał go inny port – IGMP snooping na routerze, zwykle report suppression między dwoma dekoderami (zobacz sugestię). Nie operator."
+msgid "%d× the router stopped passing a channel to one port (%s) while the channel kept arriving and another port got it – IGMP snooping on the router, typically report suppression between two IGMPv2 decoders. Fix: Settings → IPTV → “Always feed TV to this port” for that port. Not the ISP."
+msgstr "%d× router przestał podawać kanał na jeden port (%s), choć kanał dalej przychodził i dostawał go inny port – IGMP snooping na routerze, zwykle tłumienie raportów (report suppression) między dwoma dekoderami IGMPv2. Rozwiązanie: Ustawienia → IPTV → „Zawsze podawaj TV na ten port” dla tego portu. To nie operator."
 
 msgid "router %s was restarting – not a fault"
 msgstr "router %s się restartował – nie awaria"
@@ -3433,3 +3433,6 @@ msgstr "%s (ma %d zamiast %d)"
 
 msgid "not in effect – see Settings"
 msgstr "nie działa – zobacz Ustawienia"
+
+msgid "no decoder here had the channel in this router's table for %s before – no report went to the ISP, so it stopped sending (router side, not the ISP)"
+msgstr "żaden dekoder nie miał tego kanału w tablicy tego routera od %s – do operatora nie poszedł raport, więc przestał nadawać (strona routera, nie operator)"

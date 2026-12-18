@@ -176,6 +176,29 @@ for (const [ up, code ] of [ [ 'unknown', 'stall_undetermined' ], [ undefined, '
 		assert.equal(c.some((x) => /^stall_upstream/.test(x)), up === 'gone', c.join());
 	});
 
+/* "the ISP stopped sending" only when a report had gone out: real case, both
+ * decoders' entries expired here and the ISP stopped 52 s later */
+test('channel gone on the uplink after no home port had it: the router, not the ISP', () => {
+	const e = [
+		ev(600, 'iptv', 'stream_stall', { lvl: 'err', d: { kbps: 9, avg: 11400, grp: '239.1.1.1', up: 'gone', nohome: 52 } }),
+		ev(660, 'iptv', 'stream_resume', { d: { dur: 60, grp: '239.1.1.1' } })
+	];
+	const r = diagnose.analyze(e, T0, T0 + H, { iptv_on: true });
+	assert.ok(codes(r).includes('stall_no_report'), codes(r).join());
+	assert.ok(!codes(r).some((c) => /^stall_upstream/.test(c)), codes(r).join());
+	assert.notEqual(r.verdict, 'isp');
+});
+
+test('channel gone on the uplink while a home port still had it: the ISP', () => {
+	const e = [
+		ev(600, 'iptv', 'stream_stall', { lvl: 'err', d: { kbps: 9, avg: 11400, grp: '239.1.1.1', up: 'gone' } }),
+		ev(660, 'iptv', 'stream_resume', { d: { dur: 60, grp: '239.1.1.1' } })
+	];
+	const c = codes(diagnose.analyze(e, T0, T0 + H, { iptv_on: true }));
+	assert.ok(c.some((x) => /^stall_upstream/.test(x)), c.join());
+	assert.ok(!c.includes('stall_no_report'), c.join());
+});
+
 /* ---- restarts are not outages (real log: router B restarted, then A) */
 test('what was logged while the router started counts for nothing', () => {
 	const e = [ ev(0, 'system', 'router_reboot', { d: { boot: T0 - 30, last: T0 - 300 } }) ];
