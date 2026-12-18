@@ -42,6 +42,7 @@ var callStatusRpc = rpc.declare({
 function callStatus() {
 	return callStatusRpc().then(function(r) {
 		if (r && typeof r.now === 'number') SKEW = r.now - Date.now() / 1000;
+		if (r) setZone(r.tz);
 		return r;
 	});
 }
@@ -258,6 +259,51 @@ var LOCALE = (function() {
 	try { Intl.DateTimeFormat.supportedLocalesOf([ l ]); return l; } catch (e) { return undefined; }
 })();
 
+/*
+ * Every time is shown and exported in the router's local time (System → Time
+ * zone), as its samples are written - not in the browser's: a router set to
+ * another zone than the PC (or none at all, UTC) had its samples and its
+ * timeline an hour apart. RTZ = its IANA zone when the browser knows it,
+ * ROFF = its UTC offset now (s) otherwise; both null = the browser's own.
+ */
+var RTZ = null, ROFF = null, RFMT = null;
+
+function setZone(tz) {
+	var name = tz && tz.name, ok = null;
+	if (name) try { RFMT = new Intl.DateTimeFormat('en-US', { timeZone: name, hourCycle: 'h23', year: 'numeric', month: '2-digit',
+		day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }); ok = name; } catch (e) { ok = null; }
+	RTZ = ok;
+	ROFF = (!ok && tz && typeof tz.off === 'number') ? tz.off : null;
+}
+
+/* { y, mo, d, h, mi, s } of ts in the router's time */
+function rparts(ts) {
+	if (RTZ && RFMT) {
+		var p = {};
+		RFMT.formatToParts(new Date(ts * 1000)).forEach(function(x) { p[x.type] = +x.value; });
+		return { y: p.year, mo: p.month, d: p.day, h: p.hour % 24, mi: p.minute, s: p.second };
+	}
+	var d = new Date((ts + (ROFF != null ? ROFF : 0)) * 1000), u = ROFF != null;
+	return { y: u ? d.getUTCFullYear() : d.getFullYear(), mo: (u ? d.getUTCMonth() : d.getMonth()) + 1, d: u ? d.getUTCDate() : d.getDate(),
+		h: u ? d.getUTCHours() : d.getHours(), mi: u ? d.getUTCMinutes() : d.getMinutes(), s: u ? d.getUTCSeconds() : d.getSeconds() };
+}
+
+/* ts of y-mo-d h:00 in the router's time (DST: the offset of that moment) */
+function rtime(y, mo, d, h) {
+	var g = Date.UTC(y, mo - 1, d, h || 0) / 1000;
+	var off = function(ts) { var p = rparts(ts); return Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi, p.s) / 1000 - Math.floor(ts); };
+	var t = g - off(g);
+	var o2 = off(t);
+	return (g - o2 === t) ? t : g - o2;
+}
+
+/* toLocaleString options in the router's time: [ ts to format, options ] */
+function rfmt(ts, o) {
+	if (RTZ) return [ ts, Object.assign({ timeZone: RTZ }, o) ];
+	if (ROFF != null) return [ ts + ROFF, Object.assign({ timeZone: 'UTC' }, o) ];
+	return [ ts, o ];
+}
+
 /* number with a fixed count of decimals, in the LuCI language (1,5 in Polish) */
 function num(v, dec) {
 	return Number(v).toLocaleString(LOCALE, { minimumFractionDigits: dec || 0, maximumFractionDigits: dec || 0 });
@@ -265,8 +311,9 @@ function num(v, dec) {
 
 /* "2026-11-21 18:29:03": for CSV files and file names (machine-readable) */
 /* samples.csv carries the router's time with its UTC offset: written in the
- * browser's time, as the timeline export is. Rows from an older version have
- * no offset and stay as they are. */
+ * router's time zone as set (System → Time zone), as the timeline export is -
+ * the collector's own zone may be an older one. Rows from an older version
+ * have no offset and stay as they are (the router's time then). */
 function samplesCsv(data) {
 	/* "no data": a counter that does not see the port's traffic (a switch chip) */
 	return (data || '').replace(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)([+-]\d\d:\d\d),/gm, function(m, d, t, off) {
@@ -274,30 +321,31 @@ function samplesCsv(data) {
 	}).replace(/,no data(?=,|$)/gm, ',' + _('no data'));
 }
 
+/* in the router's time (see RTZ) */
 function isoTime(ts) {
-	var d = new Date(ts * 1000);
+	var p = rparts(ts);
 	var pad = function(n) { return (n < 10 ? '0' : '') + n; };
-	return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' +
-		pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+	return p.y + '-' + pad(p.mo) + '-' + pad(p.d) + ' ' + pad(p.h) + ':' + pad(p.mi) + ':' + pad(p.s);
 }
 
 /* date and time for people, in the LuCI language */
 function fmtTime(ts) {
-	return new Date(ts * 1000).toLocaleString(LOCALE, { year: 'numeric', month: '2-digit', day: '2-digit',
-		hour: '2-digit', minute: '2-digit', second: '2-digit' });
+	var f = rfmt(ts, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+	return new Date(f[0] * 1000).toLocaleString(LOCALE, f[1]);
 }
 
 /* shorter: day, month and time (with the year only when asked) */
 function fmtShort(ts, year) {
 	var o = { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' };
 	if (year) o.year = 'numeric';
-	return new Date(ts * 1000).toLocaleString(LOCALE, o);
+	var f = rfmt(ts, o);
+	return new Date(f[0] * 1000).toLocaleString(LOCALE, f[1]);
 }
 
 /* time only today, day and time before */
 function fmtWhen(ts) {
-	var d = new Date(ts * 1000), n = new Date();
-	return (d.toDateString() === n.toDateString()) ? hhmm(ts) : fmtShort(ts);
+	var a = rparts(ts), b = rparts(rnow());
+	return (a.y === b.y && a.mo === b.mo && a.d === b.d) ? hhmm(ts) : fmtShort(ts);
 }
 
 function fmtRate(kbps) {
@@ -896,7 +944,7 @@ function igmpNote(ig) {
  * goes over midnight (22–2). null = the whole day */
 function inHours(ts, hr) {
 	if (!hr) return true;
-	var h = new Date(ts * 1000).getHours();
+	var h = rparts(ts).h;
 	return hr.from < hr.to ? (h >= hr.from && h < hr.to) : (h >= hr.from || h < hr.to);
 }
 
@@ -904,14 +952,18 @@ function inHours(ts, hr) {
 function clipLen(a, b, hr) {
 	if (!(b > a)) return 0;
 	if (!hr) return b - a;
-	var total = 0, d0 = new Date(a * 1000);
+	var total = 0, p = rparts(a);
 	var ranges = hr.from < hr.to ? [ [ hr.from, hr.to ] ] : [ [ 0, hr.to ], [ hr.from, 24 ] ];
-	for (var d = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate()); d.getTime() / 1000 < b; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1))
+	/* day by day in the router's time (Date.UTC rolls the date over) */
+	for (var i = 0; ; i++) {
+		var day = new Date(Date.UTC(p.y, p.mo - 1, p.d + i));
+		var y = day.getUTCFullYear(), mo = day.getUTCMonth() + 1, dd = day.getUTCDate();
+		if (rtime(y, mo, dd, 0) >= b) break;
 		ranges.forEach(function(r) {
-			var s = new Date(d.getFullYear(), d.getMonth(), d.getDate(), r[0]).getTime() / 1000;
-			var e = new Date(d.getFullYear(), d.getMonth(), d.getDate(), r[1]).getTime() / 1000;
-			total += Math.max(0, Math.min(b, e) - Math.max(a, s));
+			var s0 = rtime(y, mo, dd, r[0]), e0 = rtime(y, mo, dd, r[1]);
+			total += Math.max(0, Math.min(b, e0) - Math.max(a, s0));
 		});
+	}
 	return total;
 }
 
@@ -927,7 +979,7 @@ function dayStr(ts) {
 /* local midnight of "2026-11-21" */
 function dayTs(s) {
 	var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
-	return m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() / 1000 : null;
+	return m ? rtime(+m[1], +m[2], +m[3], 0) : null;
 }
 
 /* problems per hour of day, to spot e.g. evening congestion */
@@ -940,7 +992,7 @@ function hourHistogram(events, from, to) {
 		 * "stream did not come back" was counted as a second problem) */
 		if (diagnose.recovery[e.type]) return;
 
-		h[new Date(e.ts * 1000).getHours()]++;
+		h[rparts(e.ts).h]++;
 	});
 	return h;
 }
@@ -963,7 +1015,8 @@ function medianStep(t) {
 function hhmm(ts, secs) {
 	var o = { hour: '2-digit', minute: '2-digit' };
 	if (secs) o.second = '2-digit';
-	return new Date(ts * 1000).toLocaleTimeString(LOCALE, o);
+	var f = rfmt(ts, o);
+	return new Date(f[0] * 1000).toLocaleTimeString(LOCALE, f[1]);
 }
 
 /* attach a crosshair + tooltip to an svg chart */
@@ -2269,8 +2322,8 @@ return view.extend({
 				var f = dayTs(dFrom.value), t = dayTs(dTo.value);
 				if (f == null || t == null) return null;
 				if (t < f) { var x = f; f = t; t = x; }
-				var e = new Date((t + 43200) * 1000);
-				pw = { from: f, to: Math.min(nowTs, new Date(e.getFullYear(), e.getMonth(), e.getDate() + 1).getTime() / 1000 - 1), live: false };
+				var e = rparts(t + 43200), nx = new Date(Date.UTC(e.y, e.mo - 1, e.d + 1));
+				pw = { from: f, to: Math.min(nowTs, rtime(nx.getUTCFullYear(), nx.getUTCMonth() + 1, nx.getUTCDate(), 0) - 1), live: false };
 			}
 			var hr = allDay.checked ? null : { from: +hFrom.value, to: +hTo.value };
 			if (hr && hr.from === hr.to % 24) hr = null;

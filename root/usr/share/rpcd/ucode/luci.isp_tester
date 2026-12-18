@@ -28,6 +28,18 @@ function read_hints() {
 	return out;
 }
 
+/* the router's time zone (System -> Time zone): the web UI shows and exports
+ * every time in it, the router's own local time, as its samples are written.
+ * name = IANA zone (zonename), off = the UTC offset now (s), for a browser
+ * that does not know the name */
+function router_tz() {
+	let c = cursor(), name = null;
+	c.foreach('system', 'system', (s) => { name ??= s.zonename; });
+	if (type(name) != 'string' || !match(name, /^[A-Za-z0-9_+\/-]{1,64}$/)) name = null;
+	let t = time();
+	return { name, off: timegm(localtime(t)) - t, posix: trim(readfile('/tmp/TZ') ?? readfile('/etc/TZ') ?? '') || null };
+}
+
 function is_enabled() {
 	let v = cursor().get('isp_tester', 'general', 'enabled');
 	return v == null || v == '1';
@@ -103,7 +115,8 @@ return {
 					 * against it, not against the browser's own clock */
 					now: time(),
 					state: st,
-					hints: read_hints()
+					hints: read_hints(),
+					tz: router_tz()
 				};
 			}
 		},

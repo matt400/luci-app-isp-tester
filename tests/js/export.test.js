@@ -16,7 +16,9 @@ function fn(name) {
 	assert.ok(m, name + ' not found');
 	return m[0];
 }
-const { samplesCsv, isoTime } = new Function('_', fn('isoTime') + fn('samplesCsv') + 'return { samplesCsv, isoTime };')((s) => s === 'no data' ? 'brak danych' : s);
+const { samplesCsv, isoTime, setZone, fmtShort, inHours, dayTs } = new Function('_', 'LOCALE',
+	'var RTZ = null, ROFF = null, RFMT = null;' + fn('setZone') + fn('rparts') + fn('rtime') + fn('rfmt') + fn('isoTime') + fn('samplesCsv') +
+	fn('fmtShort') + fn('inHours') + fn('dayTs') + 'return { samplesCsv, isoTime, setZone, fmtShort, inHours, dayTs };')((s) => s === 'no data' ? 'brak danych' : s, 'pl-PL');
 
 const ts = Date.parse('2026-12-10T19:30:05Z') / 1000;
 
@@ -36,4 +38,39 @@ test('a rate that could not be measured reads "no data" in the user\'s language,
 
 test('rows from an older version stay as they are', () => {
 	assert.equal(samplesCsv('2026-12-10 19:30:05,ok\n'), '2026-12-10 19:30:05,ok\n');
+});
+
+/* ---- the router's own time (B: its samples and its timeline an hour apart).
+ * The browser here is in Warsaw; the router may be set to another zone */
+test('router in UTC: samples and timeline in the router\'s time, the same', () => {
+	setZone({ name: 'UTC', off: 0 });
+	const row = samplesCsv('2026-12-10 19:30:05+00:00,ok\n');
+	assert.equal(row, '2026-12-10 19:30:05,ok\n');
+	assert.equal(isoTime(ts), '2026-12-10 19:30:05');
+	/* a row written by a collector still in the old zone: the same moment */
+	assert.equal(samplesCsv('2026-12-10 20:30:05+01:00,ok\n'), row);
+	setZone(null);
+});
+
+test('router in Warsaw, summer time per row', () => {
+	setZone({ name: 'Europe/Warsaw', off: 3600 });
+	assert.equal(samplesCsv('2026-07-10 19:30:05+00:00,ok'), '2026-07-10 21:30:05,ok');
+	assert.equal(isoTime(Date.parse('2026-07-10T19:30:05Z') / 1000), '2026-07-10 21:30:05');
+	setZone(null);
+});
+
+test('a zone the browser does not know: the router\'s offset', () => {
+	setZone({ name: 'Nowhere/Unknown', off: -5 * 3600 });
+	assert.equal(isoTime(ts), '2026-12-10 14:30:05');
+	setZone(null);
+});
+
+test('hours and days of the report in the router\'s time', () => {
+	setZone({ name: 'UTC', off: 0 });
+	assert.ok(inHours(ts, { from: 19, to: 20 }), '19:30 UTC is in 19-20 on the router');
+	assert.equal(dayTs('2026-12-10'), Date.parse('2026-12-10T00:00:00Z') / 1000);
+	setZone({ name: 'Europe/Warsaw' });
+	assert.equal(dayTs('2026-07-10'), Date.parse('2026-07-09T22:00:00Z') / 1000);
+	setZone(null);
+	assert.equal(dayTs('2026-12-10'), Date.parse('2026-12-09T23:00:00Z') / 1000, 'no zone: the browser\'s');
 });
