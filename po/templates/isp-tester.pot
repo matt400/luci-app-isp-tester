@@ -722,33 +722,6 @@ msgstr ""
 msgid "Seconds between measurements."
 msgstr ""
 
-msgid "Measurements kept"
-msgstr ""
-
-msgid "Rows kept in the CSV (in RAM). 8640 rows × 10 s = 24 h."
-msgstr ""
-
-msgid "Timeline entries kept"
-msgstr ""
-
-msgid "Chart points"
-msgstr ""
-
-msgid "360 points × 10 s = last hour."
-msgstr ""
-
-msgid "Stay yellow for"
-msgstr ""
-
-msgid "Seconds an area stays marked as “Warning” after a problem was logged."
-msgstr ""
-
-msgid "Dropped packets threshold"
-msgstr ""
-
-msgid "Dropped packets per interval needed to log an entry. Some drops are normal (unknown protocols)."
-msgstr ""
-
 msgid "Keep data on"
 msgstr ""
 
@@ -776,12 +749,6 @@ msgstr ""
 msgid "Used to find the WAN device and the ISP gateway."
 msgstr ""
 
-msgid "WAN device (override)"
-msgstr ""
-
-msgid "Leave empty to detect it from the interface."
-msgstr ""
-
 msgid "ISP gateway host"
 msgstr ""
 
@@ -798,12 +765,6 @@ msgid "High latency (ms)"
 msgstr ""
 
 msgid "0 disables the latency warning."
-msgstr ""
-
-msgid "High jitter (ms)"
-msgstr ""
-
-msgid "Standard deviation of the ping time as reported by collectd. Matters for calls, games and IPTV over unicast. 0 = no warning."
 msgstr ""
 
 msgid "Monitor IPTV"
@@ -830,28 +791,10 @@ msgstr ""
 msgid "Below this the stream counts as stopped. An HD channel usually uses 4000–12000 kbit/s."
 msgstr ""
 
-msgid "IPTV sampling interval (s)"
-msgstr ""
-
-msgid "How often the IPTV bitrate is measured, independent of the main interval. 1 s catches freezes of a few seconds; 0 measures only once per main interval."
-msgstr ""
-
 msgid "Freeze after (s)"
 msgstr ""
 
 msgid "How long the bitrate must stay below the threshold to log a freeze. 2 s ignores single short gaps the decoder buffer hides."
-msgstr ""
-
-msgid "Decoder off after (s)"
-msgstr ""
-
-msgid "If the stream does not come back within this time, it is logged as “ended” instead of an ongoing outage."
-msgstr ""
-
-msgid "Bitrate dip warning (%)"
-msgstr ""
-
-msgid "Warn when the bitrate falls below this percentage of its usual value. 0 disables."
 msgstr ""
 
 msgid "Watch IGMP"
@@ -1139,16 +1082,7 @@ msgstr ""
 msgid "Usually it is enough to enter the IPTV VLAN of your ISP. The bridge, the port towards the ISP and the decoder ports are then found automatically."
 msgstr ""
 
-msgid "Basic"
-msgstr ""
-
-msgid "Advanced"
-msgstr ""
-
 msgid "IPTV VLAN"
-msgstr ""
-
-msgid "VLAN number of the IPTV service (e.g. <code>387</code>). For a VLAN that is only bridged to the decoders – no <code>eth1.387</code> or <code>br-lan.387</code> device on the router – the bitrate is read from the bridge's per-VLAN counters (they are switched on automatically) and the channels from the bridge's multicast table, separately for each decoder port. Leave empty to choose a device under “Advanced”."
 msgstr ""
 
 msgid "Port towards the ISP"
@@ -1184,12 +1118,6 @@ msgstr ""
 msgid "IPTV stream did not come back within %s (channel still subscribed: outage)"
 msgstr ""
 
-msgid "Decoder switched off after (s)"
-msgstr ""
-
-msgid "If the stream stops and no channel is subscribed any more (IGMP), for this long, it is logged as the decoder being switched off, not as a fault. 0 disables. Needs IGMP watching."
-msgstr ""
-
 msgid "Picture errors in the incoming IPTV stream (see timeline)"
 msgstr ""
 
@@ -1197,9 +1125,6 @@ msgid "longest pause %d ms"
 msgstr ""
 
 msgid "Picture quality"
-msgstr ""
-
-msgid "Pause warning (ms)"
 msgstr ""
 
 msgid "channel %s"
@@ -1241,12 +1166,6 @@ msgstr ""
 msgid "Identify channel names"
 msgstr ""
 
-msgid "Channel names"
-msgstr ""
-
-msgid "Send data"
-msgstr ""
-
 msgid "IPTV channel names"
 msgstr ""
 
@@ -1275,9 +1194,6 @@ msgid "%d packets the router was too busy to count (last %s ago) – errors at t
 msgstr ""
 
 msgid "%d since the channel started"
-msgstr ""
-
-msgid "Also warn when the stream pauses this long, even without lost packets (delivery in bursts). 0 disables."
 msgstr ""
 
 msgid "Counts lost packets (MPEG-TS continuity errors) in the IPTV stream – what a viewer sees as pixelation – continuously, every packet of the channel being watched. Needs the isp-tester-tsmon package."
@@ -1523,12 +1439,6 @@ msgstr ""
 msgid "Path snapshot at a loss"
 msgstr ""
 
-msgid "When a loss starts (or the connection is down), one traceroute is run to a far target – <code>mtr</code> when installed (10 rounds, more precise), otherwise the busybox <code>traceroute</code>. The timeline then shows at which hop the loss starts and carries on to the destination: concrete proof for the ISP. Takes a few seconds, at most once per the time below."
-msgstr ""
-
-msgid "At most every (s)"
-msgstr ""
-
 msgid "Bufferbloat %d×: the ping went up by as much as %d ms only while the link was full (%s) – your own traffic fills a buffer in the modem or at the ISP. Not an outage and not the ISP's fault: SQM (luci-app-sqm, cake) set a bit below the line speed fixes it."
 msgstr ""
 
@@ -1601,15 +1511,6 @@ msgstr ""
 msgid "Compares the ping from collectd with the WAN traffic of the same interval: when the ping goes up only while the link is full, the lag is your own traffic filling a buffer (modem, ISP) – not an outage, and SQM fixes it. No speed test is run: the line speed is the highest rate seen, or the values below."
 msgstr ""
 
-msgid "Ping increase (ms)"
-msgstr ""
-
-msgid "Above the ping at low load, twice in a row."
-msgstr ""
-
-msgid "Link full from (%)"
-msgstr ""
-
 msgid "Download speed (Mbit/s)"
 msgstr ""
 
@@ -1620,9 +1521,6 @@ msgid "Upload speed (Mbit/s)"
 msgstr ""
 
 msgid "Preparing the report…"
-msgstr ""
-
-msgid "Off"
 msgstr ""
 
 msgid "%d of %d IPTV freezes happened while a decoder (%s) restarted – the decoder, not a lost stream; not counted against the ISP."
@@ -1694,16 +1592,7 @@ msgstr ""
 msgid "Detect decoder restarts"
 msgstr ""
 
-msgid "Silent for (s)"
-msgstr ""
-
-msgid "No frame from the decoder for this long while the stream stopped counts as a restart."
-msgstr ""
-
 msgid "Switched off after (s)"
-msgstr ""
-
-msgid "Away longer than this: switched off or unplugged, not a restart."
 msgstr ""
 
 msgid "Decoder names"
@@ -2207,12 +2096,6 @@ msgstr ""
 msgid "The DHCPv6 interface. Empty = <code>wan6</code>, or <code>wan_6</code> when IPv6 is set to automatic on the WAN interface."
 msgstr ""
 
-msgid "No router advertisement after (s)"
-msgstr ""
-
-msgid "How long the IPv6 default route may be missing before it is logged."
-msgstr ""
-
 msgid "Watch DNS"
 msgstr ""
 
@@ -2220,27 +2103,6 @@ msgid "Unanswered for a warning (%)"
 msgstr ""
 
 msgid "Share of the queries sent upstream within a minute that get no answer, and of retried/failed queries per server."
-msgstr ""
-
-msgid "At least (queries per minute)"
-msgstr ""
-
-msgid "Fewer queries sent upstream within a minute are not judged."
-msgstr ""
-
-msgid "Per-server statistics"
-msgstr ""
-
-msgid "How often dnsmasq is asked (SIGUSR1) to write its per-server statistics to the system log; each time adds a few lines to the log. Needs “Read the system log”."
-msgstr ""
-
-msgid "every 5 min"
-msgstr ""
-
-msgid "every 15 min"
-msgstr ""
-
-msgid "every hour"
 msgstr ""
 
 msgid "DHCP of the decoders"
@@ -2384,24 +2246,6 @@ msgstr ""
 msgid "When the WAN goes through an SFP module or an ONT in an SFP cage, read its RX / TX power and temperature (ethtool -m). A fall of the received power is a hard proof of a fault in the line. Shown only when the module answers; needs the ethtool package."
 msgstr ""
 
-msgid "SFP port (override)"
-msgstr ""
-
-msgid "Empty = the physical port of the WAN interface."
-msgstr ""
-
-msgid "Weaker signal from (dB)"
-msgstr ""
-
-msgid "A fall of the received power below its usual level by this much, two readings in a row."
-msgstr ""
-
-msgid "Received power below (dBm)"
-msgstr ""
-
-msgid "Also a fault below this level. Empty = the module's own low-power warning only."
-msgstr ""
-
 msgid "Watch the operator's IGMP queries"
 msgstr ""
 
@@ -2433,9 +2277,6 @@ msgid "Sending failed."
 msgstr ""
 
 msgid "User"
-msgstr ""
-
-msgid "Only the last 24 h of measurements and the timeline kept on the router are available here. Older files are on the device the data is sent to (Settings → Send data to another device)."
 msgstr ""
 
 msgid "dropbearkey (package dropbear) is not installed."
@@ -2609,9 +2450,6 @@ msgstr ""
 msgid "running"
 msgstr ""
 
-msgid "Not asked while dnsmasq logs every query (Network → DHCP and DNS → Log queries): it then writes its whole cache to the log as well."
-msgstr ""
-
 msgid "dnsmasq logs every query, so it is not asked for its per-server statistics (it would also write its whole cache to the log)."
 msgstr ""
 
@@ -2763,9 +2601,6 @@ msgid "the IPTV VLAN is not set"
 msgstr ""
 
 msgid "the bridge of the IPTV VLAN was not found"
-msgstr ""
-
-msgid "the port towards the ISP was not found – set it under IPTV → Advanced"
 msgstr ""
 
 msgid "the bridge command is missing: install ip-bridge"
@@ -2931,12 +2766,6 @@ msgid "this router's own address: does not test the line"
 msgstr ""
 
 msgid "Decoders fetched data in standby (programme guide or update): up to %s, over %s"
-msgstr ""
-
-msgid "Decoder data stream below (kbit/s)"
-msgstr ""
-
-msgid "With isp-tester-tsmon a stream is told by what it carries (its PMT: video, audio or neither) – a data fetch of the decoders in standby (programme guide, update) is recognised on any operator, whatever its groups and bitrate. Without the helper, or before its PMT is read: a stream below this bitrate, without a channel name and far below the usual TV bitrate, is taken as such a fetch – its pauses are not logged as freezes. 0 disables the guess."
 msgstr ""
 
 msgid "Pages that do not open while ping works are often DNS. No own test: dnsmasq's statistics are read – over ubus every interval (queries sent upstream, answered from the cache, unanswered), and per upstream server from the statistics dnsmasq writes to the system log on SIGUSR1 (queries sent, retried = no answer in time, failed = SERVFAIL/REFUSED, average latency). Only the WAN's servers are judged: the ones entered on the WAN interface (Network → Interfaces → wan → Advanced → Use custom DNS servers), or, when none are entered, the ones the ISP gives it."
@@ -3338,9 +3167,6 @@ msgstr ""
 msgid "only the port towards the ISP was chosen, and it is never set"
 msgstr ""
 
-msgid "the IPTV VLAN is not set (IPTV → Basic)"
-msgstr ""
-
 msgid "the bridge command is missing (package ip-bridge)"
 msgstr ""
 
@@ -3432,4 +3258,160 @@ msgid "not in effect – see Settings"
 msgstr ""
 
 msgid "no decoder here had the channel in this router's table for %s before – no report went to the ISP, so it stopped sending (router side, not the ISP)"
+msgstr ""
+
+msgid "12 hours"
+msgstr ""
+
+msgid "24 hours"
+msgstr ""
+
+msgid "48 hours"
+msgstr ""
+
+msgid "A decoder away longer than this was switched off or unplugged; back sooner, it restarted. The shorter times the heuristics use (silence, end of stream) are set in the config file only."
+msgstr ""
+
+msgid "All thresholds and times of this tab, also the ones only set in the config file, go back to the defaults. Kept: interfaces, VLAN, ports, addresses, keys and what is switched on."
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "Changes not saved yet on this page are lost. The defaults are then waiting as unsaved changes: check them and press “Save & Apply”."
+msgstr ""
+
+msgid "Decoders and channels per port are read from the bridge, which needs:"
+msgstr ""
+
+msgid "Do not offer the wizard again"
+msgstr ""
+
+msgid "How far back the measurements (CSV) and the report reach. Kept in RAM unless a folder is set below; 24 h at a 10 s interval is about 2 MB."
+msgstr ""
+
+msgid "I have IPTV from my ISP (a decoder / set-top box)"
+msgstr ""
+
+msgid "ISP Tester is not set up yet."
+msgstr ""
+
+msgid "ISP Tester – setup"
+msgstr ""
+
+msgid "Integrations"
+msgstr ""
+
+msgid "Internet connection, IPTV VLAN and ports in three steps. Saves and applies at the end; changes not saved yet on this page are lost."
+msgstr ""
+
+msgid "Keep measurements for"
+msgstr ""
+
+msgid "Needed by every mode except “Do not manage”:"
+msgstr ""
+
+msgid "Needed by “Only the router” and to keep the router's queries from the ISP:"
+msgstr ""
+
+msgid "Next"
+msgstr ""
+
+msgid "No ports found – add them later in Settings → Ports."
+msgstr ""
+
+msgid "Not installed – this part does not work without it:"
+msgstr ""
+
+msgid "Only the measurements and the timeline kept on the router are available here (Settings → General → Keep measurements for). Older files are on the device the data is sent to (Settings → Integrations → Send data to another device)."
+msgstr ""
+
+msgid "Optional: enable the UnixSock plugin of collectd (package collectd-mod-unixsock) for live ping values."
+msgstr ""
+
+msgid "Picture quality and channel names (lost packets of the channel being watched)"
+msgstr ""
+
+msgid "Picture quality, channel names and the operator's IGMP queries need the helper:"
+msgstr ""
+
+msgid "Ping and packet loss are measured by collectd, which is not installed. Install it (System → Software, or in a shell):"
+msgstr ""
+
+msgid "Ports to watch for link drops, speed changes and errors: the ones towards the decoder, a switch or the second router. A port that goes down is logged as information (e.g. a decoder switched off); make it a fault later in Settings → Ports."
+msgstr ""
+
+msgid "Restore defaults"
+msgstr ""
+
+msgid "Restore defaults: %s"
+msgstr ""
+
+msgid "Save & Apply"
+msgstr ""
+
+msgid "Set up by hand"
+msgstr ""
+
+msgid "Setup wizard"
+msgstr ""
+
+msgid "Show advanced options"
+msgstr ""
+
+msgid "Skip"
+msgstr ""
+
+msgid "Start"
+msgstr ""
+
+msgid "Start the setup wizard"
+msgstr ""
+
+msgid "Step %d of %d: %s"
+msgstr ""
+
+msgid "The VLAN number is 1–4094, or empty to set the IPTV device by hand later."
+msgstr ""
+
+msgid "The VLAN number your ISP uses for IPTV. Do not know it? The tab “VLANs from the ISP” shows the VLANs that arrive on the port towards the ISP."
+msgstr ""
+
+msgid "The collectd Ping plugin is off or has no hosts: Status → Statistics → Setup → Network plugins → Ping – enable it and add the ISP gateway and 1–2 far hosts (e.g. 1.1.1.1)."
+msgstr ""
+
+msgid "The collectd Ping plugin is off or has no hosts: in Status → Statistics → Setup enable it and add the ISP gateway and 1–2 far hosts (e.g. 1.1.1.1, 8.8.8.8)."
+msgstr ""
+
+msgid "Then in Status → Statistics → Setup enable the Ping plugin and add the ISP gateway and 1–2 far hosts (e.g. 1.1.1.1, 8.8.8.8), and enable the UnixSock plugin."
+msgstr ""
+
+msgid "Three steps: the Internet connection, the IPTV VLAN if you have IPTV, and the ports to watch."
+msgstr ""
+
+msgid "Thresholds and special cases. The defaults suit most connections."
+msgstr ""
+
+msgid "VLAN number of the IPTV service (e.g. <code>387</code>). For a VLAN that is only bridged to the decoders – no <code>eth1.387</code> or <code>br-lan.387</code> device on the router – the bitrate is read from the bridge's per-VLAN counters (they are switched on automatically) and the channels from the bridge's multicast table, separately for each decoder port. Leave empty to choose a device instead (advanced options)."
+msgstr ""
+
+msgid "When a loss starts (or the connection is down), one traceroute is run to a far target – <code>mtr</code> when installed (10 rounds, more precise), otherwise the busybox <code>traceroute</code>. The timeline then shows at which hop the loss starts and carries on to the destination: concrete proof for the ISP. Takes a few seconds, at most once every 10 minutes."
+msgstr ""
+
+msgid "Which network interface is your Internet connection? Usually “wan”."
+msgstr ""
+
+msgid "collectd with the Ping plugin is not installed – Internet loss and ping are not measured:"
+msgstr ""
+
+msgid "e.g. 387"
+msgstr ""
+
+msgid "the IPTV VLAN is not set (IPTV tab)"
+msgstr ""
+
+msgid "the port towards the ISP was not found – set it under IPTV (advanced options)"
+msgstr ""
+
+msgid "watched already"
 msgstr ""

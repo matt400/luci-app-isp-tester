@@ -96,6 +96,8 @@ Architektury `tsmon` w wydaniach: `aarch64_cortex-a53`, `aarch64_cortex-a72`, `a
 
 ## Konfiguracja
 
+Po nowej instalacji przegląd proponuje **kreator konfiguracji** (interfejs Internetu → VLAN IPTV → porty do obserwacji); można go uruchomić ponownie w *Ustawienia → Ogólne*. Ustawienia mają sześć zakładek – *Ogólne*, *Internet (WAN)*, *IPTV*, *Porty*, *Powiadomienia*, *Integracje* – i pokazują tylko to, czego potrzebuje większość użytkowników; zaznacz **Pokaż opcje zaawansowane**, by zobaczyć progi i przypadki szczególne. Pierwsze zakładki mają przycisk **Przywróć domyślne**. Opcja wymagająca niezainstalowanego pakietu mówi o tym i podaje polecenie instalacji (`opkg` albo `apk`).
+
 ### 1. Ping (collectd)
 
 ```sh
@@ -109,7 +111,7 @@ W *Statystyki → Ustawienia → Wtyczki sieciowe → Ping* dodaj bramę operato
 *Usługi → ISP Tester → Ustawienia → IPTV*:
 
 - **VLAN IPTV** (zalecane) – dla VLAN-u zmostkowanego do dekoderów. Mostek, port w stronę operatora i porty dekoderów są wykrywane automatycznie; bitrate pochodzi z liczników VLAN mostka.
-- **Urządzenie IPTV** (w *Zaawansowane*) – urządzenie, przez które płynie wyłącznie IPTV: podinterfejs VLAN od operatora (kierunek *przychodzący*) albo port dekodera (kierunek *wychodzący*).
+- **Urządzenie IPTV** (opcje zaawansowane) – urządzenie, przez które płynie wyłącznie IPTV: podinterfejs VLAN od operatora (kierunek *przychodzący*) albo port dekodera (kierunek *wychodzący*).
 
 Włącz telewizor i sprawdź, czy przegląd pokazuje kilka Mbit/s, potem ustaw *Próg strumienia* poniżej najniższego normalnego bitrate (domyślnie 500 kbit/s).
 
@@ -122,10 +124,24 @@ Włącz telewizor i sprawdź, czy przegląd pokazuje kilka Mbit/s, potem ustaw *
 | *Querier IGMP → Kto pyta* | zapisuje systemowy skrypt hotplug `/etc/hotplug.d/iface/99-iptv-querier` (zostaje po usunięciu pakietu i po sysupgrade). Tryby: *Nie zarządzaj* (domyślnie), *Tylko operator*, *Operator, router jako rezerwa*, *Tylko router* (odrzuca zapytania operatora; wymaga `kmod-nft-bridge`). Tryby z routerem wymagają `ip-full` |
 | *Zawsze podawaj TV na ten port* | dla kilku dekoderów IGMPv2 na jednym kanale, z których jeden się zacina, a drugi gra (uciszają nawzajem swoje raporty, a switch przekazuje te raporty sprzętowo): każdy wybrany port staje się stałym portem routera multicast w VLAN-ie IPTV (`mcast_router 2`, tylko ten VLAN) i dostaje wszystkie kanały oglądane w domu – zwykle kilkadziesiąt Mbit/s. Widoczne tylko przy włączonym IGMP snooping w VLAN-ie IPTV; portu w stronę operatora nie da się wybrać. Nie wybieraj portu, za którym jest switch bez snoopingu z innymi urządzeniami. Zapisywane w `/etc/hotplug.d/iface/98-iptv-tvport` (zostaje po usunięciu pakietu i po sysupgrade), ponawiane po ifup i po podniesieniu linku wybranego portu (`ip-full`); port usunięty z listy dostaje z powrotem `mcast_router 1`. Przegląd sugeruje to, razem z portami, gdy port traci kanał, który ma inny port |
 | *Zapisuj dane w* | folder na zamontowanym pendrivie, żeby dane przetrwały restart |
-| *Wysyłanie danych na inne urządzenie* | cykliczne wysyłanie `.tar.gz` przez SSH (dropbear `dbclient`) – historia dłuższa niż 24 h |
+| *Przechowuj pomiary przez* | 6, 12, 24 albo 48 h pomiarów w RAM (lub w folderze na pendrivie), niezależnie od interwału |
+| *Wysyłanie danych na inne urządzenie* | cykliczne wysyłanie `.tar.gz` przez SSH (dropbear `dbclient`) – dłuższa historia |
 | *Drugi router* | AP za głównym routerem wysyła swoje zdarzenia przez UDP (port 51477, klucz HMAC) na wspólną oś czasu |
 | *Powiadomienia* | ntfy / Telegram / webhook; z `ucode-mod-uclient` sekrety nie trafiają na listę procesów |
 | *Dekodery* | nazwy dla adresów MAC dekoderów |
+
+### 4. Opcje tylko w pliku konfiguracyjnym
+
+Dostrajanie heurystyk nie jest na stronie ustawień; wartości domyślne pasują do większości łączy. Nadal działa, gdy ustawisz je przez `uci set isp_tester.<sekcja>.<opcja>=…; uci commit isp_tester; /etc/init.d/isp_tester restart`:
+
+| Sekcja | Opcje |
+|---|---|
+| `general` | `max_samples` (wiersze, używane gdy nie ma `keep_h`), `max_events`, `history` (punkty wykresu; brak = jedna godzina), `warn_window`, `err_cooldown`, `drop_warn` |
+| `wan` | `device`, `jitter_warn`, `ra_after`, `trace_cooldown`, `bloat_ms`, `bloat_load`, `sfp_device`, `sfp_interval`, `sfp_drop_db`, `sfp_rx_min` |
+| `iptv` | `sample_interval`, `idle_after`, `off_after`, `dip_pct`, `svc_kbps`, `q_gap`, `dec_silence` |
+| `dns` | `min_queries`, `dump` |
+
+Co robi każda z nich, opisują komentarze w `/etc/config/isp_tester`.
 
 **Skan VLAN** na dole przeglądu pokazuje tagi VLAN, które operator faktycznie wysyła na danym porcie (wymaga `tsmon`).
 
@@ -153,7 +169,7 @@ Powtarzające się ustalenia liczą się maksymalnie 5×. Werdykt to *operator* 
 | `/var/run/isp-tester/state.json` | bieżący stan + ostatnia godzina próbek co 10 s (RAM) |
 | `/tmp/isp-tester/history.json` | 24 h agregatów minutowych |
 | `/tmp/isp-tester/events.json` | oś czasu (bufor cykliczny, domyślnie 1000 wpisów) |
-| `/tmp/isp-tester/samples.csv` | jeden wiersz na interwał (domyślnie 24 h) |
+| `/tmp/isp-tester/samples.csv` | jeden wiersz na interwał (*Przechowuj pomiary przez*, domyślnie 24 h) |
 | `/tmp/isp-tester/channels.json` | poznane nazwy kanałów |
 
 Domyślnie wszystko jest w RAM – pamięć flash nie jest zapisywana. Przed restartem pobierz pliki CSV albo ustaw *Zapisuj dane w* na folder na pendrivie.

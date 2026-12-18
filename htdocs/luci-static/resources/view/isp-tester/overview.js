@@ -6,6 +6,7 @@
 'require ui';
 'require dom';
 'require isp_tester.diagnose as diagnose';
+'require isp_tester.wizard as wizard';
 
 /*
  * Text children of E() become text nodes. LuCI's dom.append() puts a plain
@@ -2360,7 +2361,7 @@ return view.extend({
 			E('h4', {}, _('Days')),
 			radio('window', _('The period shown in the charts: %s').format(fmtShort(w.from, true) + ' – ' + fmtShort(w.to, true))),
 			radio('days', _('Chosen days')), days,
-			E('div', { 'class': 'ispt-muted', 'style': 'font-size:.85em' }, _('Only the last 24 h of measurements and the timeline kept on the router are available here. Older files are on the device the data is sent to (Settings → Send data to another device).')),
+			E('div', { 'class': 'ispt-muted', 'style': 'font-size:.85em' }, _('Only the measurements and the timeline kept on the router are available here (Settings → General → Keep measurements for). Older files are on the device the data is sent to (Settings → Integrations → Send data to another device).')),
 			E('h4', {}, _('Hours of the day')),
 			E('label', { 'style': 'display:block;margin:.3em 0' }, [ allDay, ' ', _('The whole day') ]),
 			hours,
@@ -2827,10 +2828,15 @@ return view.extend({
 			});
 		}, 5);
 
+		/* the setup wizard is offered until it was run or skipped */
+		var setup = E('div');
+		wizard.banner().then(function(b) { if (b) setup.appendChild(b); });
+
 		return E([], [
 			E('style', {}, CSS),
 			E('h2', {}, _('ISP Tester')),
 			E('div', { 'class': 'cbi-map-descr' }, _('Watches the Internet connection, IPTV stream and switch ports, and records every problem with a timestamp – so you have proof when you call your ISP.')),
+			setup,
 			this.root
 		]);
 	},

@@ -60,8 +60,13 @@ function default_config() {
 	return {
 		interval: 10,
 		max_samples: 8640,
+		/* hours of measurements to keep in the CSV; when set (the settings
+		 * page writes it) it replaces max_samples, whatever the interval */
+		keep_h: 0,
 		max_events: 1000,
 		history: 360,
+		/* chart points not set: one hour at the current interval */
+		history_auto: false,
 		long_history: 1440,
 		warn_window: 900,
 		logread: true,
@@ -239,7 +244,9 @@ function load_config() {
 		c.interval    = num(g.interval, c.interval);
 		c.max_samples = num(g.max_samples, c.max_samples);
 		c.max_events  = num(g.max_events, c.max_events);
+		c.keep_h      = num(g.keep_h, 0);
 		c.history     = num(g.history, c.history);
+		c.history_auto = (g.history == null);
 		c.long_history = num(g.long_history, c.long_history);
 		c.warn_window = num(g.warn_window, c.warn_window);
 		c.err_cooldown = num(g.err_cooldown, c.err_cooldown);
@@ -290,6 +297,10 @@ function load_config() {
 	else if (c.interval < 2) c.interval = 2;
 	/* sizes and times that would empty the lists or keep nothing on screen
 	 * (0 events kept, a 0 s warning window) or rewrite a file on every tick */
+	/* "keep data for N hours" and "charts show the last hour" follow the
+	 * interval: 24 h at 10 s = 8640 rows, at 5 s = 17280 */
+	if (c.keep_h > 0) c.max_samples = min(100000, int(c.keep_h * 3600 / c.interval + 0.5));
+	if (c.history_auto) c.history = min(2000, int(3600 / c.interval + 0.5));
 	let at_least = (k, lo, dflt) => { let v = int(c[k]); c[k] = (v != v) ? dflt : max(v, lo); };
 	at_least('max_events', 50, 1000);
 	at_least('max_samples', 60, 8640);
