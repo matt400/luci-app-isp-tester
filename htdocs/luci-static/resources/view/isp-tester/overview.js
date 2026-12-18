@@ -433,6 +433,7 @@ function reasonText(r) {
 			no_vlan_snooping: _('The IGMP querier setting cannot work: the kernel or ip-full is too old for per-VLAN IGMP snooping (Settings → IPTV → IGMP querier)'),
 			apply_failed: _('The IGMP querier script did not work when it was run – see Settings → IPTV → IGMP querier and the system log (iptv-querier)')
 		})[r.err] || _('The IGMP querier script cannot be written: %s (Settings → IPTV → IGMP querier)').format(r.err);
+	case 'tvport_diff':     return _('“Always feed TV to this port” is not in effect on %s – the port lost the setting (network restart, link down). It is set again when the port or an interface comes up.').format((r.ports || []).join(', '));
 	case 'querier_diff':    return _('The bridge does not match the IGMP querier setting (%s) – a network restart without the script, or the script was changed by hand').format((r.what || []).join(', '));
 	case 'querier_membership_short': return _('The bridge forgets a channel after %d s without a report, but the ISP asks only every ~%d s (needs at least %d s) – the decoder\'s channel can drop out between two queries. Raise the IPTV VLAN\'s mcast_membership_interval or let the router ask (Settings → IPTV → IGMP querier).').format(r.membership, r.isp, r.need);
 	case 'querier_block_fail': return _('The ISP (%s) is still the IGMP querier although its queries should be blocked – the filter does not catch them').format(r.addr || '?');
@@ -899,28 +900,40 @@ function watching(t) {
  * IGMPv2 report suppression, seen by what happened: a port of this router
  * lost a channel that still arrived and that another port kept (port_stall),
  * or another decoder's report came in on the second router's uplink
- * (igmp_foreign). A suggestion with its fix, not a warning; closed by the
- * user, it comes back only when it happens again after that.
+ * (igmp_foreign). A suggestion with its fix (Settings -> IPTV -> Always feed
+ * TV to these ports), not a warning; closed by the user, it comes back only
+ * when it happens again after that.
  * events: the timeline, w: the window, st: the state, closed: when it was
  * closed (s, 0 = never). null = nothing to suggest.
+ * ports: every port that lost a channel (a port of the second router named
+ * with it), local: the ones of this router - the ports to choose
  */
 function suppressHint(events, w, st, closed) {
-	var fx = st && st.iptv && st.iptv.igmpfix;
-	if (fx && fx.active) return null;
 	var occ = events.filter(function(e) {
 		return (e.type === 'port_stall' || e.type === 'igmp_foreign') && !e.m && e.ts >= w.from && e.ts <= w.to;
 	});
 	if (!occ.length) return null;
 	var last = occ.reduce(function(a, e) { return e.ts > a.ts ? e : a; });
 	if (closed && last.ts <= closed) return null;
-	var ports = [], chs = [];
+	var ports = [], local = [], chs = [];
 	occ.forEach(function(e) {
-		var p = e.type === 'port_stall' ? (e.host ? e.host + ':' : '') + e.d.port : null;
-		if (p && ports.indexOf(p) < 0) ports.push(p);
+		if (e.type === 'port_stall' && e.d.port) {
+			var p = (e.host ? e.host + ':' : '') + e.d.port;
+			if (ports.indexOf(p) < 0) ports.push(p);
+			if (!e.host && local.indexOf(e.d.port) < 0) local.push(e.d.port);
+		}
 		var c = e.d.ch || e.d.grp;
 		if (c && chs.indexOf(c) < 0) chs.push(c);
 	});
-	return { last: last.ts, n: occ.length, ports: ports, chs: chs, foreign: occ.some(function(e) { return e.type === 'igmp_foreign'; }) };
+	/* gone while the option is in effect where it is needed: on every port of
+	 * this router that lost a channel, or (only the second router's ports or
+	 * reports) on any port of this router */
+	var tv = st && st.iptv && st.iptv.tvport;
+	var on = (tv && tv.active) || [];
+	if (local.length ? local.every(function(p) { return on.indexOf(p) >= 0; }) : on.length > 0) return null;
+	return { last: last.ts, n: occ.length, ports: ports, local: local, chs: chs,
+		missing: local.filter(function(p) { return on.indexOf(p) < 0; }),
+		foreign: occ.some(function(e) { return e.type === 'igmp_foreign'; }) };
 }
 
 /* whether the channel stopped arriving from the ISP (older events: nothing) */
@@ -1397,7 +1410,7 @@ return view.extend({
 		var self = this, hints = (this.last && this.last[0] && this.last[0].hints) || {};
 		var h = suppressHint(this.events(), w, st, hints.suppress || 0);
 		if (!h) return '';
-		var fx = st.iptv && st.iptv.igmpfix;
+		var tv = st.iptv && st.iptv.tvport;
 		var what = [];
 		if (h.ports.length)
 			what.push(_('%d× a port lost a channel that still arrived and that another port kept (%s; %s).').format(h.n, h.ports.join(', '), h.chs.join(', ')));
@@ -1411,6 +1424,9 @@ return view.extend({
 				ui.addNotification(null, E('p', _('Could not save: %s').format(e.message)), 'error');
 			});
 		};
+		var where = h.missing.length
+			? _('Settings → IPTV → “Always feed TV to this port”: choose %s.').format(h.missing.join(', '))
+			: _('Settings → IPTV → “Always feed TV to this port”: on the main router choose the port towards the second router.');
 		return E('div', { 'class': 'ispt-hint' }, [
 			E('div', { 'class': 'ispt-hint-head' }, [
 				E('strong', {}, _('Suggestion: IGMPv2 report suppression between decoders')),
@@ -1418,13 +1434,11 @@ return view.extend({
 				E('button', { 'class': 'cbi-button', 'click': ui.createHandlerFn(this, close),
 					'title': _('Hidden until it happens again') }, _('Close'))
 			]),
-			E('p', {}, _('Decoders that speak IGMPv2 and watch the same channel hear each other\'s reports and stop sending their own. The router then sees no report from the silent decoder\'s port and stops the channel there: that decoder freezes while the other one plays. The switch chip may pass these reports between the ports by itself, so the router does not always see them.')),
+			E('p', {}, _('Decoders that speak IGMPv2 and watch the same channel hear each other\'s reports and stop sending their own. The switch chip passes these reports from port to port by itself, so the router sees no report from the silent decoder\'s port and stops the channel there: that decoder freezes while the other one plays.')),
 			what.length ? E('p', {}, what.join(' ')) : '',
-			E('p', {}, [ E('strong', {}, _('Fix:')), ' ',
-				_('Settings → IPTV → Report suppression → “Do not forward IGMP reports between the decoder ports”, with the ports of the decoders (on the main router also the port towards the second router; never the port towards the ISP). The reports then go only to the ISP, every decoder keeps reporting, and all other traffic between the ports still passes.'),
-				fx && fx.enabled && !fx.active ? E('span', { 'class': 'ispt-warn-text' }, ' ' + _('It is switched on but not in effect – see Settings.')) : '' ]),
-			E('p', { 'class': 'ispt-muted', 'style': 'font-size:.9em' },
-				_('Port isolation solves it too, but it cuts the ports off from each other completely (e.g. a PC from the second router, casting, file sharing).'))
+			E('p', {}, [ E('strong', {}, _('Fix:')), ' ', where, ' ',
+				_('The port then gets every channel watched at home whatever reports came from it – usually some tens of Mbit/s more on that port. Not for a port with a switch behind it that has no IGMP snooping and other devices on it.'),
+				tv && tv.err ? E('span', { 'class': 'ispt-warn-text' }, ' ' + _('It is set but not in effect – see Settings.')) : '' ])
 		]);
 	},
 
@@ -1965,13 +1979,15 @@ return view.extend({
 						E('span', { 'class': 'ispt-stat' + (a.miss ? ' bad ispt-warn-text' : '') }, [ _('none'), E('b', {}, num(a.miss)) ]) ]) ],
 					[ a.lat_ms != null && (a.ok + a.late) ? _('last after %s, longest %s').format(num(a.lat_ms / 1000, 1) + ' s', num(a.lat_max_ms / 1000, 1) + ' s') : '' ]));
 		}
-		/* Settings -> IPTV -> Report suppression: how many reports the filter kept back */
-		var fx = t.igmpfix;
-		if (fx)
-			igmp.push(kk(_('Reports not forwarded between decoder ports'), _('IGMP reports dropped on their way out of these ports, so every decoder keeps sending its own (Settings → IPTV → Report suppression). Counted since the filter was set.')),
-				fx.active ? vv([ dot('ok'), _('%s dropped').format(num(fx.drops || 0)) ],
-					[ (fx.ports || []).join(', '), fx.last ? _('last %s').format(fmtWhen(fx.last)) : '' ])
-				: vv([ dot('warn'), _('switched on, not in effect') ], [ fx.err ? _('see Settings') : '' ]));
+		/* Settings -> IPTV -> Always feed TV to these ports: what each port really has */
+		var tv = t.tvport;
+		if (tv && ((tv.ports || []).length || tv.err)) {
+			var tvBad = (tv.diff || []).length || tv.err;
+			igmp.push(kk(_('TV always fed to'), _('Ports set as permanent multicast router ports of the IPTV VLAN (Settings → IPTV → Always feed TV to these ports): they get every channel watched at home. Read from the bridge once a minute.')),
+				vv([ dot(tvBad ? 'warn' : 'ok'), (tv.ports || []).map(function(x) {
+					return x.have === x.want ? x.port : x.have == null ? _('%s (cannot be read)').format(x.port) : _('%s (has %d, not %d)').format(x.port, x.have, x.want);
+				}).join(', ') || '–' ], [ tv.err ? E('span', { 'class': 'ispt-warn-text' }, _('not in effect – see Settings')) : '' ]));
+		}
 		if (t.bridge && t.bridge.membership_interval)
 			igmp.push(kk(_('Membership timeout'), _('Settings of this router\'s bridge, not what the operator sends.')), E('span', {}, _('%d s').format(t.bridge.membership_interval)),
 				kk(_('Query interval'), _('Settings of this router\'s bridge, not what the operator sends.')), E('span', {}, _('%d s').format(t.bridge.query_interval || 0)));

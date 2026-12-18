@@ -6,6 +6,7 @@
 'require ui';
 'require dom';
 'require fs';
+'require uci';
 
 var callTestNotify = rpc.declare({
 	object: 'luci.isp_tester',
@@ -243,18 +244,62 @@ function querierFailed(list) {
 	return (list || []).map(function(x) { return t[x] || x; }).join(', ');
 }
 
-/* igmpfix-gen.uc's errors */
-function igmpfixErr(e) {
+/* tvport-gen.uc's errors */
+function tvportErr(e) {
 	switch (e) {
-	case 'no_ports':      return _('no decoder port chosen');
-	case 'no_nft':        return _('the nft command is missing (package nftables)');
-	case 'no_nft_bridge': return _('nftables has no bridge support: install kmod-nft-bridge (opkg install kmod-nft-bridge, or apk add kmod-nft-bridge)');
-	case 'not_ours':      return _('a script of the same name that ISP Tester did not write is in the way: /etc/hotplug.d/iface/98-iptv-igmpfix');
-	case 'write_failed':  return _('the file cannot be written');
-	case 'apply_failed':  return _('the script did not work when it was run (see the system log, tag iptv-igmpfix)');
-	case null: case undefined: return _('it is set at the next start of the monitor (Save & Apply)');
-	default:              return e;
+	case 'no_ports':       return _('only the port towards the ISP was chosen, and it is never set');
+	case 'no_vlan':        return _('the IPTV VLAN is not set (IPTV → Basic)');
+	case 'no_bridge_tool': return _('the bridge command is missing (package ip-bridge)');
+	case 'no_bridge':      return _('the bridge of the IPTV VLAN was not found');
+	case 'not_ours':       return _('a script of the same name that ISP Tester did not write is in the way: /etc/hotplug.d/iface/98-iptv-tvport');
+	case 'write_failed':   return _('the file cannot be written');
+	case 'apply_failed':   return _('the value could not be set (port not in the IPTV VLAN? see the system log, tag iptv-tvport)');
+	default:               return e;
 	}
+}
+
+/*
+ * "Always feed TV to these ports": can it be chosen on this router? Only
+ * with IGMP snooping on in the IPTV VLAN - without it every port gets all of
+ * the VLAN's multicast anyway. 'on', 'off', or 'unknown' (no IPTV VLAN,
+ * monitoring off). st = the collector's state
+ */
+function tvportMode(st) {
+	var t = st && st.iptv, s = null;
+	if (t && t.querier && t.querier.conf) s = t.querier.conf.snooping;
+	if (s == null && t && t.tvport) s = t.tvport.snooping;
+	if (s === 1 || s === '1') return 'on';
+	if (s === 0 || s === '0') return 'off';
+	return 'unknown';
+}
+
+/* may this port be chosen? Never the port towards the ISP (nor, while that is
+ * not known, a "wan" port) and never the bridge; only a port of the IPTV VLAN
+ * when its ports are known */
+function tvportAllowed(st, dev) {
+	var v = st && st.iptv && st.iptv.vlan;
+	var up = v && v.upstream;
+	if (!dev) return false;
+	if (up ? dev === up : /^wan/.test(dev)) return false;
+	if (v && v.bridge && dev === v.bridge) return false;
+	if (v && Array.isArray(v.ports) && v.ports.length) return v.ports.indexOf(dev) >= 0;
+	return true;
+}
+
+/* the list as it may be saved: null = fine, else { c: why, dev: the port }.
+ * Without snooping on (mode not 'on') ports can only be taken off the list
+ * (saved: the ports chosen before) */
+function tvportCheck(st, mode, saved, list) {
+	var up = st && st.iptv && st.iptv.vlan && st.iptv.vlan.upstream;
+	for (var i = 0; i < list.length; i++) {
+		var d = list[i];
+		/* never, not even when it was saved before */
+		if (up ? d === up : /^wan/.test(d)) return { c: 'uplink', dev: d };
+		if (saved.indexOf(d) >= 0) continue;
+		if (mode !== 'on') return { c: 'snooping', dev: d };
+		if (!tvportAllowed(st, d)) return { c: 'port', dev: d };
+	}
+	return null;
 }
 
 /* what of the bridge differs from the chosen mode */
@@ -324,7 +369,8 @@ return view.extend({
 	load: function() {
 		return Promise.all([
 			callChannels().catch(function() { return {}; }),
-			callStatus().catch(function() { return {}; })
+			callStatus().catch(function() { return {}; }),
+			uci.load('isp_tester').catch(function() { return null; })
 		]);
 	},
 
@@ -690,44 +736,56 @@ return view.extend({
 		o.depends('mode', 'backup');
 		o.depends('mode', 'router');
 
-		/* ---- report suppression between the decoders (igmpfix-gen.uc) */
-		s = m.section(form.NamedSection, 'igmpfix', 'igmpfix', _('Report suppression'),
-			_('Decoders that speak IGMPv2 and watch the same channel hear each other\'s reports and stop sending their own; the router then stops the channel on the silent decoder\'s port and that decoder freezes. The overview suggests this when it happens.'));
+		/* ---- "always feed TV to these ports" (tvport-gen.uc) */
+		var tvMode = tvportMode(state);
+		var tvSaved = L.toArray(uci.get('isp_tester', 'tvport', 'ports'));
+		s = m.section(form.NamedSection, 'tvport', 'tvport', _('Always feed TV to these ports'),
+			_('When it helps: several decoders speaking IGMPv2 watch the same channel, and one of them freezes while another one plays. Such decoders hear each other\'s reports and stop sending their own; the switch chip passes these reports from port to port by itself, so the router sees no report from the silent decoder\'s port and stops the channel there. A chosen port gets every channel watched at home, whatever reports came from it.'));
 		place(s, 'iptv', true);
 
-		o = s.option(form.DummyValue, '_igmpfix_now', _('Now'));
+		o = s.option(form.DummyValue, '_tvport_now', _('Now'));
 		o.rawhtml = true;
 		o.cfgvalue = function() {
-			var fx = state.iptv && state.iptv.igmpfix;
+			var tv = state.iptv && state.iptv.tvport, out = [];
 			var esc = function(x) { return String(x == null ? '' : x).replace(/[&<>"]/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
-			if (!fx) return '<em>' + _('off') + '</em>';
-			var out = [];
-			if (fx.active) out.push(_('In effect on %s; reports dropped so far: %d').format(esc((fx.ports || []).join(', ')), fx.drops || 0));
-			else if (fx.enabled) out.push('<strong>' + _('Switched on, but not in effect: %s').format(esc(igmpfixErr(fx.err))) + '</strong>');
-			else if (fx.ok) out.push(_('Switched off; the filter is still set (it goes at the next start of the monitor).'));
-			if (fx.skipped && fx.skipped.length) out.push(_('Left out (the port towards the ISP): %s').format(esc(fx.skipped.join(', '))));
+			if (tvMode === 'off') out.push('<em>' + _('Not needed – IGMP snooping is off in the IPTV VLAN on this router: every port gets all of its channels anyway.') + '</em>');
+			else if (tvMode === 'unknown') out.push('<em>' + _('Cannot tell yet whether IGMP snooping is on in the IPTV VLAN (the IPTV VLAN is not set, or monitoring is off); the option is shown once it is known.') + '</em>');
+			if (!tv) return out.length ? out.join('<br>') : '<em>' + _('off') + '</em>';
+			(tv.ports || []).forEach(function(x) {
+				if (x.have === x.want) out.push(_('%s: in effect').format('<code>' + esc(x.port) + '</code>'));
+				else if (x.have == null) out.push(_('%s: cannot be read (port down or not in the IPTV VLAN)').format('<code>' + esc(x.port) + '</code>'));
+				else out.push('<strong>' + _('%s: not in effect – the port has mcast_router %d, %d was set. It is set again when the port or an interface comes up, or now with Save & Apply.').format('<code>' + esc(x.port) + '</code>', x.have, x.want) + '</strong>');
+			});
+			if (tv.err) out.push('<strong>' + _('Not in effect: %s').format(esc(tvportErr(tv.err)) + (tv.failed && tv.failed.length ? ' (' + esc(tv.failed.join(', ')) + ')' : '')) + '</strong>');
+			if (tv.skipped && tv.skipped.length) out.push(_('Left out (the port towards the ISP): %s').format(esc(tv.skipped.join(', '))));
 			return out.join('<br>');
 		};
 
-		o = s.option(form.Flag, 'enabled', _('Do not forward IGMP reports between the decoder ports'),
-			_('The decoders\' IGMPv1/v2 reports are not passed out of the ports below, so no decoder hears another one\'s report: each keeps reporting and its port keeps the channel. The reports still go to the ISP, and all other traffic between the ports passes. Port isolation solves the same problem, but it cuts the ports off from each other completely (e.g. a PC from the second router).') + ' ' +
-			_('Written into the system script <code>/etc/hotplug.d/iface/98-iptv-igmpfix</code> (nftables table <code>bridge igmpfix</code>, needs <code>kmod-nft-bridge</code>), listed in <code>/etc/sysupgrade.conf</code>; switched off, the table, the script and that line are removed. Reports the switch chip passes from port to port by itself never reach the router and cannot be stopped this way: the counter on the overview shows whether reports are caught.'));
-		o.default = '0';
-		o.rmempty = false;
-
-		o = s.option(widgets.DeviceSelect, 'ports', _('Decoder ports'),
-			_('The ports with decoders behind them; on the main router also the port towards the second router. Never the port towards the ISP: the reports must go there.'));
-		o.multiple = true;
-		o.noaliases = true;
-		o.nocreate = true;
-		o.depends('enabled', '1');
-		o.validate = function(section_id, value) {
-			var up = state.iptv && state.iptv.vlan && state.iptv.vlan.upstream;
-			var list = Array.isArray(value) ? value : String(value || '').split(/\s+/);
-			if (up && list.indexOf(up) >= 0)
-				return _('%s is the port towards the ISP: the reports must go there').format(up);
-			return true;
-		};
+		/* with snooping off (or unknown) only a list chosen before is shown,
+		 * so it can be cleared; nothing can be added to it */
+		if (tvMode === 'on' || tvSaved.length) {
+			o = s.option(widgets.DeviceSelect, 'ports', _('Always feed TV to this port'),
+				_('Cost: the port gets all channels watched at home at the same time – usually some tens of Mbit/s.') + ' ' +
+				'<strong>' + _('Do not choose a port with a switch behind it that has no IGMP snooping and other devices on it: they would all be flooded with the TV traffic.') + '</strong> ' +
+				_('The port towards the ISP cannot be chosen. On the main router this may be the port towards the second router, when the decoder that freezes is behind it.') + ' ' +
+				_('Sets the port as a permanent multicast router port of the IPTV VLAN only (<code>bridge vlan set vid … dev … mcast_router 2</code>); other VLANs and the port itself stay as they are. Written into the system script <code>/etc/hotplug.d/iface/98-iptv-tvport</code> (kept after removing ISP Tester, listed in <code>/etc/sysupgrade.conf</code>), set again when an interface comes up and when a chosen port\'s link comes up (needs <code>ip-full</code>). A port taken off the list gets <code>mcast_router 1</code> back.'));
+			o.multiple = true;
+			o.noaliases = true;
+			o.nobridges = true;
+			o.nocreate = true;
+			o.optional = true;
+			o.filter = function(section_id, dev) {
+				return tvMode === 'on' ? tvportAllowed(state, dev) : tvSaved.indexOf(dev) >= 0;
+			};
+			o.validate = function(section_id, value) {
+				var list = L.toArray(value);
+				var bad = tvportCheck(state, tvMode, tvSaved, list);
+				if (!bad) return true;
+				if (bad.c === 'uplink') return _('%s is the port towards the ISP: it cannot be chosen').format(bad.dev);
+				if (bad.c === 'snooping') return _('%s cannot be added: IGMP snooping is not on in the IPTV VLAN').format(bad.dev);
+				return _('%s is not a port of the IPTV VLAN').format(bad.dev);
+			};
+		}
 
 		/* ---- router load */
 		s = m.section(form.NamedSection, 'system', 'system', _('Router load'),

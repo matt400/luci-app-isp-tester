@@ -3296,59 +3296,8 @@ msgstr "bitrate: brak danych"
 msgid "The switch chip forwards this port's traffic by itself, so the router's counters do not see it: the bitrate cannot be measured."
 msgstr "Switch przekazuje ruch tego portu sprzętowo, więc liczniki routera go nie widzą: bitrate'u nie da się zmierzyć."
 
-msgid "no decoder port chosen"
-msgstr "nie wybrano żadnego portu dekodera"
-
-msgid "the nft command is missing (package nftables)"
-msgstr "brak polecenia nft (pakiet nftables)"
-
-msgid "nftables has no bridge support: install kmod-nft-bridge (opkg install kmod-nft-bridge, or apk add kmod-nft-bridge)"
-msgstr "nftables nie obsługuje mostu: zainstaluj kmod-nft-bridge (opkg install kmod-nft-bridge albo apk add kmod-nft-bridge)"
-
-msgid "a script of the same name that ISP Tester did not write is in the way: /etc/hotplug.d/iface/98-iptv-igmpfix"
-msgstr "przeszkadza skrypt o tej samej nazwie, którego nie napisał ISP Tester: /etc/hotplug.d/iface/98-iptv-igmpfix"
-
-msgid "the script did not work when it was run (see the system log, tag iptv-igmpfix)"
-msgstr "skrypt nie zadziałał po uruchomieniu (zobacz log systemowy, tag iptv-igmpfix)"
-
-msgid "it is set at the next start of the monitor (Save & Apply)"
-msgstr "zostanie ustawione przy następnym starcie monitora (Zapisz i zastosuj)"
-
-msgid "Report suppression"
-msgstr "Report suppression"
-
-msgid "Decoders that speak IGMPv2 and watch the same channel hear each other's reports and stop sending their own; the router then stops the channel on the silent decoder's port and that decoder freezes. The overview suggests this when it happens."
-msgstr "Dekodery IGMPv2 oglądające ten sam kanał słyszą nawzajem swoje raporty i przestają wysyłać własne; router odcina wtedy kanał na porcie milczącego dekodera i ten dekoder się zacina. Przegląd zasugeruje to rozwiązanie, gdy tak się stanie."
-
-msgid "In effect on %s; reports dropped so far: %d"
-msgstr "Działa na %s; dotąd zatrzymanych raportów: %d"
-
-msgid "Switched on, but not in effect: %s"
-msgstr "Włączone, ale nie działa: %s"
-
-msgid "Switched off; the filter is still set (it goes at the next start of the monitor)."
-msgstr "Wyłączone; filtr jest jeszcze ustawiony (zniknie przy następnym starcie monitora)."
-
 msgid "Left out (the port towards the ISP): %s"
 msgstr "Pominięty (port w stronę operatora): %s"
-
-msgid "Do not forward IGMP reports between the decoder ports"
-msgstr "Nie przekazuj raportów IGMP między portami dekoderów"
-
-msgid "The decoders' IGMPv1/v2 reports are not passed out of the ports below, so no decoder hears another one's report: each keeps reporting and its port keeps the channel. The reports still go to the ISP, and all other traffic between the ports passes. Port isolation solves the same problem, but it cuts the ports off from each other completely (e.g. a PC from the second router)."
-msgstr "Raporty IGMPv1/v2 dekoderów nie są wysyłane na porty poniżej, więc żaden dekoder nie słyszy cudzego raportu: każdy dalej raportuje, a jego port zachowuje kanał. Raporty dalej idą do operatora, a cały inny ruch między portami przechodzi. Izolacja portów też rozwiązuje ten problem, ale całkiem odcina porty od siebie (np. PC od drugiego routera)."
-
-msgid "Written into the system script <code>/etc/hotplug.d/iface/98-iptv-igmpfix</code> (nftables table <code>bridge igmpfix</code>, needs <code>kmod-nft-bridge</code>), listed in <code>/etc/sysupgrade.conf</code>; switched off, the table, the script and that line are removed. Reports the switch chip passes from port to port by itself never reach the router and cannot be stopped this way: the counter on the overview shows whether reports are caught."
-msgstr "Zapisywane w skrypcie systemowym <code>/etc/hotplug.d/iface/98-iptv-igmpfix</code> (tabela nftables <code>bridge igmpfix</code>, wymaga <code>kmod-nft-bridge</code>), dopisanym do <code>/etc/sysupgrade.conf</code>; po wyłączeniu tabela, skrypt i ten wpis są usuwane. Raporty, które switch przekazuje między portami sprzętowo, nie docierają do routera i tak ich nie zatrzymasz: licznik w przeglądzie pokazuje, czy raporty są łapane."
-
-msgid "Decoder ports"
-msgstr "Porty dekoderów"
-
-msgid "The ports with decoders behind them; on the main router also the port towards the second router. Never the port towards the ISP: the reports must go there."
-msgstr "Porty, za którymi są dekodery; na routerze głównym także port do drugiego routera. Nigdy port w stronę operatora: tam raporty muszą dochodzić."
-
-msgid "%s is the port towards the ISP: the reports must go there"
-msgstr "%s to port w stronę operatora: tam raporty muszą dochodzić"
 
 msgid "Another decoder's IGMP report for %s came in on the uplink (%s) – a decoder behind this router may keep its own report back and lose the channel"
 msgstr "Raport IGMP innego dekodera o %s przyszedł na uplink (%s) – dekoder za tym routerem może przez to wstrzymać własny raport i stracić kanał"
@@ -3371,35 +3320,8 @@ msgstr "Ukryte, dopóki to się nie powtórzy"
 msgid "Close"
 msgstr "Zamknij"
 
-msgid "Decoders that speak IGMPv2 and watch the same channel hear each other's reports and stop sending their own. The router then sees no report from the silent decoder's port and stops the channel there: that decoder freezes while the other one plays. The switch chip may pass these reports between the ports by itself, so the router does not always see them."
-msgstr "Dekodery IGMPv2 oglądające ten sam kanał słyszą nawzajem swoje raporty i przestają wysyłać własne. Router nie widzi wtedy raportu z portu milczącego dekodera i odcina mu kanał: ten dekoder się zacina, a drugi gra dalej. Switch może przekazywać te raporty między portami sprzętowo, więc router nie zawsze je widzi."
-
 msgid "Fix:"
 msgstr "Rozwiązanie:"
-
-msgid "Settings → IPTV → Report suppression → “Do not forward IGMP reports between the decoder ports”, with the ports of the decoders (on the main router also the port towards the second router; never the port towards the ISP). The reports then go only to the ISP, every decoder keeps reporting, and all other traffic between the ports still passes."
-msgstr "Ustawienia → IPTV → Report suppression → „Nie przekazuj raportów IGMP między portami dekoderów”, z portami dekoderów (na routerze głównym także port do drugiego routera; nigdy port w stronę operatora). Raporty idą wtedy tylko do operatora, każdy dekoder dalej raportuje, a cały inny ruch między portami przechodzi."
-
-msgid "It is switched on but not in effect – see Settings."
-msgstr "Jest włączone, ale nie działa – zobacz Ustawienia."
-
-msgid "Port isolation solves it too, but it cuts the ports off from each other completely (e.g. a PC from the second router, casting, file sharing)."
-msgstr "Izolacja portów też to rozwiązuje, ale całkiem odcina porty od siebie (np. PC od drugiego routera, przesyłanie obrazu, udostępnianie plików)."
-
-msgid "Reports not forwarded between decoder ports"
-msgstr "Raporty niewysyłane między portami dekoderów"
-
-msgid "IGMP reports dropped on their way out of these ports, so every decoder keeps sending its own (Settings → IPTV → Report suppression). Counted since the filter was set."
-msgstr "Raporty IGMP zatrzymane w drodze na te porty, żeby każdy dekoder wysyłał własne (Ustawienia → IPTV → Report suppression). Liczone od ustawienia filtra."
-
-msgid "%s dropped"
-msgstr "zatrzymano %s"
-
-msgid "switched on, not in effect"
-msgstr "włączone, nie działa"
-
-msgid "see Settings"
-msgstr "zobacz Ustawienia"
 
 msgid "%d× the router stopped passing a channel to one port (%s) while the channel kept arriving and another port got it – IGMP snooping on the router, typically report suppression between two decoders (see the suggestion). Not the ISP."
 msgstr "%d× router przestał podawać kanał na jeden port (%s), choć kanał dalej przychodził i dostawał go inny port – IGMP snooping na routerze, zwykle report suppression między dwoma dekoderami (zobacz sugestię). Nie operator."
@@ -3415,3 +3337,99 @@ msgstr "router główny się restartował – nie awaria"
 
 msgid "no IGMP report came from that port, its membership ran out"
 msgstr "z tego portu nie przyszedł raport IGMP, członkostwo wygasło"
+
+msgid "only the port towards the ISP was chosen, and it is never set"
+msgstr "wybrano tylko port w stronę operatora, a ten nigdy nie jest ustawiany"
+
+msgid "the IPTV VLAN is not set (IPTV → Basic)"
+msgstr "VLAN IPTV nie jest ustawiony (IPTV → Podstawowe)"
+
+msgid "the bridge command is missing (package ip-bridge)"
+msgstr "brak polecenia bridge (pakiet ip-bridge)"
+
+msgid "a script of the same name that ISP Tester did not write is in the way: /etc/hotplug.d/iface/98-iptv-tvport"
+msgstr "przeszkadza skrypt o tej samej nazwie, którego nie napisał ISP Tester: /etc/hotplug.d/iface/98-iptv-tvport"
+
+msgid "the value could not be set (port not in the IPTV VLAN? see the system log, tag iptv-tvport)"
+msgstr "nie udało się ustawić wartości (port poza VLAN-em IPTV? zobacz log systemowy, tag iptv-tvport)"
+
+msgid "Always feed TV to these ports"
+msgstr "Zawsze podawaj TV na te porty"
+
+msgid "When it helps: several decoders speaking IGMPv2 watch the same channel, and one of them freezes while another one plays. Such decoders hear each other's reports and stop sending their own; the switch chip passes these reports from port to port by itself, so the router sees no report from the silent decoder's port and stops the channel there. A chosen port gets every channel watched at home, whatever reports came from it."
+msgstr "Kiedy pomaga: kilka dekoderów IGMPv2 ogląda ten sam kanał i jeden z nich się zacina, a drugi gra. Takie dekodery słyszą nawzajem swoje raporty i przestają wysyłać własne; switch sam przekazuje te raporty między portami, więc router nie widzi raportu z portu milczącego dekodera i odcina tam kanał. Wybrany port dostaje każdy kanał oglądany w domu, niezależnie od raportów, które z niego przyszły."
+
+msgid "Not needed – IGMP snooping is off in the IPTV VLAN on this router: every port gets all of its channels anyway."
+msgstr "Niepotrzebne – snooping wyłączony: IGMP snooping w VLAN-ie IPTV na tym routerze jest wyłączony, więc każdy port i tak dostaje wszystkie kanały."
+
+msgid "Cannot tell yet whether IGMP snooping is on in the IPTV VLAN (the IPTV VLAN is not set, or monitoring is off); the option is shown once it is known."
+msgstr "Nie wiadomo jeszcze, czy IGMP snooping w VLAN-ie IPTV jest włączony (VLAN IPTV nie jest ustawiony albo monitorowanie jest wyłączone); opcja pojawi się, gdy będzie to wiadomo."
+
+msgid "%s: in effect"
+msgstr "%s: działa"
+
+msgid "%s: cannot be read (port down or not in the IPTV VLAN)"
+msgstr "%s: nie da się odczytać (port nieaktywny albo poza VLAN-em IPTV)"
+
+msgid "%s: not in effect – the port has mcast_router %d, %d was set. It is set again when the port or an interface comes up, or now with Save & Apply."
+msgstr "%s: nie działa – port ma mcast_router %d, a ustawiono %d. Zostanie ustawione ponownie, gdy port albo interfejs się podniesie, albo teraz przez Zapisz i zastosuj."
+
+msgid "Not in effect: %s"
+msgstr "Nie działa: %s"
+
+msgid "Always feed TV to this port"
+msgstr "Zawsze podawaj TV na ten port"
+
+msgid "Cost: the port gets all channels watched at home at the same time – usually some tens of Mbit/s."
+msgstr "Koszt: port dostaje naraz wszystkie kanały oglądane w domu – zwykle kilkadziesiąt Mbit/s."
+
+msgid "Do not choose a port with a switch behind it that has no IGMP snooping and other devices on it: they would all be flooded with the TV traffic."
+msgstr "Nie wybieraj portu, za którym jest switch bez IGMP snooping z innymi urządzeniami: wszystkie zostałyby zalane ruchem TV."
+
+msgid "The port towards the ISP cannot be chosen. On the main router this may be the port towards the second router, when the decoder that freezes is behind it."
+msgstr "Portu w stronę operatora nie da się wybrać. Na routerze głównym może to być port do drugiego routera, gdy zacinający się dekoder jest za nim."
+
+msgid "Sets the port as a permanent multicast router port of the IPTV VLAN only (<code>bridge vlan set vid … dev … mcast_router 2</code>); other VLANs and the port itself stay as they are. Written into the system script <code>/etc/hotplug.d/iface/98-iptv-tvport</code> (kept after removing ISP Tester, listed in <code>/etc/sysupgrade.conf</code>), set again when an interface comes up and when a chosen port's link comes up (needs <code>ip-full</code>). A port taken off the list gets <code>mcast_router 1</code> back."
+msgstr "Ustawia port jako stały port routera multicast tylko w VLAN-ie IPTV (<code>bridge vlan set vid … dev … mcast_router 2</code>); inne VLAN-y i sam port zostają bez zmian. Zapisywane w systemowym skrypcie <code>/etc/hotplug.d/iface/98-iptv-tvport</code> (zostaje po usunięciu ISP Tester, dopisany do <code>/etc/sysupgrade.conf</code>), ponawiane, gdy podnosi się interfejs i gdy podnosi się link wybranego portu (wymaga <code>ip-full</code>). Port usunięty z listy dostaje z powrotem <code>mcast_router 1</code>."
+
+msgid "%s is the port towards the ISP: it cannot be chosen"
+msgstr "%s to port w stronę operatora: nie można go wybrać"
+
+msgid "%s cannot be added: IGMP snooping is not on in the IPTV VLAN"
+msgstr "nie można dodać %s: IGMP snooping w VLAN-ie IPTV nie jest włączony"
+
+msgid "%s is not a port of the IPTV VLAN"
+msgstr "%s nie jest portem VLAN-u IPTV"
+
+msgid "“Always feed TV to this port” is not in effect on %s – the port lost the setting (network restart, link down). It is set again when the port or an interface comes up."
+msgstr "„Zawsze podawaj TV na ten port” nie działa na %s – port stracił ustawienie (restart sieci, zerwany link). Zostanie ustawione ponownie, gdy port albo interfejs się podniesie."
+
+msgid "Settings → IPTV → “Always feed TV to this port”: choose %s."
+msgstr "Ustawienia → IPTV → „Zawsze podawaj TV na ten port”: wybierz %s."
+
+msgid "Settings → IPTV → “Always feed TV to this port”: on the main router choose the port towards the second router."
+msgstr "Ustawienia → IPTV → „Zawsze podawaj TV na ten port”: na routerze głównym wybierz port do drugiego routera."
+
+msgid "Decoders that speak IGMPv2 and watch the same channel hear each other's reports and stop sending their own. The switch chip passes these reports from port to port by itself, so the router sees no report from the silent decoder's port and stops the channel there: that decoder freezes while the other one plays."
+msgstr "Dekodery IGMPv2 oglądające ten sam kanał słyszą nawzajem swoje raporty i przestają wysyłać własne. Switch sam przekazuje te raporty między portami, więc router nie widzi raportu z portu milczącego dekodera i odcina tam kanał: ten dekoder się zacina, a drugi gra."
+
+msgid "The port then gets every channel watched at home whatever reports came from it – usually some tens of Mbit/s more on that port. Not for a port with a switch behind it that has no IGMP snooping and other devices on it."
+msgstr "Port dostaje wtedy każdy kanał oglądany w domu, niezależnie od raportów, które z niego przyszły – zwykle kilkadziesiąt Mbit/s więcej na tym porcie. Nie dla portu, za którym jest switch bez IGMP snooping z innymi urządzeniami."
+
+msgid "It is set but not in effect – see Settings."
+msgstr "Jest ustawione, ale nie działa – zobacz Ustawienia."
+
+msgid "TV always fed to"
+msgstr "TV zawsze podawana na"
+
+msgid "Ports set as permanent multicast router ports of the IPTV VLAN (Settings → IPTV → Always feed TV to these ports): they get every channel watched at home. Read from the bridge once a minute."
+msgstr "Porty ustawione jako stałe porty routera multicast w VLAN-ie IPTV (Ustawienia → IPTV → Zawsze podawaj TV na te porty): dostają każdy kanał oglądany w domu. Odczytywane z bridge raz na minutę."
+
+msgid "%s (cannot be read)"
+msgstr "%s (nie da się odczytać)"
+
+msgid "%s (has %d, not %d)"
+msgstr "%s (ma %d zamiast %d)"
+
+msgid "not in effect – see Settings"
+msgstr "nie działa – zobacz Ustawienia"

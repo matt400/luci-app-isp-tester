@@ -18,10 +18,11 @@ uci -q get isp_tester.querier >/dev/null || {
 	uci -q set isp_tester.querier.igmp_version=2
 	uci -q set isp_tester.querier.others_off=1
 }
-uci -q get isp_tester.igmpfix >/dev/null || {
-	uci -q set isp_tester.igmpfix=igmpfix
-	uci -q set isp_tester.igmpfix.enabled=0
-}
+uci -q get isp_tester.tvport >/dev/null || uci -q set isp_tester.tvport=tvport
+# "do not forward IGMP reports between the decoder ports" (igmpfix) is gone:
+# the switch chip passes the reports in hardware, the bridge filter never saw
+# them. Its option, nft table, hotplug script and sysupgrade.conf line go
+uci -q delete isp_tester.igmpfix
 uci -q get isp_tester.notify >/dev/null || {
 	uci -q set isp_tester.notify=notify
 	uci -q set isp_tester.notify.enabled=0
@@ -49,6 +50,7 @@ uci -q get isp_tester.wan.loss_warn_v2 >/dev/null || {
 	uci -q get isp_tester.wan >/dev/null && uci -q set isp_tester.wan.loss_warn_v2=1
 }
 uci -q commit isp_tester
+/usr/bin/ucode /usr/share/isp-tester/tvport-gen.uc --migrate >/dev/null 2>&1
 
 # busybox ntpd tells hotplug only when its state changes: restart it once,
 # so the tester learns the current state (it re-syncs within seconds)

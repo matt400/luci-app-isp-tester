@@ -48,7 +48,7 @@ import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, ntp_poll, 
 import { peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift } from './lib/peer.uc';
 import { querier_init, querier_tick, querier_out, querier_shift, querier_none, querier_query, querier_router } from './lib/querier.uc';
 import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, restated, prev_step, start_event, boot_shift, STARTUP_MAX } from './lib/boot.uc';
-import { igmpfix_init, igmpfix_tick, igmpfix_out, igmpfix_shift } from './lib/igmpfix.uc';
+import { tvport_init, tvport_tick, tvport_out } from './lib/tvport.uc';
 import { RECOVERY, notify_init, notify_queue, notify_flush, notify_test, notify_status } from './lib/notify.uc';
 
 /* ------------------------------------------------------------------ state */
@@ -1334,9 +1334,16 @@ function tick() {
 			}
 			if (iptv_res.bridge) iptv_res.bridge.elected = qo.who;
 		}
-		/* "do not forward IGMP reports between the decoder ports": in place? */
-		igmpfix_tick(now());
-		iptv_res.igmpfix = igmpfix_out();
+		/* "always feed TV to these ports": what the ports have now */
+		tvport_tick(vl, qo?.conf);
+		let tv = tvport_out();
+		if (tv) {
+			iptv_res.tvport = tv;
+			if (length(tv.diff)) {
+				iptv_res.level = worst(iptv_res.level, 'warn');
+				push(iptv_res.reasons, { c: 'tvport_diff', ports: tv.diff });
+			}
+		}
 	}
 
 	/* ---- ports */
@@ -1513,7 +1520,6 @@ function shift_run(by) {
 	wan_shift(by);
 	iptv_shift(by);
 	querier_shift(by);
-	igmpfix_shift(by);
 	boot_shift(by);
 }
 
@@ -1543,7 +1549,7 @@ let load_hist = (name, max) => {
 };
 iptv_init({ cfg, emit, recent_level, events: () => events, save_events, querier_none, querier_query, querier_router });
 querier_init({ cfg, emit });
-igmpfix_init({ cfg });
+tvport_init({ cfg });
 wan_init({ cfg, emit, ubus: () => (ubus_conn ??= require('ubus').connect()), ubus_drop: () => { ubus_conn = null; }, ubus_objects });
 clock_init({ events: () => events, history: () => history, history_min: () => history_min,
 	agg_shift: (by) => { if (agg) agg.t += by; }, shift_started: shift_run,

@@ -46,10 +46,28 @@ test('closed: hidden until it happens again', () => {
 	assert.ok(suppressHint(ev, W, { iptv: {} }, T + 10));
 });
 
-test('not while igmpfix is in effect; shown while it is on but not in effect', () => {
-	const ev = [ portStall(T, 'lan2') ];
-	assert.equal(suppressHint(ev, W, { iptv: { igmpfix: { enabled: true, active: true } } }, 0), null);
-	assert.ok(suppressHint(ev, W, { iptv: { igmpfix: { enabled: true, active: false, err: 'no_nft_bridge' } } }, 0));
+test('it names the ports of this router to choose', () => {
+	const h = suppressHint([ portStall(T, 'lan2'), portStall(T + 60, 'lan1'), portStall(T + 90, 'lan3', 'router-b') ], W, { iptv: {} }, 0);
+	assert.deepEqual(h.local, [ 'lan2', 'lan1' ]);
+	assert.deepEqual(h.missing, [ 'lan2', 'lan1' ]);
+	assert.deepEqual(h.ports, [ 'lan2', 'lan1', 'router-b:lan3' ]);
+});
+
+test('gone once the option is in effect on those ports, back while one is missing', () => {
+	const ev = [ portStall(T, 'lan2'), portStall(T + 60, 'lan1') ];
+	const st = (active) => ({ iptv: { tvport: { active } } });
+	assert.equal(suppressHint(ev, W, st([ 'lan1', 'lan2' ]), 0), null);
+	const h = suppressHint(ev, W, st([ 'lan2' ]), 0);
+	assert.ok(h);
+	assert.deepEqual(h.missing, [ 'lan1' ]);
+	/* set but reset by the system (not mcast_router 2 now): not active */
+	assert.ok(suppressHint(ev, W, st([]), 0));
+});
+
+test('only the second router\'s ports or reports: gone once any port here has it', () => {
+	const ev = [ foreign(T, 'router-b'), portStall(T + 5, 'lan2', 'router-b') ];
+	assert.ok(suppressHint(ev, W, { iptv: { tvport: { active: [] } } }, 0));
+	assert.equal(suppressHint(ev, W, { iptv: { tvport: { active: [ 'lan2' ] } } }, 0), null);
 });
 
 test('nothing in the window, or only during maintenance: no suggestion', () => {

@@ -100,11 +100,11 @@ function default_config() {
 		 * (script kept, switched off) | backup = the router asks when the
 		 * ISP does not | router = only the router, the ISP's queries dropped */
 		querier: { mode: 'unmanaged', igmp_version: 2, others_off: true },
-		/* IGMPv1/v2 reports are not forwarded out of these decoder ports (nft
-		 * table "bridge igmpfix", written by igmpfix-gen.uc into a system
-		 * hotplug script): a decoder that does not hear another one's report
-		 * keeps sending its own, and its port keeps the channel */
-		igmpfix: { enabled: false, ports: [] },
+		/* "always feed TV to these ports": each is a permanent multicast
+		 * router port of the IPTV VLAN (mcast_router 2), so the bridge sends
+		 * it every channel watched at home whatever reports it heard there.
+		 * Set by tvport-gen.uc in a system hotplug script; empty = off */
+		tvport: { ports: [] },
 		system: {
 			enabled: true, cpu_warn: 90, mem_warn: 10, conntrack_warn: 90
 		},
@@ -150,10 +150,9 @@ function load_config() {
 		let ps = cur.get_all('isp_tester', 'push') || {};
 		let dn = cur.get_all('isp_tester', 'dns') || {};
 		let qr = cur.get_all('isp_tester', 'querier') || {};
-		let fx = cur.get_all('isp_tester', 'igmpfix') || {};
+		let tp = cur.get_all('isp_tester', 'tvport') || {};
 
-		c.igmpfix.enabled = bool(fx.enabled, false);
-		c.igmpfix.ports   = aslist(fx.ports);
+		c.tvport.ports = aslist(tp.ports);
 
 		c.querier.mode         = qr.mode ?? c.querier.mode;
 		c.querier.igmp_version = num(qr.igmp_version, c.querier.igmp_version);
@@ -385,9 +384,8 @@ function load_config() {
 
 	c.querier.igmp_version = (int(c.querier.igmp_version) == 3) ? 3 : 2;
 	if (index([ 'unmanaged', 'off', 'backup', 'router' ], c.querier.mode) < 0) c.querier.mode = 'unmanaged';
-	c.igmpfix.enabled = !!c.igmpfix.enabled;
-	/* names go into an nft rule and a shell script: only plain device names */
-	c.igmpfix.ports = uniq(filter(aslist(c.igmpfix.ports), valid_dev));
+	/* names go into bridge commands and a shell script: only plain device names */
+	c.tvport.ports = uniq(filter(aslist(c.tvport.ports), valid_dev));
 
 	c.peer.port = int(c.peer.port);
 	if (c.peer.port < 1 || c.peer.port > 65535) c.peer.port = 51477;
