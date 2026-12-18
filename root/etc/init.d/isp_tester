@@ -59,6 +59,9 @@ start_service() {
 	# (written only when the setting changed; not part of the package, so it
 	# stays when the package is removed) - also with monitoring switched off
 	/usr/bin/ucode /usr/share/isp-tester/querier-gen.uc >/dev/null 2>&1
+	# the same for "always feed TV to these ports" (removed again, and the
+	# ports given their default back, when the list is emptied)
+	/usr/bin/ucode /usr/share/isp-tester/tvport-gen.uc >/dev/null 2>&1
 
 	config_load isp_tester
 	local enabled

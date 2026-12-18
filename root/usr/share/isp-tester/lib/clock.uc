@@ -55,8 +55,9 @@ function ev_resort(a) {
 	}
 }
 
-/* the clock was stepped by `by` seconds: move what this run logged before */
-function clk_fix(by) {
+/* move the events marked as noted with a clock not confirmed yet (_fix) by
+ * `by` s; returns how many */
+function clk_fix_events(by) {
 	let n = 0;
 	for (let e in C.events()) {
 		if (!e._fix) continue;
@@ -70,6 +71,12 @@ function clk_fix(by) {
 		n++;
 	}
 	if (n) ev_resort(C.events());
+	return n;
+}
+
+/* the clock was stepped by `by` seconds: move what this run logged before */
+function clk_fix(by) {
+	let n = clk_fix_events(by);
 	clk_shift_hist(C.history(), clk.run_hist, by);
 	clk_shift_hist(C.history_min(), clk.run_min, by);
 	C.agg_shift(by);
@@ -202,4 +209,4 @@ function clk_init() {
 }
 
 
-export { clock_init, clk, ntp, clk_fields, clk_check, ntp_poll, ntp_out, clk_init };
+export { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, ev_resort, ntp_poll, ntp_out, clk_init };

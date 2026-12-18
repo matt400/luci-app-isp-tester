@@ -175,3 +175,59 @@ for (const [ up, code ] of [ [ 'unknown', 'stall_undetermined' ], [ undefined, '
 		assert.ok(c.includes(code), c.join());
 		assert.equal(c.some((x) => /^stall_upstream/.test(x)), up === 'gone', c.join());
 	});
+
+/* "the ISP stopped sending" only when a report had gone out: real case, both
+ * decoders' entries expired here and the ISP stopped 52 s later */
+test('channel gone on the uplink after no home port had it: the router, not the ISP', () => {
+	const e = [
+		ev(600, 'iptv', 'stream_stall', { lvl: 'err', d: { kbps: 9, avg: 11400, grp: '239.1.1.1', up: 'gone', nohome: 52 } }),
+		ev(660, 'iptv', 'stream_resume', { d: { dur: 60, grp: '239.1.1.1' } })
+	];
+	const r = diagnose.analyze(e, T0, T0 + H, { iptv_on: true });
+	assert.ok(codes(r).includes('stall_no_report'), codes(r).join());
+	assert.ok(!codes(r).some((c) => /^stall_upstream/.test(c)), codes(r).join());
+	assert.notEqual(r.verdict, 'isp');
+});
+
+test('channel gone on the uplink while a home port still had it: the ISP', () => {
+	const e = [
+		ev(600, 'iptv', 'stream_stall', { lvl: 'err', d: { kbps: 9, avg: 11400, grp: '239.1.1.1', up: 'gone' } }),
+		ev(660, 'iptv', 'stream_resume', { d: { dur: 60, grp: '239.1.1.1' } })
+	];
+	const c = codes(diagnose.analyze(e, T0, T0 + H, { iptv_on: true }));
+	assert.ok(c.some((x) => /^stall_upstream/.test(x)), c.join());
+	assert.ok(!c.includes('stall_no_report'), c.join());
+});
+
+/* ---- restarts are not outages (real log: router B restarted, then A) */
+test('what was logged while the router started counts for nothing', () => {
+	const e = [ ev(0, 'system', 'router_reboot', { d: { boot: T0 - 30, last: T0 - 300 } }) ];
+	for (let i = 0; i < 4; i++) {
+		e.push(ev(10 + i * 30, 'wan', 'wan_down', { lvl: 'info', d: { boot: 1 } }));
+		e.push(ev(20 + i * 30, 'wan', 'wan_up', { lvl: 'info', d: { boot: 1, dur: 10 } }));
+		e.push(ev(12 + i * 30, 'wan', 'target_fail', { src: 'gateway', lvl: 'info', d: { boot: 1, loss: 100 } }));
+	}
+	e.push(ev(5, 'ports', 'link_down', { src: 'lan1', lvl: 'info', d: { dev: 'lan1', boot: 1 } }));
+	const r = diagnose.analyze(e, T0 - 60, T0 + H, {});
+	assert.ok(codes(r).indexOf('wan_down') < 0, 'no "Internet down N× while the WAN link stayed up"');
+	assert.ok(codes(r).indexOf('gw_loss') < 0);
+	assert.ok(codes(r).indexOf('router_reboot') >= 0, 'the restart itself is counted once');
+	assert.equal(r.findings.filter((f) => f.code === 'router_reboot')[0].n, 1);
+});
+
+test('the same outage after the start is one', () => {
+	const e = [ ev(0, 'wan', 'wan_down'), ev(60, 'wan', 'wan_up', { d: { dur: 60 } }) ];
+	assert.ok(codes(diagnose.analyze(e, T0 - 60, T0 + H, {})).indexOf('wan_down') >= 0);
+});
+
+test('a second router that restarted is no lost peer', () => {
+	const e = [ ev(0, 'system', 'peer_lost', { src: 'router-b', lvl: 'info', d: { peer: 'router-b' } }) ];
+	assert.ok(codes(diagnose.analyze(e, T0 - 60, T0 + H, {})).indexOf('peer_lost') < 0);
+});
+
+/* ---- "no IGMP report went to the ISP in X days": not evidence */
+test('a freeze whose "no report" lasted far longer than the ISP keeps a channel is no report problem', () => {
+	const mk = (ago) => [ ev(0, 'iptv', 'stream_stall', { lvl: 'err', d: { up: 'gone', limit: 260, rep_ago: ago, no_rep: 1 } }) ];
+	assert.ok(codes(diagnose.analyze(mk(400), T0 - 60, T0 + H, {})).indexOf('stall_no_report') >= 0);
+	assert.ok(codes(diagnose.analyze(mk(5 * 86400), T0 - 60, T0 + H, {})).indexOf('stall_no_report') < 0);
+});

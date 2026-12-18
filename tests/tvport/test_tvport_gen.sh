@@ -1,0 +1,310 @@
+#!/bin/sh
+# Tests of tvport-gen.uc: "always feed TV to these ports" (mcast_router 2 in
+# the IPTV VLAN, the hotplug script, its link watcher, sysupgrade.conf), the
+# migration away from the former igmpfix option, and what the collector reads
+# back (lib/tvport.uc). Runs against a fake /sys/class/net and fake bridge /
+# ip / nft commands, so nothing on this machine is touched.
+#
+#   UCODE="ucode -L /path/to/ucode/modules" sh tests/tvport/test_tvport_gen.sh
+
+set -u
+HERE=$(cd "$(dirname "$0")" && pwd)
+SHARE=$HERE/../../root/usr/share/isp-tester
+GEN=$SHARE/tvport-gen.uc
+UCODE=${UCODE:-ucode}
+T=$(mktemp -d)
+cleanup() {
+	# the link watcher a test started
+	[ -f "$T/run/iptv-tvport.pid" ] && kill "$(cat "$T/run/iptv-tvport.pid")" 2>/dev/null
+	rm -rf "$T"
+}
+trap cleanup EXIT
+FAILS=0
+
+fail() { echo "FAIL $*"; FAILS=$((FAILS + 1)); }
+pass() { echo "ok   $*"; }
+check() { # name, command...
+	n=$1; shift
+	if "$@"; then pass "$n"; else fail "$n"; fi
+}
+has() { grep -qF -- "$2" "$1"; }
+# a port's mcast_router in a VLAN, as the fake bridge keeps it ('' = never set)
+mr() { cat "$T/mr.$1.${2:-387}" 2>/dev/null; }
+
+# ---- fake system: wan = the port towards the ISP, lan1 / lan2 / lan3 = home ports
+mkdir -p "$T/sys/br-iptv" "$T/bin" "$T/var" "$T/etc" "$T/run"
+for p in wan lan1 lan2 lan3; do
+	mkdir -p "$T/sys/$p"
+	ln -s ../../devices/virtual/net/br-iptv "$T/sys/$p/master"
+done
+
+# bridge: the VLAN's ports; "vlan set" keeps the value in $FAKE_DIR/mr.<port>.<vid>
+# (fails for a port with $FAKE_DIR/fail.<port>); "-d vlan show dev" reads it back
+cat > "$T/bin/bridge" <<'EOF'
+#!/bin/sh
+echo "bridge $*" >> "$FAKE_DIR/calls"
+[ "$1" = -j ] && shift
+case "$*" in
+"vlan show vid 387")
+	echo '[{"ifname":"wan","vlans":[{"vlan":387}]},{"ifname":"lan1","vlans":[{"vlan":387}]},{"ifname":"lan2","vlans":[{"vlan":387}]},{"ifname":"lan3","vlans":[{"vlan":387}]},{"ifname":"br-iptv","vlans":[{"vlan":387}]}]' ;;
+"vlan show vid 388")
+	echo '[{"ifname":"wan","vlans":[{"vlan":388}]},{"ifname":"lan1","vlans":[{"vlan":388}]},{"ifname":"lan2","vlans":[{"vlan":388}]},{"ifname":"br-iptv","vlans":[{"vlan":388}]}]' ;;
+"-d vlan show dev "*)
+	p=$5
+	v=$(cat "$FAKE_DIR/mr.$p.387" 2>/dev/null || echo 1)
+	echo "[{\"ifname\":\"$p\",\"vlans\":[{\"vlan\":1,\"state\":\"forwarding\",\"mcast_router\":1},{\"vlan\":380,\"vlanEnd\":390,\"state\":\"forwarding\",\"mcast_router\":$v}]}]" ;;
+"vlan set vid "*" dev "*" mcast_router "*)
+	# vlan set vid <vid> dev <port> mcast_router <value>
+	[ -e "$FAKE_DIR/fail.$6" ] && { echo "RTNETLINK answers: No such file or directory"; exit 2; }
+	echo "$8" > "$FAKE_DIR/mr.$6.$4" ;;
+*) echo '[]' ;;
+esac
+EOF
+# ip: iproute2 only with $FAKE_DIR/ipfull; "monitor link" waits for
+# $FAKE_DIR/go, then prints $FAKE_DIR/monitor and waits until killed
+cat > "$T/bin/ip" <<'EOF'
+#!/bin/sh
+case "$*" in
+-V) [ -e "$FAKE_DIR/ipfull" ] && echo "ip utility, iproute2-6.11.0" || echo "BusyBox" ;;
+"-o monitor link")
+	while [ ! -e "$FAKE_DIR/go" ]; do sleep 0.1; done
+	cat "$FAKE_DIR/monitor"
+	while :; do sleep 1; done ;;
+esac
+EOF
+# nft: the old igmpfix table exists while $FAKE_DIR/fixtable does
+cat > "$T/bin/nft" <<'EOF'
+#!/bin/sh
+echo "nft $*" >> "$FAKE_DIR/calls"
+case "$*" in
+"list table bridge igmpfix") [ -e "$FAKE_DIR/fixtable" ] ;;
+"delete table bridge igmpfix") rm -f "$FAKE_DIR/fixtable" ;;
+esac
+EOF
+cat > "$T/bin/logger" <<'EOF'
+#!/bin/sh
+echo "logger $*" >> "$FAKE_DIR/calls"
+EOF
+chmod +x "$T/bin/bridge" "$T/bin/ip" "$T/bin/nft" "$T/bin/logger"
+
+S=$T/etc/98-iptv-tvport
+FX=$T/etc/98-iptv-igmpfix
+SU=$T/etc/sysupgrade.conf
+printf '/etc/config/mine\n' > "$SU"
+
+conf() { # ports (JSON list), upstream, vlan
+	printf '{"iptv":{"vlan":%s,"upstream":"%s"},"tvport":{"ports":%s}}\n' "${3:-387}" "${2:-}" "$1" > "$T/config.json"
+}
+
+envs() {
+	env FAKE_DIR="$T" PATH="$T/bin:$PATH" TVPORT_DELAY=0 \
+		ISP_TESTER_CONFIG="$T/config.json" ISP_TESTER_VARDIR="$T/var" ISP_TESTER_RUNDIR="$T/var" \
+		ISP_TESTER_SYSNET="$T/sys" ISP_TESTER_BRIDGE="$T/bin/bridge" ISP_TESTER_NFT="$T/bin/nft" \
+		ISP_TESTER_TSCRIPT="$S" ISP_TESTER_FSCRIPT="$FX" ISP_TESTER_SYSUPGRADE="$SU" ISP_TESTER_TVRUN="$T/run" "$@"
+}
+
+gen() {
+	: > "$T/calls"
+	envs $UCODE "$GEN" "$@" >"$T/out" 2>&1
+	RC=$?
+}
+
+status() { # key: value of the status JSON, crudely
+	sed -n "s/.*\"$1\": *\([^,}]*\).*/\1/p" "$T/var/tvport.json"
+}
+
+watcher() { cat "$T/run/iptv-tvport.pid" 2>/dev/null; }
+# a process that runs (a zombie nobody reaped yet does not)
+alive() { [ -r "/proc/$1/stat" ] && ! grep -q ') Z ' "/proc/$1/stat"; }
+
+# ---- empty list from the start: nothing written, nothing in sysupgrade.conf
+conf '[]'
+gen
+check "empty: exits 0" [ "$RC" = 0 ]
+check "empty: no script" [ ! -e "$S" ]
+check "empty: sysupgrade.conf untouched" [ "$(cat "$SU")" = /etc/config/mine ]
+check "empty: no bridge vlan set" sh -c "! grep -q 'vlan set' '$T/calls'"
+
+# ---- migration from igmpfix: its table, script and sysupgrade line go
+printf '#!/bin/sh\n# generated by luci-app-isp-tester (Settings -> IPTV -> Report suppression).\n' > "$FX"
+printf '%s\n' "$FX" >> "$SU"
+printf '{"enabled":true}\n' > "$T/var/igmpfix.json"
+touch "$T/fixtable"
+gen
+check "igmpfix: the nft table goes" [ ! -e "$T/fixtable" ]
+check "igmpfix: the script goes" [ ! -e "$FX" ]
+check "igmpfix: its sysupgrade.conf line goes" sh -c "! grep -qxF '$FX' '$SU'"
+check "igmpfix: the user's line stays" has "$SU" /etc/config/mine
+check "igmpfix: its status file goes" [ ! -e "$T/var/igmpfix.json" ]
+check "igmpfix: reported as migrated" [ "$(status migrated)" = true ]
+
+# a table of that name without our script (set by hand): only --migrate drops it
+touch "$T/fixtable"
+gen
+check "igmpfix: a table of the user's own kept on a normal start" [ -e "$T/fixtable" ]
+gen --migrate
+check "igmpfix: dropped once on the upgrade (--migrate)" [ ! -e "$T/fixtable" ]
+# a script of that name that is not ours stays
+printf '#!/bin/sh\n# mine\n' > "$FX"
+printf '%s\n' "$FX" >> "$SU"
+gen --migrate
+check "igmpfix: a script of the user's own kept" has "$FX" "# mine"
+check "igmpfix: its sysupgrade.conf line kept" has "$SU" "$FX"
+rm -f "$FX"
+
+# ---- two ports and, by mistake, the uplink
+conf '["lan1","lan2","wan"]'
+gen
+check "on: exits 0" [ "$RC" = 0 ]
+check "on: script written" [ -e "$S" ]
+check "on: marked as ours" has "$S" "# generated by luci-app-isp-tester"
+check "on: the ports in the script" has "$S" "PORTS='lan1 lan2'"
+check "on: the IPTV VLAN in the script" has "$S" "VID='387'"
+check "on: the bridge in the script" has "$S" "BR='br-iptv'"
+check "on: mcast_router 2 on lan1" [ "$(mr lan1)" = 2 ]
+check "on: mcast_router 2 on lan2" [ "$(mr lan2)" = 2 ]
+check "on: the uplink never set" [ -z "$(mr wan)" ]
+check "on: the uplink never named in a command" sh -c "! grep -q 'dev wan ' '$T/calls'"
+check "on: the uplink reported as left out" has "$T/var/tvport.json" '"skipped": [ "wan" ]'
+check "on: only the IPTV VLAN set" sh -c "! grep 'vlan set' '$T/calls' | grep -qv 'vid 387 '"
+check "on: no port-level option touched" sh -c "! grep -q 'link set' '$T/calls'"
+check "on: in sysupgrade.conf" has "$SU" "$S"
+check "on: status ok" [ "$(status err)" = null ]
+check "on: busybox ip, no watcher" [ -z "$(watcher)" ]
+
+# ---- the same again: not rewritten, the value set again (idempotent)
+gen
+check "same again: not rewritten" [ "$(status written)" = false ]
+check "same again: still 2" [ "$(mr lan1)" = 2 ]
+check "same again: one line in sysupgrade.conf" [ "$(grep -cxF "$S" "$SU")" = 1 ]
+
+# ---- netifd reset the value: the hotplug script sets it again on ifup
+echo 1 > "$T/mr.lan1.387"
+envs ACTION=ifup sh "$S"
+check "ifup: set again" [ "$(mr lan1)" = 2 ]
+echo 1 > "$T/mr.lan1.387"
+envs ACTION=ifdown sh "$S"
+check "ifdown: does nothing" [ "$(mr lan1)" = 1 ]
+envs ACTION=ifupdate sh "$S"
+check "ifupdate: set again" [ "$(mr lan1)" = 2 ]
+# a port that is not in the bridge (now) is left alone
+rm "$T/sys/lan2/master"; rm -f "$T/mr.lan2.387"
+envs ACTION=ifup sh "$S"
+check "a port out of the bridge: not touched" [ -z "$(mr lan2)" ]
+ln -s ../../devices/virtual/net/br-iptv "$T/sys/lan2/master"
+
+# ---- a port that cannot be set: said so
+touch "$T/fail.lan2"
+gen --force
+check "cannot set: exit 1" [ "$RC" = 1 ]
+check "cannot set: apply_failed" [ "$(status err)" = '"apply_failed"' ]
+check "cannot set: the port named" has "$T/var/tvport.json" '"failed": [ "lan2" ]'
+check "cannot set: logged" has "$T/calls" "iptv-tvport"
+rm -f "$T/fail.lan2"
+gen
+
+# ---- the link watcher (ip-full): a chosen port coming up gets it back
+touch "$T/ipfull"
+printf '%s\n' \
+	'7: lan3@eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master br-iptv state UP mode DEFAULT' \
+	'5: lan1@eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master br-iptv state UP mode DEFAULT' > "$T/monitor"
+gen --force
+W1=$(watcher)
+check "watcher: started" [ -n "$W1" ]
+envs ACTION=ifup sh "$S"
+check "watcher: one only (not again on every ifup)" [ "$(watcher)" = "$W1" ]
+echo 1 > "$T/mr.lan1.387"; echo 1 > "$T/mr.lan3.387"
+touch "$T/go"
+i=0; while [ "$(mr lan1)" != 2 ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+check "watcher: lan1 up -> set again" [ "$(mr lan1)" = 2 ]
+check "watcher: a port not chosen is not touched" [ "$(mr lan3)" = 1 ]
+rm -f "$T/go" "$T/mr.lan3.387"
+
+# ---- the collector reads the value back (lib/tvport.uc) and tells a difference
+cat > "$T/read.uc" <<EOF
+import { tvport_init, tvport_tick, tvport_out } from '$SHARE/lib/tvport.uc';
+import { load_config } from '$SHARE/lib/config.uc';
+tvport_init({ cfg: load_config() });
+tvport_tick({ upstream: 'wan' }, { snooping: 1 });
+print(sprintf('%J', tvport_out()), '\n');
+EOF
+readback() { envs $UCODE "$T/read.uc" > "$T/read.json" 2>&1; }
+conf '["lan1","lan2","wan"]'
+readback
+check "read back: both ports at 2" has "$T/read.json" '"active": [ "lan1", "lan2" ]'
+check "read back: no difference" has "$T/read.json" '"diff": [ ]'
+check "read back: the uplink not read" sh -c "! grep -q '\"port\": \"wan\"' '$T/read.json'"
+echo 1 > "$T/mr.lan2.387"
+readback
+check "read back: lan2 reset to 1 is a difference" has "$T/read.json" '"diff": [ "lan2" ]'
+check "read back: with what it has" has "$T/read.json" '{ "port": "lan2", "want": 2, "have": 1 }'
+echo 2 > "$T/mr.lan2.387"
+
+# ---- lan2 taken off the list: it gets the default back, lan1 keeps 2
+conf '["lan1"]'
+gen
+check "one port less: rewritten" has "$S" "PORTS='lan1'"
+check "one port less: lan2 back to 1" [ "$(mr lan2)" = 1 ]
+check "one port less: lan1 still 2" [ "$(mr lan1)" = 2 ]
+check "one port less: reported" has "$T/var/tvport.json" '"restored": [ "lan2" ]'
+check "one port less: the old watcher stopped" [ "$(watcher)" != "$W1" ]
+
+# ---- an upstream set by hand wins
+conf '["lan1","lan2"]' lan1
+gen
+check "upstream set by hand: left out" has "$S" "PORTS='lan2'"
+check "upstream set by hand: it gets the default back" [ "$(mr lan1)" = 1 ]
+
+# ---- another IPTV VLAN: the old one's ports get the default back
+conf '["lan1"]' '' 387
+gen
+conf '["lan1"]' '' 388
+gen
+check "VLAN changed: the old VLAN back to 1" [ "$(mr lan1 387)" = 1 ]
+check "VLAN changed: the new one set" [ "$(mr lan1 388)" = 2 ]
+conf '["lan1"]'
+gen
+
+# ---- only the uplink chosen: nothing to do
+conf '["wan"]'
+gen
+check "only the uplink: error no_ports" [ "$(status err)" = '"no_ports"' ]
+check "only the uplink: no script" [ ! -e "$S" ]
+check "only the uplink: lan1 back to 1" [ "$(mr lan1)" = 1 ]
+
+# ---- emptied: the ports get the default back, script, line and watcher go
+conf '["lan1","lan2"]'
+gen
+W2=$(watcher)
+conf '[]'
+gen
+check "emptied: exits 0" [ "$RC" = 0 ]
+check "emptied: lan1 back to 1" [ "$(mr lan1)" = 1 ]
+check "emptied: lan2 back to 1" [ "$(mr lan2)" = 1 ]
+check "emptied: the script goes" [ ! -e "$S" ]
+check "emptied: the line in sysupgrade.conf goes" sh -c "! grep -qxF '$S' '$SU'"
+check "emptied: the user's line stays" has "$SU" /etc/config/mine
+i=0; while alive "$W2" && [ $i -lt 20 ]; do sleep 0.1; i=$((i + 1)); done
+check "emptied: the watcher stopped" sh -c "[ -n '$W2' ] && ! { [ -r /proc/$W2/stat ] && ! grep -q ') Z ' /proc/$W2/stat; }"
+
+# ---- a script of the same name that is not ours: never replaced or removed
+printf '#!/bin/sh\n# mine\n' > "$S"
+conf '["lan1"]'
+gen
+check "not ours: kept" has "$S" "# mine"
+check "not ours: said so" [ "$(status err)" = '"not_ours"' ]
+conf '[]'
+gen
+check "not ours, emptied: still kept" has "$S" "# mine"
+rm -f "$S"
+
+if command -v shellcheck >/dev/null 2>&1; then
+	conf '["lan1","lan2"]'
+	gen
+	check "shellcheck of the script" shellcheck -S warning "$S"
+fi
+
+echo
+[ "$FAILS" = 0 ] && { echo "tvport-gen: all passed"; exit 0; }
+echo "tvport-gen: $FAILS failed"
+exit 1

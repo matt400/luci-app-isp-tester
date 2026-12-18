@@ -37,16 +37,18 @@
 
 import * as fs from 'fs';
 import * as uloop from 'uloop';
-import { RUNDIR, NO_UBUS, VARDIR, PROC, LOGREAD, MTR, TRACEROUTE, LEVEL, now, mono, num, write_atomic, round, worst, kill_pids, is_collector } from './lib/common.uc';
+import { RUNDIR, NO_UBUS, VARDIR, PROC, LOGREAD, MTR, TRACEROUTE, LEVEL, now, mono, num, write_atomic, round, absf, worst, kill_pids, is_collector } from './lib/common.uc';
 import { parse_log_line } from './lib/parsers.uc';
 import { read_dev, pid_usage, read_cpus, meminfo } from './lib/sysinfo.uc';
 import { load_config } from './lib/config.uc';
 import { tstamp_off } from './lib/messages.uc';
-import { iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind } from './lib/iptv.uc';
+import { iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
 import { wan_init, wan_shift, targets, source, wansess, wanst, trace, bloat, sfp, target_why, target_level, bloat_load_peak, bloat_tick, bloat_out, sample_sfp, sfp_out, gateway_ip, sample_pings, ping_coarse, v6_out, dns_log_line, dns_judge_servers, sample_dns, refresh_wan6, refresh_wan_device } from './lib/wan.uc';
-import { clock_init, clk, clk_fields, clk_check, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
+import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
 import { peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift } from './lib/peer.uc';
 import { querier_init, querier_tick, querier_out, querier_shift, querier_none, querier_query, querier_router } from './lib/querier.uc';
+import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, restated, prev_step, start_event, boot_shift, STARTUP_MAX } from './lib/boot.uc';
+import { tvport_init, tvport_tick, tvport_out } from './lib/tvport.uc';
 import { RECOVERY, notify_init, notify_queue, notify_flush, notify_test, notify_status } from './lib/notify.uc';
 
 /* ------------------------------------------------------------------ state */
@@ -209,8 +211,16 @@ function store_event(e) {
 	notify_queue(e);
 }
 
+function uptime_s() {
+	return num(split(trim(fs.readfile(`${PROC}/uptime`) ?? ''), ' ')[0], null);
+}
+
 function emit(lvl, area, src, typ, data, ts) {
 	let e = { ts: ts ?? now(), lvl, area, src, type: typ, d: data ?? {} };
+	/* logged already by the run before (this one was restarted) */
+	if (restated(e)) return;
+	/* the router is starting: not a fault */
+	boot_mark(e);
 	if (clk.on) e._fix = clk_fields(typ, e.d);
 	/* the second router's copy of this DHCP entry came first: this one is kept */
 	if (match(typ, /^dhcp_/))
@@ -226,6 +236,54 @@ function emit(lvl, area, src, typ, data, ts) {
 
 	save_events();
 	peer_queue(e);
+}
+
+/* rows of samples.csv written since t0 (before the step): their time moved
+ * too, or the first rows after a boot carried the wrong clock - a sample
+ * "before" the router's own restart */
+function csv_shift(t0, by, t1) {
+	let path = `${RUNDIR}/samples.csv`;
+	let data = fs.readfile(path);
+	if (data == null) return;
+	let lines = split(trim(data), '\n'), n = 0;
+	for (let i = 1; i < length(lines); i++) {
+		/* with the UTC offset, or without it (rows from an older version) */
+		let m = match(lines[i], /^([0-9]{4})-([0-9]{2})-([0-9]{2}) ([0-9]{2}):([0-9]{2}):([0-9]{2})(([+-])([0-9]{2}):([0-9]{2}))?,/);
+		if (!m) continue;
+		let tm = { year: +m[1], mon: +m[2], mday: +m[3], hour: +m[4], min: +m[5], sec: +m[6] };
+		let ts = m[7] ? timegm(tm) - (m[8] == '-' ? -60 : 60) * (+m[9] * 60 + +m[10]) : timelocal(tm);
+		if (ts == null || ts < t0 - 1 || (t1 != null && ts > t1)) continue;
+		lines[i] = tstamp_off(ts + by) + substr(lines[i], m[7] ? 25 : 19);
+		n++;
+	}
+	if (n) write_atomic(path, join('\n', lines) + '\n');
+}
+
+/* rows of a 1-minute / tick history between lo and hi moved by `by` s */
+function hist_shift_range(h, lo, hi, by) {
+	let n = 0;
+	for (let i = 0; i < length(h.t); i++)
+		if (h.t[i] >= lo && h.t[i] <= hi) { h.t[i] += by; n++; }
+	return n;
+}
+
+/* what the run before (same boot) noted before the clock was set: moved
+ * now (see boot.uc prev_step), events, chart points and CSV rows */
+function prev_run_fix() {
+	let st = prev_step(time() - mono());
+	if (st) {
+		let n = clk_fix_events(st.by);
+		hist_shift_range(history, st.lo, st.hi, st.by);
+		if (hist_shift_range(history_min, st.lo, st.hi, st.by))
+			write_atomic(`${RUNDIR}/history.json`, sprintf('%J', history_min));
+		csv_shift(st.lo, st.by, st.hi);
+		save_events();
+		emit('info', 'system', 'clock', 'clock_step', { by: st.by, fixed: n, ntp: ntp.state, between: 1 });
+	}
+	/* what is left marked was noted with a clock that turned out right (this
+	 * run has it confirmed), or this run's own step will move it */
+	if (!clk.on) for (let e in events) delete e._fix;
+	return st?.by ?? 0;
 }
 
 /* ----------------------------------------------------- reboots and gaps */
@@ -249,17 +307,18 @@ const BOOT_ID = trim(fs.readfile(`${PROC}/sys/kernel/random/boot_id`) ?? '') || 
 const WATCHDOG = num(getenv('ISP_TESTER_WATCHDOG'), 60);
 let alive_ts = 0;
 
-function uptime_s() {
-	return num(split(trim(fs.readfile(`${PROC}/uptime`) ?? ''), ' ')[0], null);
-}
-
+/* off = wall minus monotonic time (the monotonic clock counts from the boot,
+ * the same for every run of one boot): a run that starts after the clock was
+ * set finds a different one, and moves what the run before it noted with the
+ * wrong clock (see prev_run_fix). su / su_end = the router's start period (boot.uc) */
 function alive_save(t) {
 	alive_ts = t;
-	write_atomic(ALIVE, sprintf('%J', { ts: t, boot_id: BOOT_ID, started, host: HOSTNAME }));
+	write_atomic(ALIVE, sprintf('%J', { ts: t, boot_id: BOOT_ID, started, host: HOSTNAME,
+		off: round(time() - mono(), 1), su: su.boot, su_on: su.on || null, su_end: su.end }));
 }
 
 function gap_check() {
-	let t = now(), up = uptime_s(), a;
+	let t = now(), up = uptime_s(), a, prev = null;
 	try { a = json(fs.readfile(ALIVE) || 'null'); } catch (e) { a = null; }
 	let st;
 	try { st = json(fs.readfile(`${VARDIR}/state.json`) || 'null'); } catch (e) { st = null; }
@@ -284,19 +343,33 @@ function gap_check() {
 		 * nothing about them, they must not be moved by it */
 		for (let e in events) delete e._fix;
 		emit('warn', 'system', 'router', 'router_reboot', { boot, uptime: int(up ?? 0), last, ram: a == null }, boot ?? t);
+		su.last = last;
 		if (last != null)
 			emit('info', 'system', 'collector', 'data_gap', { from: last, to: t, len: t - last, why: 'reboot', boot }, last);
 	}
 	else if (last != null) {
-		/* same boot: stopped cleanly, or ended by itself / by the watchdog */
-		let clean = stop != null && stop >= last - 5;
+		/* an earlier run of this boot: what it noted is continued, not
+		 * repeated, and moved first when the clock was set since (its last
+		 * sign of life too: the gap and "silent for" would carry the step) */
+		let same = a?.boot_id && BOOT_ID && a.boot_id == BOOT_ID;
+		if (same) {
+			prev = { ...a };
+			run_start(prev);
+			let by = prev_run_fix();
+			if (by) { last += by; if (st) st.ts += by; }
+		}
+		/* same boot: stopped cleanly, or ended by itself / by the watchdog.
+		 * (The stop time is the init script's, in the clock of that moment) */
+		let clean = stop != null && (stop >= last - 5 || (prev && stop >= (type(a?.ts) == 'int' ? a.ts : last) - 5));
 		/* the watchdog kills it WATCHDOG s after its last report */
 		let why = clean ? 'stopped' : (st != null && t - st.ts >= WATCHDOG * 0.8) ? 'hung' : 'crash';
 		if (!clean && st != null)
 			emit('warn', 'system', 'collector', 'collector_restart', { why, last: st.ts, after: t - st.ts });
 		if (t - last > cfg.interval * 3 + 30)
 			emit('info', 'system', 'collector', 'data_gap', { from: last, to: t, len: t - last, why }, last);
+		if (prev) prev.why = why;
 	}
+	if (!prev) run_start(null);
 	alive_save(t);
 }
 
@@ -486,11 +559,9 @@ function monitored_devices() {
 	return list;
 }
 
-/* the router itself started less than BOOT_S ago (uptime) */
-const BOOT_S = 180;
+/* the router is starting (boot.uc) */
 function booting() {
-	let up = uptime_s();
-	return up != null && up < BOOT_S;
+	return su.on;
 }
 
 /*
@@ -1128,6 +1199,8 @@ function tick() {
 	dns_judge_servers();
 	let dns_res = sample_dns();
 	sample_pings();
+	/* the start is over: a run started after this one knows it */
+	if (startup_check()) alive_save(now());
 
 	let m = mono();
 	let dt = (last_mono != null) ? m - last_mono : 0;
@@ -1261,6 +1334,16 @@ function tick() {
 			}
 			if (iptv_res.bridge) iptv_res.bridge.elected = qo.who;
 		}
+		/* "always feed TV to these ports": what the ports have now */
+		tvport_tick(vl, qo?.conf);
+		let tv = tvport_out();
+		if (tv) {
+			iptv_res.tvport = tv;
+			if (length(tv.diff)) {
+				iptv_res.level = worst(iptv_res.level, 'warn');
+				push(iptv_res.reasons, { c: 'tvport_diff', ports: tv.diff });
+			}
+		}
 	}
 
 	/* ---- ports */
@@ -1270,15 +1353,22 @@ function tick() {
 		if (d.area != 'ports') continue;
 		let r = res[d.dev];
 		ports_level = worst(ports_level, r.level);
-		/* counters that do not see what the switch chip forwards: no rate rather than 0 */
-		r.nodata = port_blind(r.dev, r.up, r.delta, iptv_res);
+		/* the switch chip's own counters, when its driver has them; else
+		 * counters that do not see what the chip forwards: no rate rather than 0 */
+		let hw = r.delta ? port_hw(r.dev) : null;
+		if (hw) {
+			r.delta.rx_bps = hw.rx_bps;
+			r.delta.tx_bps = hw.tx_bps;
+			r.nodata = false;
+		}
+		else r.nodata = port_blind(r.dev, r.up, r.delta, iptv_res);
 		push(ports, {
 			dev: r.dev, label: r.label, level: r.level, reasons: r.reasons, present: r.present,
 			up: r.up, speed: r.speed, duplex: r.duplex, since: r.since, expect_up: r.expect_up,
 			err: r.delta?.err, crc: r.delta?.crc, drop: r.delta?.drop,
 			rx_kbps: (r.delta && !r.nodata) ? round(r.delta.rx_bps / 1000, 0) : null,
 			tx_kbps: (r.delta && !r.nodata) ? round(r.delta.tx_bps / 1000, 0) : null,
-			...(r.nodata ? { nodata: true } : {}),
+			...(r.nodata ? { nodata: true } : {}), ...(hw ? { hw: true } : {}),
 			totals: r.totals
 		});
 	}
@@ -1417,27 +1507,6 @@ function tick() {
 /* the clock was stepped while not trusted (clk_fix): the wall times this
  * run noted are moved too, or durations (link up "after 3 days", the load
  * flags' "normal again after") would carry the step */
-/* rows of samples.csv written since t0 (before the step): their time moved
- * too, or the first rows after a boot carried the wrong clock - a sample
- * "before" the router's own restart */
-function csv_shift(t0, by) {
-	let path = `${RUNDIR}/samples.csv`;
-	let data = fs.readfile(path);
-	if (data == null) return;
-	let lines = split(trim(data), '\n'), n = 0;
-	for (let i = 1; i < length(lines); i++) {
-		/* with the UTC offset, or without it (rows from an older version) */
-		let m = match(lines[i], /^([0-9]{4})-([0-9]{2})-([0-9]{2}) ([0-9]{2}):([0-9]{2}):([0-9]{2})(([+-])([0-9]{2}):([0-9]{2}))?,/);
-		if (!m) continue;
-		let tm = { year: +m[1], mon: +m[2], mday: +m[3], hour: +m[4], min: +m[5], sec: +m[6] };
-		let ts = m[7] ? timegm(tm) - (m[8] == '-' ? -60 : 60) * (+m[9] * 60 + +m[10]) : timelocal(tm);
-		if (ts == null || ts < t0 - 1) continue;
-		lines[i] = tstamp_off(ts + by) + substr(lines[i], m[7] ? 25 : 19);
-		n++;
-	}
-	if (n) write_atomic(path, join('\n', lines) + '\n');
-}
-
 function shift_run(by) {
 	csv_shift(started, by);
 	started += by;
@@ -1451,6 +1520,7 @@ function shift_run(by) {
 	wan_shift(by);
 	iptv_shift(by);
 	querier_shift(by);
+	boot_shift(by);
 }
 
 /* ------------------------------------------------------------------ main */
@@ -1479,30 +1549,47 @@ let load_hist = (name, max) => {
 };
 iptv_init({ cfg, emit, recent_level, events: () => events, save_events, querier_none, querier_query, querier_router });
 querier_init({ cfg, emit });
+tvport_init({ cfg });
 wan_init({ cfg, emit, ubus: () => (ubus_conn ??= require('ubus').connect()), ubus_drop: () => { ubus_conn = null; }, ubus_objects });
 clock_init({ events: () => events, history: () => history, history_min: () => history_min,
 	agg_shift: (by) => { if (agg) agg.t += by; }, shift_started: shift_run,
 	reset_alive: () => { alive_ts = 0; }, emit, save_events, uptime_s });
 peer_init({ cfg, hostname: HOSTNAME, started: () => started, maint_on, maint_until: () => maint.until,
-	store_event, save_events, emit, clock_check: clk_check, events: () => events });
+	store_event, save_events, emit, clock_check: clk_check, events: () => events,
+	own_restart, untrusted: () => clk.on, STARTUP_MAX });
+boot_init({ cfg, events: () => events, uptime_s, ntp: () => ntp, targets: () => targets, wansess: () => wansess });
 maint_load();
 history = load_hist('state.json', cfg.history);
 chn_load();
 history_min = load_hist('history.json', cfg.long_history);
 
 clk_init();
+startup_init();
 gap_check();
 
-emit('info', 'system', 'collector', 'monitor_start', { interval: cfg.interval, iptv_interval: iptv_fast() ? cfg.iptv.sample_interval : null,
-	uptime: int(uptime_s() ?? 0) });
+/* one monitor_start per boot's start: a run restarted within the first
+ * minutes (procd after a crash, settings saved at once) is noted on the first */
+{
+	let ms = start_event();
+	if (ms) {
+		ms.d.restarts = (ms.d.restarts ?? 0) + 1;
+		ms.d.restart_why = run.prev.why;
+		save_events();
+	}
+	else
+		emit('info', 'system', 'collector', 'monitor_start', { interval: cfg.interval, iptv_interval: iptv_fast() ? cfg.iptv.sample_interval : null,
+			uptime: int(uptime_s() ?? 0), ...(run.prev ? { prev: run.prev.why } : {}) });
+}
 
 uloop.init();
 loop_up = true;
-peer_start();
-bloat_load_peak();
-refresh_wan_device();
-/* the log so far is history: only remember where it ends */
-read_log();
+/* one of these failing at the router's start (an interface not up yet)
+ * ended the whole run, and procd started it again: two runs and two
+ * monitor_start in the first 20 s. Each one on its own, the run goes on */
+for (let f in [ peer_start, bloat_load_peak, refresh_wan_device, read_log ]) {
+	try { f(); }
+	catch (e) { warn(`isp-tester: start step failed: ${e}\n${e.stacktrace?.[0]?.context ?? ''}\n`); }
+}
 
 let timer;
 timer = uloop.timer(1000, () => {
@@ -1517,7 +1604,8 @@ timer = uloop.timer(1000, () => {
 
 let iptv_timer;
 if (iptv_fast()) {
-	iptv_fast_sample();
+	try { iptv_fast_sample(); }
+	catch (e) { warn(`isp-tester: iptv sample failed: ${e}\n`); }
 	iptv_timer = uloop.timer(int(cfg.iptv.sample_interval * 1000), () => {
 		iptv_timer.set(int(cfg.iptv.sample_interval * 1000));
 		try {

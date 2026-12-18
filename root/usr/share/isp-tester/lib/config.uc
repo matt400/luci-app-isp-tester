@@ -100,6 +100,11 @@ function default_config() {
 		 * (script kept, switched off) | backup = the router asks when the
 		 * ISP does not | router = only the router, the ISP's queries dropped */
 		querier: { mode: 'unmanaged', igmp_version: 2, others_off: true },
+		/* "always feed TV to these ports": each is a permanent multicast
+		 * router port of the IPTV VLAN (mcast_router 2), so the bridge sends
+		 * it every channel watched at home whatever reports it heard there.
+		 * Set by tvport-gen.uc in a system hotplug script; empty = off */
+		tvport: { ports: [] },
 		system: {
 			enabled: true, cpu_warn: 90, mem_warn: 10, conntrack_warn: 90
 		},
@@ -145,6 +150,9 @@ function load_config() {
 		let ps = cur.get_all('isp_tester', 'push') || {};
 		let dn = cur.get_all('isp_tester', 'dns') || {};
 		let qr = cur.get_all('isp_tester', 'querier') || {};
+		let tp = cur.get_all('isp_tester', 'tvport') || {};
+
+		c.tvport.ports = aslist(tp.ports);
 
 		c.querier.mode         = qr.mode ?? c.querier.mode;
 		c.querier.igmp_version = num(qr.igmp_version, c.querier.igmp_version);
@@ -376,6 +384,8 @@ function load_config() {
 
 	c.querier.igmp_version = (int(c.querier.igmp_version) == 3) ? 3 : 2;
 	if (index([ 'unmanaged', 'off', 'backup', 'router' ], c.querier.mode) < 0) c.querier.mode = 'unmanaged';
+	/* names go into bridge commands and a shell script: only plain device names */
+	c.tvport.ports = uniq(filter(aslist(c.tvport.ports), valid_dev));
 
 	c.peer.port = int(c.peer.port);
 	if (c.peer.port < 1 || c.peer.port > 65535) c.peer.port = 51477;

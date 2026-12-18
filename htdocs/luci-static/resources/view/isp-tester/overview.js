@@ -42,6 +42,7 @@ var callStatusRpc = rpc.declare({
 function callStatus() {
 	return callStatusRpc().then(function(r) {
 		if (r && typeof r.now === 'number') SKEW = r.now - Date.now() / 1000;
+		if (r) setZone(r.tz);
 		return r;
 	});
 }
@@ -73,6 +74,13 @@ var callMaint = rpc.declare({
 	expect: { '': {} }
 });
 
+var callHintClose = rpc.declare({
+	object: 'luci.isp_tester',
+	method: 'hint_close',
+	params: [ 'hint' ],
+	expect: { '': {} }
+});
+
 var callSetEnabled = rpc.declare({
 	object: 'luci.isp_tester',
 	method: 'set_enabled',
@@ -83,6 +91,9 @@ var callSetEnabled = rpc.declare({
 var CSS = [
 	'.ispt-banner{display:flex;align-items:center;gap:1em;padding:1em 1.2em;border-radius:8px;margin-bottom:1em;border:1px solid rgba(128,128,128,.25)}',
 	'.ispt-banner .big{font-size:1.5em;font-weight:bold}',
+	'.ispt-hint{flex-basis:100%;border:1px solid rgba(59,111,192,.45);background:rgba(59,111,192,.07);border-radius:6px;padding:.6em .9em;margin-top:.4em}',
+	'.ispt-hint p{margin:.4em 0}',
+	'.ispt-hint-head{display:flex;align-items:center;gap:.6em;flex-wrap:wrap}',
 	'.ispt-banner .sub{opacity:.8;margin-top:.2em}',
 	'.ispt-banner .meta{margin-left:auto;text-align:right;font-size:.9em;opacity:.8}',
 	'.ispt-bg-ok{background:rgba(46,157,79,.12);border-color:rgba(46,157,79,.5)}',
@@ -248,6 +259,51 @@ var LOCALE = (function() {
 	try { Intl.DateTimeFormat.supportedLocalesOf([ l ]); return l; } catch (e) { return undefined; }
 })();
 
+/*
+ * Every time is shown and exported in the router's local time (System → Time
+ * zone), as its samples are written - not in the browser's: a router set to
+ * another zone than the PC (or none at all, UTC) had its samples and its
+ * timeline an hour apart. RTZ = its IANA zone when the browser knows it,
+ * ROFF = its UTC offset now (s) otherwise; both null = the browser's own.
+ */
+var RTZ = null, ROFF = null, RFMT = null;
+
+function setZone(tz) {
+	var name = tz && tz.name, ok = null;
+	if (name) try { RFMT = new Intl.DateTimeFormat('en-US', { timeZone: name, hourCycle: 'h23', year: 'numeric', month: '2-digit',
+		day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }); ok = name; } catch (e) { ok = null; }
+	RTZ = ok;
+	ROFF = (!ok && tz && typeof tz.off === 'number') ? tz.off : null;
+}
+
+/* { y, mo, d, h, mi, s } of ts in the router's time */
+function rparts(ts) {
+	if (RTZ && RFMT) {
+		var p = {};
+		RFMT.formatToParts(new Date(ts * 1000)).forEach(function(x) { p[x.type] = +x.value; });
+		return { y: p.year, mo: p.month, d: p.day, h: p.hour % 24, mi: p.minute, s: p.second };
+	}
+	var d = new Date((ts + (ROFF != null ? ROFF : 0)) * 1000), u = ROFF != null;
+	return { y: u ? d.getUTCFullYear() : d.getFullYear(), mo: (u ? d.getUTCMonth() : d.getMonth()) + 1, d: u ? d.getUTCDate() : d.getDate(),
+		h: u ? d.getUTCHours() : d.getHours(), mi: u ? d.getUTCMinutes() : d.getMinutes(), s: u ? d.getUTCSeconds() : d.getSeconds() };
+}
+
+/* ts of y-mo-d h:00 in the router's time (DST: the offset of that moment) */
+function rtime(y, mo, d, h) {
+	var g = Date.UTC(y, mo - 1, d, h || 0) / 1000;
+	var off = function(ts) { var p = rparts(ts); return Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi, p.s) / 1000 - Math.floor(ts); };
+	var t = g - off(g);
+	var o2 = off(t);
+	return (g - o2 === t) ? t : g - o2;
+}
+
+/* toLocaleString options in the router's time: [ ts to format, options ] */
+function rfmt(ts, o) {
+	if (RTZ) return [ ts, Object.assign({ timeZone: RTZ }, o) ];
+	if (ROFF != null) return [ ts + ROFF, Object.assign({ timeZone: 'UTC' }, o) ];
+	return [ ts, o ];
+}
+
 /* number with a fixed count of decimals, in the LuCI language (1,5 in Polish) */
 function num(v, dec) {
 	return Number(v).toLocaleString(LOCALE, { minimumFractionDigits: dec || 0, maximumFractionDigits: dec || 0 });
@@ -255,8 +311,9 @@ function num(v, dec) {
 
 /* "2026-11-21 18:29:03": for CSV files and file names (machine-readable) */
 /* samples.csv carries the router's time with its UTC offset: written in the
- * browser's time, as the timeline export is. Rows from an older version have
- * no offset and stay as they are. */
+ * router's time zone as set (System → Time zone), as the timeline export is -
+ * the collector's own zone may be an older one. Rows from an older version
+ * have no offset and stay as they are (the router's time then). */
 function samplesCsv(data) {
 	/* "no data": a counter that does not see the port's traffic (a switch chip) */
 	return (data || '').replace(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)([+-]\d\d:\d\d),/gm, function(m, d, t, off) {
@@ -264,30 +321,31 @@ function samplesCsv(data) {
 	}).replace(/,no data(?=,|$)/gm, ',' + _('no data'));
 }
 
+/* in the router's time (see RTZ) */
 function isoTime(ts) {
-	var d = new Date(ts * 1000);
+	var p = rparts(ts);
 	var pad = function(n) { return (n < 10 ? '0' : '') + n; };
-	return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' +
-		pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+	return p.y + '-' + pad(p.mo) + '-' + pad(p.d) + ' ' + pad(p.h) + ':' + pad(p.mi) + ':' + pad(p.s);
 }
 
 /* date and time for people, in the LuCI language */
 function fmtTime(ts) {
-	return new Date(ts * 1000).toLocaleString(LOCALE, { year: 'numeric', month: '2-digit', day: '2-digit',
-		hour: '2-digit', minute: '2-digit', second: '2-digit' });
+	var f = rfmt(ts, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+	return new Date(f[0] * 1000).toLocaleString(LOCALE, f[1]);
 }
 
 /* shorter: day, month and time (with the year only when asked) */
 function fmtShort(ts, year) {
 	var o = { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' };
 	if (year) o.year = 'numeric';
-	return new Date(ts * 1000).toLocaleString(LOCALE, o);
+	var f = rfmt(ts, o);
+	return new Date(f[0] * 1000).toLocaleString(LOCALE, f[1]);
 }
 
 /* time only today, day and time before */
 function fmtWhen(ts) {
-	var d = new Date(ts * 1000), n = new Date();
-	return (d.toDateString() === n.toDateString()) ? hhmm(ts) : fmtShort(ts);
+	var a = rparts(ts), b = rparts(rnow());
+	return (a.y === b.y && a.mo === b.mo && a.d === b.d) ? hhmm(ts) : fmtShort(ts);
 }
 
 function fmtRate(kbps) {
@@ -375,6 +433,7 @@ function reasonText(r) {
 			no_vlan_snooping: _('The IGMP querier setting cannot work: the kernel or ip-full is too old for per-VLAN IGMP snooping (Settings → IPTV → IGMP querier)'),
 			apply_failed: _('The IGMP querier script did not work when it was run – see Settings → IPTV → IGMP querier and the system log (iptv-querier)')
 		})[r.err] || _('The IGMP querier script cannot be written: %s (Settings → IPTV → IGMP querier)').format(r.err);
+	case 'tvport_diff':     return _('“Always feed TV to this port” is not in effect on %s – the port lost the setting (network restart, link down). It is set again when the port or an interface comes up.').format((r.ports || []).join(', '));
 	case 'querier_diff':    return _('The bridge does not match the IGMP querier setting (%s) – a network restart without the script, or the script was changed by hand').format((r.what || []).join(', '));
 	case 'querier_membership_short': return _('The bridge forgets a channel after %d s without a report, but the ISP asks only every ~%d s (needs at least %d s) – the decoder\'s channel can drop out between two queries. Raise the IPTV VLAN\'s mcast_membership_interval or let the router ask (Settings → IPTV → IGMP querier).').format(r.membership, r.isp, r.need);
 	case 'querier_block_fail': return _('The ISP (%s) is still the IGMP querier although its queries should be blocked – the filter does not catch them').format(r.addr || '?');
@@ -420,10 +479,29 @@ function querierName(who, addr, port) {
 	}
 }
 
+/* logged while the router was starting (collector: su) - not a fault. (The
+ * d.boot of router_reboot is its boot time, not this mark) */
+function startEv(e) {
+	return !!(e && e.d && e.d.boot === 1 && e.type !== 'router_reboot');
+}
+
+/* the text of an event, with what is known about its cause */
 function eventText(e) {
+	var d = e.d || {}, t = eventText0(e);
+	/* (the link events say it in their own text) */
+	if (startEv(e) && [ 'link_down', 'link_up', 'link_flap' ].indexOf(e.type) < 0) t += ' · ' + _('router start');
+	if (d.peer) t += ' · ' + _('router %s was restarting – not a fault').format(d.peer);
+	/* (the stream events say it in their own text) */
+	if (d.main === 'reboot' && e.type !== 'stream_stall' && e.type !== 'stream_lost') t += mainNote(d.main);
+	return t;
+}
+
+function eventText0(e) {
 	var d = e.d || {};
 	switch (e.type) {
-	case 'monitor_start':   return _('Monitoring started (every %d s)').format(d.interval);
+	case 'monitor_start':   return _('Monitoring started (every %d s)').format(d.interval) +
+		/* the collector was restarted right after: one entry, not two */
+		(d.restarts ? ' · ' + _('restarted %d× right after (%s)').format(d.restarts, gapWhy(d.restart_why)) : '');
 	case 'cleared':         return _('Logs cleared');
 	case 'dev_missing':     return _('Device %s disappeared').format(d.dev);
 	case 'dev_present':     return _('Device %s is back').format(d.dev);
@@ -472,9 +550,14 @@ function eventText(e) {
 	case 'stream_stall':    return (d.zap
 		? _('IPTV: the new channel did not start after a channel change (was %s)').format(fmtRate(d.avg))
 		: _('IPTV STREAM STOPPED (was %s)').format(fmtRate(d.avg))) + chNote(d.ch) +
-		(d.zap && d.to_ch ? ' · ' + _('switched to %s').format(d.to_ch) : '') + uplinkNote(d.up) + mainNote(d.main) +
+		(d.zap && d.to_ch ? ' · ' + _('switched to %s').format(d.to_ch) : '') + (d.main ? '' : (d.nohome != null && d.up !== 'flowing'
+			/* no home port had the channel any more: nothing reported it to the ISP */
+			? ' · ' + _('no decoder here had the channel in this router\'s table for %s before – no report went to the ISP, so it stopped sending (router side, not the ISP)').format(fmtDur(d.nohome))
+			: uplinkNote(d.up))) + mainNote(d.main) +
 		/* the ISP had heard nothing about this channel for longer than it keeps one */
-		(!d.zap && d.limit && d.rep_ago != null && d.rep_ago > d.limit
+		/* (not beyond about twice that: the channel kept coming, so the reports
+		 * went where this router does not see them - older entries said "5 d") */
+		(!d.zap && d.limit && d.rep_ago != null && d.rep_ago > d.limit && d.rep_ago <= 2 * d.limit + 60
 			? ' · ' + (d.no_rep ? _('no IGMP report for it went to the ISP in %s') : _('the last IGMP report for it went to the ISP %s before')).format(fmtDur(d.rep_ago))
 			: '');
 	/* to_ch: it came back on another channel - the viewer switched away from
@@ -496,7 +579,9 @@ function eventText(e) {
 		? _('IPTV stream did not come back within %s (channel still subscribed: outage)').format(fmtDur(d.dur))
 		: _('IPTV stream did not come back within %s (decoder off or outage)').format(fmtDur(d.dur))) + chNote(d.ch) + mainNote(d.main);
 	case 'stream_dip':      return _('IPTV bitrate dropped to %s (usual %s)').format(fmtRate(d.kbps), fmtRate(d.avg)) + chNote(d.ch);
-	case 'port_stall':      return _('The router stopped passing the channel to %s (%s) – it still arrives from the uplink and goes to %s').format(d.port, d.ch || d.grp || '?', (d.others || []).join(', '));
+	case 'port_stall':      return _('The router stopped passing the channel to %s (%s) – it still arrives from the uplink and goes to %s').format(d.port, d.ch || d.grp || '?', (d.others || []).join(', ')) +
+		(d.expired ? ' · ' + _('no IGMP report came from that port, its membership ran out') : '');
+	case 'igmp_foreign':    return _('Another decoder\'s IGMP report for %s came in on the uplink (%s) – a decoder behind this router may keep its own report back and lose the channel').format(d.ch || d.grp || '?', d.port || '?');
 	case 'port_resume':     return _('The router passes the channel to %s again after %s (%s)').format(d.port, fmtDur(d.dur), d.ch || d.grp || '?');
 	case 'ts_errors':       return _('%s: ~%d IPTV packets lost in %s (%d gaps) – possible picture glitch').format(
 			d.ch ? '%s (%s)'.format(d.ch, d.grp) : (d.grp || '?'), d.lost, fmtDur(d.win), d.cc + (d.tei || 0)) +
@@ -688,7 +773,7 @@ function bloatText(b) {
 /* the result of a traceroute/mtr snapshot, in one line */
 function traceText(e) {
 	var d = e.d || {}, tool = d.tool === 'mtr' ? 'mtr' : 'traceroute';
-	var head = _('Path snapshot (%s) to %s').format(tool, d.host) + (d.after != null && d.after > 2 ? ' ' + _('(%s after the loss started)').format(fmtDur(d.after)) : '') + ': ';
+	var head = _('Path snapshot (%s) to %s').format(tool, d.host) + (d.after != null && d.after > 2 && d.after <= 3600 ? ' ' + _('(%s after the loss started)').format(fmtDur(d.after)) : '') + ': ';
 	if (d.err || !(d.hops || []).length) return head + _('no result') + (d.err ? ' (' + d.err + ')' : '');
 	if (!d.first_bad) return head + _('no loss to the destination any more – the loss was over, or only ICMP replies of a router on the way were slow');
 	return head + (d.first_bad === 1
@@ -725,6 +810,7 @@ function chNote(ch) {
 function mainNote(why) {
 	return why === 'off' ? ' · ' + _('the main router saw the decoder switch off at that moment – not an outage')
 		: why === 'svc' ? ' · ' + _('during a standby data fetch of the decoders (seen by the main router) – not an outage')
+		: why === 'reboot' ? ' · ' + _('the main router was restarting – not an outage')
 		: '';
 }
 
@@ -813,17 +899,44 @@ function watching(t) {
 		n.src === 'manual' ? ' · ' + _('name set by hand') : (n.provider ? ' · ' + n.provider : '') ];
 }
 
-/* IGMPv2 report suppression: the cause and what helps. Advice only - nothing is changed. */
-function suppressNote(s) {
-	if (!s) return '';
-	var lines = [];
-	if (s.ports)
-		lines.push(_('Channel %s goes to several ports (%s) and %s is not isolated. IGMPv2 decoders that hear each other\'s reports stop sending their own, and the router then cuts the channel on the silent decoder\'s port. The switch passes these reports in hardware, so the router may never see them.').format(s.ports.ch || s.ports.grp, s.ports.ports.join(', '), s.ports.open.join(', ')));
-	if (s.up)
-		lines.push(_('Another decoder\'s IGMP report for %s came in on the uplink of this router (%s). A decoder behind this router can keep its own report back because of it, and lose the channel.').format(s.up.ch || s.up.grp, fmtWhen(s.up.ts)));
-	lines.push(_('Suggested: enable Port isolation on the ports with decoders (on the main router, including the port towards the second router). Warning: isolated ports cannot see each other at all – no file sharing, casting or printing between devices on them. Nothing is changed automatically.'));
-	return E('div', { 'class': 'ispt-muted ispt-suppress', 'style': 'font-size:.85em;margin:.4em 0' },
-		lines.map(function(l, i) { return E('div', { 'class': i < lines.length - 1 ? 'ispt-warn-text' : '', 'style': 'margin-top:.3em' }, l); }));
+/*
+ * IGMPv2 report suppression, seen by what happened: a port of this router
+ * lost a channel that still arrived and that another port kept (port_stall),
+ * or another decoder's report came in on the second router's uplink
+ * (igmp_foreign). A suggestion with its fix (Settings -> IPTV -> Always feed
+ * TV to these ports), not a warning; closed by the user, it comes back only
+ * when it happens again after that.
+ * events: the timeline, w: the window, st: the state, closed: when it was
+ * closed (s, 0 = never). null = nothing to suggest.
+ * ports: every port that lost a channel (a port of the second router named
+ * with it), local: the ones of this router - the ports to choose
+ */
+function suppressHint(events, w, st, closed) {
+	var occ = events.filter(function(e) {
+		return (e.type === 'port_stall' || e.type === 'igmp_foreign') && !e.m && e.ts >= w.from && e.ts <= w.to;
+	});
+	if (!occ.length) return null;
+	var last = occ.reduce(function(a, e) { return e.ts > a.ts ? e : a; });
+	if (closed && last.ts <= closed) return null;
+	var ports = [], local = [], chs = [];
+	occ.forEach(function(e) {
+		if (e.type === 'port_stall' && e.d.port) {
+			var p = (e.host ? e.host + ':' : '') + e.d.port;
+			if (ports.indexOf(p) < 0) ports.push(p);
+			if (!e.host && local.indexOf(e.d.port) < 0) local.push(e.d.port);
+		}
+		var c = e.d.ch || e.d.grp;
+		if (c && chs.indexOf(c) < 0) chs.push(c);
+	});
+	/* gone while the option is in effect where it is needed: on every port of
+	 * this router that lost a channel, or (only the second router's ports or
+	 * reports) on any port of this router */
+	var tv = st && st.iptv && st.iptv.tvport;
+	var on = (tv && tv.active) || [];
+	if (local.length ? local.every(function(p) { return on.indexOf(p) >= 0; }) : on.length > 0) return null;
+	return { last: last.ts, n: occ.length, ports: ports, local: local, chs: chs,
+		missing: local.filter(function(p) { return on.indexOf(p) < 0; }),
+		foreign: occ.some(function(e) { return e.type === 'igmp_foreign'; }) };
 }
 
 /* whether the channel stopped arriving from the ISP (older events: nothing) */
@@ -849,7 +962,7 @@ function igmpNote(ig) {
  * goes over midnight (22–2). null = the whole day */
 function inHours(ts, hr) {
 	if (!hr) return true;
-	var h = new Date(ts * 1000).getHours();
+	var h = rparts(ts).h;
 	return hr.from < hr.to ? (h >= hr.from && h < hr.to) : (h >= hr.from || h < hr.to);
 }
 
@@ -857,14 +970,18 @@ function inHours(ts, hr) {
 function clipLen(a, b, hr) {
 	if (!(b > a)) return 0;
 	if (!hr) return b - a;
-	var total = 0, d0 = new Date(a * 1000);
+	var total = 0, p = rparts(a);
 	var ranges = hr.from < hr.to ? [ [ hr.from, hr.to ] ] : [ [ 0, hr.to ], [ hr.from, 24 ] ];
-	for (var d = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate()); d.getTime() / 1000 < b; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1))
+	/* day by day in the router's time (Date.UTC rolls the date over) */
+	for (var i = 0; ; i++) {
+		var day = new Date(Date.UTC(p.y, p.mo - 1, p.d + i));
+		var y = day.getUTCFullYear(), mo = day.getUTCMonth() + 1, dd = day.getUTCDate();
+		if (rtime(y, mo, dd, 0) >= b) break;
 		ranges.forEach(function(r) {
-			var s = new Date(d.getFullYear(), d.getMonth(), d.getDate(), r[0]).getTime() / 1000;
-			var e = new Date(d.getFullYear(), d.getMonth(), d.getDate(), r[1]).getTime() / 1000;
-			total += Math.max(0, Math.min(b, e) - Math.max(a, s));
+			var s0 = rtime(y, mo, dd, r[0]), e0 = rtime(y, mo, dd, r[1]);
+			total += Math.max(0, Math.min(b, e0) - Math.max(a, s0));
 		});
+	}
 	return total;
 }
 
@@ -880,7 +997,7 @@ function dayStr(ts) {
 /* local midnight of "2026-11-21" */
 function dayTs(s) {
 	var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
-	return m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() / 1000 : null;
+	return m ? rtime(+m[1], +m[2], +m[3], 0) : null;
 }
 
 /* problems per hour of day, to spot e.g. evening congestion */
@@ -893,7 +1010,7 @@ function hourHistogram(events, from, to) {
 		 * "stream did not come back" was counted as a second problem) */
 		if (diagnose.recovery[e.type]) return;
 
-		h[new Date(e.ts * 1000).getHours()]++;
+		h[rparts(e.ts).h]++;
 	});
 	return h;
 }
@@ -916,7 +1033,8 @@ function medianStep(t) {
 function hhmm(ts, secs) {
 	var o = { hour: '2-digit', minute: '2-digit' };
 	if (secs) o.second = '2-digit';
-	return new Date(ts * 1000).toLocaleTimeString(LOCALE, o);
+	var f = rfmt(ts, o);
+	return new Date(f[0] * 1000).toLocaleTimeString(LOCALE, f[1]);
 }
 
 /* attach a crosshair + tooltip to an svg chart */
@@ -1283,8 +1401,47 @@ return view.extend({
 		return E('div', { 'class': 'ispt-diag' }, [
 			head,
 			items.length ? E('ul', { 'class': 'list' }, items) : '',
+			this.renderSuggestions(st, w),
 			E('div', { 'class': 'ispt-muted', 'style': 'flex-basis:100%;font-size:.8em' },
 				_('Heuristic based on what happened at the same time; treat it as a hint, not proof. The timeline below is the evidence.'))
+		]);
+	},
+
+	/* suggestions with their fix (not warnings): shown under the probable
+	 * causes until closed; back only when it happens again after that */
+	renderSuggestions: function(st, w) {
+		var self = this, hints = (this.last && this.last[0] && this.last[0].hints) || {};
+		var h = suppressHint(this.events(), w, st, hints.suppress || 0);
+		if (!h) return '';
+		var tv = st.iptv && st.iptv.tvport;
+		var what = [];
+		if (h.ports.length)
+			what.push(_('%d× a port lost a channel that still arrived and that another port kept (%s; %s).').format(h.n, h.ports.join(', '), h.chs.join(', ')));
+		if (h.foreign)
+			what.push(_('Another decoder\'s IGMP report came in on the second router\'s uplink: the decoder behind it may keep its own report back.'));
+		var close = function() {
+			return callHintClose('suppress').then(function(r) {
+				if (self.last && self.last[0]) self.last[0].hints = (r && r.hints) || Object.assign({}, hints, { suppress: Math.floor(rnow()) });
+				self.redraw();
+			}).catch(function(e) {
+				ui.addNotification(null, E('p', _('Could not save: %s').format(e.message)), 'error');
+			});
+		};
+		var where = h.missing.length
+			? _('Settings → IPTV → “Always feed TV to this port”: choose %s.').format(h.missing.join(', '))
+			: _('Settings → IPTV → “Always feed TV to this port”: on the main router choose the port towards the second router.');
+		return E('div', { 'class': 'ispt-hint' }, [
+			E('div', { 'class': 'ispt-hint-head' }, [
+				E('strong', {}, _('Suggestion: IGMPv2 report suppression between decoders')),
+				E('span', { 'class': 'ispt-muted', 'style': 'margin-left:auto;font-size:.85em', 'title': fmtTime(h.last) }, _('last %s').format(fmtWhen(h.last))),
+				E('button', { 'class': 'cbi-button', 'click': ui.createHandlerFn(this, close),
+					'title': _('Hidden until it happens again') }, _('Close'))
+			]),
+			E('p', {}, _('Decoders that speak IGMPv2 and watch the same channel hear each other\'s reports and stop sending their own. The switch chip passes these reports from port to port by itself, so the router sees no report from the silent decoder\'s port and stops the channel there: that decoder freezes while the other one plays.')),
+			what.length ? E('p', {}, what.join(' ')) : '',
+			E('p', {}, [ E('strong', {}, _('Fix:')), ' ', where, ' ',
+				_('The port then gets every channel watched at home whatever reports came from it – usually some tens of Mbit/s more on that port. Not for a port with a switch behind it that has no IGMP snooping and other devices on it.'),
+				tv && tv.err ? E('span', { 'class': 'ispt-warn-text' }, ' ' + _('It is set but not in effect – see Settings.')) : '' ])
 		]);
 	},
 
@@ -1825,6 +1982,15 @@ return view.extend({
 						E('span', { 'class': 'ispt-stat' + (a.miss ? ' bad ispt-warn-text' : '') }, [ _('none'), E('b', {}, num(a.miss)) ]) ]) ],
 					[ a.lat_ms != null && (a.ok + a.late) ? _('last after %s, longest %s').format(num(a.lat_ms / 1000, 1) + ' s', num(a.lat_max_ms / 1000, 1) + ' s') : '' ]));
 		}
+		/* Settings -> IPTV -> Always feed TV to these ports: what each port really has */
+		var tv = t.tvport;
+		if (tv && ((tv.ports || []).length || tv.err)) {
+			var tvBad = (tv.diff || []).length || tv.err;
+			igmp.push(kk(_('TV always fed to'), _('Ports set as permanent multicast router ports of the IPTV VLAN (Settings → IPTV → Always feed TV to these ports): they get every channel watched at home. Read from the bridge once a minute.')),
+				vv([ dot(tvBad ? 'warn' : 'ok'), (tv.ports || []).map(function(x) {
+					return x.have === x.want ? x.port : x.have == null ? _('%s (cannot be read)').format(x.port) : _('%s (has %d, not %d)').format(x.port, x.have, x.want);
+				}).join(', ') || '–' ], [ tv.err ? E('span', { 'class': 'ispt-warn-text' }, _('not in effect – see Settings')) : '' ]));
+		}
 		if (t.bridge && t.bridge.membership_interval)
 			igmp.push(kk(_('Membership timeout'), _('Settings of this router\'s bridge, not what the operator sends.')), E('span', {}, _('%d s').format(t.bridge.membership_interval)),
 				kk(_('Query interval'), _('Settings of this router\'s bridge, not what the operator sends.')), E('span', {}, _('%d s').format(t.bridge.query_interval || 0)));
@@ -1848,7 +2014,6 @@ return view.extend({
 		return E('div', { 'class': 'ispt-card l-' + lvl(t.level) }, [
 			E('h3', {}, [ _('IPTV'), chip(t.level) ]),
 			this.reasons(t.reasons),
-			suppressNote(t.suppress),
 			kpis,
 			this.details('iptv', head, [
 				[ _('Where it is measured'), where ], [ _('Picture quality'), kv ], [ _('Decoders'), decs ], [ _('DHCP of the decoders'), dhcp ],
@@ -2178,8 +2343,8 @@ return view.extend({
 				var f = dayTs(dFrom.value), t = dayTs(dTo.value);
 				if (f == null || t == null) return null;
 				if (t < f) { var x = f; f = t; t = x; }
-				var e = new Date((t + 43200) * 1000);
-				pw = { from: f, to: Math.min(nowTs, new Date(e.getFullYear(), e.getMonth(), e.getDate() + 1).getTime() / 1000 - 1), live: false };
+				var e = rparts(t + 43200), nx = new Date(Date.UTC(e.y, e.mo - 1, e.d + 1));
+				pw = { from: f, to: Math.min(nowTs, rtime(nx.getUTCFullYear(), nx.getUTCMonth() + 1, nx.getUTCDate(), 0) - 1), live: false };
 			}
 			var hr = allDay.checked ? null : { from: +hFrom.value, to: +hTo.value };
 			if (hr && hr.from === hr.to % 24) hr = null;
@@ -2279,7 +2444,7 @@ return view.extend({
 		var sum = function(startType, endTypes) {
 			var n = 0, total = 0, longest = 0;
 			ownAll.forEach(function(e, i) {
-				if (e.type !== startType || e.m) return;
+				if (e.type !== startType || e.m || startEv(e)) return;
 				if (startType === 'stream_stall' && byDecoder(e)) return;
 				var d = null;
 				for (var j = i + 1; j < ownAll.length; j++)
