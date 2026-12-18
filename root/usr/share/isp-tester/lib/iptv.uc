@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as uloop from 'uloop';
 import { RUNDIR, VARDIR, PROC, SYSNET, BRIDGE, PROXIES, TSMON, LEVEL, now, mono, num, round, valid_dev, valid_group, mc_ignored, write_atomic, kill_pids, worst, absf } from './common.uc';
 import { median } from './parsers.uc';
-import { rd, base, is_uplink, bridge_json, bridge_mdb } from './sysinfo.uc';
+import { rd, base, is_uplink, bridge_json, bridge_mdb, is_switch_port, hw_bytes } from './sysinfo.uc';
 
 let C = null;
 
@@ -1470,15 +1470,25 @@ function sup_uplink(groups, t) {
 }
 
 /*
- * A port of a switch chip (DSA) counts, in sysfs, only what passes the CPU:
- * a stream the chip forwards from port to port is not in it, and the port
- * read 0 kbit/s while a decoder behind it watched 11 Mbit/s. A port is taken
- * for blind once a stream that must pass it (towards it: a channel on the
- * port, or snooping off; from the ISP: the uplink) was missing from its
- * counters for BLIND_N ticks, and no longer when they show such a stream.
+ * A port of a switch chip (DSA) counts, in sysfs, only what passes the CPU on
+ * most drivers: a stream the chip forwards from port to port is not in it,
+ * and the port read 0 kbit/s while a decoder behind it watched 11 Mbit/s
+ * (the second router: its decoder's port). The switch chip's own counters
+ * (ethtool -S) are used instead when the driver has them (port_hw). Else a
+ * port is taken for blind once a stream that must pass it was missing from
+ * its counters for BLIND_N ticks - towards it: a channel on the port, a
+ * decoder that is on behind it, or snooping off; from the ISP: the uplink -
+ * and no longer when they show such a stream: "no data", not 0.
  */
 const BLIND_N = 3;
-let blind = { ports: {}, dsa: (p) => !!rd(p, 'phys_switch_id') };
+let blind = { ports: {}, dsa: is_switch_port };
+
+/* a decoder that is on is behind the port (bridge MAC table, see dec_poll) */
+function dec_on_port(dev) {
+	for (let mac, d in dec.list)
+		if (d?.port == dev && d.present !== false && !d.off) return true;
+	return false;
+}
 
 function port_blind(dev, up, delta, io) {
 	let s = blind.ports[dev] ??= { n: 0, on: false };
@@ -1487,7 +1497,7 @@ function port_blind(dev, up, delta, io) {
 	if (index(io.vlan.ports ?? [], dev) < 0) return s.on;
 	let bps;
 	if (dev == io.vlan.upstream) bps = delta.rx_bps;
-	else if (io.bridge?.snooping == '0' ||
+	else if (io.bridge?.snooping == '0' || dec_on_port(dev) ||
 	         length(filter(io.bridge?.mdb ?? [], (e) => e?.port == dev && !is_data(e.grp) && (is_av(e.grp) || chn_name(e.grp) != null))))
 		bps = delta.tx_bps;
 	else return s.on;
@@ -1495,6 +1505,26 @@ function port_blind(dev, up, delta, io) {
 	if (kbps >= io.kbps * 0.5) { s.n = 0; s.on = false; }
 	else if (kbps < io.kbps * 0.25) { if (++s.n >= BLIND_N) s.on = true; }
 	return s.on;
+}
+
+/* the switch chip's own byte counters of a port: { rx_bps, tx_bps } since the
+ * last reading, null = none (not a switch port, the driver has none, the first
+ * reading). A port without them is asked again after HW_RETRY s */
+const HW_RETRY = 600;
+let hwp = { ports: {}, read: hw_bytes, sw: is_switch_port };
+
+function port_hw(dev) {
+	let s = hwp.ports[dev] ??= { ok: null, prev: null, m: null, tried: null };
+	let m = mono();
+	if (s.ok === false && s.tried != null && m - s.tried < HW_RETRY) return null;
+	let c = hwp.sw(dev) ? hwp.read(dev) : null;
+	if (!c) { s.ok = false; s.tried = m; s.prev = null; return null; }
+	s.ok = true;
+	let p = s.prev, pm = s.m;
+	s.prev = c; s.m = m;
+	/* first reading, or the counters started again */
+	if (!p || !(m - pm > 0.5) || c.rx < p.rx || c.tx < p.tx) return null;
+	return { rx_bps: (c.rx - p.rx) * 8 / (m - pm), tx_bps: (c.tx - p.tx) * 8 / (m - pm) };
 }
 
 function iptv_out(devres) {
@@ -2952,4 +2982,4 @@ function iptv_shift(by) {
 	if (tsq.flow) mv(tsq.flow, [ 'ts' ]);
 }
 
-export { port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };

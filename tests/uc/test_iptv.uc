@@ -4,7 +4,7 @@
 
 import { eq, ok, done } from './t.uc';
 import { round } from '../../root/usr/share/isp-tester/lib/common.uc';
-import { iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, vl, dec } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { hwp, port_hw, iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, vl, dec } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
 let log = [], evs = [];
 const CFG = { interval: 10, iptv: { dhcp: true, dec_labels: {}, channels: {}, min_kbps: 500, stall_after: 2, idle_after: 60,
@@ -593,6 +593,7 @@ eq('unknown channel: no channel name rather than the list of groups', [ stl?.d.c
 
 /* ---- DSA port counters that do not see a hardware-forwarded stream */
 reset();
+dec.list = {};
 chn.db = {}; chn_kinds({ groups: [ { grp: CH, av: 'video' } ] });
 let io = (snoop, mdbl) => ({ state: 'playing', kbps: 11000, vlan: { upstream: 'up0', ports: [ 'up0', P1, P2 ] },
 	bridge: { snooping: snoop, mdb: mdbl } });
@@ -613,6 +614,30 @@ ok('dsa: the uplink carrying the stream with 0 rx', blind.ports.up0.on);
 blind.ports = {}; blind.dsa = () => false;
 for (let i = 0; i < 5; i++) port_blind(P2, true, zero, io('0', []));
 ok('not a switch port: never', !blind.ports[P2].on);
+
+/* the second router: snooping on, no channel listed for the decoder's port
+ * (its reports pass the switch), but a decoder that is on is behind it */
+blind.ports = {}; blind.dsa = () => true;
+dec.list = { [D2]: { port: P2, present: true } };
+for (let i = 0; i < 3; i++) port_blind(P2, true, zero, io('1', []));
+ok('dsa: a decoder that is on behind the port and 0 in its counters', blind.ports[P2].on);
+dec.list = { [D2]: { port: P2, present: false } };
+blind.ports = {};
+for (let i = 0; i < 5; i++) port_blind(P2, true, zero, io('1', []));
+ok('dsa: the decoder is off: 0 can be true', !blind.ports[P2].on);
+dec.list = {};
+
+/* the switch chip's own counters (ethtool -S) where the driver has them */
+let HW = { [P2]: { rx: 1000000, tx: 50000000 } };
+hwp.ports = {}; hwp.sw = (d) => d != 'br0'; hwp.read = (d) => HW[d] ? { ...HW[d] } : null;
+eq('hw counters: the first reading gives no rate', port_hw(P2), null);
+HW[P2].tx += 14000000; HW[P2].rx += 120000;
+hwp.ports[P2].m -= 10;
+let hr = port_hw(P2);
+ok('hw counters: the stream the chip forwards is seen (~11 Mbit/s out)', hr && hr.tx_bps > 10000000 && hr.tx_bps < 12000000);
+eq('hw counters: none for a port without them', port_hw(P1), null);
+ok('hw counters: not asked again at once', hwp.ports[P1].ok === false);
+blind.dsa = () => false;
 
 /* ---- "no IGMP report for it went to the ISP in X": X counts from when the
  * channel flowed, not from the helper's start days ago */

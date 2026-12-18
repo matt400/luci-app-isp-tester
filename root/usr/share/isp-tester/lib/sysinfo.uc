@@ -266,4 +266,42 @@ function bridge_json(args) {
 	return (type(j) == 'array') ? j : null;
 }
 
-export { rd, read_dev, default_gateway, sfp_read, cd_unixsock, rrd_last, cd_rrd, pid_usage, bridge_mdb, read_cpus, meminfo, dnsmasq_pids, base, is_uplink, bridge_json };
+/* a port of a switch chip (DSA): its parent switch id, or a link to another
+ * interface (the CPU's conduit port) */
+function is_switch_port(dev) {
+	if (rd(dev, 'phys_switch_id')) return true;
+	let i = rd(dev, 'ifindex'), l = rd(dev, 'iflink');
+	return i != null && l != null && i != l && !fs.stat(`${SYSNET}/${dev}/bridge`) && !fs.stat(`${SYSNET}/${dev}/wireless`);
+}
+
+/*
+ * The byte counters of a switch port as the switch chip counts them (ethtool
+ * -S). The ones in sysfs count only what passes the CPU on most DSA drivers:
+ * a stream the chip forwards from port to port is not in them. Names per
+ * driver (mt7530, qca8k, b53, mv88e6xxx, realtek...); the software counters
+ * DSA lists first ("rx_bytes", "tx_bytes") are not these. null = none known.
+ */
+const HW_RX = [ 'RxBytes', 'RxGoodByte', 'RxOctets', 'RxGoodOctets', 'in_good_octets', 'ifInOctets', 'rx_good_octets' ];
+const HW_TX = [ 'TxBytes', 'TxByte', 'TxOctets', 'TxGoodOctets', 'out_octets', 'ifOutOctets', 'tx_good_octets' ];
+
+function hw_parse(text) {
+	let v = {};
+	for (let l in split(text ?? '', '\n')) {
+		let m = match(l, /^\s*([A-Za-z0-9_]+):\s*([0-9]+)\s*$/);
+		if (m) v[m[1]] ??= +m[2];
+	}
+	let pick = (names) => { for (let n in names) if (v[n] != null) return v[n]; return null; };
+	let rx = pick(HW_RX), tx = pick(HW_TX);
+	return (rx != null && tx != null) ? { rx, tx } : null;
+}
+
+function hw_bytes(dev) {
+	if (!ETHTOOL || !match(dev ?? '', /^[A-Za-z0-9._@-]{1,15}$/)) return null;
+	let f = fs.popen(`${ETHTOOL} -S ${dev} 2>/dev/null`, 'r');
+	if (!f) return null;
+	let out = f.read('all');
+	f.close();
+	return hw_parse(out);
+}
+
+export { is_switch_port, hw_parse, hw_bytes, rd, read_dev, default_gateway, sfp_read, cd_unixsock, rrd_last, cd_rrd, pid_usage, bridge_mdb, read_cpus, meminfo, dnsmasq_pids, base, is_uplink, bridge_json };
