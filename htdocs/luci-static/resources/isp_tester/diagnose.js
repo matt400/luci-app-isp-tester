@@ -20,6 +20,12 @@ var CAP = 5;            /* max occurrences counted per finding */
  * while): counted as a problem of its own it doubled every outage */
 var RECOVERY = { stream_resume: 1, stream_lost: 1, wan_up: 1, link_up: 1, wan_if_up: 1, proxy_up: 1, v6_up: 1 };
 
+/* logged while the router was starting (the collector marks it d.boot = 1;
+ * router_reboot's d.boot is its boot time) */
+function startEv(e) {
+	return !!(e && e.d && e.d.boot === 1 && e.type !== 'router_reboot');
+}
+
 function near(list, ts, win) {
 	win = win || NEAR;
 	for (var i = 0; i < list.length; i++)
@@ -151,7 +157,9 @@ return baseclass.extend({
 		ctx = ctx || {};
 		/* ctx.inHours: only these hours of every day count (report) */
 		/* e.m: logged during maintenance (the user worked on the network) */
-		var evAll = events.filter(function(e) { return e.ts >= from && e.ts <= to && !e.m && (!ctx.inHours || ctx.inHours(e.ts)); });
+		/* nor what was logged while a router was starting (d.boot: ports
+		 * coming up, the first pings) - the restart itself is counted once */
+		var evAll = events.filter(function(e) { return e.ts >= from && e.ts <= to && !e.m && !startEv(e) && (!ctx.inHours || ctx.inHours(e.ts)); });
 		/*
 		 * Events of the second router (e.host) are evidence for the home side
 		 * only (its ports, Wi-Fi, decoders, your reports there); Internet and
@@ -227,7 +235,8 @@ return baseclass.extend({
 		var traces      = by(function(e) { return e.type === 'trace' && e.d && e.d.first_bad; });
 		/* the second router: freezes seen only there, times it did not report */
 		var remoteStalls = remote.filter(function(e) { return e.type === 'stream_stall'; });
-		var peerLost    = by(function(e) { return e.type === 'peer_lost'; });
+		/* (not when it was restarting: that is its router_reboot) */
+		var peerLost    = by(function(e) { return e.type === 'peer_lost' && !(e.d && e.d.peer); });
 		var busy        = periods(sorted, [ 'cpu_high', 'mem_low', 'conntrack_full' ], to);
 		/* single moments from the system log count as short overload periods */
 		logOf([ 'conntrack_drop', 'oom', 'dns_limit' ]).forEach(function(e) { busy.push({ from: e.ts, to: e.ts }); });

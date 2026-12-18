@@ -64,6 +64,12 @@ function trace_request(host, label, trig, trig_ts) {
 	let cmd = MTR ? `exec ${MTR} -n -r -c 10 -i 0.5 ${host}`
 		: `exec ${v6 ? TRACEROUTE6 : TRACEROUTE} -n -q 3 -w 1 -m 20 ${host}`;
 	let t0 = now();
+	/* how long the loss had lasted when the snapshot was taken. The start is
+	 * collectd's time of the reading, which may be from before the clock was
+	 * set at boot: "the loss began 2 h ago" was the clock's step. A reading
+	 * is at most a few intervals old - anything else is not known */
+	let ago = (trig_ts != null) ? t0 - trig_ts : null;
+	if (ago != null && (ago < 0 || ago > max(600, (C.cfg.wan.ping_read_s ?? 30) * 4))) ago = null;
 	trace.last = t0;
 	trace.n++;
 	let p;
@@ -81,7 +87,7 @@ function trace_request(host, label, trig, trig_ts) {
 		}
 		let j = trace_judge(hops);
 		C.emit(j.first_bad ? 'warn' : 'info', 'wan', label, 'trace',
-			{ host, tool, trig, hops, ...j, dur: now() - t0, after: (trig_ts != null) ? t0 - trig_ts : null }, t0);
+			{ host, tool, trig, hops, ...j, dur: now() - t0, after: ago }, t0);
 	});
 	if (!p) return;
 	trace.proc = p;

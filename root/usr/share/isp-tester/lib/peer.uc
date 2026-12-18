@@ -254,8 +254,30 @@ function peer_mark(e, why) {
 	if (p) p.expl_until = now() + (C.cfg.warn_window ?? 900) + 60;
 }
 
+/*
+ * This router (the main one) restarted: the second router behind it lost its
+ * uplink, the stream, and after the start the channel stayed away for a few
+ * minutes more (the bridge's multicast table starts empty; the channel is
+ * sent again only when the decoder reports, at the next query). Its freezes
+ * then were "the operator stopped sending: undetermined" and its uplink
+ * "link DOWN" (err) - the main router's restart, not a fault.
+ */
+const REBOOT_EXPLAIN = { stream_stall: true, stream_lost: true, link_down: true, link_flap: true, link_up: true };
+
+function reboot_explain(e) {
+	if (!REBOOT_EXPLAIN[e.type] || e.d?.main || !C.own_restart) return false;
+	/* (a port of the second router: only what went with its link towards here
+	 * cannot be told apart from its other ports; every port event of it in
+	 * that time is taken - its decoder's port does not go down with us) */
+	if (e.area != 'iptv' && !(e.area == 'ports' || e.area == 'wan')) return false;
+	if (!C.own_restart(peer_stop_ts(e))) return false;
+	peer_mark(e, 'reboot');
+	return true;
+}
+
 /* an event just received: explained by what this router logged already? */
 function peer_explain(e) {
+	if (reboot_explain(e)) return true;
 	if (!PEER_EXPLAIN[e.type] || e.area != 'iptv' || e.d?.main || !C.events) return false;
 	let ts = peer_stop_ts(e), evs = C.events();
 	for (let i = length(evs) - 1; i >= 0; i--) {
@@ -281,6 +303,36 @@ function peer_local(e) {
 		if (why) { peer_mark(x, why); n++; }
 	}
 	if (n) C.save_events();
+}
+
+/*
+ * The second router restarted: this router's port towards it went down and
+ * up again ("lan2: link DOWN", err) and it stopped reporting (peer_lost).
+ * Known once it reports again with its router_reboot (its boot time and its
+ * last sign of life before it): those entries of this router are marked as
+ * its restart (d.peer, info). The port is the one whose link went down after
+ * its last sign of life and came back after its boot.
+ */
+function peer_reboot_mark(name, r) {
+	if (!C.events || type(r?.d?.last) != 'int') return 0;
+	let boot = r.ts, from = r.d.last - 30, to = boot + (C.STARTUP_MAX ?? 300);
+	let evs = C.events(), dn = {}, down = {}, n = 0;
+	for (let x in evs) {
+		if (x.host || x.ts < from || x.ts > to) continue;
+		if (x.type == 'link_down' && x.ts <= boot + 30) dn[x.src] = true;
+		else if (x.type == 'link_up' && x.ts >= boot - 5 && dn[x.src]) down[x.src] = true;
+	}
+	for (let x in evs) {
+		if (x.host || x.ts < from || x.ts > to) continue;
+		let port = (x.type == 'link_down' || x.type == 'link_up' || x.type == 'link_flap') && down[x.src];
+		let lost = (x.type == 'peer_lost' || x.type == 'peer_back') && x.src == name;
+		if (!port && !lost) continue;
+		if (x.lvl != 'info') x.lvl = 'info';
+		x.d = { ...x.d, peer: name };
+		n++;
+	}
+	if (n) C.save_events();
+	return n;
 }
 
 function peer_ingest(o, addr) {
@@ -322,7 +374,12 @@ function peer_ingest(o, addr) {
 		if (!e || peer_dup(e)) continue;
 		/* a freeze there that this router cannot explain: its status counts again */
 		if (!peer_explain(e) && e.type == 'stream_stall' && e.lvl == 'err') p.expl_until = null;
+		/* turned into this router's time while its own clock is not set yet:
+		 * moved with its own entries when the clock is set (clock.uc) - they
+		 * kept the old time, minutes or hours before the second router's own */
+		if (C.untrusted && C.untrusted()) e._fix = [ 'ts' ];
 		C.store_event(e);
+		if (e.type == 'router_reboot') peer_reboot_mark(name, e);
 		added++;
 	}
 	if (added) C.save_events();
@@ -455,4 +512,4 @@ function peer_shift(by) {
 	peer_saved.ts = 0;
 }
 
-export { peer_shift, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out };
+export { peer_ingest, peer_reboot_mark, reboot_explain, peer_explain, peer, peer_shift, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out };

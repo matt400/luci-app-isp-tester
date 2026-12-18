@@ -3400,3 +3400,12 @@ msgstr ""
 
 msgid "%d× the router stopped passing a channel to one port (%s) while the channel kept arriving and another port got it – IGMP snooping on the router, typically report suppression between two decoders (see the suggestion). Not the ISP."
 msgstr ""
+
+msgid "router %s was restarting – not a fault"
+msgstr ""
+
+msgid "restarted %d× right after (%s)"
+msgstr ""
+
+msgid "the main router was restarting – not an outage"
+msgstr ""

@@ -3403,3 +3403,12 @@ msgstr "zobacz Ustawienia"
 
 msgid "%d× the router stopped passing a channel to one port (%s) while the channel kept arriving and another port got it – IGMP snooping on the router, typically report suppression between two decoders (see the suggestion). Not the ISP."
 msgstr "%d× router przestał podawać kanał na jeden port (%s), choć kanał dalej przychodził i dostawał go inny port – IGMP snooping na routerze, zwykle report suppression między dwoma dekoderami (zobacz sugestię). Nie operator."
+
+msgid "router %s was restarting – not a fault"
+msgstr "router %s się restartował – nie awaria"
+
+msgid "restarted %d× right after (%s)"
+msgstr "uruchomiony ponownie %d× zaraz potem (%s)"
+
+msgid "the main router was restarting – not an outage"
+msgstr "router główny się restartował – nie awaria"

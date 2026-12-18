@@ -430,10 +430,29 @@ function querierName(who, addr, port) {
 	}
 }
 
+/* logged while the router was starting (collector: su) - not a fault. (The
+ * d.boot of router_reboot is its boot time, not this mark) */
+function startEv(e) {
+	return !!(e && e.d && e.d.boot === 1 && e.type !== 'router_reboot');
+}
+
+/* the text of an event, with what is known about its cause */
 function eventText(e) {
+	var d = e.d || {}, t = eventText0(e);
+	/* (the link events say it in their own text) */
+	if (startEv(e) && [ 'link_down', 'link_up', 'link_flap' ].indexOf(e.type) < 0) t += ' · ' + _('router start');
+	if (d.peer) t += ' · ' + _('router %s was restarting – not a fault').format(d.peer);
+	/* (the stream events say it in their own text) */
+	if (d.main === 'reboot' && e.type !== 'stream_stall' && e.type !== 'stream_lost') t += mainNote(d.main);
+	return t;
+}
+
+function eventText0(e) {
 	var d = e.d || {};
 	switch (e.type) {
-	case 'monitor_start':   return _('Monitoring started (every %d s)').format(d.interval);
+	case 'monitor_start':   return _('Monitoring started (every %d s)').format(d.interval) +
+		/* the collector was restarted right after: one entry, not two */
+		(d.restarts ? ' · ' + _('restarted %d× right after (%s)').format(d.restarts, gapWhy(d.restart_why)) : '');
 	case 'cleared':         return _('Logs cleared');
 	case 'dev_missing':     return _('Device %s disappeared').format(d.dev);
 	case 'dev_present':     return _('Device %s is back').format(d.dev);
@@ -482,7 +501,7 @@ function eventText(e) {
 	case 'stream_stall':    return (d.zap
 		? _('IPTV: the new channel did not start after a channel change (was %s)').format(fmtRate(d.avg))
 		: _('IPTV STREAM STOPPED (was %s)').format(fmtRate(d.avg))) + chNote(d.ch) +
-		(d.zap && d.to_ch ? ' · ' + _('switched to %s').format(d.to_ch) : '') + uplinkNote(d.up) + mainNote(d.main) +
+		(d.zap && d.to_ch ? ' · ' + _('switched to %s').format(d.to_ch) : '') + (d.main ? '' : uplinkNote(d.up)) + mainNote(d.main) +
 		/* the ISP had heard nothing about this channel for longer than it keeps one */
 		(!d.zap && d.limit && d.rep_ago != null && d.rep_ago > d.limit
 			? ' · ' + (d.no_rep ? _('no IGMP report for it went to the ISP in %s') : _('the last IGMP report for it went to the ISP %s before')).format(fmtDur(d.rep_ago))
@@ -699,7 +718,7 @@ function bloatText(b) {
 /* the result of a traceroute/mtr snapshot, in one line */
 function traceText(e) {
 	var d = e.d || {}, tool = d.tool === 'mtr' ? 'mtr' : 'traceroute';
-	var head = _('Path snapshot (%s) to %s').format(tool, d.host) + (d.after != null && d.after > 2 ? ' ' + _('(%s after the loss started)').format(fmtDur(d.after)) : '') + ': ';
+	var head = _('Path snapshot (%s) to %s').format(tool, d.host) + (d.after != null && d.after > 2 && d.after <= 3600 ? ' ' + _('(%s after the loss started)').format(fmtDur(d.after)) : '') + ': ';
 	if (d.err || !(d.hops || []).length) return head + _('no result') + (d.err ? ' (' + d.err + ')' : '');
 	if (!d.first_bad) return head + _('no loss to the destination any more – the loss was over, or only ICMP replies of a router on the way were slow');
 	return head + (d.first_bad === 1
@@ -736,6 +755,7 @@ function chNote(ch) {
 function mainNote(why) {
 	return why === 'off' ? ' · ' + _('the main router saw the decoder switch off at that moment – not an outage')
 		: why === 'svc' ? ' · ' + _('during a standby data fetch of the decoders (seen by the main router) – not an outage')
+		: why === 'reboot' ? ' · ' + _('the main router was restarting – not an outage')
 		: '';
 }
 
@@ -2349,7 +2369,7 @@ return view.extend({
 		var sum = function(startType, endTypes) {
 			var n = 0, total = 0, longest = 0;
 			ownAll.forEach(function(e, i) {
-				if (e.type !== startType || e.m) return;
+				if (e.type !== startType || e.m || startEv(e)) return;
 				if (startType === 'stream_stall' && byDecoder(e)) return;
 				var d = null;
 				for (var j = i + 1; j < ownAll.length; j++)

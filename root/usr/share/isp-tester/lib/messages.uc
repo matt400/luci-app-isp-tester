@@ -248,6 +248,13 @@ function event_msg(e, lang) {
 	let s = event_text(e, lang), d = e.d ?? {};
 	/* the channel(s) being watched, when known */
 	if (e.area == 'iptv' && d.ch && e.type != 'ts_errors') s += ` [${d.ch}]`;
+	/* logged while the router was starting, or explained by a restart */
+	if (d.boot === 1 && e.type != 'router_reboot' && e.type != 'link_down')
+		s += (lang == 'pl') ? ' (start routera)' : ' (router start)';
+	if (d.main == 'reboot')
+		s += (lang == 'pl') ? ' (router główny się restartował - nie awaria)' : ' (the main router was restarting - not an outage)';
+	if (d.peer)
+		s += (lang == 'pl') ? ` (router ${d.peer} się restartował - nie awaria)` : ` (router ${d.peer} was restarting - not a fault)`;
 	/* received from the second router */
 	if (e.host) s = `[${e.host}] ${s}`;
 	return s;
