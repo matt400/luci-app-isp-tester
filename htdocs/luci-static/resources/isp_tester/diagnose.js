@@ -729,7 +729,7 @@ return baseclass.extend({
 		case 'no_querier':      return _('IGMP snooping is on but the querier is off on %s – streams can time out on the switch.').format(a.bridge);
 		case 'stream_dip':      return _('IPTV bitrate dropped sharply %d× – unstable stream from the ISP.').format(f.n);
 		case 'stall_remote_only': return _('%d of %d IPTV freezes seen by %s did not happen here – the stream is lost between the routers (cable, the second router, its Wi-Fi or switch), not at the ISP.').format(f.n, a.total, a.hosts);
-		case 'port_stall':      return _('%d× the router stopped passing a channel to one port (%s) while the channel kept arriving and another port got it – IGMP snooping on the router, typically report suppression between two decoders: see Port isolation. Not the ISP.').format(f.n, a.ports);
+		case 'port_stall':      return _('%d× the router stopped passing a channel to one port (%s) while the channel kept arriving and another port got it – IGMP snooping on the router, typically report suppression between two decoders (see the suggestion). Not the ISP.').format(f.n, a.ports);
 		case 'peer_lost':       return _('Router %s stopped reporting %d× – switched off, rebooted or the cable between the routers.').format(a.hosts, f.n);
 		case 'ts_errors':       return _('Lost packets were counted in the IPTV stream (%d×) – the picture glitches come with the stream itself: ISP IPTV/multicast side, not your home network.').format(f.n);
 		case 'port_speed':      return _('Link renegotiated to a lower speed (%s, %d×) – damaged cable or connector (e.g. only 2 pairs working).').format(a.devs, f.n);

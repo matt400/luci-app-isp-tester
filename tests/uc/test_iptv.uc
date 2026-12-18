@@ -4,7 +4,7 @@
 
 import { eq, ok, done } from './t.uc';
 import { round } from '../../root/usr/share/isp-tester/lib/common.uc';
-import { iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_ports, sup_uplink, sup_out, pw, port_watch, vl, dec } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, vl, dec } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
 let log = [], evs = [];
 const CFG = { interval: 10, iptv: { dhcp: true, dec_labels: {}, channels: {}, min_kbps: 500, stall_after: 2, idle_after: 60,
@@ -430,32 +430,28 @@ for (let i = 1; i <= 30; i++) { mdb(ONLY1); flows(CH, 11000); mem.hosts = null; 
 eq('no membership data: no port event', log, []);
 CFG.iptv.vlan = null;
 
-/* ---- report suppression: two ports on one channel without isolation */
+/* ---- report suppression is told by what happens, not by two ports on one
+ * channel (no fault by itself): a foreign report on a second router's uplink
+ * is an event (the main router gets it like every event) */
 ports_reset();
-sup.ports = null; sup.up = null; sup.chk = 0;
-let isol = {};
-sup.iso = (p) => isol[p] ? '1' : '0';
-sup_ports(PT, { [CH]: [ P1 ] });
-eq('suppression: one port alone is fine', sup_out(PT), null);
-sup.chk = 0;
-sup_ports(PT, { [CH]: [ P1, P2 ] });
-eq('suppression: two open ports on one channel', sup_out(PT)?.ports?.ports, [ P1, P2 ]);
-isol = { [P1]: true }; sup.chk = 0;
-sup_ports(PT + 20, { [CH]: [ P1, P2 ] });
-eq('suppression: one isolated port is not enough', sup_out(PT + 20)?.ports?.open, [ P2 ]);
-isol = { [P1]: true, [P2]: true }; sup.chk = 0;
-sup_ports(PT + 40, { [CH]: [ P1, P2 ] });
-eq('suppression: both isolated, the hint goes', sup_out(PT + 40), null);
-/* a foreign report on the uplink: only on a second router */
+sup.up = null; sup.last = {};
 CFG.peer = { role: 'receive' };
 sup_uplink([ { grp: CH, frep_age: 5 } ], PT);
-eq('suppression: a report from the ISP side of the main router is no sign', sup_out(PT), null);
+eq('suppression: a report from the ISP side of the main router is no sign', log, []);
 CFG.peer = { role: 'send' };
 sup_uplink([ { grp: CH, frep_age: -1 } ], PT);
-eq('suppression: no incoming report', sup_out(PT), null);
+eq('suppression: no incoming report', log, []);
 sup_uplink([ { grp: CH, frep_age: 5 } ], PT);
-eq('suppression: a report on the second router uplink', sup_out(PT)?.up?.grp, CH);
-CFG.peer = null; CFG.iptv.vlan = null; sup.ports = null; sup.up = null;
+eq('suppression: a report on the second router uplink is logged', log, [ 'igmp_foreign' ]);
+eq('suppression: with its channel and when it came', [ evs[0]?.d.grp, evs[0]?.ts, evs[0]?.lvl ], [ CH, PT - 5, 'info' ]);
+sup_uplink([ { grp: CH, frep_age: 2 } ], PT + 60);
+eq('suppression: not again for every report', length(log), 1);
+sup_uplink([ { grp: CH, frep_age: 2 } ], PT + 1900);
+eq('suppression: again after half an hour', length(log), 2);
+chn_kinds({ groups: [ { grp: CH2, av: 'none' } ] });
+sup_uplink([ { grp: CH2, frep_age: 2 } ], PT + 1900);
+eq('suppression: not for a data group', length(log), 2);
+CFG.peer = null; CFG.iptv.vlan = null; sup.up = null; sup.last = {};
 
 /* ---- "the operator stopped sending" only when the channel is gone on the uplink */
 reset();

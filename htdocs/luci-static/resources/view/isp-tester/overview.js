@@ -73,6 +73,13 @@ var callMaint = rpc.declare({
 	expect: { '': {} }
 });
 
+var callHintClose = rpc.declare({
+	object: 'luci.isp_tester',
+	method: 'hint_close',
+	params: [ 'hint' ],
+	expect: { '': {} }
+});
+
 var callSetEnabled = rpc.declare({
 	object: 'luci.isp_tester',
 	method: 'set_enabled',
@@ -83,6 +90,9 @@ var callSetEnabled = rpc.declare({
 var CSS = [
 	'.ispt-banner{display:flex;align-items:center;gap:1em;padding:1em 1.2em;border-radius:8px;margin-bottom:1em;border:1px solid rgba(128,128,128,.25)}',
 	'.ispt-banner .big{font-size:1.5em;font-weight:bold}',
+	'.ispt-hint{flex-basis:100%;border:1px solid rgba(59,111,192,.45);background:rgba(59,111,192,.07);border-radius:6px;padding:.6em .9em;margin-top:.4em}',
+	'.ispt-hint p{margin:.4em 0}',
+	'.ispt-hint-head{display:flex;align-items:center;gap:.6em;flex-wrap:wrap}',
 	'.ispt-banner .sub{opacity:.8;margin-top:.2em}',
 	'.ispt-banner .meta{margin-left:auto;text-align:right;font-size:.9em;opacity:.8}',
 	'.ispt-bg-ok{background:rgba(46,157,79,.12);border-color:rgba(46,157,79,.5)}',
@@ -497,6 +507,7 @@ function eventText(e) {
 		: _('IPTV stream did not come back within %s (decoder off or outage)').format(fmtDur(d.dur))) + chNote(d.ch) + mainNote(d.main);
 	case 'stream_dip':      return _('IPTV bitrate dropped to %s (usual %s)').format(fmtRate(d.kbps), fmtRate(d.avg)) + chNote(d.ch);
 	case 'port_stall':      return _('The router stopped passing the channel to %s (%s) – it still arrives from the uplink and goes to %s').format(d.port, d.ch || d.grp || '?', (d.others || []).join(', '));
+	case 'igmp_foreign':    return _('Another decoder\'s IGMP report for %s came in on the uplink (%s) – a decoder behind this router may keep its own report back and lose the channel').format(d.ch || d.grp || '?', d.port || '?');
 	case 'port_resume':     return _('The router passes the channel to %s again after %s (%s)').format(d.port, fmtDur(d.dur), d.ch || d.grp || '?');
 	case 'ts_errors':       return _('%s: ~%d IPTV packets lost in %s (%d gaps) – possible picture glitch').format(
 			d.ch ? '%s (%s)'.format(d.ch, d.grp) : (d.grp || '?'), d.lost, fmtDur(d.win), d.cc + (d.tei || 0)) +
@@ -813,17 +824,32 @@ function watching(t) {
 		n.src === 'manual' ? ' · ' + _('name set by hand') : (n.provider ? ' · ' + n.provider : '') ];
 }
 
-/* IGMPv2 report suppression: the cause and what helps. Advice only - nothing is changed. */
-function suppressNote(s) {
-	if (!s) return '';
-	var lines = [];
-	if (s.ports)
-		lines.push(_('Channel %s goes to several ports (%s) and %s is not isolated. IGMPv2 decoders that hear each other\'s reports stop sending their own, and the router then cuts the channel on the silent decoder\'s port. The switch passes these reports in hardware, so the router may never see them.').format(s.ports.ch || s.ports.grp, s.ports.ports.join(', '), s.ports.open.join(', ')));
-	if (s.up)
-		lines.push(_('Another decoder\'s IGMP report for %s came in on the uplink of this router (%s). A decoder behind this router can keep its own report back because of it, and lose the channel.').format(s.up.ch || s.up.grp, fmtWhen(s.up.ts)));
-	lines.push(_('Suggested: enable Port isolation on the ports with decoders (on the main router, including the port towards the second router). Warning: isolated ports cannot see each other at all – no file sharing, casting or printing between devices on them. Nothing is changed automatically.'));
-	return E('div', { 'class': 'ispt-muted ispt-suppress', 'style': 'font-size:.85em;margin:.4em 0' },
-		lines.map(function(l, i) { return E('div', { 'class': i < lines.length - 1 ? 'ispt-warn-text' : '', 'style': 'margin-top:.3em' }, l); }));
+/*
+ * IGMPv2 report suppression, seen by what happened: a port of this router
+ * lost a channel that still arrived and that another port kept (port_stall),
+ * or another decoder's report came in on the second router's uplink
+ * (igmp_foreign). A suggestion with its fix, not a warning; closed by the
+ * user, it comes back only when it happens again after that.
+ * events: the timeline, w: the window, st: the state, closed: when it was
+ * closed (s, 0 = never). null = nothing to suggest.
+ */
+function suppressHint(events, w, st, closed) {
+	var fx = st && st.iptv && st.iptv.igmpfix;
+	if (fx && fx.active) return null;
+	var occ = events.filter(function(e) {
+		return (e.type === 'port_stall' || e.type === 'igmp_foreign') && !e.m && e.ts >= w.from && e.ts <= w.to;
+	});
+	if (!occ.length) return null;
+	var last = occ.reduce(function(a, e) { return e.ts > a.ts ? e : a; });
+	if (closed && last.ts <= closed) return null;
+	var ports = [], chs = [];
+	occ.forEach(function(e) {
+		var p = e.type === 'port_stall' ? (e.host ? e.host + ':' : '') + e.d.port : null;
+		if (p && ports.indexOf(p) < 0) ports.push(p);
+		var c = e.d.ch || e.d.grp;
+		if (c && chs.indexOf(c) < 0) chs.push(c);
+	});
+	return { last: last.ts, n: occ.length, ports: ports, chs: chs, foreign: occ.some(function(e) { return e.type === 'igmp_foreign'; }) };
 }
 
 /* whether the channel stopped arriving from the ISP (older events: nothing) */
@@ -1283,8 +1309,46 @@ return view.extend({
 		return E('div', { 'class': 'ispt-diag' }, [
 			head,
 			items.length ? E('ul', { 'class': 'list' }, items) : '',
+			this.renderSuggestions(st, w),
 			E('div', { 'class': 'ispt-muted', 'style': 'flex-basis:100%;font-size:.8em' },
 				_('Heuristic based on what happened at the same time; treat it as a hint, not proof. The timeline below is the evidence.'))
+		]);
+	},
+
+	/* suggestions with their fix (not warnings): shown under the probable
+	 * causes until closed; back only when it happens again after that */
+	renderSuggestions: function(st, w) {
+		var self = this, hints = (this.last && this.last[0] && this.last[0].hints) || {};
+		var h = suppressHint(this.events(), w, st, hints.suppress || 0);
+		if (!h) return '';
+		var fx = st.iptv && st.iptv.igmpfix;
+		var what = [];
+		if (h.ports.length)
+			what.push(_('%d× a port lost a channel that still arrived and that another port kept (%s; %s).').format(h.n, h.ports.join(', '), h.chs.join(', ')));
+		if (h.foreign)
+			what.push(_('Another decoder\'s IGMP report came in on the second router\'s uplink: the decoder behind it may keep its own report back.'));
+		var close = function() {
+			return callHintClose('suppress').then(function(r) {
+				if (self.last && self.last[0]) self.last[0].hints = (r && r.hints) || Object.assign({}, hints, { suppress: Math.floor(rnow()) });
+				self.redraw();
+			}).catch(function(e) {
+				ui.addNotification(null, E('p', _('Could not save: %s').format(e.message)), 'error');
+			});
+		};
+		return E('div', { 'class': 'ispt-hint' }, [
+			E('div', { 'class': 'ispt-hint-head' }, [
+				E('strong', {}, _('Suggestion: IGMPv2 report suppression between decoders')),
+				E('span', { 'class': 'ispt-muted', 'style': 'margin-left:auto;font-size:.85em', 'title': fmtTime(h.last) }, _('last %s').format(fmtWhen(h.last))),
+				E('button', { 'class': 'cbi-button', 'click': ui.createHandlerFn(this, close),
+					'title': _('Hidden until it happens again') }, _('Close'))
+			]),
+			E('p', {}, _('Decoders that speak IGMPv2 and watch the same channel hear each other\'s reports and stop sending their own. The router then sees no report from the silent decoder\'s port and stops the channel there: that decoder freezes while the other one plays. The switch chip may pass these reports between the ports by itself, so the router does not always see them.')),
+			what.length ? E('p', {}, what.join(' ')) : '',
+			E('p', {}, [ E('strong', {}, _('Fix:')), ' ',
+				_('Settings → IPTV → Report suppression → “Do not forward IGMP reports between the decoder ports”, with the ports of the decoders (on the main router also the port towards the second router; never the port towards the ISP). The reports then go only to the ISP, every decoder keeps reporting, and all other traffic between the ports still passes.'),
+				fx && fx.enabled && !fx.active ? E('span', { 'class': 'ispt-warn-text' }, ' ' + _('It is switched on but not in effect – see Settings.')) : '' ]),
+			E('p', { 'class': 'ispt-muted', 'style': 'font-size:.9em' },
+				_('Port isolation solves it too, but it cuts the ports off from each other completely (e.g. a PC from the second router, casting, file sharing).'))
 		]);
 	},
 
@@ -1825,6 +1889,13 @@ return view.extend({
 						E('span', { 'class': 'ispt-stat' + (a.miss ? ' bad ispt-warn-text' : '') }, [ _('none'), E('b', {}, num(a.miss)) ]) ]) ],
 					[ a.lat_ms != null && (a.ok + a.late) ? _('last after %s, longest %s').format(num(a.lat_ms / 1000, 1) + ' s', num(a.lat_max_ms / 1000, 1) + ' s') : '' ]));
 		}
+		/* Settings -> IPTV -> Report suppression: how many reports the filter kept back */
+		var fx = t.igmpfix;
+		if (fx)
+			igmp.push(kk(_('Reports not forwarded between decoder ports'), _('IGMP reports dropped on their way out of these ports, so every decoder keeps sending its own (Settings → IPTV → Report suppression). Counted since the filter was set.')),
+				fx.active ? vv([ dot('ok'), _('%s dropped').format(num(fx.drops || 0)) ],
+					[ (fx.ports || []).join(', '), fx.last ? _('last %s').format(fmtWhen(fx.last)) : '' ])
+				: vv([ dot('warn'), _('switched on, not in effect') ], [ fx.err ? _('see Settings') : '' ]));
 		if (t.bridge && t.bridge.membership_interval)
 			igmp.push(kk(_('Membership timeout'), _('Settings of this router\'s bridge, not what the operator sends.')), E('span', {}, _('%d s').format(t.bridge.membership_interval)),
 				kk(_('Query interval'), _('Settings of this router\'s bridge, not what the operator sends.')), E('span', {}, _('%d s').format(t.bridge.query_interval || 0)));
@@ -1848,7 +1919,6 @@ return view.extend({
 		return E('div', { 'class': 'ispt-card l-' + lvl(t.level) }, [
 			E('h3', {}, [ _('IPTV'), chip(t.level) ]),
 			this.reasons(t.reasons),
-			suppressNote(t.suppress),
 			kpis,
 			this.details('iptv', head, [
 				[ _('Where it is measured'), where ], [ _('Picture quality'), kv ], [ _('Decoders'), decs ], [ _('DHCP of the decoders'), dhcp ],

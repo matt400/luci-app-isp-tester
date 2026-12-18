@@ -2012,7 +2012,6 @@ msgstr ""
 msgid "no default route"
 msgstr ""
 
-
 msgid "Add an IPv6 host (e.g. 2606:4700:4700::1111) to the collectd Ping plugin"
 msgstr ""
 
@@ -3273,18 +3272,6 @@ msgstr ""
 msgid "The router passes the channel to %s again after %s (%s)"
 msgstr ""
 
-msgid "%d× the router stopped passing a channel to one port (%s) while the channel kept arriving and another port got it – IGMP snooping on the router, typically report suppression between two decoders: see Port isolation. Not the ISP."
-msgstr ""
-
-msgid "Channel %s goes to several ports (%s) and %s is not isolated. IGMPv2 decoders that hear each other's reports stop sending their own, and the router then cuts the channel on the silent decoder's port. The switch passes these reports in hardware, so the router may never see them."
-msgstr ""
-
-msgid "Another decoder's IGMP report for %s came in on the uplink of this router (%s). A decoder behind this router can keep its own report back because of it, and lose the channel."
-msgstr ""
-
-msgid "Suggested: enable Port isolation on the ports with decoders (on the main router, including the port towards the second router). Warning: isolated ports cannot see each other at all – no file sharing, casting or printing between devices on them. Nothing is changed automatically."
-msgstr ""
-
 msgid "the ISP stopped sending (the channel was gone on the uplink)"
 msgstr ""
 
@@ -3304,4 +3291,112 @@ msgid "bitrate: no data"
 msgstr ""
 
 msgid "The switch chip forwards this port's traffic by itself, so the router's counters do not see it: the bitrate cannot be measured."
+msgstr ""
+
+msgid "no decoder port chosen"
+msgstr ""
+
+msgid "the nft command is missing (package nftables)"
+msgstr ""
+
+msgid "nftables has no bridge support: install kmod-nft-bridge (opkg install kmod-nft-bridge, or apk add kmod-nft-bridge)"
+msgstr ""
+
+msgid "a script of the same name that ISP Tester did not write is in the way: /etc/hotplug.d/iface/98-iptv-igmpfix"
+msgstr ""
+
+msgid "the script did not work when it was run (see the system log, tag iptv-igmpfix)"
+msgstr ""
+
+msgid "it is set at the next start of the monitor (Save & Apply)"
+msgstr ""
+
+msgid "Report suppression"
+msgstr ""
+
+msgid "Decoders that speak IGMPv2 and watch the same channel hear each other's reports and stop sending their own; the router then stops the channel on the silent decoder's port and that decoder freezes. The overview suggests this when it happens."
+msgstr ""
+
+msgid "In effect on %s; reports dropped so far: %d"
+msgstr ""
+
+msgid "Switched on, but not in effect: %s"
+msgstr ""
+
+msgid "Switched off; the filter is still set (it goes at the next start of the monitor)."
+msgstr ""
+
+msgid "Left out (the port towards the ISP): %s"
+msgstr ""
+
+msgid "Do not forward IGMP reports between the decoder ports"
+msgstr ""
+
+msgid "The decoders' IGMPv1/v2 reports are not passed out of the ports below, so no decoder hears another one's report: each keeps reporting and its port keeps the channel. The reports still go to the ISP, and all other traffic between the ports passes. Port isolation solves the same problem, but it cuts the ports off from each other completely (e.g. a PC from the second router)."
+msgstr ""
+
+msgid "Written into the system script <code>/etc/hotplug.d/iface/98-iptv-igmpfix</code> (nftables table <code>bridge igmpfix</code>, needs <code>kmod-nft-bridge</code>), listed in <code>/etc/sysupgrade.conf</code>; switched off, the table, the script and that line are removed. Reports the switch chip passes from port to port by itself never reach the router and cannot be stopped this way: the counter on the overview shows whether reports are caught."
+msgstr ""
+
+msgid "Decoder ports"
+msgstr ""
+
+msgid "The ports with decoders behind them; on the main router also the port towards the second router. Never the port towards the ISP: the reports must go there."
+msgstr ""
+
+msgid "%s is the port towards the ISP: the reports must go there"
+msgstr ""
+
+msgid "Another decoder's IGMP report for %s came in on the uplink (%s) – a decoder behind this router may keep its own report back and lose the channel"
+msgstr ""
+
+msgid "%d× a port lost a channel that still arrived and that another port kept (%s; %s)."
+msgstr ""
+
+msgid "Another decoder's IGMP report came in on the second router's uplink: the decoder behind it may keep its own report back."
+msgstr ""
+
+msgid "Could not save: %s"
+msgstr ""
+
+msgid "Suggestion: IGMPv2 report suppression between decoders"
+msgstr ""
+
+msgid "Hidden until it happens again"
+msgstr ""
+
+msgid "Close"
+msgstr ""
+
+msgid "Decoders that speak IGMPv2 and watch the same channel hear each other's reports and stop sending their own. The router then sees no report from the silent decoder's port and stops the channel there: that decoder freezes while the other one plays. The switch chip may pass these reports between the ports by itself, so the router does not always see them."
+msgstr ""
+
+msgid "Fix:"
+msgstr ""
+
+msgid "Settings → IPTV → Report suppression → “Do not forward IGMP reports between the decoder ports”, with the ports of the decoders (on the main router also the port towards the second router; never the port towards the ISP). The reports then go only to the ISP, every decoder keeps reporting, and all other traffic between the ports still passes."
+msgstr ""
+
+msgid "It is switched on but not in effect – see Settings."
+msgstr ""
+
+msgid "Port isolation solves it too, but it cuts the ports off from each other completely (e.g. a PC from the second router, casting, file sharing)."
+msgstr ""
+
+msgid "Reports not forwarded between decoder ports"
+msgstr ""
+
+msgid "IGMP reports dropped on their way out of these ports, so every decoder keeps sending its own (Settings → IPTV → Report suppression). Counted since the filter was set."
+msgstr ""
+
+msgid "%s dropped"
+msgstr ""
+
+msgid "switched on, not in effect"
+msgstr ""
+
+msgid "see Settings"
+msgstr ""
+
+msgid "%d× the router stopped passing a channel to one port (%s) while the channel kept arriving and another port got it – IGMP snooping on the router, typically report suppression between two decoders (see the suggestion). Not the ISP."
 msgstr ""

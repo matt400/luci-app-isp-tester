@@ -16,7 +16,7 @@
 		"write": {
 			"ubus": {
 				"luci.isp_tester": [ "clear", "set_enabled", "mark", "test_notify", "channels_forget", "maint",
-					"push_pubkey", "push_test", "push_now", "vlan_scan" ]
+					"push_pubkey", "push_test", "push_now", "vlan_scan", "hint_close" ]
 			},
 			"uci": [ "isp_tester" ]
 		}

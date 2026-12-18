@@ -1440,43 +1440,30 @@ function igmpq_out() {
 /*
  * IGMPv1/v2 report suppression: a decoder that hears another one's report for
  * its channel keeps its own to itself, and a snooping bridge then drops the
- * channel on its port. Two signs, both only shown (nothing is changed here):
- *   - ports: one channel on two home ports of which at least one is not
- *     isolated. From the config and the MDB: traffic between two ports of a
- *     hardware switch does not pass the CPU, so the report itself may never
- *     be seen here;
- *   - uplink: on a second router, somebody else's report for a channel
- *     playing here comes in on its uplink.
+ * channel on its port. Told by what happens, not by the setup (two ports on
+ * one channel is no fault by itself):
+ *   - on the main router: a port loses a channel that still arrives and that
+ *     another port keeps (port_stall, see port_watch);
+ *   - on a second router: somebody else's report for a channel playing here
+ *     comes in on its uplink (igmp_foreign, below; sent to the main router
+ *     like every event).
+ * The overview turns both into a suggestion (the igmpfix option), not a
+ * warning. Nothing is changed here.
  */
-const SUP_KEEP = 86400;
-let sup = { ports: null, up: null, chk: 0, iso: (p) => rd(p, 'brport/isolated') };
-
-function sup_ports(t, holders) {
-	if (t - sup.chk < 10 && sup.chk <= t) return;
-	sup.chk = t;
-	for (let g, ps in holders) {
-		if (length(ps) < 2 || is_data(g) || (!is_av(g) && chn_name(g) == null)) continue;
-		let open = filter(ps, (p) => sup.iso(p) != '1');
-		if (length(open)) {
-			sup.ports = { ts: t, grp: g, ch: chn_label(g), ports: sort(slice(ps)), open: sort(open) };
-			return;
-		}
-		/* seen again with every port isolated: the advice was followed */
-		sup.ports = null;
-	}
-}
+const SUP_EVERY = 1800;     /* s: one igmp_foreign per channel at most this often */
+let sup = { up: null, last: {} };
 
 function sup_uplink(groups, t) {
 	if (C.cfg.peer?.role != 'send') return;
-	for (let g in groups)
-		if (valid_group(g?.grp) && (g.frep_age ?? -1) >= 0 && g.frep_age < 60 && !is_data(g.grp))
-			sup.up = { ts: int(t - g.frep_age), grp: g.grp, ch: chn_label(g.grp) };
-}
-
-function sup_out(t) {
-	let live = (x) => (x && t - x.ts < SUP_KEEP) ? x : null;
-	let o = { ports: live(sup.ports), up: live(sup.up) };
-	return (o.ports || o.up) ? o : null;
+	for (let g in groups) {
+		if (!valid_group(g?.grp) || !((g.frep_age ?? -1) >= 0) || g.frep_age >= 60 || is_data(g.grp)) continue;
+		let ts = int(t - g.frep_age);
+		sup.up = { ts, grp: g.grp, ch: chn_label(g.grp) };
+		let last = sup.last[g.grp];
+		if (last != null && ts - last < SUP_EVERY && ts >= last) continue;
+		sup.last[g.grp] = ts;
+		C.emit('info', 'iptv', 'igmp', 'igmp_foreign', { grp: g.grp, ch: chn_label(g.grp), port: vl.upstream }, ts);
+	}
 }
 
 /*
@@ -1555,7 +1542,6 @@ function iptv_out(devres) {
 		min: iptv.tick?.min, stall_s: iptv.tick?.stall_s
 	};
 	if (C.cfg.iptv.quality) o.quality = tsq_out();
-	o.suppress = sup_out(now());
 
 	if (C.cfg.iptv.vlan) {
 		o.vlan = { id: C.cfg.iptv.vlan, bridge: vl.bridge, upstream: vl.upstream, ports: vl.ports, error: vl.error };
@@ -2318,7 +2304,6 @@ function port_watch(t) {
 				pw.cand[`${p}|${g}`] = { port: p, grp: g, t0: t, flagged: false };
 	pw.prev = cur;
 	pw.first = first;
-	sup_ports(t, holders);
 
 	for (let k in keys(pw.cand)) {
 		let c = pw.cand[k], others = sort(filter(holders[c.grp] ?? [], (p) => p != c.port));
@@ -2876,7 +2861,8 @@ function iptv_shift(by) {
 	mv(dec_other, [ 't' ]);
 	for (let k, c in pw.cand) c.t0 += by;
 	for (let g, x in (tsq.first ?? {})) { x.from += by; x.last += by; }
-	for (let x in [ sup.ports, sup.up ]) if (x) x.ts += by;
+	if (sup.up) sup.up.ts += by;
+	for (let g, ts in sup.last) sup.last[g] = ts + by;
 	for (let k, ts in pw.first) if (ts > 0) pw.first[k] = ts + by;
 	for (let mac, ts in dec_other.seen) dec_other.seen[mac] = ts + by;
 	/* the operator's queries: a step forward would look like a long silence
@@ -2891,4 +2877,4 @@ function iptv_shift(by) {
 	if (tsq.flow) mv(tsq.flow, [ 'ts' ]);
 }
 
-export { stall_rep, blind, port_blind, uplink_state, sup, sup_ports, sup_uplink, sup_out, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };

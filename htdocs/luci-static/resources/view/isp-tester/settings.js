@@ -243,6 +243,20 @@ function querierFailed(list) {
 	return (list || []).map(function(x) { return t[x] || x; }).join(', ');
 }
 
+/* igmpfix-gen.uc's errors */
+function igmpfixErr(e) {
+	switch (e) {
+	case 'no_ports':      return _('no decoder port chosen');
+	case 'no_nft':        return _('the nft command is missing (package nftables)');
+	case 'no_nft_bridge': return _('nftables has no bridge support: install kmod-nft-bridge (opkg install kmod-nft-bridge, or apk add kmod-nft-bridge)');
+	case 'not_ours':      return _('a script of the same name that ISP Tester did not write is in the way: /etc/hotplug.d/iface/98-iptv-igmpfix');
+	case 'write_failed':  return _('the file cannot be written');
+	case 'apply_failed':  return _('the script did not work when it was run (see the system log, tag iptv-igmpfix)');
+	case null: case undefined: return _('it is set at the next start of the monitor (Save & Apply)');
+	default:              return e;
+	}
+}
+
 /* what of the bridge differs from the chosen mode */
 function diffText(d) {
 	switch (d) {
@@ -675,6 +689,45 @@ return view.extend({
 		o.rmempty = false;
 		o.depends('mode', 'backup');
 		o.depends('mode', 'router');
+
+		/* ---- report suppression between the decoders (igmpfix-gen.uc) */
+		s = m.section(form.NamedSection, 'igmpfix', 'igmpfix', _('Report suppression'),
+			_('Decoders that speak IGMPv2 and watch the same channel hear each other\'s reports and stop sending their own; the router then stops the channel on the silent decoder\'s port and that decoder freezes. The overview suggests this when it happens.'));
+		place(s, 'iptv', true);
+
+		o = s.option(form.DummyValue, '_igmpfix_now', _('Now'));
+		o.rawhtml = true;
+		o.cfgvalue = function() {
+			var fx = state.iptv && state.iptv.igmpfix;
+			var esc = function(x) { return String(x == null ? '' : x).replace(/[&<>"]/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+			if (!fx) return '<em>' + _('off') + '</em>';
+			var out = [];
+			if (fx.active) out.push(_('In effect on %s; reports dropped so far: %d').format(esc((fx.ports || []).join(', ')), fx.drops || 0));
+			else if (fx.enabled) out.push('<strong>' + _('Switched on, but not in effect: %s').format(esc(igmpfixErr(fx.err))) + '</strong>');
+			else if (fx.ok) out.push(_('Switched off; the filter is still set (it goes at the next start of the monitor).'));
+			if (fx.skipped && fx.skipped.length) out.push(_('Left out (the port towards the ISP): %s').format(esc(fx.skipped.join(', '))));
+			return out.join('<br>');
+		};
+
+		o = s.option(form.Flag, 'enabled', _('Do not forward IGMP reports between the decoder ports'),
+			_('The decoders\' IGMPv1/v2 reports are not passed out of the ports below, so no decoder hears another one\'s report: each keeps reporting and its port keeps the channel. The reports still go to the ISP, and all other traffic between the ports passes. Port isolation solves the same problem, but it cuts the ports off from each other completely (e.g. a PC from the second router).') + ' ' +
+			_('Written into the system script <code>/etc/hotplug.d/iface/98-iptv-igmpfix</code> (nftables table <code>bridge igmpfix</code>, needs <code>kmod-nft-bridge</code>), listed in <code>/etc/sysupgrade.conf</code>; switched off, the table, the script and that line are removed. Reports the switch chip passes from port to port by itself never reach the router and cannot be stopped this way: the counter on the overview shows whether reports are caught.'));
+		o.default = '0';
+		o.rmempty = false;
+
+		o = s.option(widgets.DeviceSelect, 'ports', _('Decoder ports'),
+			_('The ports with decoders behind them; on the main router also the port towards the second router. Never the port towards the ISP: the reports must go there.'));
+		o.multiple = true;
+		o.noaliases = true;
+		o.nocreate = true;
+		o.depends('enabled', '1');
+		o.validate = function(section_id, value) {
+			var up = state.iptv && state.iptv.vlan && state.iptv.vlan.upstream;
+			var list = Array.isArray(value) ? value : String(value || '').split(/\s+/);
+			if (up && list.indexOf(up) >= 0)
+				return _('%s is the port towards the ISP: the reports must go there').format(up);
+			return true;
+		};
 
 		/* ---- router load */
 		s = m.section(form.NamedSection, 'system', 'system', _('Router load'),

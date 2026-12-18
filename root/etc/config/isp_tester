@@ -148,6 +148,18 @@ config querier 'querier'
 	# no IGMP snooping in the bridge's other VLANs (they have no querier)
 	option others_off '1'
 
+# IGMPv1/v2 report suppression: decoders that hear each other's reports stop
+# sending their own, and the router then stops the channel on the silent
+# decoder's port. With this on, IGMP reports are not forwarded out of the
+# listed decoder ports (nft table "bridge igmpfix", needs kmod-nft-bridge);
+# all other traffic between the ports passes. Never list the port towards the
+# ISP. Written into the system hotplug script
+# /etc/hotplug.d/iface/98-iptv-igmpfix (also in /etc/sysupgrade.conf), which
+# is removed again when this is switched off.
+config igmpfix 'igmpfix'
+	option enabled '0'
+	# list ports 'lan1'
+
 # router load, read from /proc only to explain problems (for graphs use
 # Status -> Realtime Graphs or luci-app-statistics)
 config system 'system'

@@ -47,6 +47,7 @@ import { wan_init, wan_shift, targets, source, wansess, wanst, trace, bloat, sfp
 import { clock_init, clk, clk_fields, clk_check, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
 import { peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift } from './lib/peer.uc';
 import { querier_init, querier_tick, querier_out, querier_shift, querier_none, querier_query, querier_router } from './lib/querier.uc';
+import { igmpfix_init, igmpfix_tick, igmpfix_out, igmpfix_shift } from './lib/igmpfix.uc';
 import { RECOVERY, notify_init, notify_queue, notify_flush, notify_test, notify_status } from './lib/notify.uc';
 
 /* ------------------------------------------------------------------ state */
@@ -1261,6 +1262,9 @@ function tick() {
 			}
 			if (iptv_res.bridge) iptv_res.bridge.elected = qo.who;
 		}
+		/* "do not forward IGMP reports between the decoder ports": in place? */
+		igmpfix_tick(now());
+		iptv_res.igmpfix = igmpfix_out();
 	}
 
 	/* ---- ports */
@@ -1451,6 +1455,7 @@ function shift_run(by) {
 	wan_shift(by);
 	iptv_shift(by);
 	querier_shift(by);
+	igmpfix_shift(by);
 }
 
 /* ------------------------------------------------------------------ main */
@@ -1479,6 +1484,7 @@ let load_hist = (name, max) => {
 };
 iptv_init({ cfg, emit, recent_level, events: () => events, save_events, querier_none, querier_query, querier_router });
 querier_init({ cfg, emit });
+igmpfix_init({ cfg });
 wan_init({ cfg, emit, ubus: () => (ubus_conn ??= require('ubus').connect()), ubus_drop: () => { ubus_conn = null; }, ubus_objects });
 clock_init({ events: () => events, history: () => history, history_min: () => history_min,
 	agg_shift: (by) => { if (agg) agg.t += by; }, shift_started: shift_run,

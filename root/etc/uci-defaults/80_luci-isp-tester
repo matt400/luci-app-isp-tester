@@ -18,6 +18,10 @@ uci -q get isp_tester.querier >/dev/null || {
 	uci -q set isp_tester.querier.igmp_version=2
 	uci -q set isp_tester.querier.others_off=1
 }
+uci -q get isp_tester.igmpfix >/dev/null || {
+	uci -q set isp_tester.igmpfix=igmpfix
+	uci -q set isp_tester.igmpfix.enabled=0
+}
 uci -q get isp_tester.notify >/dev/null || {
 	uci -q set isp_tester.notify=notify
 	uci -q set isp_tester.notify.enabled=0

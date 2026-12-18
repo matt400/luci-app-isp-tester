@@ -59,6 +59,9 @@ start_service() {
 	# (written only when the setting changed; not part of the package, so it
 	# stays when the package is removed) - also with monitoring switched off
 	/usr/bin/ucode /usr/share/isp-tester/querier-gen.uc >/dev/null 2>&1
+	# the same for "do not forward IGMP reports between the decoder ports"
+	# (removed again when switched off)
+	/usr/bin/ucode /usr/share/isp-tester/igmpfix-gen.uc >/dev/null 2>&1
 
 	config_load isp_tester
 	local enabled

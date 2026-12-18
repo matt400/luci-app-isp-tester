@@ -43,7 +43,7 @@ if [ "$WHAT" = all ] || [ "$WHAT" = lint ]; then
 		root/etc/uci-defaults/80_luci-isp-tester \
 		root/etc/hotplug.d/ntp/90-isp-tester \
 		root/usr/share/isp-tester/push.sh \
-		tests/run.sh tests/querier/test_querier_gen.sh || bad shellcheck
+		tests/run.sh tests/querier/test_querier_gen.sh tests/igmpfix/test_igmpfix_gen.sh || bad shellcheck
 
 	step "eslint"
 	npx --no-install eslint htdocs || bad eslint
@@ -69,6 +69,9 @@ if [ "$WHAT" = all ] || [ "$WHAT" = test ]; then
 
 	step "querier-gen"
 	UCODE="$UCODE" sh tests/querier/test_querier_gen.sh || bad querier-gen
+
+	step "igmpfix-gen"
+	UCODE="$UCODE" sh tests/igmpfix/test_igmpfix_gen.sh || bad igmpfix-gen
 
 	step "probable-cause analysis (diagnose.js)"
 	node --test tests/js/*.test.js || bad diagnose.js

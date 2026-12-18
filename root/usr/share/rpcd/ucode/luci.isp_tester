@@ -14,6 +14,20 @@ function read_json(name, dflt, dir) {
 	try { return json(data); } catch (e) { return dflt; }
 }
 
+/* suggestions the user closed: { name: time it was closed }. On flash (kept
+ * over a reboot), written only when one is closed */
+const HINTS = '/etc/isp-tester/hints.json';
+const HINT_NAMES = { suppress: true };
+
+function read_hints() {
+	let j;
+	try { j = json(readfile(HINTS) || '{}'); } catch (e) { j = null; }
+	let out = {};
+	for (let k, v in (type(j) == 'object' ? j : {}))
+		if (HINT_NAMES[k] && type(v) == 'int') out[k] = v;
+	return out;
+}
+
 function is_enabled() {
 	let v = cursor().get('isp_tester', 'general', 'enabled');
 	return v == null || v == '1';
@@ -88,8 +102,23 @@ return {
 					/* the router's clock: the web UI measures "how long ago"
 					 * against it, not against the browser's own clock */
 					now: time(),
-					state: st
+					state: st,
+					hints: read_hints()
 				};
+			}
+		},
+
+		/* a suggestion closed by the user: hidden until it happens again */
+		hint_close: {
+			args: { hint: '' },
+			call: function(req) {
+				let h = `${req.args.hint ?? ''}`;
+				if (!HINT_NAMES[h]) return { result: false, error: 'unknown' };
+				let o = read_hints();
+				o[h] = time();
+				mkdir('/etc/isp-tester');
+				let ok = writefile(`${HINTS}.tmp`, sprintf('%J', o)) != null && rename(`${HINTS}.tmp`, HINTS);
+				return { result: !!ok, hints: o };
 			}
 		},
 

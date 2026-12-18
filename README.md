@@ -120,6 +120,7 @@ Turn the TV on and check that the overview shows a few Mbit/s, then set *stream 
 | *Picture quality*, *Identify channel names* | needs `isp-tester-tsmon` |
 | *Watch the operator's IGMP queries* | warns when the ISP stops sending IGMP queries, and when a query gets no report back from the decoders for a channel that plays (needs `tsmon`) |
 | *IGMP querier → Who asks* | writes a system hotplug script `/etc/hotplug.d/iface/99-iptv-querier` (kept after removing the package and over sysupgrade). Modes: *Do not manage* (default), *The ISP alone*, *The ISP, the router as a backup*, *Only the router* (drops the ISP's queries; needs `kmod-nft-bridge`). *backup* and *router* need `ip-full` |
+| *Report suppression → Do not forward IGMP reports between the decoder ports* | for IGMPv2 decoders on one channel that silence each other: drops IGMP reports on their way out of the chosen decoder ports (nft table `bridge igmpfix`, needs `kmod-nft-bridge`); all other traffic passes, the port towards the ISP is never in the list. Written into `/etc/hotplug.d/iface/98-iptv-igmpfix` (kept over sysupgrade), removed when switched off. The overview suggests it when a port loses a channel that another port keeps |
 | *Keep data on* | folder on a mounted USB stick, so data survives a reboot |
 | *Send data to another device* | periodic `.tar.gz` upload over SSH (dropbear `dbclient`) for history longer than 24 h |
 | *Second router* | an AP behind the main router sends its events over UDP (port 51477, HMAC key) to one shared timeline |
