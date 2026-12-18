@@ -4,7 +4,7 @@
 
 import { eq, ok, done } from './t.uc';
 import { round } from '../../root/usr/share/isp-tester/lib/common.uc';
-import { hwp, port_hw, iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, vl, dec, home_held } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { hwp, port_hw, iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, vl, dec, home_held, igmpq_out } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
 let log = [], evs = [];
 const CFG = { interval: 10, iptv: { dhcp: true, dec_labels: {}, channels: {}, min_kbps: 500, stall_after: 2, idle_after: 60,
@@ -332,11 +332,32 @@ CFG.querier = { mode: 'backup' };
 log = [];
 igmpq_ingest(ansq(0), time(), 4242);
 eq('first read: a baseline, nothing logged', log, []);
+igmp.groups = [ '239.1.1.1' ];
+CFG.iptv.igmp_query = true;
+flows('239.1.1.1', 11000);
 igmpq_ingest(ansq(1), time(), 4242);
-eq('a new miss is logged', log, [ 'igmp_noanswer' ]);
+eq('a new miss: not logged before the ISP\'s membership time passed', log, []);
+/* the channel went on far longer than the ISP keeps it without a report:
+ * the report got there unseen (real case: no freeze after the warning) */
+igmpq_ingest(ansq(1), time() + 400, 4242);
+eq('the channel outlived it: no event', log, []);
+eq('counted apart, not as a miss', [ igmpq_out()?.ans?.miss, igmpq_out()?.ans?.unseen ], [ 0, 1 ]);
+/* the next miss, and the channel stops (still wanted here): the event */
+igmpq_ingest(ansq(2), time(), 4242);
+flows(null);
+igmpq_ingest(ansq(2), time() + 400, 4242);
+eq('a miss and the channel stopped: logged', log, [ 'igmp_noanswer' ]);
 eq('with its group', evs[length(evs) - 1].d.grp, '239.1.1.1');
 ok('dated when the answer was due', evs[length(evs) - 1].ts <= time() - 3);
-igmpq_ingest(ansq(1), time(), 4242);
+eq('a real miss stays one', igmpq_out()?.ans?.miss, 1);
+/* the viewer left the channel meanwhile: nothing can be told */
+igmpq_ingest(ansq(3), time(), 4242);
+igmp.groups = [];
+igmpq_ingest(ansq(3), time() + 400, 4242);
+eq('left by the viewer: no event', length(log), 1);
+igmp.groups = [ A, S ];
+CFG.iptv.igmp_query = false;
+igmpq_ingest(ansq(3), time(), 4242);
 eq('the same count again: nothing new', length(log), 1);
 igmpq_ingest(ansq(1), time(), 4343);
 eq('a new helper starts a new baseline', length(log), 1);
