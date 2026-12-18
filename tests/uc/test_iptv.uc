@@ -350,13 +350,13 @@ CFG.querier = null;
  * suppression) while the uplink and the other port keep it. The VLAN-wide
  * state stays "playing", so it needs an event of its own */
 const P1 = 'p1', P2 = 'p2', CH = '239.55.0.1', CH2 = '239.55.0.2', D1 = 'aa:bb:cc:dd:ee:11', D2 = 'aa:bb:cc:dd:ee:12';
-function mdb(list) { vl.mdb = map(list, (x) => ({ port: x[0], grp: x[1] })); }
+function mdb(list) { vl.mdb = map(list, (x) => ({ port: x[0], grp: x[1], ...(x[2] != null ? { timer: x[2] } : {}) })); }
 function ports_reset() {
 	reset();
 	CFG.iptv.vlan = 999; CFG.iptv.svc_kbps = 3000;
 	vl.upstream = 'up0'; vl.bridge = 'brt'; vl.ports = [ 'up0', P1, P2 ]; vl.error = null;
 	chn.db = {}; chn_kinds({ groups: [ { grp: CH, av: 'video' }, { grp: CH2, av: 'video' } ] });
-	pw.prev = null; pw.first = {}; pw.cand = {};
+	pw.prev = null; pw.first = {}; pw.cand = {}; pw.tm = {};
 	dec.list = { [D1]: { port: P1 }, [D2]: { port: P2 } };
 	mem.hosts = {}; mem.ts = time();
 	igmp.groups = [ CH ];
@@ -430,6 +430,48 @@ for (let i = 1; i <= 30; i++) { mdb(ONLY1); flows(CH, 11000); mem.hosts = null; 
 eq('no membership data: no port event', log, []);
 CFG.iptv.vlan = null;
 
+/* without the decoders' leaves (no tsmon -M): the bridge's own timer of the
+ * entry. Ran out (counted down, no report refreshed it): no leave - the
+ * router dropped the channel on the port (real log: router A did not report
+ * the second decoder's port at all) */
+ports_reset();
+for (let i = 0; i <= 40; i++) {
+	mdb([ [ P1, CH, 200 ], [ P2, CH, 41 - i ] ]); flows(CH, 11000); mem.hosts = null; port_watch(PT + i);
+}
+for (let i = 41; i <= 60; i++) { mdb([ [ P1, CH, 200 ] ]); flows(CH, 11000); mem.hosts = null; port_watch(PT + i); }
+eq('entry ran out, no leaves known: the port event', log, [ 'port_stall' ]);
+eq('entry ran out: said so', evs[0]?.d.expired, 1);
+eq('entry ran out: dated to when it went', evs[0]?.ts, PT + 41);
+
+/* a leave: the bridge cuts the timer at once, then drops the entry */
+ports_reset();
+for (let i = 0; i <= 5; i++) { mdb([ [ P1, CH, 200 ], [ P2, CH, 200 - i ] ]); flows(CH, 11000); mem.hosts = null; port_watch(PT + i); }
+mdb([ [ P1, CH, 200 ], [ P2, CH, 2 ] ]); flows(CH, 11000); port_watch(PT + 6);
+for (let i = 7; i <= 40; i++) { mdb([ [ P1, CH, 200 ] ]); flows(CH, 11000); mem.hosts = null; port_watch(PT + i); }
+eq('leave seen in the timer (decoder switched off): no port event', log, []);
+
+/* gone with a high timer (fast leave): a leave too */
+ports_reset();
+for (let i = 0; i <= 5; i++) { mdb([ [ P1, CH, 200 ], [ P2, CH, 150 ] ]); flows(CH, 11000); mem.hosts = null; port_watch(PT + i); }
+for (let i = 6; i <= 40; i++) { mdb([ [ P1, CH, 200 ] ]); flows(CH, 11000); mem.hosts = null; port_watch(PT + i); }
+eq('gone long before its time: a leave, no port event', log, []);
+
+/* the decoder on that port is gone (power cut, no leave): its switch-off */
+ports_reset();
+dec.list[D2].present = false;
+for (let i = 0; i <= 40; i++) { mdb([ [ P1, CH, 200 ], [ P2, CH, 41 - i ] ]); flows(CH, 11000); mem.hosts = null; port_watch(PT + i); }
+for (let i = 41; i <= 60; i++) { mdb([ [ P1, CH, 200 ] ]); flows(CH, 11000); mem.hosts = null; port_watch(PT + i); }
+eq('decoder on the port gone: no port event', log, []);
+
+/* a service group the decoder joins on its own is no zap */
+ports_reset();
+const SG = '224.55.0.9';
+pstep(PT, BOTH);
+pstep(PT + 1, [ [ P1, CH ], [ P2, SG ] ]);
+for (let i = 2; i <= 15; i++) pstep(PT + i, [ [ P1, CH ], [ P2, SG ] ]);
+eq('service group joined beside it: still the port event', log, [ 'port_stall' ]);
+CFG.iptv.vlan = null;
+
 /* ---- report suppression is told by what happens, not by two ports on one
  * channel (no fault by itself): a foreign report on a second router's uplink
  * is an event (the main router gets it like every event) */
@@ -467,7 +509,9 @@ tsq.flow = { ts: UT - 5, groups: [ { grp: CH, kbps: 11000, idle: 0 } ] };
 eq('uplink: helper data from before the freeze, the counter decides', uplink_state(CH, UT), 'gone');
 tsq.flow = null; vl.error = 'bridge_failed';
 eq('uplink: nothing measured', uplink_state(CH, UT), 'unknown');
-vl.error = null; vl.upstream = null;
+vl.error = null; vl.cnt_up = false;
+eq('uplink: measured on another port than the uplink', uplink_state(CH, UT), 'unknown');
+vl.cnt_up = true; vl.upstream = null;
 eq('uplink: port towards the ISP not known', uplink_state(CH, UT), 'unknown');
 vl.upstream = 'up0'; CFG.peer = { role: 'send' };
 eq('uplink: a second router cannot tell', uplink_state(CH, UT), 'unknown');

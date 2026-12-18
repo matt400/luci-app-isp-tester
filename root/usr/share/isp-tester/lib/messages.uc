@@ -172,7 +172,8 @@ function event_text(e, lang) {
 	case 'wan_ip_change': return sprintf(f, d.from, d.to);
 	case 'log': return sprintf(f, d.prog, d.msg) + ((d.n > 1) ? ` (${d.n}x)` : '');
 	case 'stream_dip': return sprintf(f, d.kbps);
-	case 'port_stall': return sprintf(f, d.ch ?? d.grp ?? '?', d.port ?? '?');
+	case 'port_stall': return sprintf(f, d.ch ?? d.grp ?? '?', d.port ?? '?') + (d.expired
+		? ((lang == 'pl') ? ' - z tego portu nie przyszedł raport IGMP, członkostwo wygasło' : ' - no IGMP report came from that port, its membership ran out') : '');
 	case 'port_resume': return sprintf(f, d.ch ?? d.grp ?? '?', d.port ?? '?', dur_txt(d.dur));
 	case 'ts_errors': return sprintf(f, d.ch ? `${d.ch} (${d.grp})` : (d.grp ?? '?'), d.lost, d.win, d.cc + (d.tei ?? 0));
 	case 'proxy_down': case 'proxy_up': case 'proxy_restart': return sprintf(f, d.name);

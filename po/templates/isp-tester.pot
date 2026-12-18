@@ -3409,3 +3409,6 @@ msgstr ""
 
 msgid "the main router was restarting – not an outage"
 msgstr ""
+
+msgid "no IGMP report came from that port, its membership ran out"
+msgstr ""

@@ -192,7 +192,8 @@ function pid_usage(pid, children) {
 /* bridge multicast database: which group goes to which port */
 function bridge_mdb(br) {
 	if (!BRIDGE) return null;
-	let f = fs.popen(`${BRIDGE} -j mdb show dev ${br} 2>/dev/null`, 'r');
+	/* -s: with each entry's timer (s until it expires unless a report comes) */
+	let f = fs.popen(`${BRIDGE} -j -s mdb show dev ${br} 2>/dev/null`, 'r');
 	if (!f) return null;
 	let out = f.read('all');
 	f.close();
@@ -203,7 +204,8 @@ function bridge_mdb(br) {
 	for (let blk in (type(j) == 'array' ? j : []))
 		for (let e in (blk?.mdb ?? [])) {
 			if (type(e?.grp) != 'string' || mc_ignored(e.grp)) continue;
-			push(list, { grp: e.grp, port: e.port, state: e.state, vid: e.vid });
+			let tm = num(trim(`${e.timer ?? ''}`), null);
+			push(list, { grp: e.grp, port: e.port, state: e.state, vid: e.vid, ...(tm != null ? { timer: tm } : {}) });
 		}
 	return list;
 }

@@ -525,7 +525,8 @@ function eventText0(e) {
 		? _('IPTV stream did not come back within %s (channel still subscribed: outage)').format(fmtDur(d.dur))
 		: _('IPTV stream did not come back within %s (decoder off or outage)').format(fmtDur(d.dur))) + chNote(d.ch) + mainNote(d.main);
 	case 'stream_dip':      return _('IPTV bitrate dropped to %s (usual %s)').format(fmtRate(d.kbps), fmtRate(d.avg)) + chNote(d.ch);
-	case 'port_stall':      return _('The router stopped passing the channel to %s (%s) – it still arrives from the uplink and goes to %s').format(d.port, d.ch || d.grp || '?', (d.others || []).join(', '));
+	case 'port_stall':      return _('The router stopped passing the channel to %s (%s) – it still arrives from the uplink and goes to %s').format(d.port, d.ch || d.grp || '?', (d.others || []).join(', ')) +
+		(d.expired ? ' · ' + _('no IGMP report came from that port, its membership ran out') : '');
 	case 'igmp_foreign':    return _('Another decoder\'s IGMP report for %s came in on the uplink (%s) – a decoder behind this router may keep its own report back and lose the channel').format(d.ch || d.grp || '?', d.port || '?');
 	case 'port_resume':     return _('The router passes the channel to %s again after %s (%s)').format(d.port, fmtDur(d.dur), d.ch || d.grp || '?');
 	case 'ts_errors':       return _('%s: ~%d IPTV packets lost in %s (%d gaps) – possible picture glitch').format(

@@ -41,7 +41,7 @@ let iptv = {
 	tmin: null                              /* lowest bitrate of a stop not decided yet (min_note) */
 };
 /* bridged IPTV VLAN (see vlan_sample) */
-let vl = { bridge: null, upstream: null, ports: [], stats: null, mdb: null, error: null, cnt: null,
+let vl = { bridge: null, upstream: null, ports: [], stats: null, mdb: null, error: null, cnt: null, cnt_up: null,
 	key: null, topo_m: null };       /* port list the topology was worked out for, and when */
 /* joined = group -> when it was joined (0 = already there at start) */
 let igmp = { groups: null, joined: {}, hist: [], proxy: null, proxy_seen: false, proxy_since: now() };
@@ -568,6 +568,7 @@ function vlan_sample() {
 		for (let p in vl.ports)
 			if (st[p]?.rx_bytes != null && (!s || st[p].rx_bytes > s.rx_bytes)) s = st[p];
 
+	vl.cnt_up = s != null && vl.upstream != null && s === st[vl.upstream];
 	if (s?.rx_bytes == null) { vl.error = 'no_stats'; vl.cnt = null; }
 	else { vl.error = (vl.stats == '0') ? 'stats_off' : null; vl.cnt = { b: s.rx_bytes, p: s.rx_packets ?? 0 }; }
 
@@ -1881,8 +1882,9 @@ function uplink_state(grp, ts) {
 		let g = filter(f.groups, (x) => x.grp == grp)[0];
 		return (g && (g.idle ?? 0) <= 2 && (g.kbps ?? 0) >= C.cfg.iptv.min_kbps) ? 'flowing' : 'gone';
 	}
-	/* else the counter the freeze was measured on: the port towards the ISP */
-	if (C.cfg.iptv.vlan) return (vl.upstream && !vl.error) ? 'gone' : 'unknown';
+	/* else the counter the freeze was measured on, when it is the port
+	 * towards the ISP's own (vlan_sample falls back to the busiest port) */
+	if (C.cfg.iptv.vlan) return (vl.upstream && !vl.error && vl.cnt_up !== false) ? 'gone' : 'unknown';
 	return (C.cfg.iptv.direction == 'rx') ? 'gone' : 'unknown';
 }
 
@@ -2259,16 +2261,26 @@ function min_note(a, kbps) {
  * its port's entry expired). Judged per port, from the bridge's table: a
  * channel that
  *   - leaves one port's entries while another home port keeps it,
- *   - with the port's link up, no leave of it from a decoder there and no
- *     other group joined on the port around then (a switch-off, a zap),
+ *   - with the port's link up, no decoder on it gone (switched off without a
+ *     leave) and no other channel joined on the port around then (a zap),
+ *   - not left by a decoder there,
  *   - and still arrives on the port towards the ISP (helper),
- * was stopped by this router. Without the decoders' leaves (tsmon -M) a
- * switch-off cannot be told from it: nothing is said then.
+ * was stopped by this router on that port: port_stall.
+ * "Not left" is known two ways. The bridge's own timer of the entry (bridge
+ * -s mdb): an entry that ran out - counted down to 0 with no report
+ * refreshing it - had no leave; a leave makes the bridge cut the timer to its
+ * last-member time at once (a jump down) and drop the entry seconds later.
+ * Else the decoders' own leaves (tsmon -M). With neither nothing is said: a
+ * switch-off would look the same. Before, only the leaves were used: without
+ * tsmon -M (an older helper, decoders not followed) or with the leaves read
+ * late, the port's loss was never reported.
  */
 const PORT_CONFIRM = 10;    /* s the channel must be gone; the leaves are read once a tick */
 const PORT_GIVEUP = 60;     /* s to find the evidence in */
 const PORT_MAX = 900;       /* s a port is watched for the channel's return */
-let pw = { prev: null, first: {}, cand: {} };
+/* tm = per port|group: the entry's last timer (s), when it was read
+ * (monotonic) and when it jumped down (a leave) */
+let pw = { prev: null, first: {}, cand: {}, tm: {} };
 
 function port_entries() {
 	let out = {};
@@ -2287,11 +2299,44 @@ function port_left_it(c) {
 	return false;
 }
 
+/* the entries' timers: refreshed by a report, counted down without one, cut
+ * at once by a leave */
+function port_timers(m) {
+	for (let e in (vl.mdb ?? [])) {
+		if (!mdb_downstream(e) || e.timer == null) continue;
+		let k = `${e.port}|${e.grp}`, o = pw.tm[k];
+		let drop = o?.drop;
+		/* fell by far more than the time that passed: the bridge cut it (leave) */
+		if (o && e.timer < o.timer - (m - o.m) - 5 && e.timer <= 10) drop = m;
+		pw.tm[k] = { timer: e.timer, m, drop };
+	}
+	for (let k, x in pw.tm)
+		if (m - x.m > PORT_GIVEUP + 10) delete pw.tm[k];
+}
+
+/* how an entry that is gone went: 'expired' (ran out, no report and no
+ * leave), 'left' (a leave), null (not known: no timers) */
+function port_how(port, grp, m) {
+	let x = pw.tm[`${port}|${grp}`];
+	if (x == null) return null;
+	if (x.drop != null && m - x.drop < 30) return 'left';
+	/* the last reading was close to 0: it ran out */
+	return (x.timer <= (m - x.m) + 3 || x.timer <= 3) ? 'expired' : 'left';
+}
+
+/* a decoder on the port is gone (switched off, unplugged): no leave needed */
+function port_dec_gone(port) {
+	for (let mac, d in dec.list)
+		if (d?.port == port && d.present === false) return true;
+	return false;
+}
+
 function port_watch(t) {
 	if (!C.cfg.iptv.vlan || !C.cfg.iptv.igmp || vl.mdb == null || vl.error) {
-		pw.prev = null; pw.first = {}; pw.cand = {};
+		pw.prev = null; pw.first = {}; pw.cand = {}; pw.tm = {};
 		return;
 	}
+	let m = mono();
 	let cur = port_entries(), holders = {}, first = {};
 	for (let p, gs in cur)
 		for (let g in keys(gs)) {
@@ -2301,9 +2346,10 @@ function port_watch(t) {
 	for (let p, gs in (pw.prev ?? {}))
 		for (let g in keys(gs))
 			if (!cur[p]?.[g] && length(holders[g] ?? []) && !is_data(g) && pw.cand[`${p}|${g}`] == null)
-				pw.cand[`${p}|${g}`] = { port: p, grp: g, t0: t, flagged: false };
+				pw.cand[`${p}|${g}`] = { port: p, grp: g, t0: t, flagged: false, how: port_how(p, g, m) };
 	pw.prev = cur;
 	pw.first = first;
+	port_timers(m);
 
 	for (let k in keys(pw.cand)) {
 		let c = pw.cand[k], others = sort(filter(holders[c.grp] ?? [], (p) => p != c.port));
@@ -2316,10 +2362,13 @@ function port_watch(t) {
 		if (!length(others) || rd(c.port, 'carrier') == '0' || t - c.t0 > PORT_MAX) { delete pw.cand[k]; continue; }
 		if (c.flagged) continue;
 
+		/* another channel joined on the port around then: a zap. Only a
+		 * channel: the guide and other service groups a decoder joins and
+		 * reports on its own say nothing */
 		let zapped = false;
 		for (let g in keys(cur[c.port] ?? {}))
-			if (!is_data(g) && (first[`${c.port}|${g}`] ?? 0) >= c.t0 - 10) zapped = true;
-		if (zapped || port_left_it(c) || t - c.t0 > PORT_GIVEUP) { delete pw.cand[k]; continue; }
+			if (!is_data(g) && (is_av(g) || chn_name(g) != null) && (first[`${c.port}|${g}`] ?? 0) >= c.t0 - 10) zapped = true;
+		if (zapped || c.how == 'left' || port_left_it(c) || port_dec_gone(c.port) || t - c.t0 > PORT_GIVEUP) { delete pw.cand[k]; continue; }
 
 		let f = tsq.flow;
 		if (!f || t - f.ts > 3) { tsq.peek_until = mono() + PEEK_S; continue; }
@@ -2328,10 +2377,11 @@ function port_watch(t) {
 		/* a service group trickling along is no channel */
 		if (!is_av(c.grp) && chn_name(c.grp) == null && up.kbps < C.cfg.iptv.svc_kbps) { delete pw.cand[k]; continue; }
 		if (t - c.t0 < PORT_CONFIRM) continue;
-		/* the decoders' leaves, read after the channel went */
-		if (mem.hosts == null || mem.ts == null || mem.ts < c.t0 + 3) continue;
+		/* no leave: the entry ran out, or the decoders' leaves read after the channel went */
+		if (c.how != 'expired' && (mem.hosts == null || mem.ts == null || mem.ts < c.t0 + 3)) continue;
 		c.flagged = true;
-		C.emit('warn', 'iptv', c.port, 'port_stall', { port: c.port, ch: chn_label(c.grp), grp: c.grp, others }, c.t0);
+		C.emit('warn', 'iptv', c.port, 'port_stall', { port: c.port, ch: chn_label(c.grp), grp: c.grp, others,
+			...(c.how == 'expired' ? { expired: 1 } : {}) }, c.t0);
 	}
 }
 
@@ -2877,4 +2927,4 @@ function iptv_shift(by) {
 	if (tsq.flow) mv(tsq.flow, [ 'ts' ]);
 }
 
-export { stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };

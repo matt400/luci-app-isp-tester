@@ -3412,3 +3412,6 @@ msgstr "uruchomiony ponownie %d× zaraz potem (%s)"
 
 msgid "the main router was restarting – not an outage"
 msgstr "router główny się restartował – nie awaria"
+
+msgid "no IGMP report came from that port, its membership ran out"
+msgstr "z tego portu nie przyszedł raport IGMP, członkostwo wygasło"
