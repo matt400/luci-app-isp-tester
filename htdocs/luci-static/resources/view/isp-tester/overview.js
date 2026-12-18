@@ -551,7 +551,9 @@ function eventText0(e) {
 		: _('IPTV STREAM STOPPED (was %s)').format(fmtRate(d.avg))) + chNote(d.ch) +
 		(d.zap && d.to_ch ? ' · ' + _('switched to %s').format(d.to_ch) : '') + (d.main ? '' : uplinkNote(d.up)) + mainNote(d.main) +
 		/* the ISP had heard nothing about this channel for longer than it keeps one */
-		(!d.zap && d.limit && d.rep_ago != null && d.rep_ago > d.limit
+		/* (not beyond about twice that: the channel kept coming, so the reports
+		 * went where this router does not see them - older entries said "5 d") */
+		(!d.zap && d.limit && d.rep_ago != null && d.rep_ago > d.limit && d.rep_ago <= 2 * d.limit + 60
 			? ' · ' + (d.no_rep ? _('no IGMP report for it went to the ISP in %s') : _('the last IGMP report for it went to the ISP %s before')).format(fmtDur(d.rep_ago))
 			: '');
 	/* to_ch: it came back on another channel - the viewer switched away from

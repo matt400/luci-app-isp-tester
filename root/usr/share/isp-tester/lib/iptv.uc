@@ -1864,23 +1864,28 @@ function tmin_keep() {
  */
 function stall_rep(grp, ts) {
 	if (grp == null || ts == null || !igq.on || !igq.ever || tsq.flow == null || now() - tsq.flow.ts > 30) return {};
-	let lim = round(igmpq_limit(), 0), last = null;
+	let lim = round(igmpq_limit(), 0);
+	/* A channel the ISP keeps sending is one it gets reports for: it stops a
+	 * channel without them after `lim`. So "no report for X" can only be true
+	 * up to about that long before the stop; with the channel flowing far
+	 * longer, the reports went out where the helper cannot see them (the
+	 * switch chip passes them from the decoder's port to the uplink by
+	 * itself) - "no IGMP report for it went to the ISP in 5 d", "...in 2 d"
+	 * on the main router. Nothing is claimed then */
+	let cap = 2 * lim + 60;
+	/* since when this channel flows (a gap of up to 2 min is the same session) */
+	let seen = tsq.first?.[grp]?.from, last = null;
 	for (let x in (tsq.reps?.[grp] ?? [])) if (x <= ts) last = x;
-	if (last != null) return { rep_ago: ts - last, limit: lim };
-	/* none since the helper started: evidence only once that is longer ago
-	 * than the limit - and only where reports are seen at all. On a router
-	 * whose switch forwards the decoder's reports port to port in hardware
-	 * (a second router behind the main one, bridge snooping off) the helper
-	 * never sees one: every freeze there said "no IGMP report for it went to
-	 * the ISP in 5 d 8 h" - the time since the helper started */
-	if (!tsq.rep_ever) return {};
-	/* counted from when this channel was first seen flowing, not from the
-	 * helper's start: a channel switched on a minute ago had "no report for
-	 * 6 days" */
-	let seen = tsq.first?.[grp]?.from;
-	if (igq.since == null || seen == null) return {};
-	let from = max(igq.since, seen);
-	return (ts - from > lim) ? { rep_ago: ts - from, limit: lim, no_rep: 1 } : {};
+	if (last != null && (seen == null || last >= seen - 5)) {
+		let ago = ts - last;
+		return (ago <= cap) ? { rep_ago: ago, limit: lim } : {};
+	}
+	/* none in this session: evidence only once that is longer than the limit -
+	 * and only where reports are seen at all (on a router whose switch passes
+	 * every report in hardware the helper never sees one) */
+	if (!tsq.rep_ever || igq.since == null || seen == null) return {};
+	let dur = ts - max(igq.since, seen);
+	return (dur > lim && dur <= cap) ? { rep_ago: dur, limit: lim, no_rep: 1 } : {};
 }
 
 /* log the start of a stall (ts = moment the data stopped). The channel is

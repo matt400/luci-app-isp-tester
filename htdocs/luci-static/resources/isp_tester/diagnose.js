@@ -426,7 +426,8 @@ return baseclass.extend({
 		 * unanswered shortly before: the answer did not get from here to the ISP */
 		var noAnswer = by(function(e) { return e.type === 'igmp_noanswer'; });
 		var unheard = function(s) {
-			if (s.d && s.d.limit && s.d.rep_ago != null && s.d.rep_ago > s.d.limit + 5) return true;
+			/* (an older entry with days in it: the reports were not seen, not missing) */
+			if (s.d && s.d.limit && s.d.rep_ago != null && s.d.rep_ago > s.d.limit + 5 && s.d.rep_ago <= 2 * s.d.limit + 60) return true;
 			return noAnswer.some(function(e) { return e.ts <= s.ts && s.ts - e.ts <= ((e.d && e.d.limit) || 260) &&
 				(!e.d || !e.d.grp || !s.d || !s.d.grp || e.d.grp === s.d.grp); });
 		};

@@ -201,3 +201,10 @@ test('a second router that restarted is no lost peer', () => {
 	const e = [ ev(0, 'system', 'peer_lost', { src: 'router-b', lvl: 'info', d: { peer: 'router-b' } }) ];
 	assert.ok(codes(diagnose.analyze(e, T0 - 60, T0 + H, {})).indexOf('peer_lost') < 0);
 });
+
+/* ---- "no IGMP report went to the ISP in X days": not evidence */
+test('a freeze whose "no report" lasted far longer than the ISP keeps a channel is no report problem', () => {
+	const mk = (ago) => [ ev(0, 'iptv', 'stream_stall', { lvl: 'err', d: { up: 'gone', limit: 260, rep_ago: ago, no_rep: 1 } }) ];
+	assert.ok(codes(diagnose.analyze(mk(400), T0 - 60, T0 + H, {})).indexOf('stall_no_report') >= 0);
+	assert.ok(codes(diagnose.analyze(mk(5 * 86400), T0 - 60, T0 + H, {})).indexOf('stall_no_report') < 0);
+});

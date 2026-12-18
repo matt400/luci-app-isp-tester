@@ -649,9 +649,20 @@ tsq.first = {};
 eq('no_rep: a channel never seen flowing: nothing claimed', stall_rep(CH, RT), {});
 tsq.first = { [CH]: { from: RT - 60, last: RT } };
 eq('no_rep: a channel that flows for a minute: nothing claimed', stall_rep(CH, RT), {});
+let LIM = round(igmpq_limit(), 0);
+tsq.first = { [CH]: { from: RT - 400, last: RT } };
+eq('no_rep: stopped about when it would without reports: claimed', stall_rep(CH, RT), { rep_ago: 400, limit: LIM, no_rep: 1 });
+/* the channel kept coming far longer than the ISP keeps one without a
+ * report: the reports went out unseen (the switch passes them by itself) */
 tsq.first = { [CH]: { from: RT - 900, last: RT } };
-eq('no_rep: 15 min without a report: 15 min, not 6 days', stall_rep(CH, RT).rep_ago, 900);
+eq('no_rep: 15 min of a channel the ISP kept sending: nothing claimed', stall_rep(CH, RT), {});
+tsq.first = { [CH]: { from: RT - 5 * 86400, last: RT } };
+eq('no_rep: days: nothing claimed (was "5 d")', stall_rep(CH, RT), {});
 tsq.reps = { [CH]: [ RT - 40 ] };
-eq('no_rep: a report that was seen', stall_rep(CH, RT), { rep_ago: 40, limit: round(igmpq_limit(), 0) });
+eq('no_rep: a report that was seen', stall_rep(CH, RT), { rep_ago: 40, limit: LIM });
+tsq.reps = { [CH]: [ RT - 2 * 86400 ] };
+eq('no_rep: the last report seen days ago in this session: nothing claimed', stall_rep(CH, RT), {});
+tsq.first = { [CH]: { from: RT - 300, last: RT } };
+eq('no_rep: a report from an earlier session does not count, this one had none', stall_rep(CH, RT), { rep_ago: 300, limit: LIM, no_rep: 1 });
 
 done('test_iptv');
