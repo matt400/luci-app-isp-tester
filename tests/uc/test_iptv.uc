@@ -550,6 +550,47 @@ run(st);
 ok('channel after service traffic: its freeze is reported', index(log, 'stream_stall') >= 0);
 eq('channel after service traffic: with its group', filter(evs, (e) => e.type == 'stream_stall')[0]?.d.grp, A);
 
+/* ---- false freezes on the main router (real log): stalls whose channel was
+ * the list of groups, in a stall/resume loop every ~10 s after a decoder was
+ * switched off */
+
+/* bursts while service groups joined after the start are listed (the newest
+ * join was taken for the channel) */
+reset();
+let JW = time() - 4000;
+igmp.groups = sort([ S, X, U ]); igmp.joined = { [S]: JW - 100, [X]: JW - 50, [U]: JW - 10 }; iptv.unid = false;
+st = [];
+for (let n = 0; n < 8; n++)
+	for (let i = 0; i < 16; i++)
+		push(st, [ i < 5 ? 4500 : 20, () => flows(null) ]);
+run(st);
+eq('service bursts, groups joined later: nothing logged', log, []);
+
+/* the decoder switched off, its guide flows on (data, 0.8 Mbit/s) and the
+ * helper is read every 10 s: no freeze, no resume, ever */
+reset();
+chn.db = {}; chn_kinds({ groups: [ { grp: A, av: 'video' } ], nonts: [ { grp: G, idle: 1 } ] });
+igmp.groups = [ A, G ]; igmp.joined = { [A]: 0, [G]: 0 };
+st = [];
+for (let i = 0; i < 20; i++) push(st, [ 10800, i == 0 ? () => flows2([ [ A, 10000 ], [ G, 800 ] ]) : null ]);
+push(st, [ 800, (i, w) => { flows2([ [ G, 800 ] ]); mem.hosts = { [DMAC]: { groups: { [G]: w - 60, [A]: w - 30 }, last: w, leave: w, leave_grp: A } };
+	mem.ts = time(); igmp.groups = [ G ]; } ]);
+for (let i = 0; i < 120; i++)
+	push(st, [ (i % 10 < 7) ? 800 : 30, (i % 10 == 0) ? (i2, w) => { tsq.flow = { ts: time() - 2, groups: [ { grp: G, kbps: 800, idle: 0 } ] }; } : null ]);
+run(st);
+eq('decoder off, the guide flows on: one stream_off, no stall/resume loop', log, [ 'stream_start', 'stream_off' ]);
+
+/* a freeze while the channel cannot be told: no list of groups as its name */
+reset();
+igmp.groups = sort([ S, X, U ]); igmp.joined = {};
+iptv.state = 'playing'; iptv.watch = null; iptv.sess_av = true; iptv.since = time() - 600; iptv.avg = 9000;
+st = [];
+for (let i = 0; i < 8; i++) push(st, [ 10 ]);
+run(st);
+let stl = filter(evs, (e) => e.type == 'stream_stall')[0];
+ok('unknown channel: the freeze is logged', stl != null);
+eq('unknown channel: no channel name rather than the list of groups', [ stl?.d.ch, stl?.d.grp ], [ null, null ]);
+
 /* ---- DSA port counters that do not see a hardware-forwarded stream */
 reset();
 chn.db = {}; chn_kinds({ groups: [ { grp: CH, av: 'video' } ] });

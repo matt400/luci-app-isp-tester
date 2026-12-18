@@ -1197,7 +1197,9 @@ function chn_now() {
  * after the event, see chn_learn) */
 function ch_fields(g) {
 	g ??= chn_current();
-	return (g != null) ? { ch: chn_label(g), grp: g } : { ch: chn_now(), grp: null };
+	/* not known which one: none. The list of every joined group ("224.x,
+	 * 225.x, …" - the service groups first) named a freeze that was none */
+	return (g != null) ? { ch: chn_label(g), grp: g } : { ch: null, grp: null };
 }
 
 /*
@@ -1997,10 +1999,26 @@ function svc_q_end() {
  * resume pair every ~10 s for as long as the bursts went on. Without the
  * helper it cannot be told: then nothing changes.
  */
+/* the group carrying a channel by the helper's last read (<= 30 s): a group
+ * that is not data, flowing at the stream's threshold. null = none flows;
+ * false = the helper was not read lately (not known) */
+function chn_flowing() {
+	let f = tsq.flow;
+	if (!f || now() - f.ts > 30) return false;
+	let best = null;
+	for (let e in f.groups)
+		if ((e.idle ?? 0) <= 5 && (e.kbps ?? 0) >= C.cfg.iptv.min_kbps && !is_data(e.grp) && (best == null || e.kbps > best.kbps))
+			best = e;
+	return best?.grp;
+}
+
 function no_channel() {
-	return iptv.watch == null && !iptv.sess_named && !iptv.sess_av && C.cfg.iptv.igmp &&
-		length(igmp.groups ?? []) > 1 && tsq.flow != null && now() - tsq.flow.ts <= 30 &&
-		chn_current() == null;
+	if (iptv.watch != null || iptv.sess_named || iptv.sess_av || !C.cfg.iptv.igmp) return false;
+	/* (one joined group, or a guide joined at the start, used to be needed:
+	 * a decoder switched off keeps a few service groups, and traffic on the
+	 * VLAN that is no stream of them - bursts of its unicast, the guide
+	 * pausing - started and stopped a "stream" every ~10 s) */
+	return chn_flowing() === null;
 }
 
 function iptv_update(kbps, m, w, from_m, from_w) {
@@ -2013,9 +2031,13 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 	if (iptv.state != 'idle' && !iptv.svc_q && !iptv.svc && iptv.watch != null && !is_data(iptv.watch) &&
 	    kbps >= C.cfg.iptv.min_kbps) {
 		let dk = data_kbps();
+		/* every second, from the last read (<= 15 s, data_kbps): only right
+		 * after a read (<= 3 s) it went below and above the threshold with
+		 * every read - a stall / resume pair every ~10 s while only the guide
+		 * flowed. A fresher read is asked for */
 		if (dk > 0 && kbps - dk < C.cfg.iptv.min_kbps) {
-			if (now() - (tsq.flow?.ts ?? 0) <= 3) kbps = max(0, kbps - dk);
-			else tsq.peek_until = mono() + PEEK_S;
+			kbps = max(0, kbps - dk);
+			if (now() - (tsq.flow?.ts ?? 0) > 3) tsq.peek_until = mono() + PEEK_S;
 		}
 	}
 	kbps = round(kbps, 0);
@@ -2074,7 +2096,10 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 		if (active) {
 			/* the next piece of a data fetch just ended: not logged */
 			let lim = C.cfg.iptv.svc_kbps;
-			iptv.watch = chn_playing() ?? chn_current();
+			/* with the helper read lately: only what flows is the channel (the
+			 * newest joined group may be the guide of a decoder in standby) */
+			let fl = chn_flowing();
+			iptv.watch = chn_playing() ?? ((fl === false) ? chn_current() : fl);
 			iptv.sess_named = iptv.watch != null && chn_name(iptv.watch) != null;
 			iptv.sess_av = is_av(iptv.watch);
 			/* the next piece of a fetch (low, unnamed, soon after it), or a
