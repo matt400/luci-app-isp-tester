@@ -58,7 +58,10 @@ const IGQ_RING = 8;
 let igq = { on: false, pid: null, gen: 0, total: 0, last_ts: null, ivals: [], src: null, ver: null, qqic: null,
 	max_resp: null, since: null, silent: false, silent_ref: 0, silent_router: false, ever: false,
 	/* the answers to its queries (helper's "ans", cumulative per helper run): ans = the last read */
-	ans: null };
+	ans: null,
+	/* misses waiting to be judged (ans_settle), and how many of them the
+	 * channel outlived: the report reached the ISP unseen */
+	ans_wait: [], ans_unseen: 0 };
 
 /* declared here, before their first use: ucode does not hoist functions */
 function igmpq_expected() {
@@ -1334,6 +1337,13 @@ function tsm_peek() {
  * not get out). Logged per miss; not in mode "router" (the operator's
  * queries are dropped on purpose and the decoders answer the router's own)
  * nor while the router is the elected querier.
+ * A miss is only an event once the channel stopped after it: the ISP keeps
+ * a channel without reports for its membership time (igmpq_limit), so one
+ * that went on for longer than that after the miss got its report - by a
+ * way the helper does not see (the switch chip passes it to the uplink by
+ * itself), or a moment after the response time. Real case: "no answer to
+ * the ISP's query" on a channel that played on without a freeze. Judged
+ * when that time has passed (ans_settle); counted apart then (unseen).
  */
 function ans_ingest(a, t) {
 	if (type(a) != 'object') return;
@@ -1346,8 +1356,31 @@ function ans_ingest(a, t) {
 	let f = ch_fields(grp);
 	/* dated when the answer was due */
 	let ts = int(t - ((a.miss_age ?? -1) >= 0 ? a.miss_age : 0) + 0.5);
-	C.emit('warn', 'iptv', 'igmp', 'igmp_noanswer', { n: dm, ch: grp ? f.ch : null, grp,
-		max_resp: (igq.max_resp > 0) ? igq.max_resp / 10.0 : null, limit: round(igmpq_limit(), 0), src: igq.src }, min(ts, int(t)));
+	let lim = round(igmpq_limit(), 0);
+	push(igq.ans_wait, { ts: min(ts, int(t)), due: min(ts, int(t)) + lim + 30, d: { n: dm, ch: grp ? f.ch : null, grp,
+		max_resp: (igq.max_resp > 0) ? igq.max_resp / 10.0 : null, limit: lim, src: igq.src } });
+	/* bounded: one per query at most anyway */
+	while (length(igq.ans_wait) > 20) shift(igq.ans_wait);
+}
+
+/* the misses whose time has come: the channel still flows on the uplink =
+ * the report got there (dropped, counted unseen); it stopped while still
+ * wanted here = the event, dated when the answer was due; left by the
+ * viewer meanwhile = nothing can be told, dropped */
+function ans_settle(t) {
+	if (!length(igq.ans_wait)) return;
+	let f = tsq.flow, fresh = f != null && now() - f.ts <= 30;
+	let keep = [];
+	for (let w in igq.ans_wait) {
+		if (t < w.due) { push(keep, w); continue; }
+		let g = w.d.grp;
+		let flowing = fresh && g != null && length(filter(f.groups ?? [], (x) => x.grp == g && (x.idle ?? 0) <= 2 && (x.kbps ?? 0) >= C.cfg.iptv.min_kbps));
+		if (flowing) { igq.ans_unseen += w.d.n; continue; }
+		let wanted = g == null || igmp.groups == null || index(igmp.groups, g) >= 0;
+		if (fresh && !wanted) continue;
+		C.emit('warn', 'iptv', 'igmp', 'igmp_noanswer', w.d, w.ts);
+	}
+	igq.ans_wait = keep;
 }
 
 function igmpq_ingest(m, t, pid) {
@@ -1363,6 +1396,7 @@ function igmpq_ingest(m, t, pid) {
 		igq.fresh = true;
 		/* its answer counters start from zero too: nothing is new yet */
 		igq.ans = null;
+		igq.ans_unseen = 0;
 		/* a silence in progress stays open (and ends with igmp_noquery_ok at
 		 * the next query): reset quietly, it never ended on the timeline and
 		 * the analysis counted every later freeze as "no queries" */
@@ -1392,6 +1426,7 @@ function igmpq_ingest(m, t, pid) {
 	}
 	if (m.src) igq.src = m.src;
 	ans_ingest(m.ans, t);
+	ans_settle(t);
 	igq.ver = m.ver || igq.ver;
 	igq.qqic = (m.qqic > 0) ? m.qqic : igq.qqic;
 	igq.max_resp = (m.max_resp > 0) ? m.max_resp : igq.max_resp;
@@ -1437,7 +1472,8 @@ function igmpq_out() {
 	return { gen: igq.total, last: igq.last_ts, age: igq.last_ts != null ? round(t - igq.last_ts, 0) : null,
 		expected: igmpq_expected(), limit: igmpq_limit(), silent: igq.silent, router: igq.silent ? igq.silent_router : null, since: igq.silent ? igq.silent_ref : null,
 		src: igq.src, ver: igq.ver, qqic: igq.qqic, max_resp: igq.max_resp, seen_for: round(seen_for, 0),
-		ans: igq.ans, ans_judged: C.cfg.querier?.mode != 'router',
+		/* misses the channel outlived are no misses: shown apart */
+		ans: igq.ans ? { ...igq.ans, miss: max(0, igq.ans.miss - igq.ans_unseen), unseen: igq.ans_unseen } : null, ans_judged: C.cfg.querier?.mode != 'router',
 		/* nothing at all in more than the time the memberships last */
 		never: !igq.ever && seen_for > igmpq_limit() + 60 };
 }
@@ -3022,6 +3058,7 @@ function iptv_shift(by) {
 	for (let mac, d in dec.list) mv(d, [ 'since', 'gone_at', 'seen', 'last_active', 'quiet_from', 'on_t', 'grp_left' ]);
 	mv(dec, [ 't0' ]);
 	mv(vl, [ 'held_since' ]);
+	for (let w in igq.ans_wait) { w.ts += by; w.due += by; }
 	for (let g, t in vl.held) vl.held[g] = t + by;
 	for (let mac, h in (mem.hosts ?? {})) {
 		mv(h, [ 'last', 'leave' ]);
