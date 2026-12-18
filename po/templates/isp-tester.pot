@@ -3296,7 +3296,7 @@ msgstr ""
 msgid "Left out (the port towards the ISP): %s"
 msgstr ""
 
-msgid "Another decoder's IGMP report for %s came in on the uplink (%s) – a decoder behind this router may keep its own report back and lose the channel"
+msgid "Another decoder reported watching %s (the report came in through %s) – a decoder behind this router may skip its own report because of it. No matter if the main router has “Always feed TV to this port” on its port towards this router"
 msgstr ""
 
 msgid "%d× a port lost a channel that still arrived and that another port kept (%s; %s)."
