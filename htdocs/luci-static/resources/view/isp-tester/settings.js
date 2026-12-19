@@ -453,7 +453,12 @@ function decorate(node) {
 	]);
 	var tabs = node.querySelector('.cbi-map-tabbed');
 	node.insertBefore(E('style', {}, CSS), node.firstChild);
-	if (tabs) tabs.parentNode.insertBefore(bar, tabs);
+	/* LuCI puts the tab menu right before the panes and, on a click, takes
+	 * menu.nextElementSibling as the panes: the bar must go above the menu,
+	 * never between the menu and the panes, or no tab can be opened */
+	var menu = tabs && tabs.previousElementSibling;
+	var anchor = (menu && menu.classList.contains('cbi-tabmenu')) ? menu : tabs;
+	if (anchor) anchor.parentNode.insertBefore(bar, anchor);
 	else node.appendChild(bar);
 	return node;
 }
