@@ -7,6 +7,7 @@
 'require dom';
 'require fs';
 'require uci';
+'require isp_tester.wizard as wizard';
 
 var callTestNotify = rpc.declare({
 	object: 'luci.isp_tester',
@@ -226,7 +227,7 @@ function querierErr(e) {
 	switch (e) {
 	case 'no_vlan':        return _('the IPTV VLAN is not set');
 	case 'no_bridge':      return _('the bridge of the IPTV VLAN was not found');
-	case 'no_upstream':    return _('the port towards the ISP was not found – set it under IPTV → Advanced');
+	case 'no_upstream':    return _('the port towards the ISP was not found – set it under IPTV (advanced options)');
 	case 'no_bridge_tool': return _('the bridge command is missing: install ip-bridge');
 	case 'write_failed':   return _('the file cannot be written');
 	case 'backup_failed':  return _('your script cannot be backed up, so it was not replaced');
@@ -248,7 +249,7 @@ function querierFailed(list) {
 function tvportErr(e) {
 	switch (e) {
 	case 'no_ports':       return _('only the port towards the ISP was chosen, and it is never set');
-	case 'no_vlan':        return _('the IPTV VLAN is not set (IPTV → Basic)');
+	case 'no_vlan':        return _('the IPTV VLAN is not set (IPTV tab)');
 	case 'no_bridge_tool': return _('the bridge command is missing (package ip-bridge)');
 	case 'no_bridge':      return _('the bridge of the IPTV VLAN was not found');
 	case 'not_ours':       return _('a script of the same name that ISP Tester did not write is in the way: /etc/hotplug.d/iface/98-iptv-tvport');
@@ -316,19 +317,155 @@ function diffText(d) {
 	}
 }
 
+/* ------------------------------------------------- simple / advanced view */
+
+/* fine-tuning that most users never need: hidden until "Show advanced
+ * options" is ticked (kept per browser). The values still work when hidden */
+var ADV_KEY = 'isp-tester.settings.advanced';
+
+function advShown() {
+	try { return window.localStorage.getItem(ADV_KEY) === '1'; } catch (e) { return false; }
+}
+
+function advSet(on) {
+	try { window.localStorage.setItem(ADV_KEY, on ? '1' : '0'); } catch (e) {}
+	document.querySelectorAll('.ispt-settings').forEach(function(n) { n.classList.toggle('ispt-simple', !on); });
+}
+
+function adv(o) {
+	var render = o.render;
+	o.render = function() {
+		return Promise.resolve(render.apply(this, arguments)).then(function(node) {
+			if (node && node.classList) node.classList.add('ispt-adv');
+			return node;
+		});
+	};
+	return o;
+}
+
+/* a value that does not pass its check is shown even in the simple view,
+ * or Save would fail for a reason the user cannot see */
+function advReveal() {
+	if (document.querySelector('.ispt-adv .cbi-input-invalid, .ispt-adv .cbi-value-error'))
+		advSet(true);
+}
+
+var CSS = '.ispt-simple .ispt-adv{display:none!important}' +
+	'.ispt-advbar{display:flex;gap:1em;align-items:center;flex-wrap:wrap;margin:.5em 0 1em}' +
+	'.ispt-need{display:block;margin-top:.3em;color:#b26a00}' +
+	'.ispt-need code{white-space:normal}' +
+	'.ispt-reset{margin:1em 0 .5em;text-align:right}';
+
+/* ----------------------------------------------------- missing packages */
+
+/* what the deps call (rpcd) said; null = not known (an older backend) */
+var DEPS = null;
+
+/* a note under the option when what it needs is not installed */
+function need(o, ok, pkgs, text) {
+	if (!DEPS || ok) return o;
+	o.description = (o.description ? o.description : '') + '<span class="ispt-need">⚠ ' +
+		(text || _('Not installed – this part does not work without it:')) + ' <code>' +
+		wizard.installCmd(DEPS, pkgs) + '</code></span>';
+	return o;
+}
+
+/* collectd ping: the whole Internet part rests on it */
+function collectdNote() {
+	var c = DEPS && DEPS.collectd;
+	if (!c) return '';
+	var t = null;
+	if (!c.installed || !c.ping)
+		t = _('collectd with the Ping plugin is not installed – Internet loss and ping are not measured:') + ' <code>' +
+			wizard.installCmd(DEPS, [ 'luci-app-statistics', 'collectd-mod-ping', 'collectd-mod-unixsock' ]) + '</code>';
+	else if (!c.ping_on || !c.ping_hosts)
+		t = _('The collectd Ping plugin is off or has no hosts: Status → Statistics → Setup → Network plugins → Ping – enable it and add the ISP gateway and 1–2 far hosts (e.g. 1.1.1.1).');
+	else if (!c.unixsock)
+		t = _('Optional: enable the UnixSock plugin of collectd (package collectd-mod-unixsock) for live ping values.');
+	return t ? '<span class="ispt-need">⚠ ' + t + '</span>' : '';
+}
+
+/* ------------------------------------------------------- restore defaults */
+
+/*
+ * "Restore defaults" of a tab: every option of these sections is removed
+ * (so also the config-only fine-tuning) and the shipped values set again.
+ * Kept: what identifies this router's setup (interfaces, VLAN, ports,
+ * addresses, keys, tokens), what is switched on, and the upgrade markers.
+ */
+var RESET = {
+	general: [
+		{ sid: 'general', set: { interval: '10', keep_h: '24', logread: '1' },
+		  keep: [ 'enabled', 'data_dir', 'wizard' ] },
+		{ sid: 'system', set: { enabled: '1', cpu_warn: '90', mem_warn: '10', conntrack_warn: '90' }, keep: [] }
+	],
+	wan: [
+		{ sid: 'wan', set: { loss_warn: '5', loss_fail: '50', rtt_warn: '80', jitter_warn: '0', trace: '1', trace_cooldown: '600',
+			bloat: '1', bloat_ms: '30', bloat_load: '70', ipv6: '1', ra_after: '60', sfp: '1', sfp_interval: '30', sfp_drop_db: '3' },
+		  keep: [ 'enabled', 'interface', 'interface6', 'gateway', 'device', 'sfp_device', 'down_mbit', 'up_mbit', 'loss_warn_v2' ] },
+		{ sid: 'dns', set: { warn_pct: '10', min_queries: '5', dump: '300' }, keep: [ 'enabled' ] }
+	],
+	iptv: [
+		{ sid: 'iptv', set: { decoders: '1', dec_silence: '40', dec_off: '600', dhcp: '1', min_kbps: '500', sample_interval: '1',
+			stall_after: '2', idle_after: '60', off_after: '15', dip_pct: '40', svc_kbps: '3000', igmp: '1', igmp_query: '1',
+			q_warn: '1', q_fail: '30', q_gap: '500', names: '1' },
+		  keep: [ 'enabled', 'vlan', 'upstream', 'device', 'direction', 'bridge', 'igmp_device', 'quality' ] }
+	],
+	notify: [
+		{ sid: 'notify', set: { min_level: 'err', cooldown: '300', lang: 'auto' },
+		  keep: [ 'enabled', 'service', 'url', 'token', 'chat_id', 'lang_auto' ] }
+	]
+};
+
+function resetTab(tab, title) {
+	var list = RESET[tab];
+	ui.showModal(_('Restore defaults: %s').format(title), [
+		E('p', {}, _('All thresholds and times of this tab, also the ones only set in the config file, go back to the defaults. Kept: interfaces, VLAN, ports, addresses, keys and what is switched on.')),
+		E('p', {}, _('Changes not saved yet on this page are lost. The defaults are then waiting as unsaved changes: check them and press “Save & Apply”.')),
+		E('div', { 'class': 'right' }, [
+			E('button', { 'class': 'cbi-button', 'click': ui.hideModal }, _('Cancel')), ' ',
+			E('button', { 'class': 'cbi-button cbi-button-negative', 'click': ui.createHandlerFn(null, function() {
+				list.forEach(function(r) {
+					var cur = uci.get('isp_tester', r.sid) || {};
+					Object.keys(cur).forEach(function(k) {
+						if (k.charAt(0) !== '.' && r.keep.indexOf(k) < 0 && !(k in r.set))
+							uci.unset('isp_tester', r.sid, k);
+					});
+					Object.keys(r.set).forEach(function(k) { uci.set('isp_tester', r.sid, k, r.set[k]); });
+				});
+				return uci.save().then(function() { window.location.reload(); });
+			}) }, _('Restore defaults'))
+		])
+	]);
+}
+
+/* the simple/advanced switch above the tabs; the map is drawn again after
+ * a save, so it is put back each time */
+function decorate(node) {
+	node.classList.add('ispt-settings');
+	node.classList.toggle('ispt-simple', !advShown());
+	var box = E('input', { 'type': 'checkbox', 'id': 'ispt-adv', 'change': function(ev) { advSet(ev.target.checked); } });
+	box.checked = advShown();
+	var bar = E('div', { 'class': 'ispt-advbar' }, [
+		E('label', { 'for': 'ispt-adv', 'style': 'display:flex;gap:.4em;align-items:center' }, [ box, _('Show advanced options') ]),
+		E('span', { 'class': 'cbi-value-description', 'style': 'margin:0' },
+			_('Thresholds and special cases. The defaults suit most connections.'))
+	]);
+	var tabs = node.querySelector('.cbi-map-tabbed');
+	node.insertBefore(E('style', {}, CSS), node.firstChild);
+	if (tabs) tabs.parentNode.insertBefore(bar, tabs);
+	else node.appendChild(bar);
+	return node;
+}
+
 /* tabs of the settings page, in this order; sections are put into them by place() */
 var TABS = [
 	[ 'general',  _('General') ],
 	[ 'wan',      _('Internet (WAN)') ],
 	[ 'iptv',     _('IPTV') ],
-	[ 'channels', _('Channel names') ],
-	[ 'decoders', _('Decoders') ],
 	[ 'ports',    _('Ports') ],
-	[ 'system',   _('Router load') ],
-	[ 'dns',      _('DNS') ],
 	[ 'notify',   _('Notifications') ],
-	[ 'peer',     _('Second router') ],
-	[ 'push',     _('Send data') ]
+	[ 'more',     _('Integrations') ]
 ];
 
 /* put a section into a tab; the tab name replaces the section title unless keepTitle */
@@ -340,10 +477,14 @@ function place(s, tab, keepTitle) {
 
 /*
  * Map that groups its sections into tabs (by s.isptab). The panes are built
- * here, before LuCI initialises the tab groups, so the nested IPTV
- * Basic/Advanced tabs and the last open tab are kept after Save & Apply.
+ * here, before LuCI initialises the tab groups, so the last open tab is kept
+ * after Save & Apply. A tab listed in RESET gets a "Restore defaults" button.
  */
 var TabbedMap = form.Map.extend({
+	renderContents: function() {
+		return this.super('renderContents', arguments).then(decorate);
+	},
+
 	renderChildren: function(tab_name) {
 		return this.super('renderChildren', arguments).then(L.bind(function(nodes) {
 			if (tab_name != null) return nodes;
@@ -359,7 +500,11 @@ var TabbedMap = form.Map.extend({
 			return [ E('div', { 'class': 'cbi-map-tabbed' }, TABS.filter(function(t) {
 				return panes[t[0]];
 			}).map(function(t) {
-				return E('div', { 'data-tab': t[0], 'data-tab-title': t[1] }, panes[t[0]]);
+				var pane = panes[t[0]].slice();
+				if (RESET[t[0]])
+					pane.push(E('div', { 'class': 'ispt-reset' }, E('button', { 'class': 'cbi-button cbi-button-reset',
+						'click': function(ev) { ev.preventDefault(); resetTab(t[0], t[1]); } }, _('Restore defaults'))));
+				return E('div', { 'data-tab': t[0], 'data-tab-title': t[1] }, pane);
 			})) ];
 		}, this));
 	}
@@ -370,14 +515,21 @@ return view.extend({
 		return Promise.all([
 			callChannels().catch(function() { return {}; }),
 			callStatus().catch(function() { return {}; }),
-			uci.load('isp_tester').catch(function() { return null; })
+			uci.load('isp_tester').catch(function() { return null; }),
+			wizard.callDeps().catch(function() { return null; })
 		]);
+	},
+
+	/* a hidden advanced value that fails its check is shown, see advReveal */
+	handleSave: function(ev) {
+		return this.super('handleSave', [ ev ]).catch(function(e) { advReveal(); throw e; });
 	},
 
 	render: function(data) {
 		var m, s, o;
 		var learned = data[0];
 		var state = (data[1] && data[1].state) || {};
+		DEPS = (data[3] && data[3].pm) ? data[3] : null;
 
 		m = new TabbedMap('isp_tester', _('ISP Tester – Settings'),
 			_('Changes are applied immediately after “Save & Apply”; the collector restarts, keeping the timeline (charts start over).'));
@@ -395,30 +547,28 @@ return view.extend({
 		/* whole seconds: the init script needs an integer for the watchdog */
 		o.datatype = 'and(uinteger,range(2,300))';
 		o.placeholder = '10';
+		adv(o);
 
-		o = s.option(form.Value, 'max_samples', _('Measurements kept'),
-			_('Rows kept in the CSV (in RAM). 8640 rows × 10 s = 24 h.'));
-		o.datatype = 'range(100,100000)';
-		o.placeholder = '8640';
-
-		o = s.option(form.Value, 'max_events', _('Timeline entries kept'));
-		o.datatype = 'range(50,20000)';
-		o.placeholder = '1000';
-
-		o = s.option(form.Value, 'history', _('Chart points'), _('360 points × 10 s = last hour.'));
-		o.datatype = 'range(30,2000)';
-		o.placeholder = '360';
-
-		o = s.option(form.Value, 'warn_window', _('Stay yellow for'),
-			_('Seconds an area stays marked as “Warning” after a problem was logged.'));
-		/* the collector takes at least 60 s (and 1 dropped packet below) */
-		o.datatype = 'and(uinteger,min(60))';
-		o.placeholder = '900';
-
-		o = s.option(form.Value, 'drop_warn', _('Dropped packets threshold'),
-			_('Dropped packets per interval needed to log an entry. Some drops are normal (unknown protocols).'));
-		o.datatype = 'and(uinteger,min(1))';
-		o.placeholder = '50';
+		o = s.option(form.ListValue, 'keep_h', _('Keep measurements for'),
+			_('How far back the measurements (CSV) and the report reach. Kept in RAM unless a folder is set below; 24 h at a 10 s interval is about 2 MB.'));
+		o.value('6', _('6 hours'));
+		o.value('12', _('12 hours'));
+		o.value('24', _('24 hours'));
+		o.value('48', _('48 hours'));
+		o.default = '24';
+		/* set before as a number of rows: shown in hours */
+		o.cfgvalue = function(section_id) {
+			var h = uci.get('isp_tester', section_id, 'keep_h');
+			if (h != null) return h;
+			var rows = +uci.get('isp_tester', section_id, 'max_samples'), iv = +(uci.get('isp_tester', section_id, 'interval') || 10);
+			if (!(rows > 0)) return '24';
+			var hh = rows * iv / 3600;
+			return [ 6, 12, 24, 48 ].reduce(function(a, b) { return Math.abs(b - hh) < Math.abs(a - hh) ? b : a; }).toString();
+		};
+		o.write = function(section_id, value) {
+			uci.unset('isp_tester', section_id, 'max_samples');
+			return form.ListValue.prototype.write.apply(this, arguments);
+		};
 
 		o = s.option(form.Value, 'data_dir', _('Keep data on'),
 			_('Optional folder on a USB stick (e.g. <code>/mnt/sda1</code>, mounted via System → Mount Points). <code>/tmp/isp-tester</code> becomes a link to it, so the timeline, history and CSV survive a reboot. Written: every event, the history once a minute, one CSV line per interval. Do not use the internal flash. Empty = RAM.'));
@@ -429,10 +579,52 @@ return view.extend({
 			_('Turns messages of other services into timeline events: pppd (LCP echo timeouts, authentication, PPPoE discovery), udhcpc (lease lost), igmpproxy/mcproxy errors, kernel (network driver hang, connection table full, out of memory), dnsmasq (query limit).'));
 		o.default = '1';
 		o.rmempty = false;
+		adv(o);
+
+		o = s.option(form.DummyValue, '_wizard', _('Setup wizard'));
+		o.render = function() {
+			return E('div', { 'class': 'cbi-value' }, [
+				E('label', { 'class': 'cbi-value-title' }, _('Setup wizard')),
+				E('div', { 'class': 'cbi-value-field' }, [
+					E('button', { 'class': 'cbi-button cbi-button-action', 'click': function(ev) {
+						ev.preventDefault();
+						wizard.show();
+					} }, _('Start')),
+					E('div', { 'class': 'cbi-value-description' },
+						_('Internet connection, IPTV VLAN and ports in three steps. Saves and applies at the end; changes not saved yet on this page are lost.'))
+				])
+			]);
+		};
+
+		/* ---- router load */
+		s = m.section(form.NamedSection, 'system', 'system', _('Router load'),
+			_('An overloaded router drops packets too. Only read from /proc to explain problems in the timeline; for graphs use Status → Realtime Graphs or luci-app-statistics.'));
+		place(s, 'general', true);
+
+		o = s.option(form.Flag, 'enabled', _('Watch router load'));
+		o.default = '1';
+		o.rmempty = false;
+
+		o = s.option(form.Value, 'cpu_warn', _('CPU busy (%)'),
+			_('Busiest core, two intervals in a row. Routing often saturates a single core. 0 disables.'));
+		o.datatype = 'range(0,100)';
+		o.placeholder = '90';
+		adv(o);
+
+		o = s.option(form.Value, 'mem_warn', _('Free RAM below (%)'), _('0 disables.'));
+		o.datatype = 'range(0,100)';
+		o.placeholder = '10';
+		adv(o);
+
+		o = s.option(form.Value, 'conntrack_warn', _('Connection table full (%)'),
+			_('When the table is full, new connections fail. 0 disables.'));
+		o.datatype = 'range(0,100)';
+		o.placeholder = '90';
+		adv(o);
 
 		/* ---- WAN */
 		s = m.section(form.NamedSection, 'wan', 'wan', _('Internet (WAN)'),
-			_('Ping is not measured here but taken from collectd: install <code>luci-app-statistics</code> and <code>collectd-mod-ping</code>, enable the Ping plugin and add the ISP gateway and one or two far hosts (e.g. 1.1.1.1, 8.8.8.8). Enable the UnixSock plugin (<code>collectd-mod-unixsock</code>) for live values; without it the values are read from the RRD files and lag behind by the cache time.'));
+			_('Ping is not measured here but taken from collectd: install <code>luci-app-statistics</code> and <code>collectd-mod-ping</code>, enable the Ping plugin and add the ISP gateway and one or two far hosts (e.g. 1.1.1.1, 8.8.8.8). Enable the UnixSock plugin (<code>collectd-mod-unixsock</code>) for live values; without it the values are read from the RRD files and lag behind by the cache time.') + collectdNote());
 		place(s, 'wan');
 
 		o = s.option(form.Flag, 'enabled', _('Monitor Internet'));
@@ -444,32 +636,26 @@ return view.extend({
 		o.nocreate = true;
 		o.default = 'wan';
 
-		o = s.option(widgets.DeviceSelect, 'device', _('WAN device (override)'),
-			_('Leave empty to detect it from the interface.'));
-		o.noaliases = true;
-		o.optional = true;
-
 		o = s.option(form.Value, 'gateway', _('ISP gateway host'),
 			_('Which of the collectd ping hosts is the ISP gateway. Empty = the gateway netifd reports for the WAN interface. Loss to the gateway points at the line / ISP access network; loss only to far hosts points at the ISP backbone.'));
 		o.datatype = 'host';
 		o.optional = true;
+		adv(o);
 
 		o = s.option(form.Value, 'loss_warn', _('Loss for warning (%)'));
 		o.datatype = 'range(1,100)';
 		o.placeholder = '5';
+		adv(o);
 
 		o = s.option(form.Value, 'loss_fail', _('Loss for fault (%)'));
 		o.datatype = 'range(1,100)';
 		o.placeholder = '50';
+		adv(o);
 
 		o = s.option(form.Value, 'rtt_warn', _('High latency (ms)'), _('0 disables the latency warning.'));
 		o.datatype = 'uinteger';
 		o.placeholder = '80';
-
-		o = s.option(form.Value, 'jitter_warn', _('High jitter (ms)'),
-			_('Standard deviation of the ping time as reported by collectd. Matters for calls, games and IPTV over unicast. 0 = no warning.'));
-		o.datatype = 'uinteger';
-		o.placeholder = '0';
+		adv(o);
 
 		o = s.option(form.Flag, 'ipv6', _('Watch IPv6'),
 			_('Often IPv4 works and only IPv6 breaks – then pages hang for a while, because the browser tries IPv6 first. Logged from what odhcp6c reports to netifd: the DHCPv6 session, the delegated prefix (lost or changed) and the default route from the ISP\'s router advertisement. For the ping over IPv6 add one or two IPv6 hosts (e.g. <code>2606:4700:4700::1111</code>, <code>2001:4860:4860::8888</code>) to the collectd Ping plugin: when all of them fail while IPv4 targets answer, “IPv6 down” is logged.'));
@@ -481,191 +667,217 @@ return view.extend({
 		o.nocreate = true;
 		o.optional = true;
 		o.depends('ipv6', '1');
-
-		o = s.option(form.Value, 'ra_after', _('No router advertisement after (s)'),
-			_('How long the IPv6 default route may be missing before it is logged.'));
-		o.datatype = 'range(10,3600)';
-		o.placeholder = '60';
-		o.depends('ipv6', '1');
+		adv(o);
 
 		o = s.option(form.Flag, 'trace', _('Path snapshot at a loss'),
-			_('When a loss starts (or the connection is down), one traceroute is run to a far target – <code>mtr</code> when installed (10 rounds, more precise), otherwise the busybox <code>traceroute</code>. The timeline then shows at which hop the loss starts and carries on to the destination: concrete proof for the ISP. Takes a few seconds, at most once per the time below.'));
+			_('When a loss starts (or the connection is down), one traceroute is run to a far target – <code>mtr</code> when installed (10 rounds, more precise), otherwise the busybox <code>traceroute</code>. The timeline then shows at which hop the loss starts and carries on to the destination: concrete proof for the ISP. Takes a few seconds, at most once every 10 minutes.'));
 		o.default = '1';
 		o.rmempty = false;
-
-		o = s.option(form.Value, 'trace_cooldown', _('At most every (s)'));
-		o.datatype = 'range(60,86400)';
-		o.placeholder = '600';
-		o.depends('trace', '1');
+		need(o, !DEPS || DEPS.mtr || DEPS.traceroute, [ 'mtr-json' ]);
 
 		o = s.option(form.Flag, 'bloat', _('Detect bufferbloat'),
 			_('Compares the ping from collectd with the WAN traffic of the same interval: when the ping goes up only while the link is full, the lag is your own traffic filling a buffer (modem, ISP) – not an outage, and SQM fixes it. No speed test is run: the line speed is the highest rate seen, or the values below.'));
 		o.default = '1';
 		o.rmempty = false;
 
-		o = s.option(form.Value, 'bloat_ms', _('Ping increase (ms)'), _('Above the ping at low load, twice in a row.'));
-		o.datatype = 'range(5,1000)';
-		o.placeholder = '30';
-		o.depends('bloat', '1');
-
-		o = s.option(form.Value, 'bloat_load', _('Link full from (%)'));
-		o.datatype = 'range(30,100)';
-		o.placeholder = '70';
-		o.depends('bloat', '1');
-
 		o = s.option(form.Flag, 'sfp', _('Optical signal (SFP / ONT)'),
 			_('When the WAN goes through an SFP module or an ONT in an SFP cage, read its RX / TX power and temperature (ethtool -m). A fall of the received power is a hard proof of a fault in the line. Shown only when the module answers; needs the ethtool package.'));
 		o.default = '1';
 		o.rmempty = false;
 
-		o = s.option(widgets.DeviceSelect, 'sfp_device', _('SFP port (override)'),
-			_('Empty = the physical port of the WAN interface.'));
-		o.noaliases = true;
-		o.optional = true;
-		o.depends('sfp', '1');
-
-		o = s.option(form.Value, 'sfp_drop_db', _('Weaker signal from (dB)'),
-			_('A fall of the received power below its usual level by this much, two readings in a row.'));
-		/* below 1 dB the collector uses 3 */
-		o.datatype = 'and(ufloat,min(1))';
-		o.placeholder = '3';
-		o.depends('sfp', '1');
-
-		o = s.option(form.Value, 'sfp_rx_min', _('Received power below (dBm)'),
-			_('Also a fault below this level. Empty = the module\'s own low-power warning only.'));
-		o.datatype = 'range(-50,-1)';
-		o.optional = true;
-		o.placeholder = '-27';
-		o.depends('sfp', '1');
-
 		o = s.option(form.Value, 'down_mbit', _('Download speed (Mbit/s)'), _('Of your plan. Empty = the highest rate seen.'));
 		o.datatype = 'ufloat';
 		o.optional = true;
 		o.depends('bloat', '1');
+		adv(o);
 
 		o = s.option(form.Value, 'up_mbit', _('Upload speed (Mbit/s)'), _('Of your plan. Empty = the highest rate seen.'));
 		o.datatype = 'ufloat';
 		o.optional = true;
 		o.depends('bloat', '1');
+		adv(o);
+
+		/* ---- DNS */
+		s = m.section(form.NamedSection, 'dns', 'dns', _('DNS'),
+			_('Pages that do not open while ping works are often DNS. No own test: dnsmasq\'s statistics are read – over ubus every interval (queries sent upstream, answered from the cache, unanswered), and per upstream server from the statistics dnsmasq writes to the system log on SIGUSR1 (queries sent, retried = no answer in time, failed = SERVFAIL/REFUSED, average latency). Only the WAN\'s servers are judged: the ones entered on the WAN interface (Network → Interfaces → wan → Advanced → Use custom DNS servers), or, when none are entered, the ones the ISP gives it.'));
+		place(s, 'wan', true);
+
+		o = s.option(form.Flag, 'enabled', _('Watch DNS'));
+		o.default = '1';
+		o.rmempty = false;
+
+		o = s.option(form.Value, 'warn_pct', _('Unanswered for a warning (%)'),
+			_('Share of the queries sent upstream within a minute that get no answer, and of retried/failed queries per server.'));
+		o.datatype = 'range(1,100)';
+		o.placeholder = '10';
+		o.depends('enabled', '1');
+		adv(o);
 
 		/* ---- IPTV */
 		s = m.section(form.NamedSection, 'iptv', 'iptv', _('IPTV'),
 			_('Usually it is enough to enter the IPTV VLAN of your ISP. The bridge, the port towards the ISP and the decoder ports are then found automatically.'));
 		place(s, 'iptv');
-		s.tab('basic', _('Basic'));
-		s.tab('advanced', _('Advanced'));
 
-		o = s.taboption('basic', form.Flag, 'enabled', _('Monitor IPTV'));
+		o = s.option(form.Flag, 'enabled', _('Monitor IPTV'));
 		o.default = '1';
 		o.rmempty = false;
 
-		o = s.taboption('basic', form.Value, 'vlan', _('IPTV VLAN'),
-			_('VLAN number of the IPTV service (e.g. <code>387</code>). For a VLAN that is only bridged to the decoders – no <code>eth1.387</code> or <code>br-lan.387</code> device on the router – the bitrate is read from the bridge\'s per-VLAN counters (they are switched on automatically) and the channels from the bridge\'s multicast table, separately for each decoder port. Leave empty to choose a device under “Advanced”.'));
+		o = s.option(form.Value, 'vlan', _('IPTV VLAN'),
+			_('VLAN number of the IPTV service (e.g. <code>387</code>). For a VLAN that is only bridged to the decoders – no <code>eth1.387</code> or <code>br-lan.387</code> device on the router – the bitrate is read from the bridge\'s per-VLAN counters (they are switched on automatically) and the channels from the bridge\'s multicast table, separately for each decoder port. Leave empty to choose a device instead (advanced options).'));
 		o.datatype = 'range(1,4094)';
 		o.placeholder = '387';
 		o.optional = true;
 
-		o = s.taboption('advanced', widgets.DeviceSelect, 'upstream', _('Port towards the ISP'),
+		o = s.option(widgets.DeviceSelect, 'upstream', _('Port towards the ISP'),
 			_('VLAN mode only. Empty = detected (the bridge port of the VLAN that is not a switch or Wi-Fi port, e.g. <code>eth1</code>).'));
 		o.noaliases = true;
 		o.optional = true;
+		adv(o);
 
-		o = s.taboption('advanced', widgets.DeviceSelect, 'device', _('IPTV device'),
+		o = s.option(widgets.DeviceSelect, 'device', _('IPTV device'),
 			_('Only when no VLAN is set: a device that carries only IPTV traffic (e.g. <code>eth1.387</code>) or the port the decoder is connected to. Watch TV and check that the bitrate on the overview matches.'));
 		o.noaliases = true;
 		o.optional = true;
 		o.depends('vlan', '');
+		adv(o);
 
-		o = s.taboption('advanced', form.ListValue, 'direction', _('Measure'));
+		o = s.option(form.ListValue, 'direction', _('Measure'));
 		o.value('rx', _('Incoming traffic (VLAN from the ISP)'));
 		o.value('tx', _('Outgoing traffic (port towards the decoder)'));
 		o.default = 'rx';
 		o.depends('vlan', '');
+		adv(o);
 
-		o = s.taboption('advanced', widgets.DeviceSelect, 'bridge', _('Bridge for IGMP status'),
+		o = s.option(widgets.DeviceSelect, 'bridge', _('Bridge for IGMP status'),
 			_('Shows whether IGMP snooping and the querier are active on this bridge. In VLAN mode it is detected automatically.'));
 		o.noaliases = true;
 		o.optional = true;
+		o.depends('vlan', '');
+		adv(o);
 
-		o = s.taboption('basic', form.Value, 'min_kbps', _('Stream threshold (kbit/s)'),
+		o = s.option(form.Value, 'min_kbps', _('Stream threshold (kbit/s)'),
 			_('Below this the stream counts as stopped. An HD channel usually uses 4000–12000 kbit/s.'));
 		o.datatype = 'range(1,100000)';
 		o.placeholder = '500';
+		adv(o);
 
-		o = s.taboption('advanced', form.Value, 'sample_interval', _('IPTV sampling interval (s)'),
-			_('How often the IPTV bitrate is measured, independent of the main interval. 1 s catches freezes of a few seconds; 0 measures only once per main interval.'));
-		o.datatype = 'or(0,range(0.5,10))';
-		o.placeholder = '1';
-
-		o = s.taboption('basic', form.Value, 'stall_after', _('Freeze after (s)'),
+		o = s.option(form.Value, 'stall_after', _('Freeze after (s)'),
 			_('How long the bitrate must stay below the threshold to log a freeze. 2 s ignores single short gaps the decoder buffer hides.'));
 		o.datatype = 'range(0,60)';
 		o.placeholder = '2';
+		adv(o);
 
-		o = s.taboption('advanced', form.Value, 'idle_after', _('Decoder off after (s)'),
-			_('If the stream does not come back within this time, it is logged as “ended” instead of an ongoing outage.'));
-		o.datatype = 'range(5,3600)';
-		o.placeholder = '60';
-
-		o = s.taboption('advanced', form.Value, 'off_after', _('Decoder switched off after (s)'),
-			_('If the stream stops and no channel is subscribed any more (IGMP), for this long, it is logged as the decoder being switched off, not as a fault. 0 disables. Needs IGMP watching.'));
-		o.datatype = 'range(0,300)';
-		o.placeholder = '15';
-
-		o = s.taboption('advanced', form.Value, 'dip_pct', _('Bitrate dip warning (%)'),
-			_('Warn when the bitrate falls below this percentage of its usual value. 0 disables.'));
-		o.datatype = 'range(0,100)';
-		o.placeholder = '40';
-
-		o = s.taboption('advanced', form.Value, 'svc_kbps', _('Decoder data stream below (kbit/s)'),
-			_('With isp-tester-tsmon a stream is told by what it carries (its PMT: video, audio or neither) – a data fetch of the decoders in standby (programme guide, update) is recognised on any operator, whatever its groups and bitrate. Without the helper, or before its PMT is read: a stream below this bitrate, without a channel name and far below the usual TV bitrate, is taken as such a fetch – its pauses are not logged as freezes. 0 disables the guess.'));
-		o.datatype = 'range(0,20000)';
-		o.placeholder = '3000';
-
-		o = s.taboption('basic', form.Flag, 'quality', _('Picture quality'),
+		o = s.option(form.Flag, 'quality', _('Picture quality'),
 			_('Counts lost packets (MPEG-TS continuity errors) in the IPTV stream – what a viewer sees as pixelation – continuously, every packet of the channel being watched. Needs the isp-tester-tsmon package.'));
 		o.default = '0';
 		o.rmempty = false;
+		need(o, DEPS && DEPS.tsmon, [ 'isp-tester-tsmon' ]);
 
-		o = s.taboption('advanced', form.Value, 'q_warn', _('Warn from (errors per minute)'),
+		o = s.option(form.Value, 'q_warn', _('Warn from (errors per minute)'),
 			_('Lost-packet gaps within one minute that turn the status yellow and are logged.'));
 		o.datatype = 'min(1)';
 		o.placeholder = '1';
 		o.depends({ quality: '1' });
+		adv(o);
 
-		o = s.taboption('advanced', form.Value, 'q_fail', _('Fault from (errors per minute)'),
+		o = s.option(form.Value, 'q_fail', _('Fault from (errors per minute)'),
 			_('Lost-packet gaps within one minute that are logged as a fault.'));
 		o.datatype = 'min(1)';
 		o.placeholder = '30';
 		o.depends({ quality: '1' });
+		adv(o);
 
-		o = s.taboption('advanced', form.Value, 'q_gap', _('Pause warning (ms)'),
-			_('Also warn when the stream pauses this long, even without lost packets (delivery in bursts). 0 disables.'));
-		o.datatype = 'range(0,5000)';
-		o.placeholder = '500';
-		o.depends({ quality: '1' });
-
-		o = s.taboption('basic', form.Flag, 'igmp', _('Watch IGMP'),
+		o = s.option(form.Flag, 'igmp', _('Watch IGMP'),
 			_('Tracks which multicast groups (channels) are joined and whether the multicast proxy (igmpproxy, mcproxy) is running. This tells a channel change from a freeze, and an IGMP timeout from the ISP not sending.'));
 		o.default = '1';
 		o.rmempty = false;
 
-		o = s.taboption('basic', form.Flag, 'igmp_query', _('Watch the operator\'s IGMP queries'),
+		o = s.option(form.Flag, 'igmp_query', _('Watch the operator\'s IGMP queries'),
 			_('Shows how long ago the operator sent its last IGMP general query and warns when they stop: without them the memberships expire after about two intervals and the stream freezes. Works on the port facing the ISP (incoming traffic). Needs the isp-tester-tsmon package.'));
 		o.default = '1';
 		o.rmempty = false;
 		o.depends('igmp', '1');
+		need(o, DEPS && DEPS.tsmon, [ 'isp-tester-tsmon' ]);
 
-		o = s.taboption('basic', form.Flag, 'names', _('Identify channel names'),
+		o = s.option(form.Flag, 'names', _('Identify channel names'),
 			_('Reads the name of each channel from the stream itself (DVB service table, sent in the clear also on encrypted channels), by the same helper as the picture quality. Names are shown on the status page, in the timeline, the CSV and notifications. Needs the isp-tester-tsmon package.'));
 		o.default = '1';
 		o.rmempty = false;
+		need(o, DEPS && DEPS.tsmon, [ 'isp-tester-tsmon' ]);
 
-		o = s.taboption('advanced', widgets.DeviceSelect, 'igmp_device', _('IGMP upstream device'),
+		o = s.option(widgets.DeviceSelect, 'igmp_device', _('IGMP upstream device'),
 			_('Where the proxy joins the groups (its upstream, usually the IPTV VLAN). Empty = the IPTV device when measuring incoming traffic.'));
 		o.noaliases = true;
 		o.optional = true;
 		o.depends({ igmp: '1', vlan: '' });
+		adv(o);
+
+		/* ---- decoders */
+
+		s = m.section(form.NamedSection, 'iptv', 'iptv', _('Decoders'),
+			_('Tells “the decoder restarted” from “the stream vanished”. In a bridged IPTV VLAN the decoders get their address from the ISP, so the router has no neighbour entry for them; it uses the bridge\'s MAC table instead: every device in the IPTV VLAN on a port other than the one to the ISP is a decoder. A restart is seen when the port\'s link goes down (decoder directly on the port), when it vanishes from the MAC table and comes back, or when it is silent while the stream stops. Behind a switch the port stays up – install the package on the router the decoder is plugged into and let it send its events here. Needs the IPTV VLAN set above and the <code>ip-bridge</code> package.'));
+		place(s, 'iptv', true);
+
+		o = s.option(form.Flag, 'decoders', _('Detect decoder restarts'));
+		o.default = '1';
+		o.rmempty = false;
+		need(o, DEPS && DEPS.bridge, [ 'ip-bridge' ]);
+
+		o = s.option(form.Flag, 'dhcp', _('DHCP of the decoders'),
+			_('Lease renewals and address changes from the operator. In a bridged IPTV VLAN the lease is not in the router, so the measuring helper (isp-tester-tsmon) also notes the operator\'s DHCP replies on that VLAN; when the router gives the decoders their address, dnsmasq\'s messages in the system log are used for the decoders named below.'));
+		o.default = '1';
+		o.rmempty = false;
+		adv(o);
+
+		o = s.option(form.Value, 'dec_off', _('Switched off after (s)'),
+			_('A decoder away longer than this was switched off or unplugged; back sooner, it restarted. The shorter times the heuristics use (silence, end of stream) are set in the config file only.'));
+		o.datatype = 'range(60,86400)';
+		o.placeholder = '600';
+		o.depends('decoders', '1');
+
+		s = m.section(form.GridSection, 'decoder', _('Decoder names'),
+			_('Optional: a name per decoder MAC address, shown instead of the address. The decoders found now are offered in the list.'));
+		place(s, 'iptv', true);
+		s.addremove = true;
+		s.anonymous = true;
+
+		o = s.option(form.Value, 'mac', _('MAC address'));
+		o.datatype = 'macaddr';
+		o.rmempty = false;
+		((state.iptv && state.iptv.decoders) || []).forEach(function(d) {
+			o.value(d.mac, '%s (%s)'.format(d.mac, d.port));
+		});
+
+		o = s.option(form.Value, 'label', _('Name'));
+		o.placeholder = _('e.g. Living room');
+
+		/* ---- channel names */
+		s = m.section(form.GridSection, 'channel', _('IPTV channel names'),
+			_('Names set here win over the names read from the stream. Use them when the operator sends no names or a different one is wanted.'));
+		place(s, 'iptv', true);
+		s.addremove = true;
+		s.anonymous = true;
+		s.sortable = true;
+
+		o = s.option(form.Value, 'group', _('Multicast group'));
+		o.datatype = 'ip4addr("nomask")';
+		o.placeholder = '239.1.1.1';
+		o.rmempty = false;
+		o.validate = function(id, v) {
+			if (v && !/^2(2[4-9]|3[0-9])\./.test(v)) return _('Expecting a multicast address (224.0.0.0 – 239.255.255.255)');
+			return true;
+		};
+
+		o = s.option(form.Value, 'name', _('Name'));
+		o.placeholder = _('e.g. TVP 1 HD');
+		o.rmempty = false;
+
+		s = m.section(form.NamedSection, 'iptv', 'iptv', _('Names read from the streams'));
+		place(s, 'iptv', true);
+		o = s.option(form.DummyValue, '_learned');
+		o.render = function() {
+			return E('div', { 'class': 'cbi-section-node' }, renderLearned(learned));
+		};
 
 		/* ---- IGMP querier of the IPTV VLAN */
 		s = m.section(form.NamedSection, 'querier', 'querier', _('IGMP querier'),
@@ -720,6 +932,10 @@ return view.extend({
 		o.value('router', _('Only the router (the ISP\'s queries are dropped)'));
 		o.default = 'unmanaged';
 		o.rmempty = false;
+		if (DEPS && (!DEPS.bridge || !DEPS.ip_full))
+			need(o, false, [ 'ip-bridge', 'ip-full' ], _('Needed by every mode except “Do not manage”:'));
+		if (DEPS && !DEPS.nft_bridge)
+			need(o, false, [ 'kmod-nft-bridge' ], _('Needed by “Only the router” and to keep the router\'s queries from the ISP:'));
 
 		o = s.option(form.ListValue, 'igmp_version', _('IGMP version'),
 			_('Of the router\'s queries. Version 2 unless the ISP asks with version 3.'));
@@ -728,6 +944,7 @@ return view.extend({
 		o.default = '2';
 		o.depends('mode', 'backup');
 		o.depends('mode', 'router');
+		adv(o);
 
 		o = s.option(form.Flag, 'others_off', _('Snooping only in the IPTV VLAN'),
 			_('Switches IGMP snooping off in the bridge\'s other VLANs: they have no querier, and with snooping on their multicast (e.g. device discovery) could time out.'));
@@ -735,6 +952,7 @@ return view.extend({
 		o.rmempty = false;
 		o.depends('mode', 'backup');
 		o.depends('mode', 'router');
+		adv(o);
 
 		/* ---- "always feed TV to these ports" (tvport-gen.uc) */
 		var tvMode = tvportMode(state);
@@ -769,6 +987,7 @@ return view.extend({
 				'<strong>' + _('Do not choose a port with a switch behind it that has no IGMP snooping and other devices on it: they would all be flooded with the TV traffic.') + '</strong> ' +
 				_('The port towards the ISP cannot be chosen. On the main router this may be the port towards the second router, when the decoder that freezes is behind it.') + ' ' +
 				_('Sets the port as a permanent multicast router port of the IPTV VLAN only (<code>bridge vlan set vid … dev … mcast_router 2</code>); other VLANs and the port itself stay as they are. Written into the system script <code>/etc/hotplug.d/iface/98-iptv-tvport</code> (kept after removing ISP Tester, listed in <code>/etc/sysupgrade.conf</code>), set again when an interface comes up and when a chosen port\'s link comes up (needs <code>ip-full</code>). A port taken off the list gets <code>mcast_router 1</code> back.'));
+			need(o, !DEPS || (DEPS.bridge && DEPS.ip_full), [ 'ip-bridge', 'ip-full' ]);
 			o.multiple = true;
 			o.noaliases = true;
 			o.nobridges = true;
@@ -787,186 +1006,31 @@ return view.extend({
 			};
 		}
 
-		/* ---- router load */
-		s = m.section(form.NamedSection, 'system', 'system', _('Router load'),
-			_('An overloaded router drops packets too. Only read from /proc to explain problems in the timeline; for graphs use Status → Realtime Graphs or luci-app-statistics.'));
-		place(s, 'system');
-
-		o = s.option(form.Flag, 'enabled', _('Watch router load'));
-		o.default = '1';
-		o.rmempty = false;
-
-		o = s.option(form.Value, 'cpu_warn', _('CPU busy (%)'),
-			_('Busiest core, two intervals in a row. Routing often saturates a single core. 0 disables.'));
-		o.datatype = 'range(0,100)';
-		o.placeholder = '90';
-
-		o = s.option(form.Value, 'mem_warn', _('Free RAM below (%)'), _('0 disables.'));
-		o.datatype = 'range(0,100)';
-		o.placeholder = '10';
-
-		o = s.option(form.Value, 'conntrack_warn', _('Connection table full (%)'),
-			_('When the table is full, new connections fail. 0 disables.'));
-		o.datatype = 'range(0,100)';
-		o.placeholder = '90';
-
-		/* ---- DNS */
-		s = m.section(form.NamedSection, 'dns', 'dns', _('DNS'),
-			_('Pages that do not open while ping works are often DNS. No own test: dnsmasq\'s statistics are read – over ubus every interval (queries sent upstream, answered from the cache, unanswered), and per upstream server from the statistics dnsmasq writes to the system log on SIGUSR1 (queries sent, retried = no answer in time, failed = SERVFAIL/REFUSED, average latency). Only the WAN\'s servers are judged: the ones entered on the WAN interface (Network → Interfaces → wan → Advanced → Use custom DNS servers), or, when none are entered, the ones the ISP gives it.'));
-		place(s, 'dns');
-
-		o = s.option(form.Flag, 'enabled', _('Watch DNS'));
-		o.default = '1';
-		o.rmempty = false;
-
-		o = s.option(form.Value, 'warn_pct', _('Unanswered for a warning (%)'),
-			_('Share of the queries sent upstream within a minute that get no answer, and of retried/failed queries per server.'));
-		o.datatype = 'range(1,100)';
-		o.placeholder = '10';
-		o.depends('enabled', '1');
-
-		o = s.option(form.Value, 'min_queries', _('At least (queries per minute)'),
-			_('Fewer queries sent upstream within a minute are not judged.'));
-		o.datatype = 'range(1,10000)';
-		o.placeholder = '5';
-		o.depends('enabled', '1');
-
-		o = s.option(form.ListValue, 'dump', _('Per-server statistics'),
-			_('How often dnsmasq is asked (SIGUSR1) to write its per-server statistics to the system log; each time adds a few lines to the log. Needs “Read the system log”.') + ' ' +
-			_('Not asked while dnsmasq logs every query (Network → DHCP and DNS → Log queries): it then writes its whole cache to the log as well.'));
-		o.value('0', _('Off'));
-		o.value('300', _('every 5 min'));
-		o.value('900', _('every 15 min'));
-		o.value('3600', _('every hour'));
-		o.default = '300';
-		o.depends('enabled', '1');
-
-		/* ---- decoders */
-
-		s = m.section(form.NamedSection, 'iptv', 'iptv', _('Decoders'),
-			_('Tells “the decoder restarted” from “the stream vanished”. In a bridged IPTV VLAN the decoders get their address from the ISP, so the router has no neighbour entry for them; it uses the bridge\'s MAC table instead: every device in the IPTV VLAN on a port other than the one to the ISP is a decoder. A restart is seen when the port\'s link goes down (decoder directly on the port), when it vanishes from the MAC table and comes back, or when it is silent while the stream stops. Behind a switch the port stays up – install the package on the router the decoder is plugged into and let it send its events here. Needs the IPTV VLAN set above and the <code>ip-bridge</code> package.'));
-		place(s, 'decoders');
-
-		o = s.option(form.Flag, 'decoders', _('Detect decoder restarts'));
-		o.default = '1';
-		o.rmempty = false;
-
-		o = s.option(form.Value, 'dec_silence', _('Silent for (s)'),
-			_('No frame from the decoder for this long while the stream stopped counts as a restart.'));
-		o.datatype = 'range(15,600)';
-		o.placeholder = '40';
-		o.depends('decoders', '1');
-
-		o = s.option(form.Flag, 'dhcp', _('DHCP of the decoders'),
-			_('Lease renewals and address changes from the operator. In a bridged IPTV VLAN the lease is not in the router, so the measuring helper (isp-tester-tsmon) also notes the operator\'s DHCP replies on that VLAN; when the router gives the decoders their address, dnsmasq\'s messages in the system log are used for the decoders named below.'));
-		o.default = '1';
-		o.rmempty = false;
-
-		o = s.option(form.Value, 'dec_off', _('Switched off after (s)'),
-			_('Away longer than this: switched off or unplugged, not a restart.'));
-		o.datatype = 'range(60,86400)';
-		o.placeholder = '600';
-		o.depends('decoders', '1');
-
-		s = m.section(form.GridSection, 'decoder', _('Decoder names'),
-			_('Optional: a name per decoder MAC address, shown instead of the address. The decoders found now are offered in the list.'));
-		place(s, 'decoders', true);
+		/* ---- ports */
+		s = m.section(form.GridSection, 'port', _('Ports'),
+			_('Physical ports (or any devices) to watch for link drops, speed changes and errors.'));
+		place(s, 'ports');
 		s.addremove = true;
 		s.anonymous = true;
+		s.sortable = true;
 
-		o = s.option(form.Value, 'mac', _('MAC address'));
-		o.datatype = 'macaddr';
+		o = s.option(form.Flag, 'enabled', _('Enabled'));
+		o.default = '1';
+		o.editable = true;
 		o.rmempty = false;
-		((state.iptv && state.iptv.decoders) || []).forEach(function(d) {
-			o.value(d.mac, '%s (%s)'.format(d.mac, d.port));
-		});
+
+		o = s.option(widgets.DeviceSelect, 'device', _('Device'));
+		o.noaliases = true;
+		o.rmempty = false;
 
 		o = s.option(form.Value, 'label', _('Name'));
-		o.placeholder = _('e.g. Living room');
+		o.placeholder = _('e.g. TV switch');
 
-		/* ---- second router */
-		s = m.section(form.NamedSection, 'peer', 'peer', _('Second router'),
-			_('Two routers, one timeline: a router behind this one (e.g. an access point with a decoder, a phone or the TV behind it) sends every event it logs to the main router, which shows them on its timeline marked with the sender\'s name and uses them in the analysis. Install the package on both, choose “Send” on the second one and “Receive” on the main one, with the same key. Over UDP, signed with the key (HMAC-SHA256); events that cannot be delivered are sent again.'));
-		place(s, 'peer');
-
-		o = s.option(form.ListValue, 'role', _('This router'));
-		o.value('off', _('Works alone'));
-		o.value('send', _('Sends its events to the main router'));
-		o.value('receive', _('Receives the events of a second router'));
-		o.default = 'off';
-
-		o = s.option(form.Value, 'host', _('Address of the main router'),
-			_('IPv4 address of the router that receives, e.g. <code>192.168.1.1</code>.'));
-		o.datatype = 'ip4addr("nomask")';
-		o.depends('role', 'send');
-
-		o = s.option(form.Value, 'port', _('UDP port'),
-			_('The same on both routers. The receiver listens on it; the LAN zone of the firewall accepts it by default (input ACCEPT).'));
-		o.datatype = 'port';
-		o.placeholder = '51477';
-		o.depends('role', 'send');
-		o.depends('role', 'receive');
-
-		o = s.option(form.Value, 'key', _('Key'),
-			_('The same secret on both routers, at least 8 characters. Messages signed with another key are ignored.'));
-		o.password = true;
-		o.datatype = 'minlength(8)';
-		o.depends('role', 'send');
-		o.depends('role', 'receive');
-
-		/* ---- data push */
-		s = m.section(form.NamedSection, 'push', 'push', _('Send data to another device'),
-			_('Sends the timeline, history and CSV as one .tar.gz over SSH (dropbear\'s own client, no extra package) to another device in your network, e.g. a PC or a NAS with an SSH server. That device keeps the files, so the long history lives there and not on this router.'));
-		place(s, 'push');
-
-		o = s.option(form.Flag, 'enabled', _('Send regularly'));
-		o.default = '0';
+		o = s.option(form.Flag, 'expect_up', _('Must be up'),
+			_('Link down counts as a fault (not just information).'));
+		o.default = '1';
+		o.editable = true;
 		o.rmempty = false;
-
-		o = s.option(form.Value, 'host', _('Address'),
-			_('IP address or name of the other device.'));
-		o.datatype = 'or(ipaddr("nomask"),hostname)';
-		o.placeholder = '192.168.1.10';
-
-		o = s.option(form.Value, 'port', _('SSH port'));
-		o.datatype = 'port';
-		o.placeholder = '22';
-
-		/* the same checks as push.sh, so a value it refuses is refused here
-		 * already, not only on the first send */
-		o = s.option(form.Value, 'user', _('User'));
-		o.validate = function(id, v) {
-			return (!v || /^[A-Za-z0-9._][A-Za-z0-9._-]{0,31}$/.test(v)) ? true : _('Letters, digits and . _ - only, at most 32, not starting with -');
-		};
-
-		o = s.option(form.Value, 'dir', _('Folder on that device'),
-			_('A relative path is in the user\'s home. It is created when missing.'));
-		o.placeholder = 'isp-tester';
-		o.validate = function(id, v) {
-			return (!v || (/^[A-Za-z0-9._/~][A-Za-z0-9._/~-]{0,119}$/.test(v) && v.indexOf('..') < 0))
-				? true : _('The folder is not valid (letters, digits and . _ / ~ - only, no “..”).');
-		};
-
-		o = s.option(form.ListValue, 'interval_h', _('Send every'),
-			_('A failed try is repeated after 30 minutes.'));
-		o.value('1', _('hour'));
-		o.value('6', _('6 hours'));
-		o.value('24', _('day'));
-		o.value('168', _('week'));
-		o.default = '24';
-
-		o = s.option(form.Value, 'key', _('Private key'),
-			_('Made on first use. Empty = <code>/etc/dropbear/isp_tester_push_key</code> (kept over a firmware upgrade).'));
-		o.placeholder = '/etc/dropbear/isp_tester_push_key';
-		o.optional = true;
-		o.validate = function(id, v) {
-			return (!v || /^\/[A-Za-z0-9._/-]{1,120}$/.test(v)) ? true : _('The key path is not valid.');
-		};
-
-		o = s.option(form.DummyValue, '_push');
-		o.rawhtml = true;
-		o.cfgvalue = function() { return null; };
-		o.render = function() { return renderPush(); };
 
 		/* ---- notifications */
 		s = m.section(form.NamedSection, 'notify', 'notify', _('Notifications'),
@@ -1005,12 +1069,14 @@ return view.extend({
 			_('Events in between are collected into one message.'));
 		o.datatype = 'range(30,86400)';
 		o.placeholder = '300';
+		adv(o);
 
 		o = s.option(form.ListValue, 'lang', _('Message language'));
 		o.value('auto', _('As in LuCI (System → Language)'));
 		o.value('en', 'English');
 		o.value('pl', 'Polski');
 		o.default = 'auto';
+		adv(o);
 
 		o = s.option(form.Button, '_test', _('Test'));
 		o.inputtitle = _('Send test message');
@@ -1026,59 +1092,94 @@ return view.extend({
 			});
 		};
 
-		/* ---- channel names */
-		s = m.section(form.GridSection, 'channel', _('IPTV channel names'),
-			_('Names set here win over the names read from the stream. Use them when the operator sends no names or a different one is wanted.'));
-		place(s, 'channels', true);
-		s.addremove = true;
-		s.anonymous = true;
-		s.sortable = true;
+		/* ---- second router */
+		s = m.section(form.NamedSection, 'peer', 'peer', _('Second router'),
+			_('Two routers, one timeline: a router behind this one (e.g. an access point with a decoder, a phone or the TV behind it) sends every event it logs to the main router, which shows them on its timeline marked with the sender\'s name and uses them in the analysis. Install the package on both, choose “Send” on the second one and “Receive” on the main one, with the same key. Over UDP, signed with the key (HMAC-SHA256); events that cannot be delivered are sent again.'));
+		place(s, 'more', true);
 
-		o = s.option(form.Value, 'group', _('Multicast group'));
+		o = s.option(form.ListValue, 'role', _('This router'));
+		o.value('off', _('Works alone'));
+		o.value('send', _('Sends its events to the main router'));
+		o.value('receive', _('Receives the events of a second router'));
+		o.default = 'off';
+
+		o = s.option(form.Value, 'host', _('Address of the main router'),
+			_('IPv4 address of the router that receives, e.g. <code>192.168.1.1</code>.'));
 		o.datatype = 'ip4addr("nomask")';
-		o.placeholder = '239.1.1.1';
+		o.depends('role', 'send');
+
+		o = s.option(form.Value, 'port', _('UDP port'),
+			_('The same on both routers. The receiver listens on it; the LAN zone of the firewall accepts it by default (input ACCEPT).'));
+		o.datatype = 'port';
+		o.placeholder = '51477';
+		o.depends('role', 'send');
+		o.depends('role', 'receive');
+		adv(o);
+
+		o = s.option(form.Value, 'key', _('Key'),
+			_('The same secret on both routers, at least 8 characters. Messages signed with another key are ignored.'));
+		o.password = true;
+		o.datatype = 'minlength(8)';
+		o.depends('role', 'send');
+		o.depends('role', 'receive');
+
+		/* ---- data push */
+		s = m.section(form.NamedSection, 'push', 'push', _('Send data to another device'),
+			_('Sends the timeline, history and CSV as one .tar.gz over SSH (dropbear\'s own client, no extra package) to another device in your network, e.g. a PC or a NAS with an SSH server. That device keeps the files, so the long history lives there and not on this router.'));
+		place(s, 'more', true);
+
+		o = s.option(form.Flag, 'enabled', _('Send regularly'));
+		o.default = '0';
 		o.rmempty = false;
+		need(o, DEPS && DEPS.dbclient, [ 'dropbear' ]);
+
+		o = s.option(form.Value, 'host', _('Address'),
+			_('IP address or name of the other device.'));
+		o.datatype = 'or(ipaddr("nomask"),hostname)';
+		o.placeholder = '192.168.1.10';
+
+		o = s.option(form.Value, 'port', _('SSH port'));
+		o.datatype = 'port';
+		o.placeholder = '22';
+		adv(o);
+
+		/* the same checks as push.sh, so a value it refuses is refused here
+		 * already, not only on the first send */
+		o = s.option(form.Value, 'user', _('User'));
 		o.validate = function(id, v) {
-			if (v && !/^2(2[4-9]|3[0-9])\./.test(v)) return _('Expecting a multicast address (224.0.0.0 – 239.255.255.255)');
-			return true;
+			return (!v || /^[A-Za-z0-9._][A-Za-z0-9._-]{0,31}$/.test(v)) ? true : _('Letters, digits and . _ - only, at most 32, not starting with -');
 		};
 
-		o = s.option(form.Value, 'name', _('Name'));
-		o.placeholder = _('e.g. TVP 1 HD');
-		o.rmempty = false;
-
-		s = m.section(form.NamedSection, 'iptv', 'iptv', _('Names read from the streams'));
-		place(s, 'channels', true);
-		o = s.option(form.DummyValue, '_learned');
-		o.render = function() {
-			return E('div', { 'class': 'cbi-section-node' }, renderLearned(learned));
+		o = s.option(form.Value, 'dir', _('Folder on that device'),
+			_('A relative path is in the user\'s home. It is created when missing.'));
+		o.placeholder = 'isp-tester';
+		o.validate = function(id, v) {
+			return (!v || (/^[A-Za-z0-9._/~][A-Za-z0-9._/~-]{0,119}$/.test(v) && v.indexOf('..') < 0))
+				? true : _('The folder is not valid (letters, digits and . _ / ~ - only, no “..”).');
 		};
+		adv(o);
 
-		/* ---- ports */
-		s = m.section(form.GridSection, 'port', _('Ports'),
-			_('Physical ports (or any devices) to watch for link drops, speed changes and errors.'));
-		place(s, 'ports');
-		s.addremove = true;
-		s.anonymous = true;
-		s.sortable = true;
+		o = s.option(form.ListValue, 'interval_h', _('Send every'),
+			_('A failed try is repeated after 30 minutes.'));
+		o.value('1', _('hour'));
+		o.value('6', _('6 hours'));
+		o.value('24', _('day'));
+		o.value('168', _('week'));
+		o.default = '24';
 
-		o = s.option(form.Flag, 'enabled', _('Enabled'));
-		o.default = '1';
-		o.editable = true;
-		o.rmempty = false;
+		o = s.option(form.Value, 'key', _('Private key'),
+			_('Made on first use. Empty = <code>/etc/dropbear/isp_tester_push_key</code> (kept over a firmware upgrade).'));
+		o.placeholder = '/etc/dropbear/isp_tester_push_key';
+		o.optional = true;
+		o.validate = function(id, v) {
+			return (!v || /^\/[A-Za-z0-9._/-]{1,120}$/.test(v)) ? true : _('The key path is not valid.');
+		};
+		adv(o);
 
-		o = s.option(widgets.DeviceSelect, 'device', _('Device'));
-		o.noaliases = true;
-		o.rmempty = false;
-
-		o = s.option(form.Value, 'label', _('Name'));
-		o.placeholder = _('e.g. TV switch');
-
-		o = s.option(form.Flag, 'expect_up', _('Must be up'),
-			_('Link down counts as a fault (not just information).'));
-		o.default = '1';
-		o.editable = true;
-		o.rmempty = false;
+		o = s.option(form.DummyValue, '_push');
+		o.rawhtml = true;
+		o.cfgvalue = function() { return null; };
+		o.render = function() { return renderPush(); };
 
 		return m.render();
 	}

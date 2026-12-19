@@ -82,6 +82,54 @@ function default_port() {
 }
 
 
+/* ------------------------------------------------------------ packages */
+
+/* is a package installed? opkg (OpenWrt 24.10) keeps one control file per
+ * package, apk (25.x) one database file */
+let apk_db = null;
+function pkg_installed(name) {
+	if (stat(`/usr/lib/opkg/info/${name}.control`)) return true;
+	apk_db ??= readfile('/lib/apk/db/installed') ?? '';
+	return index(apk_db, `\nP:${name}\n`) >= 0 || substr(apk_db, 0, length(name) + 3) == `P:${name}\n`;
+}
+
+function have_bin(list) {
+	for (let p in list) if (stat(p)?.type == 'file') return true;
+	return false;
+}
+
+/* what the optional parts need and whether it is there: the settings page
+ * notes a missing piece next to the option that needs it, the wizard too */
+function deps() {
+	apk_db = null;
+	let c = cursor();
+	let pg = c.get_all('luci_statistics', 'collectd_ping') ?? {};
+	let us = c.get_all('luci_statistics', 'collectd_unixsock') ?? {};
+	let hosts = pg.Hosts;
+	hosts = (type(hosts) == 'array') ? hosts : filter(split(hosts ?? '', /[ \t]+/), length);
+	let mods = readfile('/proc/modules') ?? '';
+	return {
+		pm: stat('/usr/bin/apk') ? 'apk' : 'opkg',
+		tsmon: stat(TSMON_BIN) != null,
+		bridge: have_bin([ '/usr/sbin/bridge', '/sbin/bridge' ]),
+		ip_full: stat('/usr/libexec/ip-full') != null,
+		ethtool: have_bin([ '/usr/sbin/ethtool', '/sbin/ethtool', '/usr/bin/ethtool' ]),
+		mtr: have_bin([ '/usr/sbin/mtr', '/usr/bin/mtr' ]),
+		traceroute: have_bin([ '/usr/bin/traceroute', '/bin/traceroute', '/usr/sbin/traceroute' ]),
+		nft_bridge: index(mods, 'nft_meta_bridge ') >= 0 || pkg_installed('kmod-nft-bridge'),
+		dbclient: have_bin([ '/usr/bin/dbclient', '/usr/sbin/dbclient' ]),
+		collectd: {
+			installed: have_bin([ '/usr/sbin/collectd' ]),
+			ping: stat('/usr/lib/collectd/ping.so') != null,
+			ping_on: pg.enable == '1',
+			ping_hosts: length(hosts),
+			unixsock: stat('/usr/lib/collectd/unixsock.so') != null && us.enable == '1'
+		},
+		ports: phys_ports()
+	};
+}
+
+
 /* ------------------------------------------------------------ data push */
 
 const PUSH_SH = '/usr/share/isp-tester/push.sh';
@@ -118,6 +166,13 @@ return {
 					hints: read_hints(),
 					tz: router_tz()
 				};
+			}
+		},
+
+		/* optional packages and collectd's ping (settings page, wizard) */
+		deps: {
+			call: function() {
+				return deps();
 			}
 		},
 

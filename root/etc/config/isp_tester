@@ -1,13 +1,18 @@
 
 config general 'general'
+	# Not every option below is on the settings page: the fine-tuning of the
+	# heuristics is set here only (uci set ...), see README "Config-only options".
 	option enabled '1'
 	# sampling interval in seconds
 	option interval '10'
-	# CSV rows kept in /tmp (8640 x 10 s = 24 h)
-	option max_samples '8640'
+	# hours of measurements kept in the CSV (24 h at 10 s = 8640 rows);
+	# replaces max_samples (rows), which is still read when keep_h is not set
+	option keep_h '24'
 	option max_events '1000'
-	# points kept for the charts (360 x 10 s = 1 h)
-	option history '360'
+	# points kept for the live charts; not set = one hour at the interval
+	#option history '360'
+	# the setup wizard was run or skipped (the overview stops offering it)
+	#option wizard '1'
 	# an area stays yellow this long after a warning/error event (s)
 	option warn_window '900'
 	# at most one "errors"/"drops" event per device per this many seconds

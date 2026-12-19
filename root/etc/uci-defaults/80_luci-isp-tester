@@ -49,6 +49,27 @@ uci -q get isp_tester.wan.loss_warn_v2 >/dev/null || {
 	[ "$(uci -q get isp_tester.wan.loss_warn)" = 1 ] && uci -q set isp_tester.wan.loss_warn=5
 	uci -q get isp_tester.wan >/dev/null && uci -q set isp_tester.wan.loss_warn_v2=1
 }
+# "measurements kept" in rows became "keep data for" in hours: the old
+# defaults (8640 rows x 10 s, 360 chart points) become 24 h and "one hour at
+# the interval", once; values set by hand stay as rows/points
+if ! uci -q get isp_tester.general.keep_h >/dev/null && uci -q get isp_tester.general >/dev/null; then
+	iv=$(uci -q get isp_tester.general.interval)
+	ms=$(uci -q get isp_tester.general.max_samples)
+	if [ -z "$ms" ] || { [ "$ms" = 8640 ] && [ "${iv:-10}" = 10 ]; }; then
+		uci -q delete isp_tester.general.max_samples
+		uci -q set isp_tester.general.keep_h=24
+	fi
+	[ "$(uci -q get isp_tester.general.history)" = 360 ] && [ "${iv:-10}" = 10 ] && uci -q delete isp_tester.general.history
+fi
+# the setup wizard is offered on a new install only: a router that already
+# watches a VLAN, a port or a second router was set up by hand
+uci -q get isp_tester.general.wizard >/dev/null || {
+	if [ -n "$(uci -q get isp_tester.iptv.vlan)$(uci -q get isp_tester.iptv.device)" ] ||
+	   uci -q get 'isp_tester.@port[0]' >/dev/null ||
+	   [ "$(uci -q get isp_tester.peer.role)" = send ] || [ "$(uci -q get isp_tester.peer.role)" = receive ]; then
+		uci -q set isp_tester.general.wizard=1
+	fi
+}
 uci -q commit isp_tester
 /usr/bin/ucode /usr/share/isp-tester/tvport-gen.uc --migrate >/dev/null 2>&1
 
