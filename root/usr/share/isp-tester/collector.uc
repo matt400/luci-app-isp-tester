@@ -1425,14 +1425,22 @@ let peak_t = null, peak_on = false;
 function sec_need() {
 	return peak_on || (cfg.wan.enabled && !!cfg.wan.device);
 }
+function sec_work() {
+	try { if (peak_on) peak_tick(); } catch (e) {}
+	try { if (cfg.wan.enabled) wl_tick(cfg.wan.device); } catch (e) {}
+}
+
+/* the IPTV sampler already wakes the collector every second: the 1 s work
+ * rides on it then, one wake-up a second instead of two */
+let sec_shared = false;
+
 function peak_timer(on) {
 	peak_on = on;
-	let need = sec_need();
+	let need = sec_need() && !sec_shared;
 	if (need && !peak_t && loop_up)
 		peak_t = uloop.timer(1000, () => {
 			peak_t.set(1000);
-			try { if (peak_on) peak_tick(); } catch (e) {}
-			try { if (cfg.wan.enabled) wl_tick(cfg.wan.device); } catch (e) {}
+			sec_work();
 		});
 	else if (!need && peak_t) { peak_t.cancel(); peak_t = null; }
 }
@@ -1816,7 +1824,9 @@ function tick() {
 		csv_keep_s: cfg.max_samples * cfg.interval,
 		data: { dir: RUNDIR, link: (fs.lstat(RUNDIR)?.type == 'link') ? fs.readlink(RUNDIR) : null },
 		ntp: ntp_out(),
-		self: { ...me, log_stream: ls.on ? { restarts: ls.starts - 1, port: ls.port } : null },
+		self: { ...me, log_stream: ls.on ? { restarts: ls.starts - 1, port: ls.port } : null,
+			/* timers waking the collector every second (A6) */
+			sec_timers: (iptv_fast() ? 1 : 0) + (peak_t ? 1 : 0) },
 		watchdog: { timeout: WATCHDOG, mode: wd.mode, last: wd.last || null, err: wd.err },
 		maint: maint.until != null ? { until: maint.until, since: maint.since, note: maint.note, active: maint_on() } : null,
 		notify: notify_status()
@@ -1934,6 +1944,7 @@ timer = uloop.timer(1000, () => {
 });
 
 let iptv_timer;
+sec_shared = iptv_fast() && cfg.iptv.sample_interval == 1;
 if (iptv_fast()) {
 	try { iptv_fast_sample(); }
 	catch (e) { warn(`isp-tester: iptv sample failed: ${e}\n`); }
@@ -1947,6 +1958,7 @@ if (iptv_fast()) {
 			 * joined "an hour from now" kept a switch-off from being seen */
 			clk_check();
 			iptv_fast_sample();
+			if (sec_shared) sec_work();
 		}
 		catch (e) {
 			warn(`isp-tester: iptv sample failed: ${e}\n${e.stacktrace?.[0]?.context ?? ''}\n`);

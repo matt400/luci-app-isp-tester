@@ -307,6 +307,21 @@ class TestWan(unittest.TestCase):
 			self.s.stop()
 		self.s.close()
 
+	def test_one_wakeup_a_second(self):
+		"""the WAN load reader rides on the IPTV sampler's 1 s timer (A6)"""
+		s = self.s
+		s.port('eth1', speed=1000)
+		s.cfg['ports'] = []
+		s.cfg['wan'] = {'enabled': True, 'device': 'eth1', 'interface': ''}
+		s.cfg['iptv'] = {'enabled': True, 'device': 'eth1', 'sample_interval': 1, 'quality': False, 'names': False,
+			'igmp': False, 'decoders': False, 'dhcp': False, 'igmp_query': False}
+		s.answer('-i eth1', fixture='ethtool-i-mtk.txt')
+		s.answer('-S eth1', fixture='mtk-eth1.txt')
+		s.start()
+		s.wait(5)
+		s.stop()
+		self.assertEqual(s.state()['self']['sec_timers'], 1)
+
 	def test_qdisc_drops(self):
 		"""the WAN device's own queue (SQM cake) dropping packets"""
 		s = self.s
