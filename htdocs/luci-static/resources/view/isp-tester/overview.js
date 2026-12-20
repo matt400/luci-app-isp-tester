@@ -643,7 +643,7 @@ function eventText0(e) {
 		(d.zap && d.to_ch ? ' · ' + _('switched to %s').format(d.to_ch) : '') + (d.main ? '' : (d.nohome != null && d.up !== 'flowing'
 			/* no home port had the channel any more: nothing reported it to the ISP */
 			? ' · ' + _('no decoder here had the channel in this router\'s table for %s before – no report went to the ISP, so it stopped sending (router side, not the ISP)').format(fmtDur(d.nohome))
-			: (d.who === 'link' ? '' : uplinkNote(d.up)))) + mainNote(d.main) + whoNote(d.who, false) + whoNote(d.mw, true) + evNote(d.ev) +
+			: (d.who === 'link' ? '' : uplinkNote(d.up)))) + mainNote(d.main) + whoNote(d.who, false, d.link_why) + whoNote(d.mw, true, d.mlink_why) + evNote(d.ev) +
 		/* the ISP had heard nothing about this channel for longer than it keeps one */
 		/* (not beyond about twice that: the channel kept coming, so the reports
 		 * went where this router does not see them - older entries said "5 d") */
@@ -653,7 +653,9 @@ function eventText0(e) {
 	/* to_ch: it came back on another channel - the viewer switched away from
 	 * the frozen one (ch is the channel that stopped) */
 	case 'stream_resume':   return _('IPTV stream resumed after %s').format(fmtDur(d.dur)) +
-		(d.link ? ' · ' + _('the port towards the ISP (%s) had errors or dropped its link – cable or plug').format(d.link) : igmpNote(d.igmp)) + chNote(d.ch) +
+		(d.link ? ' · ' + (d.link_why === 'overflow' || d.link_why === 'pause'
+			? _('the router\'s port towards the ISP (%s) could not keep up – the router, not the ISP').format(d.link)
+			: _('the port towards the ISP (%s) had errors or dropped its link – cable or plug').format(d.link)) : igmpNote(d.igmp)) + chNote(d.ch) +
 		(d.to_ch ? ' · ' + _('then switched to %s').format(d.to_ch) : '');
 	case 'stream_off':      return d.svc
 		/* avg is the highest rate of its pieces, dur from the first piece to
@@ -1035,7 +1037,7 @@ function suppressHint(events, w, st, closed) {
 /* whose freeze it was, judged by the order of the IGMP messages on the
  * ISP's port (collector: stall_ev); main: the main router's verdict on a
  * freeze of the second router */
-function whoNote(who, main) {
+function whoNote(who, main, why) {
 	var t;
 	switch (who) {
 	case 'left':    t = _('a decoder at home left the channel just then (channel change or standby) – not the ISP'); break;
@@ -1043,7 +1045,9 @@ function whoNote(who, main) {
 	case 'norep':   t = _('no IGMP report about the channel reached the ISP for longer than it keeps one – home side'); break;
 	case 'isp_all': t = _('every channel from the ISP stopped at the same moment – ISP side or the line to it'); break;
 	case 'isp':     t = _('reports went out, no decoder left the channel, the ISP stopped it anyway – ISP side'); break;
-	case 'link':    t = _('CRC errors or a dropped link on the port towards the ISP at that moment – cable or plug (crimp), not the ISP'); break;
+	case 'link':    t = why === 'overflow' ? _('the router\'s port towards the ISP could not take the data in at that moment (receive buffer overflow) – the router, not the ISP')
+			: why === 'pause' ? _('the router asked the ISP\'s device to pause (its port\'s buffer was full) at that moment – the router, not the ISP')
+			: _('CRC errors or a dropped link on the port towards the ISP at that moment – cable or plug (crimp), not the ISP'); break;
 	case 'blind':   t = _('the decoders\' IGMP messages are not visible on the ISP port – cannot be told'); break;
 	default:        return '';
 	}

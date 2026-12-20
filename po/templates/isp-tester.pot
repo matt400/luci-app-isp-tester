@@ -3739,3 +3739,12 @@ msgstr ""
 
 msgid "The router's own queue dropped packets at %d of those times."
 msgstr ""
+
+msgid "the router's port towards the ISP (%s) could not keep up – the router, not the ISP"
+msgstr ""
+
+msgid "the router's port towards the ISP could not take the data in at that moment (receive buffer overflow) – the router, not the ISP"
+msgstr ""
+
+msgid "the router asked the ISP's device to pause (its port's buffer was full) at that moment – the router, not the ISP"
+msgstr ""

@@ -3742,3 +3742,12 @@ msgstr "%d× pingi ginęły, gdy łącze internetowe było pełne (do %d%% jego 
 
 msgid "The router's own queue dropped packets at %d of those times."
 msgstr "Własna kolejka routera odrzucała pakiety w %d z tych chwil."
+
+msgid "the router's port towards the ISP (%s) could not keep up – the router, not the ISP"
+msgstr "port routera w stronę operatora (%s) nie nadążał – router, nie operator"
+
+msgid "the router's port towards the ISP could not take the data in at that moment (receive buffer overflow) – the router, not the ISP"
+msgstr "port routera w stronę operatora nie nadążył wtedy z odbiorem danych (przepełnienie bufora odbiorczego) – router, nie operator"
+
+msgid "the router asked the ISP's device to pause (its port's buffer was full) at that moment – the router, not the ISP"
+msgstr "router poprosił wtedy urządzenie operatora o wstrzymanie (bufor jego portu był pełny) – router, nie operator"
