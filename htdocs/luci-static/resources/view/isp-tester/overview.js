@@ -37,23 +37,41 @@ function rnow() {
 var callStatusRpc = rpc.declare({
 	object: 'luci.isp_tester',
 	method: 'status',
+	params: [ 'mt' ],
 	expect: { '': {} }
 });
 
+/* the last state and newest events read: asked again with their marker,
+ * the router sends them only when they changed */
+var LAST_ST = null, LAST_MT = 0, LAST_EV = null;
+
 function callStatus() {
-	return callStatusRpc().then(function(r) {
+	return callStatusRpc(LAST_ST ? LAST_MT : 0).then(function(r) {
 		if (r && typeof r.now === 'number') SKEW = r.now - Date.now() / 1000;
 		if (r) setZone(r.tz);
+		if (r && r.same && LAST_ST) r.state = LAST_ST;
+		else if (r && r.state) { LAST_ST = r.state; LAST_MT = r.mt || 0; }
 		return r;
 	});
 }
 
-var callEvents = rpc.declare({
+var callEventsRpc = rpc.declare({
 	object: 'luci.isp_tester',
 	method: 'events',
-	params: [ 'limit', 'area' ],
+	params: [ 'limit', 'area', 'ver' ],
 	expect: { '': {} }
 });
+
+/* the newest events (limit <= 200, no area): only when the timeline changed */
+function callEvents(limit, area) {
+	var recent = !area && limit > 0 && limit <= 200;
+	return callEventsRpc(limit, area, recent && LAST_EV ? LAST_EV.ver : 0).then(function(r) {
+		if (!recent) return r;
+		if (r && r.same && LAST_EV) return LAST_EV;
+		if (r && r.ver != null) LAST_EV = r;
+		return r;
+	});
+}
 
 var callClear = rpc.declare({
 	object: 'luci.isp_tester',
@@ -3033,6 +3051,7 @@ return view.extend({
 
 	render: function(data) {
 		var self = this, ticks = 0;
+		this.hiddenTicks = 0;
 		this.last = [ data[0], data[1] ];
 		if (Array.isArray(data[2])) this.allEvents = data[2];
 		if (data[3] && data[3].t) this.minHist = data[3];
@@ -3041,6 +3060,8 @@ return view.extend({
 		this.redraw();
 
 		poll.add(function() {
+			/* a page in a background tab: every 30 s instead of every 5 */
+			if (document.hidden && ++self.hiddenTicks % 6 !== 0) return Promise.resolve();
 			var slow = (++ticks % 6 === 0) ? self.refreshSlow() : Promise.resolve();
 			return Promise.all([ callStatus(), callEvents(200, ''), slow ]).then(function(d) {
 				self.last = [ d[0], d[1] ];

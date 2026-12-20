@@ -158,12 +158,16 @@ let events_timer = null, loop_up = false;
  * The newest ones are written aside too, to RAM (VARDIR: no flash wear) */
 const RECENT_N = 200;
 
+/* a number that changes with every write of the timeline: the overview
+ * asks with the one it has and gets the events only when it changed */
+let events_ver = time() * 1000;
+
 function flush_events() {
 	if (events_timer) { events_timer.cancel(); events_timer = null; }
 	write_atomic(`${RUNDIR}/events.json`, sprintf('%J', events));
 	let n = length(events);
 	write_atomic(`${VARDIR}/events.recent.json`, sprintf('%J',
-		{ total: n, events: (n > RECENT_N) ? slice(events, n - RECENT_N) : events }));
+		{ total: n, ver: ++events_ver, events: (n > RECENT_N) ? slice(events, n - RECENT_N) : events }));
 }
 
 function save_events() {

@@ -4,8 +4,9 @@
 import { readfile, writefile, stat, mkdir, open, popen, rename, readlink, lsdir, unlink } from 'fs';
 import { cursor } from 'uci';
 
-const RUNDIR = '/tmp/isp-tester';           /* timeline, history, CSV (may link to USB) */
-const VARDIR = '/var/run/isp-tester';       /* current state and requests to the collector */
+/* (global.ISPT_TEST: other folders for the unit test, tests/uc/test_rpcd.uc) */
+const RUNDIR = global.ISPT_TEST?.rundir ?? '/tmp/isp-tester';      /* timeline, history, CSV (may link to USB) */
+const VARDIR = global.ISPT_TEST?.vardir ?? '/var/run/isp-tester';  /* current state and requests to the collector */
 const RECENT_N = 200;                       /* newest events the collector keeps in events.recent.json */
 
 function read_json(name, dflt, dir) {
@@ -162,8 +163,14 @@ return {
 	'luci.isp_tester': {
 		/* current health + chart history */
 		status: {
-			call: function() {
-				let st = read_json('state.json', null, VARDIR);
+			/* mt: the time of the state file the page has; the same one is
+			 * neither read nor sent again (the collector writes it once an
+			 * interval - at least 2 s apart - the page asks every 5 s) */
+			args: { mt: 0 },
+			call: function(req) {
+				let mt = stat(`${VARDIR}/state.json`)?.mtime;
+				let same = mt != null && mt == req.args.mt;
+				let st = same ? null : read_json('state.json', null, VARDIR);
 				return {
 					enabled: is_enabled(),
 					running: service_running(),
@@ -171,6 +178,8 @@ return {
 					 * against it, not against the browser's own clock */
 					now: time(),
 					state: st,
+					...(same ? { same: true } : {}),
+					...(mt != null ? { mt } : {}),
 					hints: read_hints(),
 					tz: router_tz()
 				};
@@ -200,18 +209,21 @@ return {
 
 		/* event timeline, newest first */
 		events: {
-			args: { limit: 200, area: '' },
+			/* ver: the version of the newest events the page has; when it is
+			 * still the collector's, nothing is sent (same: true) */
+			args: { limit: 200, area: '', ver: 0 },
 			call: function(req) {
 				let limit = int(+(req.args.limit ?? 200));
 				/* "abc" would compare false with everything and return nothing */
 				if (limit != limit) limit = 200;
 				let area = req.args.area ?? '';
-				let ev = null, total = null;
+				let ev = null, total = null, ver = null;
 				/* the newest ones (the overview's 5 s poll): the small copy the
 				 * collector keeps in RAM, not the whole timeline parsed each time */
 				if (area == '' && limit > 0 && limit <= RECENT_N) {
 					let r = read_json('events.recent.json', null, VARDIR);
-					if (type(r?.events) == 'array' && type(r?.total) == 'int') { ev = r.events; total = r.total; }
+					if (type(r?.ver) == 'int' && r.ver == req.args.ver) return { same: true, ver: r.ver, total: r.total };
+					if (type(r?.events) == 'array' && type(r?.total) == 'int') { ev = r.events; total = r.total; ver = r.ver; }
 				}
 				if (ev == null) ev = read_json('events.json', []);
 				/* valid JSON but no list (a damaged file): ev[i].area threw */
@@ -223,7 +235,7 @@ return {
 					if (type(ev[i]) == 'object' && (area == '' || ev[i].area == area))
 						push(out, ev[i]);
 
-				return { events: out, total };
+				return { events: out, total, ...(ver != null ? { ver } : {}) };
 			}
 		},
 
