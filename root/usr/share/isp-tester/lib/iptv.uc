@@ -498,6 +498,59 @@ function dhcp_tick() {
 /* ------------------------------------------------------------ IPTV VLAN */
 
 /*
+ * The bridge's multicast table without a `bridge mdb show` every second
+ * (A1b). With ucode-mod-rtnl a listener on RTNLGRP_MDB is told of every
+ * entry added or removed (RTM_NEWMDB / RTM_DELMDB; ucode does not parse
+ * their contents, the notice is enough): the table is read again at the
+ * next sample after a change, and for the entries' timers (port_timers:
+ * left or ran out) every MDB_TIMERS s while a channel is listed, every
+ * MDB_RESYNC s otherwise. A change found by a read without a notice before
+ * it means the notices do not come (an older ucode): then every second, as
+ * before. `bridge monitor mdb` was not used: its output comes through a
+ * pipe that ucode can only read with stdio, which may keep lines back.
+ */
+const MDB_TIMERS = 5, MDB_RESYNC = 60;
+let mdbw = { on: false, tried: false, dirty: true, m: null, list: null, sig: null, miss: 0, n: 0, l: null, rt: null, read: bridge_mdb };
+
+function mdb_listen() {
+	if (mdbw.tried) return mdbw.on;
+	mdbw.tried = true;
+	let rt;
+	try { rt = mdbw.rt ?? require('rtnl'); } catch (e) { return false; }
+	if (type(rt?.listener) != 'function' || rt.const?.RTNLGRP_MDB == null) return false;
+	try {
+		mdbw.l = rt.listener(() => { mdbw.dirty = true; }, [ rt.const.RTM_NEWMDB, rt.const.RTM_DELMDB ], [ rt.const.RTNLGRP_MDB ]);
+	} catch (e) { mdbw.l = null; }
+	mdbw.on = mdbw.l != null;
+	return mdbw.on;
+}
+
+/* the entries without their timers: what a notice is about */
+function mdb_sig(list) {
+	return join(',', sort(map(list ?? [], (e) => `${e.grp}|${e.port}|${e.vid}|${e.state}`)));
+}
+
+function mdb_read(br, vid) {
+	let m = mono();
+	mdb_listen();
+	let every = !mdbw.on ? 0 : length(mdbw.list ?? []) ? MDB_TIMERS : MDB_RESYNC;
+	if (mdbw.list != null && !mdbw.dirty && m - mdbw.m < every - 0.2)
+		return filter(mdbw.list, (e) => e.vid == null || e.vid == vid);
+	let noticed = mdbw.dirty;
+	mdbw.dirty = false;
+	let l = mdbw.read(br);
+	if (l == null) { mdbw.dirty = true; return null; }
+	let sig = mdb_sig(l);
+	/* changed with no notice: the notices do not come here */
+	if (mdbw.on && mdbw.sig != null && sig != mdbw.sig && !noticed && ++mdbw.miss >= 2) mdbw.on = false;
+	mdbw.sig = sig;
+	mdbw.list = l;
+	mdbw.m = m;
+	mdbw.n++;
+	return filter(l, (e) => e.vid == null || e.vid == vid);
+}
+
+/*
  * IPTV VLAN that is only bridged (eth1 -> br -> lan ports, the decoders get
  * their address from the ISP): there is no network device carrying only IPTV,
  * so the bitrate comes from the bridge's per-VLAN counters. The kernel keeps
@@ -593,9 +646,7 @@ function vlan_sample() {
 		vl.cnt.d = d;
 	}
 
-	vl.mdb = (br && C.cfg.iptv.igmp)
-		? filter(bridge_mdb(br) ?? [], (e) => e.vid == null || e.vid == vid)
-		: null;
+	vl.mdb = (br && C.cfg.iptv.igmp) ? mdb_read(br, vid) : null;
 }
 
 /* ------------------------------------------------------------- decoders */
@@ -3415,4 +3466,4 @@ function iptv_shift(by) {
 	if (tsq.flow) mv(tsq.flow, [ 'ts' ]);
 }
 
-export { fdbr, fdb_rtnl, link_mark, link_bad, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
