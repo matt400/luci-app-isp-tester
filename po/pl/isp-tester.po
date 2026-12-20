@@ -3775,3 +3775,90 @@ msgstr "Duże nierówności dostarczania bez zgubionych pakietów (%d×, w tym %
 
 msgid "Errors in the structure of the IPTV stream itself (%d×: PAT/PMT missing or PCR gaps, TR 101 290) – made where the stream is made, the operator's side."
 msgstr "Błędy w strukturze samego strumienia IPTV (%d×: brak PAT/PMT lub przerwy PCR, TR 101 290) – powstają tam, gdzie powstaje strumień, po stronie operatora."
+
+msgid "MDI %d:%d (delay factor ms : lost packets/s)"
+msgstr "MDI %d:%d (delay factor ms : zgubione pakiety/s)"
+
+msgid "PAT missing %d×"
+msgstr "brak PAT %d×"
+
+msgid "PMT missing %d×"
+msgstr "brak PMT %d×"
+
+msgid "PCR gap %d×"
+msgstr "przerwa PCR %d×"
+
+msgid "PCR inaccurate %d×"
+msgstr "niedokładny PCR %d×"
+
+msgid "Lost packets in the stream (picture errors)"
+msgstr "Zgubione pakiety w strumieniu (błędy obrazu)"
+
+msgid "Delivery jitter (MDI delay factor)"
+msgstr "Nierówne dostarczanie (MDI delay factor)"
+
+msgid "Stream structure errors (TR 101 290)"
+msgstr "Błędy struktury strumienia (TR 101 290)"
+
+msgid "PAT missing %d×, PMT missing %d×, PCR gap %d×"
+msgstr "brak PAT %d×, brak PMT %d×, przerwa PCR %d×"
+
+msgid "Channel change time (median, 95th percentile)"
+msgstr "Czas zmiany kanału (mediana, 95. percentyl)"
+
+msgid "%s to the first packet, %s to the picture, %d changes"
+msgstr "%s do pierwszego pakietu, %s do obrazu, %d zmian"
+
+msgid "Channel started slowly at the ISP (over 3 s)"
+msgstr "Kanał wolno uruchomiony u operatora (ponad 3 s)"
+
+msgid "not measured (needs the isp-tester-tsmon package and the option)"
+msgstr "nie mierzona (wymaga pakietu isp-tester-tsmon i opcji)"
+
+msgid "TV stream quality"
+msgstr "Jakość strumienia TV"
+
+msgid "link drops %d×"
+msgstr "zaniki łącza %d×"
+
+msgid "errors %d× (CRC since start: %s)"
+msgstr "błędy %d× (CRC od startu: %s)"
+
+msgid "drops %d×"
+msgstr "odrzucenia %d×"
+
+msgid "pause %d×"
+msgstr "pause %d×"
+
+msgid "full %d×"
+msgstr "pełne %d×"
+
+msgid "duplex problems %d×"
+msgstr "problemy z duplexem %d×"
+
+msgid "%s (95%%: %s)"
+msgstr "%s (95%%: %s)"
+
+msgid "Channel change time"
+msgstr "Czas zmiany kanału"
+
+msgid "From a decoder asking for a channel (IGMP join) to its first packet from the ISP, and to the first PMT (the picture can start then): median and 95th percentile of the channel changes since the monitor started."
+msgstr "Od prośby dekodera o kanał (IGMP join) do pierwszego pakietu od operatora oraz do pierwszej tablicy PMT (wtedy może pojawić się obraz): mediana i 95. percentyl zmian kanału od startu monitora."
+
+msgid "%s to the first packet, %s to the picture"
+msgstr "%s do pierwszego pakietu, %s do obrazu"
+
+msgid "%d channel changes"
+msgstr "%d zmian kanału"
+
+msgid "Use of the ports (% of the link speed) – shown when a port was at least half full"
+msgstr "Wykorzystanie portów (% prędkości łącza) – pokazane, gdy port był zajęty co najmniej w połowie"
+
+msgid "Delay factor (ms)"
+msgstr "Delay factor (ms)"
+
+msgid "Lost packets/s"
+msgstr "Zgubione pakiety/s"
+
+msgid "IPTV delivery (MDI): delay factor and media loss rate – the worst second of each point"
+msgstr "Dostarczanie IPTV (MDI): delay factor i media loss rate – najgorsza sekunda każdego punktu"

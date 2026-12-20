@@ -3772,3 +3772,90 @@ msgstr ""
 
 msgid "Errors in the structure of the IPTV stream itself (%d×: PAT/PMT missing or PCR gaps, TR 101 290) – made where the stream is made, the operator's side."
 msgstr ""
+
+msgid "MDI %d:%d (delay factor ms : lost packets/s)"
+msgstr ""
+
+msgid "PAT missing %d×"
+msgstr ""
+
+msgid "PMT missing %d×"
+msgstr ""
+
+msgid "PCR gap %d×"
+msgstr ""
+
+msgid "PCR inaccurate %d×"
+msgstr ""
+
+msgid "Lost packets in the stream (picture errors)"
+msgstr ""
+
+msgid "Delivery jitter (MDI delay factor)"
+msgstr ""
+
+msgid "Stream structure errors (TR 101 290)"
+msgstr ""
+
+msgid "PAT missing %d×, PMT missing %d×, PCR gap %d×"
+msgstr ""
+
+msgid "Channel change time (median, 95th percentile)"
+msgstr ""
+
+msgid "%s to the first packet, %s to the picture, %d changes"
+msgstr ""
+
+msgid "Channel started slowly at the ISP (over 3 s)"
+msgstr ""
+
+msgid "not measured (needs the isp-tester-tsmon package and the option)"
+msgstr ""
+
+msgid "TV stream quality"
+msgstr ""
+
+msgid "link drops %d×"
+msgstr ""
+
+msgid "errors %d× (CRC since start: %s)"
+msgstr ""
+
+msgid "drops %d×"
+msgstr ""
+
+msgid "pause %d×"
+msgstr ""
+
+msgid "full %d×"
+msgstr ""
+
+msgid "duplex problems %d×"
+msgstr ""
+
+msgid "%s (95%%: %s)"
+msgstr ""
+
+msgid "Channel change time"
+msgstr ""
+
+msgid "From a decoder asking for a channel (IGMP join) to its first packet from the ISP, and to the first PMT (the picture can start then): median and 95th percentile of the channel changes since the monitor started."
+msgstr ""
+
+msgid "%s to the first packet, %s to the picture"
+msgstr ""
+
+msgid "%d channel changes"
+msgstr ""
+
+msgid "Use of the ports (% of the link speed) – shown when a port was at least half full"
+msgstr ""
+
+msgid "Delay factor (ms)"
+msgstr ""
+
+msgid "Lost packets/s"
+msgstr ""
+
+msgid "IPTV delivery (MDI): delay factor and media loss rate – the worst second of each point"
+msgstr ""

@@ -465,6 +465,72 @@ function countersNote(c) {
 	return null;
 }
 
+/* MDI (RFC 4445) of a stream: Delay Factor : Media Loss Rate */
+function mdiText(g) {
+	return _('MDI %d:%d (delay factor ms : lost packets/s)').format(g.df, g.mlr || 0);
+}
+
+/* TR 101 290 counts of a stream since it began; '' when all are 0 */
+function trText(tr) {
+	if (!tr) return '';
+	var p = [];
+	if (tr.pat) p.push(_('PAT missing %d×').format(tr.pat));
+	if (tr.pmt) p.push(_('PMT missing %d×').format(tr.pmt));
+	if (tr.pcr_gap) p.push(_('PCR gap %d×').format(tr.pcr_gap));
+	if (tr.pcr_ac) p.push(_('PCR inaccurate %d×').format(tr.pcr_ac));
+	return p.length ? 'TR 101 290: ' + p.join(', ') : '';
+}
+
+/* report: what the stream itself looked like (needs the picture quality) */
+function reportTv(st, evs, count, x, row) {
+	var t = st.iptv;
+	if (!t) return '';
+	var q = t.quality, rows = '';
+	var n = function(type) { return count(function(e) { return e.type === type; }); };
+	rows += row(_('Lost packets in the stream (picture errors)'), _('%d×').format(n('ts_errors')));
+	rows += row(_('Delivery jitter (MDI delay factor)'), _('%d×').format(n('stream_jitter')) +
+		((q && q.last && q.last.groups || []).filter(function(g) { return g.df != null; }).map(function(g) { return ' · ' + (g.ch || g.grp) + ': ' + mdiText(g); }).join('')));
+	var tr = evs.filter(function(e) { return e.type === 'tr290'; });
+	rows += row(_('Stream structure errors (TR 101 290)'), _('%d×').format(tr.length) + (tr.length ? ' · ' + _('PAT missing %d×, PMT missing %d×, PCR gap %d×').format(
+		tr.reduce(function(a, e) { return a + (e.d.pat || 0); }, 0), tr.reduce(function(a, e) { return a + (e.d.pmt || 0); }, 0),
+		tr.reduce(function(a, e) { return a + (e.d.pcr_gap || 0); }, 0)) : ''));
+	if (t.zap && t.zap.n)
+		rows += row(_('Channel change time (median, 95th percentile)'), _('%s to the first packet, %s to the picture, %d changes').format(
+			msPair(t.zap.med, t.zap.p95), t.zap.pmt_n ? msPair(t.zap.pmt_med, t.zap.pmt_p95) : '–', t.zap.n));
+	rows += row(_('Channel started slowly at the ISP (over 3 s)'), _('%d×').format(n('join_slow')));
+	if (!q) rows += row(_('Picture quality'), _('not measured (needs the isp-tester-tsmon package and the option)'));
+	return '<h2>' + x(_('TV stream quality')) + '</h2><table>' + rows + '</table>';
+}
+
+/* report: every watched port that was in use - link, errors, pause, use */
+function reportPorts(st, evs, count, x, row) {
+	var list = ((st.ports && st.ports.list) || []).filter(function(p) { return !p.unused; });
+	if (!list.length) return '';
+	var by = function(dev, types) { return evs.filter(function(e) { return !e.host && types.indexOf(e.type) >= 0 && (e.d && e.d.dev || e.src) === dev; }).length; };
+	var rows = list.map(function(p) {
+		var tot = p.totals || {}, c = p.counters;
+		var v = [
+			p.up ? fmtSpeed(p.speed) + (p.duplex && p.duplex !== 'full' ? ' ' + p.duplex : '') : _('down'),
+			_('link drops %d×').format(by(p.dev, [ 'link_down', 'link_flap' ])),
+			_('errors %d× (CRC since start: %s)').format(by(p.dev, [ 'errors' ]), tot.rx_crc_errors == null ? _('no data') : tot.rx_crc_errors),
+			_('drops %d×').format(by(p.dev, [ 'drops' ])),
+			_('pause %d×').format(by(p.dev, [ 'port_pause' ])),
+			_('full %d×').format(by(p.dev, [ 'port_full' ])),
+			_('duplex problems %d×').format(by(p.dev, [ 'duplex_half', 'duplex_mismatch' ]))
+		];
+		if (p.use && p.use.mc != null) v.push(_('multicast %s%% of what it sent').format(p.use.mc));
+		if (c && (c.unknown || c.missing)) v.push(c.unknown ? _('unknown driver') : _('No data: %s').format(c.missing.map(counterName).join(', ')));
+		return row((p.label ? p.label + ' (' + p.dev + ')' : p.dev), v.join(' · '));
+	}).join('');
+	return '<h2>' + x(_('Ports')) + '</h2><table>' + rows + '</table>';
+}
+
+/* "median / 95th percentile" of milliseconds */
+function msPair(med, p95) {
+	var f = function(v) { return v == null ? '?' : (v >= 1000 ? (v / 1000).toFixed(1) + ' s' : v + ' ms'); };
+	return _('%s (95%%: %s)').format(f(med), f(p95));
+}
+
 /* use of a port in % of its speed: the interval's average, the busiest
  * second in brackets; the multicast share in the tooltip */
 function useCell(u, speed) {
@@ -2140,7 +2206,9 @@ return view.extend({
 					return E('div', {}, [ dot(g.lvl === 'err' ? 'fail' : g.lvl), chTag(t, g.grp), ' ',
 						vv(bad ? _('%d lost-packet gaps (~%d packets) in the last minute').format(bad, g.lost) : _('no errors in the last minute'), [
 							g.gap >= 100 ? _('longest pause %d ms').format(g.gap) : '',
-							g.total ? _('%d since the channel started').format(g.total) : '' ]) ]);
+							g.total ? _('%d since the channel started').format(g.total) : '',
+							g.df != null ? mdiText(g) : '',
+							trText(g.tr) ]) ]);
 				});
 
 			head.push(E('span', { 'class': 'k' }, _('Picture quality')), E('span', {}, qv));
@@ -2149,6 +2217,10 @@ return view.extend({
 			if (q.drop_ts && rnow() - q.drop_ts < 600)
 				kv.push(E('span', { 'class': 'k' }, _('Not counted')),
 					E('span', {}, [ dot('warn'), ' ', _('%d packets the router was too busy to count (last %s ago) – errors at that time are not logged').format(q.dropped, fmtDur(rnow() - q.drop_ts)) ]));
+			if (t.zap && t.zap.n)
+				kv.push(kk(_('Channel change time'), _('From a decoder asking for a channel (IGMP join) to its first packet from the ISP, and to the first PMT (the picture can start then): median and 95th percentile of the channel changes since the monitor started.')),
+					vv(_('%s to the first packet, %s to the picture').format(msPair(t.zap.med, t.zap.p95), t.zap.pmt_n ? msPair(t.zap.pmt_med, t.zap.pmt_p95) : '–'),
+						[ _('%d channel changes').format(t.zap.n) ]));
 			if (q.zap_skip)
 				kv.push(E('span', { 'class': 'k' }, _('Channel changes')),
 					E('span', {}, _('%d errors right after a channel change not counted (zapping away and back restarts the stream at the operator)').format(q.zap_skip)));
@@ -2518,6 +2590,24 @@ return view.extend({
 		if (errSeries.length)
 			out.push(lineChart(t, errSeries, { from: w.from, to: w.to, title: cd.fine ? _('Interface errors per interval') : _('Interface errors per minute'), min_max: 1, legend: true }));
 
+		/* use of the ports (% of the link speed), where it was measured */
+		var useSeries = [], ui2 = 0;
+		Object.keys(s).forEach(function(k) {
+			if (k.indexOf('use:') !== 0) return;
+			var data = s[k];
+			if (!data.some(function(v, i) { return v >= 50 && t[i] >= w.from && t[i] <= w.to; })) return;
+			useSeries.push({ name: k.substr(4), color: COLORS[ui2++ % COLORS.length], data: data, fmt: function(v) { return Math.round(v) + ' %'; } });
+		});
+		if (useSeries.length)
+			out.push(lineChart(t, useSeries, { from: w.from, to: w.to, title: _('Use of the ports (% of the link speed) – shown when a port was at least half full'), min_max: 100, legend: true }));
+
+		/* MDI of the IPTV stream: delay factor (ms) and lost packets per second */
+		if (s['iptv:df'] && s['iptv:df'].some(function(v, i) { return v != null && t[i] >= w.from && t[i] <= w.to; }))
+			out.push(lineChart(t, [
+				{ name: _('Delay factor (ms)'), color: '#7a59c0', data: s['iptv:df'] },
+				{ name: _('Lost packets/s'), color: '#d64541', data: s['iptv:mlr'] || [] }
+			], { from: w.from, to: w.to, title: _('IPTV delivery (MDI): delay factor and media loss rate – the worst second of each point'), min_max: 20, legend: true }));
+
 		var hasData = t.some(function(ts) { return ts >= w.from && ts <= w.to; });
 
 		/* dom.append does not flatten nested arrays: an array child would be stringified to "[object HTMLDivElement],…" */
@@ -2798,7 +2888,8 @@ return view.extend({
 			(st.wan && st.wan.sfp && st.wan.sfp.ok ? row(_('Optical signal (SFP)'), _('weaker %d×, no light %d×').format(count(function(e) { return e.type === 'sfp_rx_drop'; }), count(function(e) { return e.type === 'sfp_los'; })) +
 				(st.wan.sfp.rx != null ? ' · ' + _('now RX %s dBm, usually %s dBm, weakest %s dBm since start').format(st.wan.sfp.rx, st.wan.sfp.base != null ? st.wan.sfp.base : '?', st.wan.sfp.min_rx != null ? st.wan.sfp.min_rx : '?') : '')) : '') +
 			row(_('Problems reported by the user'), _('%d×').format(count(function(e) { return e.type === 'user_mark'; }))) +
-			'</table><h2>' + x(_('Assessment')) + '</h2><p><b>' + x(diagnose.verdictText(r.verdict)) + '</b> (' + x(diagnose.confidenceText(r.confidence)) + ')</p><ul>' +
+			'</table>' + reportTv(st, evs, count, x, row) + reportPorts(st, evs, count, x, row) +
+			'<h2>' + x(_('Assessment')) + '</h2><p><b>' + x(diagnose.verdictText(r.verdict)) + '</b> (' + x(diagnose.confidenceText(r.confidence)) + ')</p><ul>' +
 			r.findings.slice().sort(function(a, b) { return (b.last || 0) - (a.last || 0); }).map(function(f) {
 				return '<li>[' + x(diagnose.sideText(f.side)) + '] ' + x(diagnose.findingText(f)) + (f.last ? ' <span class="muted">(' + x(_('last %s').format(fmtShort(f.last))) + ')</span>' : '') + '</li>';
 			}).join('') +

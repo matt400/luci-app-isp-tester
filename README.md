@@ -58,12 +58,33 @@ Timeline:
 | Picture quality *(optional)* | `isp-tester-tsmon` | MPEG-TS continuity errors (lost packets) |
 | Channel names | DVB SDT/PAT or manual | channel named in events and reports |
 | Decoders | bridge MAC table, port link, IGMP reports | decoder restarted / switched off / back |
-| Ports | `/sys/class/net` | link down/flapping, speed change, CRC errors, drops |
+| Ports | the switch / network chip's own counters (`ethtool -S`, driver table below), `/sys/class/net`, kernel link announcements (`ucode-mod-rtnl`) | link down / flapping (to the second), speed change or below the expected speed, half duplex, duplex mismatch (collisions on a full-duplex link), autonegotiation off, CRC and other errors, drops for lack of room in the switch, pause frames, use in % of the link speed (busiest second on links up to 100 Mbit/s), multicast share |
+| Cable *(on request)* | `ethtool --cable-test` (`ethtool-full`) | open / shorted pair and the distance to the fault |
+| Router's queues | `tc -s qdisc` of the WAN device (and its SQM `ifb`) | packets the router's own queue dropped |
+| Line load at a loss | WAN counters read every second | loss on an idle line (ISP) vs. on a full one (own traffic) |
+| TV stream *(optional)* | `isp-tester-tsmon` | MDI (RFC 4445: delay factor, media loss rate), TR 101 290 (PAT / PMT missing, PCR gaps), channel change time (to the first packet and to the first PMT) |
 | Router | `/proc` | CPU/RAM overload, conntrack table full |
 | Path | `mtr` or `traceroute` on loss | hop where the loss starts |
 | Bufferbloat | ping vs. WAN load | ping rises only when the link is full |
 | Gaps | boot id, `alive.json`, procd watchdog | router restarted, not measured from X to Y |
 | Second router *(optional)* | UDP push from another router | its events on the same timeline |
+
+### Port counters per driver
+
+On many switch chips the kernel's interface counters (`/sys/class/net/<port>/statistics`) count only what passes the router's CPU: a driver without `get_stats64` leaves the DSA software counters there, so `rx_crc_errors` stays 0 whatever the cable does, and traffic the chip forwards by itself (multicast TV) is missing. The tester reads the chip's own counters with `ethtool -S` and maps the driver's names; a counter a driver does not have is shown as "no data", never 0. The ports card says where a port's counters come from and what is missing.
+
+| Driver (kernel file) | Examples | `/sys` has the chip's counters | CRC | Pause rx / tx | Drops | Half-duplex symptoms | Bytes |
+|---|---|---|---|---|---|---|---|
+| mt7530 / mt7531 DSA (`dsa/mt7530.c`) | MT7621, Filogic: ASUS TUF-AX6000, Xiaomi AX3000T | no before 6.16 (24.10 = 6.6, 25.12 = 6.12), yes from 6.16 | `RxCrcErr` | `RxPause` / `TxPause`; from 6.16 only the standard eth-ctrl group (`ethtool-full`) | `TxDrop` (no room), `RxDrop`, `RxCtrlDrop`; `RxIngressDrop`, `RxArlDrop`, `RxFiltering` are rules, not faults | `TxDeferred`, `TxCollision`, `TxLateCollision` | `RxBytes` / `TxBytes` |
+| qca8k DSA (`dsa/qca/qca8k-common.c`) | IPQ806x / QCA9563 + QCA8337 | no | `RxFcsErr` | `RxPause` / `TxPause` | `RxOverFlow` | `TxDefer`, `TxCollision`, `TxLateCol`... | `RxGoodByte` / `TxByte` |
+| b53 DSA (`dsa/b53/b53_common.c`) | Broadcom BCM53xx, Northstar | no | `RxFCSErrors` | `RxPausePkts` / `TxPausePkts` | `TxDropPkts`, `RxDropPkts`, `RxDiscard` | `TxCollisions`, `TxLateCollision`... | `RxOctets` / `TxOctets` |
+| mv88e6xxx DSA (`dsa/mv88e6xxx/chip.c`) | Turris Omnia, Espressobin, WRT3200ACM | no | `in_fcs_error` | `in_pause` / `out_pause` | `in_discards` | `deferred`, `collisions`, `late` | `in_good_octets` / `out_octets` |
+| rtl8365mb DSA (`dsa/realtek/rtl8365mb.c`) | RTL8365MB / RTL8367S | yes | `dot3StatsFCSErrors` | `dot3InPauseFrames` / `dot3OutPauseFrames` | `ifOutDiscards`, `etherStatsDropEvents` | `dot3StatsDeferredTransmissions`... | `ifInOctets` / `ifOutOctets` |
+| rtl83xx DSA (OpenWrt target realtek, `files-6.12`) | RTL838x/839x/930x/931x switches | yes | from `/sys` | only `ethtool -I -a` (`ethtool-full`) | `DropEvents`, `ifOutDiscards`... | – | from `/sys` |
+| mtk_eth_soc (`ethernet/mediatek/mtk_eth_soc.c`) | the SoC's port towards the ISP (e.g. `eth1`) | yes | `rx_fcs_errors` | `rx_flow_control_packets` / – | `rx_overflow`, `tx_skip` | `tx_collisions` | from `/sys` |
+| stmmac, mvneta, mvpp2, bgmac | various | yes | yes | yes | yes | yes | from `/sys` |
+
+With **ethtool-full** (netlink) the kernel's standard statistics (`ethtool -S <dev> --all-groups`, `ethtool -I -a <dev>`) fill what a driver's own names lack; it is needed for pause frames on mt7530 from kernel 6.16 and on rtl83xx, and for the cable test. Not checked yet (shown as "unknown driver", raw counters only, no events): ar8216/ar8327 (swconfig), qca-nss-dp / qca-ssdk (IPQ807x/IPQ60xx), ipqess / qca8k-ipq4019, rtl83xx on 24.10. One `ethtool -S` per port per interval (*Settings → Ports → Read the chip counters every*, advanced).
 
 ## Install
 
@@ -138,7 +159,9 @@ Fine-tuning of the heuristics is not on the settings page; the defaults suit mos
 |---|---|
 | `general` | `max_samples` (rows, used when `keep_h` is not set), `max_events`, `history` (chart points; not set = one hour), `warn_window`, `err_cooldown`, `drop_warn` |
 | `wan` | `device`, `jitter_warn`, `ra_after`, `trace_cooldown`, `bloat_ms`, `bloat_load`, `sfp_device`, `sfp_interval`, `sfp_drop_db`, `sfp_rx_min` |
-| `iptv` | `sample_interval`, `idle_after`, `off_after`, `dip_pct`, `svc_kbps`, `q_gap`, `dec_silence` |
+| `iptv` | `sample_interval`, `idle_after`, `off_after`, `dip_pct`, `svc_kbps`, `q_gap`, `df_warn` (MDI delay factor for delivery jitter), `dec_silence` |
+| `portq` | `interval` (s between reads of the chip counters), `pause_warn` (pause frames per interval for a warning) |
+| `port` | `expect_speed` (Mbit/s; slower is a warning) |
 | `dns` | `min_queries`, `dump` |
 
 See the comments in `/etc/config/isp_tester` for what each does.
@@ -169,7 +192,7 @@ Repeated findings count up to 5×. The verdict is *ISP* or *home* when one side 
 | `/var/run/isp-tester/state.json` | current state + last hour of 10 s samples (RAM) |
 | `/tmp/isp-tester/history.json` | 24 h of 1-minute aggregates |
 | `/tmp/isp-tester/events.json` | timeline (ring buffer, default 1000 entries) |
-| `/tmp/isp-tester/samples.csv` | one row per interval (*Keep measurements for*, default 24 h) |
+| `/tmp/isp-tester/samples.csv` | one row per interval (*Keep measurements for*, default 24 h); when full it becomes `samples.prev.csv` and a new one starts – the export joins the two |
 | `/tmp/isp-tester/channels.json` | learned channel names |
 
 Everything is in RAM by default – flash is never written. Download the CSVs before rebooting, or set *Keep data on* to a USB folder.

@@ -1294,7 +1294,7 @@ function csv_targets() {
 function csv_columns(dlist, tlist) {
 	let cols = [ 'time', 'overall', 'overall_why' ];
 	for (let t in tlist) push(cols, `ping_${t.label}_loss`, `ping_${t.label}_rtt`, `ping_${t.label}_jitter`);
-	if (iptv_on()) push(cols, 'iptv_state', 'iptv_kbps', 'iptv_min_kbps', 'iptv_stall_s', 'iptv_pps', 'iptv_channel');
+	if (iptv_on()) push(cols, 'iptv_state', 'iptv_kbps', 'iptv_min_kbps', 'iptv_stall_s', 'iptv_pps', 'iptv_channel', 'iptv_df_ms', 'iptv_mlr');
 	for (let d in dlist) push(cols, `${d}_link`, `${d}_speed`, `${d}_err`, `${d}_crc`, `${d}_drop`, `${d}_rx_kbps`, `${d}_tx_kbps`, `${d}_use_pct`);
 	return cols;
 }
@@ -1733,6 +1733,7 @@ function tick() {
 	/* ---- history (skip the baseline tick without deltas) */
 	let t = now();
 	let me = sample_self();
+	let mdi_row = null;
 	if (dt > 0) {
 		let hv = { lvl: LEVEL[overall] };
 		if (maint_on()) hv.maint = 1;
@@ -1762,6 +1763,7 @@ function tick() {
 				tsq.cc_acc = null;
 				/* the worst Delay Factor / Media Loss Rate of the interval (MDI) */
 				if (tsq.df_acc != null) { hv['iptv:df'] = tsq.df_acc; hv['iptv:mlr'] = tsq.mlr_acc; }
+				mdi_row = { df: tsq.df_acc, mlr: tsq.mlr_acc };
 				tsq.df_acc = tsq.mlr_acc = null;
 			}
 		}
@@ -1797,7 +1799,7 @@ function tick() {
 			 * the range + .. @ - every group address got the apostrophe) */
 			if (ch && match(ch, /^[-=+@\t]/)) ch = `'${ch}`;
 			push(row, iptv_res?.state, iptv_res?.kbps, iptv_res?.min, iptv_res?.stall_s, iptv_res?.pps,
-				ch ? replace(replace(ch, ', ', ' | '), /[,"\r\n]/g, ' ') : null);
+				ch ? replace(replace(ch, ', ', ' | '), /[,"\r\n]/g, ' ') : null, mdi_row?.df, mdi_row?.mlr);
 		}
 		for (let d in dlist) {
 			let r = res[d];
