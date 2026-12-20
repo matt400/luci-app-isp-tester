@@ -51,6 +51,16 @@ if [ "$WHAT" = all ] || [ "$WHAT" = lint ]; then
 
 	step "tsmon: gcc -Werror"
 	gcc -std=gnu99 -O2 -Wall -Wextra -Wformat=2 -Wshadow -Werror -fsyntax-only tsmon/src/tsmon.c || bad "tsmon warnings"
+	# OpenWrt builds against musl, which does not pull in what glibc does
+	# (struct timeval without <sys/time.h>); the kernel headers come from the host
+	if command -v musl-gcc >/dev/null 2>&1; then
+		step "tsmon: musl-gcc -Werror"
+		MH=$(mktemp -d)
+		for h in linux asm-generic; do ln -s "/usr/include/$h" "$MH/$h"; done
+		ln -s "/usr/include/$(gcc -print-multiarch)/asm" "$MH/asm"
+		musl-gcc -std=gnu99 -Os -I"$MH" -Wall -Wextra -Werror -D_FORTIFY_SOURCE=1 -fsyntax-only tsmon/src/tsmon.c || bad "tsmon on musl"
+		rm -rf "$MH"
+	fi
 fi
 
 if [ "$WHAT" = all ] || [ "$WHAT" = test ]; then

@@ -34,7 +34,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends libjson-c-dev shellcheck cmake
+          sudo apt-get install -y -q --no-install-recommends libjson-c-dev shellcheck cmake musl-tools
 
       - name: Cache ucode
         id: ucode-cache
