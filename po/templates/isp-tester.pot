@@ -3925,3 +3925,6 @@ msgstr ""
 
 msgid "Link changes while the router started, not counted: %s"
 msgstr ""
+
+msgid "Counters since the router started, %s ago."
+msgstr ""

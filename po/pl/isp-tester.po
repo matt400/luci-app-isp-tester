@@ -3928,3 +3928,6 @@ msgstr "Router się uruchamia: zmiany łącza teraz nie są liczone jako mrugni�
 
 msgid "Link changes while the router started, not counted: %s"
 msgstr "Zmiany łącza podczas startu routera, nie liczone: %s"
+
+msgid "Counters since the router started, %s ago."
+msgstr "Liczniki od uruchomienia routera, %s temu."

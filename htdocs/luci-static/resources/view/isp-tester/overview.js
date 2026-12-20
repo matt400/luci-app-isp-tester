@@ -158,7 +158,8 @@ var CSS = [
 	'.ispt-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(5.6em,1fr));gap:.5em;margin:.1em 0 .8em 0}',
 	'.ispt-kpi{border-radius:6px;padding:.4em .6em;background:rgba(128,128,128,.08);border-top:3px solid transparent;min-width:0}',
 	'.ispt-kpi.l-warn{border-top-color:#e0a100}.ispt-kpi.l-fail{border-top-color:#d64541;background:rgba(214,69,65,.08)}',
-	'.ispt-kpi .l{font-size:.75em;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+	/* a label wraps rather than being cut ("Łącza akt…") */
+	'.ispt-kpi .l{font-size:.75em;opacity:.7;line-height:1.25;overflow-wrap:break-word;hyphens:auto}',
 	'.ispt-kpi .v{font-size:1.3em;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.25;white-space:nowrap}',
 	'.ispt-kpi .u{font-size:.65em;font-weight:normal;opacity:.7;margin-left:.2em}',
 	'.ispt-sec{font-size:.85em;font-weight:600;opacity:.85;margin:1em 0 .3em 0;padding-top:.55em;border-top:1px solid rgba(128,128,128,.25);text-transform:uppercase;letter-spacing:.03em}',
@@ -179,6 +180,8 @@ var CSS = [
 	'.ispt-mini .lbl{overflow-wrap:anywhere;min-width:6em}.ispt-dtab td{overflow-wrap:break-word}',
 	'.ispt-mini th[title],.ispt-dtab th[title]{cursor:help;text-decoration:underline dotted rgba(128,128,128,.5)}',
 	'.ispt-tnote{font-size:.8em;margin-top:.3em}',
+	'.ispt-pfoot{font-size:.8em;margin-top:.5em;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5em 1em}',
+	'.ispt-pfoot .cbi-button{font-size:1em;padding:.15em .7em;line-height:1.6}',
 	/* stream quality chips: a long one wraps inside the card */
 	'.ispt-qc{margin-top:.2em}.ispt-qc .ispt-stat{white-space:normal}',
 	/* a phone (~360 px): narrower labels, the cards' own padding smaller */
@@ -2499,10 +2502,12 @@ return view.extend({
 					return E('th', { 'class': 'n', 'title': COLS[k].full + ': ' + COLS[k].title }, COLS[k].h);
 				})))
 			].concat(rows))),
-			notes.length ? E('div', { 'class': 'ispt-muted ispt-tnote' }, notes.join(' · ')) : '',
-			E('div', { 'class': 'ispt-muted', 'style': 'font-size:.8em;margin-top:.4em;display:flex;justify-content:space-between;gap:1em' }, [
-				_('Counters since the router started.'),
-				E('a', { 'href': '#', 'click': L.bind(function(ev) { ev.preventDefault(); this.cableTestDialog(st); }, this) }, _('Cable test…'))
+			E([], notes.map(function(t) { return E('div', { 'class': 'ispt-muted ispt-tnote' }, t); })),
+			E('div', { 'class': 'ispt-pfoot' }, [
+				E('span', { 'class': 'ispt-muted' }, p.boot != null
+					? _('Counters since the router started, %s ago.').format(fmtDur(rnow() - p.boot))
+					: _('Counters since the router started.')),
+				E('button', { 'class': 'cbi-button', 'type': 'button', 'click': L.bind(function(ev) { ev.preventDefault(); this.cableTestDialog(st); }, this) }, _('Cable test…'))
 			])
 		]);
 	},

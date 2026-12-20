@@ -59,3 +59,15 @@ test('the table scrolls inside its card as a last resort; numbers do not wrap, l
 	assert.match(src, /'\.ispt-mini \.lbl\{[^']*overflow-wrap:anywhere/);
 	assert.match(src, /renderPorts: function[^]*?tscroll\(E\('table', \{ 'class': 'ispt-mini' \}/);
 });
+
+test('cable test is a button, the counters say when the router started', () => {
+	const body = src.match(/renderPorts: function[^]*?\n\t},\n/)[0];
+	assert.doesNotMatch(body, /'href': '#'/);
+	assert.match(body, /E\('button', \{ 'class': 'cbi-button'[^]*?_\('Cable test…'\)/);
+	assert.match(body, /_\('Counters since the router started, %s ago\.'\)\.format\(fmtDur\(rnow\(\) - p\.boot\)\)/);
+});
+
+test('KPI labels wrap instead of being cut', () => {
+	const css = src.match(/'\.ispt-kpi \.l\{[^']*'/)[0];
+	assert.doesNotMatch(css, /text-overflow:ellipsis|white-space:nowrap/);
+});
