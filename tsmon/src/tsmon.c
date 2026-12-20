@@ -2082,6 +2082,16 @@ static void build_filter(struct prog *p, int vid)
 
 static void on_signal(int sig) { (void)sig; stop = 1; }
 
+/* datagrams per recvmmsg (at 20 Mbit/s ~1900 a second); RX_SNAP holds a
+ * jumbo frame whole - a cut datagram would lose TS packets and their
+ * counters would look like a loss. 16 x 9 kB of static buffers */
+#define RX_BATCH 16
+#define RX_SNAP  9216
+static uint8_t rx_buf[RX_BATCH][RX_SNAP];
+static struct iovec rx_iov[RX_BATCH];
+static struct sockaddr_ll rx_from[RX_BATCH];
+static struct mmsghdr rx_mm[RX_BATCH];
+
 static int run_live(const char *dev, int vid, int dir_out, const char *state)
 {
 	struct prog prog;
@@ -2123,7 +2133,6 @@ static int run_live(const char *dev, int vid, int dir_out, const char *state)
 		getsockopt(fd, SOL_PACKET, PACKET_STATISTICS, &ps, &pl);
 	}
 
-	static uint8_t buf[65536];
 	double t_start = mono_now(), next_rep = t_start + 1.0;
 	/* packets are stamped with the monotonic clock when read, so a clock
 	 * step (NTP) is never taken for a pause */
@@ -2158,26 +2167,37 @@ static int run_live(const char *dev, int vid, int dir_out, const char *state)
 			}
 		}
 
-		/* read what is queued, but report at least once a second */
-		for (int burst = 0; r > 0 && burst < 4096; burst++) {
-			struct sockaddr_ll from;
-			struct iovec iov = { buf, sizeof(buf) };
-			struct msghdr mh = { .msg_name = &from, .msg_namelen = sizeof(from),
-				.msg_iov = &iov, .msg_iovlen = 1 };
-			ssize_t n = recvmsg(fd, &mh, MSG_DONTWAIT | MSG_TRUNC);
-			if (n < 0) {
+		/* read what is queued, but report at least once a second: up to
+		 * RX_BATCH datagrams per system call (recvmmsg), one clock read per
+		 * batch - at 20 Mbit/s about 1900 datagrams a second, one syscall
+		 * and one clock_gettime each before */
+		for (int burst = 0; r > 0 && burst < 4096 / RX_BATCH; burst++) {
+			for (int i = 0; i < RX_BATCH; i++) {
+				rx_iov[i] = (struct iovec){ rx_buf[i], sizeof(rx_buf[i]) };
+				rx_mm[i].msg_hdr = (struct msghdr){ .msg_name = &rx_from[i], .msg_namelen = sizeof(rx_from[i]),
+					.msg_iov = &rx_iov[i], .msg_iovlen = 1 };
+				rx_mm[i].msg_len = 0;
+			}
+			int got = recvmmsg(fd, rx_mm, RX_BATCH, MSG_DONTWAIT | MSG_TRUNC, NULL);
+			if (got < 0) {
 				if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) break;
 				if (errno == ENETDOWN) { usleep(200000); break; }
 				die(6, "recv: %s", strerror(errno));
 			}
-			int outgoing = from.sll_pkttype == PACKET_OUTGOING;
-			int rev = outgoing != dir_out;
-			if (rev && !want_members && !want_igmp) continue;
-			int caplen = (n > (ssize_t)sizeof(buf)) ? (int)sizeof(buf) : (int)n;
-			int wire = (int)n;
-			/* the kernel removed the VLAN tag: count it in the length */
-			if (vid && !untagged && caplen >= 14 && be16(buf + 12) != 0x8100) wire += 4;
-			handle_frame(buf, caplen, wire, mono_now(), rev);
+			double tnow = mono_now();
+			for (int i = 0; i < got; i++) {
+				/* MSG_TRUNC: msg_len is the frame's real length */
+				ssize_t n = rx_mm[i].msg_len;
+				int outgoing = rx_from[i].sll_pkttype == PACKET_OUTGOING;
+				int rev = outgoing != dir_out;
+				if (rev && !want_members && !want_igmp) continue;
+				int caplen = (n > (ssize_t)sizeof(rx_buf[i])) ? (int)sizeof(rx_buf[i]) : (int)n;
+				int wire = (int)n;
+				/* the kernel removed the VLAN tag: count it in the length */
+				if (vid && !untagged && caplen >= 14 && be16(rx_buf[i] + 12) != 0x8100) wire += 4;
+				handle_frame(rx_buf[i], caplen, wire, tnow, rev);
+			}
+			if (got < RX_BATCH) break;
 		}
 
 		nowm = mono_now();

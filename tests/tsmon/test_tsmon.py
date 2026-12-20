@@ -669,6 +669,40 @@ class TestQuality(unittest.TestCase):
 		self.assertEqual((tr['pat'], tr['pmt']), (0, 0), tr)
 
 
+class TestLive(unittest.TestCase):
+	"""the live capture (recvmmsg batches) on the loopback, where a packet socket is allowed"""
+
+	def test_20_mbit_counted_whole(self):
+		with tempfile.TemporaryDirectory() as d:
+			st = os.path.join(d, 'st.json')
+			p = subprocess.Popen([TSMON, '-i', 'lo', '-o', st], stderr=subprocess.PIPE)
+			time.sleep(0.8)
+			if p.poll() is not None:
+				self.skipTest('no packet socket here: ' + p.stderr.read().decode(errors='replace'))
+			try:
+				s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+				s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton('127.0.0.1'))
+				st_ = Stream()
+				n, t0 = 0, time.time()
+				while time.time() - t0 < 3:          # 20 Mbit/s: ~1900 datagrams a second
+					s.sendto(st_.datagram(), ('239.1.1.1', 5000))
+					n += 1
+					lag = n / 1900.0 - (time.time() - t0)
+					if lag > 0:
+						time.sleep(lag)
+				time.sleep(1.5)
+				with open(st) as f:
+					j = json.load(f)
+			finally:
+				p.terminate()
+				p.wait(5)
+		g = [x for x in j['groups'] if x['grp'] == '239.1.1.1']
+		if not g:
+			self.skipTest('the loopback does not carry multicast here')
+		self.assertEqual(g[0]['pkts'], n)
+		self.assertEqual((g[0]['cc'], g[0]['lost'], j['drops']), (0, 0, 0))
+
+
 def nla(t, payload):
 	"""one netlink attribute, padded to 4 bytes"""
 	ln = 4 + len(payload)
