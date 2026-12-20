@@ -2,7 +2,7 @@
  * isp-tester-tsmon - continuous MPEG-TS quality counter for IPTV multicast
  * (part of luci-app-isp-tester)
  *
- *   isp-tester-tsmon -i DEV [-v VID [-u]] [-d in|out] -o STATE.json [-g GAP_MS] [-D] [-Q] [-M] [-I]
+ *   isp-tester-tsmon -i DEV [-v VID [-u]] [-d in|out] -o STATE.json [-g GAP_MS] [-D] [-Q] [-M] [-I] [-B FILE]
  *   isp-tester-tsmon -r CAPTURE.pcap [-g GAP_MS] [-D] [-Q] [-M]
  *   isp-tester-tsmon -i DEV -S SECS   (VLANs arriving on DEV, see run_vscan)
  *
@@ -39,6 +39,12 @@
  *
  * -r reads a pcap file instead (offline test) and prints the same JSON once.
  *
+ * With -B FILE (and -v VID) it also writes, once a second, the bridge's
+ * per-VLAN counters of VID for the bridge and every port (RTM_GETSTATS,
+ * LINK_XSTATS_TYPE_BRIDGE / BRIDGE_XSTATS_VLAN - what `bridge -s vlan show`
+ * prints) to FILE, so the collector needs no `bridge` process a second for
+ * the IPTV bitrate. -I with -B and neither -Q nor -M: only that, no capture.
+ *
  * The process ends when its parent (the collector) ends.
  *
  * SPDX-License-Identifier: Apache-2.0
@@ -62,6 +68,10 @@
 #include <linux/filter.h>
 #include <linux/if_ether.h>
 #include <linux/if_packet.h>
+#include <linux/netlink.h>
+#include <linux/rtnetlink.h>
+#include <linux/if_link.h>
+#include <linux/if_bridge.h>
 
 #include "dvbtext.h"
 
@@ -1670,6 +1680,133 @@ static int run_pcap(const char *file)
 	return 0;
 }
 
+/* --------------------------------------- bridge per-VLAN counters (-B) */
+
+static const char *vs_path;      /* -B FILE */
+static int vs_vid, vs_fd = -1;
+static unsigned vs_seq;
+
+/* one line per device that carries the VLAN: "dev rx_bytes rx_packets
+ * tx_bytes tx_packets" */
+static void vs_attrs(FILE *o, const char *dev, struct rtattr *a, int len, int depth)
+{
+	for (; RTA_OK(a, len); a = RTA_NEXT(a, len)) {
+		int type = a->rta_type & NLA_TYPE_MASK;
+		if (depth == 0 && (type == IFLA_STATS_LINK_XSTATS || type == IFLA_STATS_LINK_XSTATS_SLAVE))
+			vs_attrs(o, dev, RTA_DATA(a), RTA_PAYLOAD(a), 1);
+		else if (depth == 1 && type == LINK_XSTATS_TYPE_BRIDGE)
+			vs_attrs(o, dev, RTA_DATA(a), RTA_PAYLOAD(a), 2);
+		else if (depth == 2 && type == BRIDGE_XSTATS_VLAN && RTA_PAYLOAD(a) >= sizeof(struct bridge_vlan_xstats)) {
+			struct bridge_vlan_xstats v;
+			memcpy(&v, RTA_DATA(a), sizeof(v));
+			if (v.vid == vs_vid)
+				fprintf(o, "%s %llu %llu %llu %llu\n", dev, (unsigned long long)v.rx_bytes, (unsigned long long)v.rx_packets,
+					(unsigned long long)v.tx_bytes, (unsigned long long)v.tx_packets);
+		}
+	}
+}
+
+/* the messages of one recv(): 1 = the dump ended (*ok: without an error) */
+static int vs_msgs(FILE *o, char *buf, ssize_t n, unsigned seq, int *ok)
+{
+	for (struct nlmsghdr *h = (struct nlmsghdr *)buf; NLMSG_OK(h, (unsigned)n); h = NLMSG_NEXT(h, n)) {
+		if (h->nlmsg_seq != seq) continue;
+		if (h->nlmsg_type == NLMSG_DONE) { *ok = 1; return 1; }
+		if (h->nlmsg_type == NLMSG_ERROR) return 1;
+		if (h->nlmsg_type != RTM_NEWSTATS || h->nlmsg_len < NLMSG_LENGTH(sizeof(struct if_stats_msg))) continue;
+		struct if_stats_msg *sm = NLMSG_DATA(h);
+		char dev[IF_NAMESIZE];
+		if (!if_indextoname(sm->ifindex, dev)) continue;
+		struct rtattr *a = (struct rtattr *)((char *)sm + NLMSG_ALIGN(sizeof(*sm)));
+		vs_attrs(o, dev, a, h->nlmsg_len - NLMSG_LENGTH(sizeof(*sm)), 0);
+	}
+	return 0;
+}
+
+/* tests (TSMON_NL_REPLAY): the dump answer from a file, sequence 0 */
+static int vs_parse_file(const char *path)
+{
+	static char buf[65536];
+	FILE *f = fopen(path, "rb");
+	if (!f) return -1;
+	ssize_t n = (ssize_t)fread(buf, 1, sizeof(buf), f);
+	fclose(f);
+	FILE *o = fopen(vs_path, "w");
+	if (!o) return -1;
+	fprintf(o, "ts %lld\n", (long long)time(NULL));
+	int ok = 0;
+	vs_msgs(o, buf, n, 0, &ok);
+	fclose(o);
+	return ok ? 0 : -1;
+}
+
+/* dump the stats of all devices (the kernel sends the bridge's own VLAN
+ * counters with XSTATS, a port's with XSTATS_SLAVE) and write the file
+ * atomically; 0 = written */
+static int vs_write(void)
+{
+	/* tests: a captured netlink answer instead of the kernel's */
+	const char *replay = getenv("TSMON_NL_REPLAY");
+	if (replay) return vs_parse_file(replay);
+	if (vs_fd < 0) {
+		vs_fd = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_ROUTE);
+		if (vs_fd < 0) return -1;
+		struct sockaddr_nl sa = { .nl_family = AF_NETLINK };
+		struct timeval tv = { .tv_sec = 0, .tv_usec = 500000 };
+		setsockopt(vs_fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+		if (bind(vs_fd, (struct sockaddr *)&sa, sizeof(sa)) < 0) { close(vs_fd); vs_fd = -1; return -1; }
+	}
+	struct { struct nlmsghdr n; struct if_stats_msg s; } req;
+	memset(&req, 0, sizeof(req));
+	req.n.nlmsg_len = NLMSG_LENGTH(sizeof(struct if_stats_msg));
+	req.n.nlmsg_type = RTM_GETSTATS;
+	req.n.nlmsg_flags = NLM_F_REQUEST | NLM_F_DUMP;
+	req.n.nlmsg_seq = ++vs_seq;
+	req.s.family = AF_UNSPEC;
+	req.s.filter_mask = IFLA_STATS_FILTER_BIT(IFLA_STATS_LINK_XSTATS) | IFLA_STATS_FILTER_BIT(IFLA_STATS_LINK_XSTATS_SLAVE);
+	if (send(vs_fd, &req, req.n.nlmsg_len, 0) < 0) { close(vs_fd); vs_fd = -1; return -1; }
+
+	char tmp[4096];
+	if (snprintf(tmp, sizeof(tmp), "%s.tmp", vs_path) >= (int)sizeof(tmp)) return -1;
+	FILE *o = fopen(tmp, "w");
+	if (!o) return -1;
+	fprintf(o, "ts %lld\n", (long long)time(NULL));
+	static char buf[65536];
+	int done = 0, ok = 0;
+	while (!done) {
+		ssize_t n = recv(vs_fd, buf, sizeof(buf), 0);
+		if (n <= 0) break;
+		done = vs_msgs(o, buf, n, vs_seq, &ok);
+	}
+	if (fclose(o) != 0 || !ok) {
+		unlink(tmp);
+		/* a broken answer: the next try opens the socket again */
+		if (!ok && vs_fd >= 0) { close(vs_fd); vs_fd = -1; }
+		return -1;
+	}
+	return rename(tmp, vs_path);
+}
+
+static int write_state(const char *path, double t, double up, const char *dev, int vid);
+
+/* -B with nothing to capture: only the counters, once a second (and the
+ * state file without groups, so the collector sees the helper alive) */
+static int run_vstats(const char *state, const char *dev, int vid)
+{
+	double t0 = mono_now();
+	while (!stop) {
+		vs_write();
+		double t = mono_now();
+		if (state && write_state(state, t, t - t0, dev, vid) < 0)
+			die(7, "cannot write %s: %s", state, strerror(errno));
+		if (getppid() == 1) break;
+		usleep(1000000);
+	}
+	unlink(vs_path);
+	if (state) unlink(state);
+	return 0;
+}
+
 /* ----------------------------------------------------------- live */
 
 struct prog {
@@ -1899,6 +2036,7 @@ static int run_live(const char *dev, int vid, int dir_out, const char *state)
 			update_rates(nowm);
 			if (write_state(state, nowm, nowm - t_start, dev, vid) < 0)
 				die(7, "cannot write %s: %s", state, strerror(errno));
+			if (vs_path) vs_write();
 			next_rep += 1.0;
 			if (next_rep < nowm) next_rep = nowm + 1.0;
 			/* the collector is gone (PDEATHSIG covers it, this is a backstop) */
@@ -1907,6 +2045,7 @@ static int run_live(const char *dev, int vid, int dir_out, const char *state)
 	}
 	close(fd);
 	unlink(state);
+	if (vs_path) unlink(vs_path);
 	return 0;
 }
 
@@ -1914,7 +2053,7 @@ __attribute__((noreturn))
 static void usage(void)
 {
 	fprintf(stderr,
-		"usage: isp-tester-tsmon -i DEV [-v VID [-u]] [-d in|out] -o STATE.json [-g GAP_MS] [-D] [-Q] [-M] [-I]\n"
+		"usage: isp-tester-tsmon -i DEV [-v VID [-u]] [-d in|out] -o STATE.json [-g GAP_MS] [-D] [-Q] [-M] [-I] [-B FILE]\n"
 		"       isp-tester-tsmon -r CAPTURE.pcap [-g GAP_MS] [-D] [-Q] [-M]\n"
 		"       isp-tester-tsmon -i DEV -S SECS     (or -r CAPTURE.pcap -S 0)\n"
 		"  -D  also note the DHCP server's replies (lease of the decoders)\n"
@@ -1922,6 +2061,7 @@ static void usage(void)
 		"  -M  also note the decoders' own IGMP reports and leaves, per MAC address\n"
 		"  -I  with -Q / -M: only IGMP, do not look at the IPTV streams\n"
 		"  -u  with -v: VID is the port's PVID, also take its untagged frames\n"
+		"  -B  with -v: write the bridge's counters of VLAN VID per device to FILE once a second\n"
 		"  -S  only list the VLANs arriving on DEV for SECS seconds (1-60), print JSON and end\n");
 	exit(2);
 }
@@ -1931,13 +2071,14 @@ int main(int argc, char **argv)
 	const char *dev = NULL, *state = NULL, *pcap = NULL;
 	int vid = 0, dir_out = 0, scan_secs = 0, c;
 
-	while ((c = getopt(argc, argv, "i:v:d:o:g:r:S:hDQMIu")) != -1) {
+	while ((c = getopt(argc, argv, "i:v:d:o:g:r:S:B:hDQMIu")) != -1) {
 		switch (c) {
 		case 'D': want_dhcp = 1; break;
 		case 'Q': want_igmp = 1; break;
 		case 'M': want_members = 1; break;
 		case 'I': want_stream = 0; break;
 		case 'u': untagged = 1; break;
+		case 'B': vs_path = optarg; break;
 		case 'i': dev = optarg; break;
 		case 'v': vid = atoi(optarg); if (vid < 1 || vid > 4094) usage(); break;
 		case 'd':
@@ -1956,7 +2097,7 @@ int main(int argc, char **argv)
 		default: usage();
 		}
 	}
-	if (!want_stream && !want_igmp && !want_members) usage();
+	if (!want_stream && !want_igmp && !want_members && !vs_path) usage();
 	crc_init();
 	if (pcap) return run_pcap(pcap);
 	if (scan_mode) {
@@ -1965,12 +2106,15 @@ int main(int argc, char **argv)
 		signal(SIGINT, on_signal);
 		return run_vscan(dev, scan_secs);
 	}
-	if (!dev || !state || strlen(dev) >= IFNAMSIZ) usage();
-
+	if (vs_path && !vid) usage();
+	vs_vid = vid;
 	prctl(PR_SET_PDEATHSIG, SIGTERM);
 	if (getppid() == 1) return 0;
 	signal(SIGTERM, on_signal);
 	signal(SIGINT, on_signal);
 	signal(SIGPIPE, SIG_IGN);
+	/* only the counters: no capture socket at all */
+	if (vs_path && !want_stream && !want_igmp && !want_members) return run_vstats(state, dev, vid);
+	if (!dev || !state || strlen(dev) >= IFNAMSIZ) usage();
 	return run_live(dev, vid, dir_out, state);
 }

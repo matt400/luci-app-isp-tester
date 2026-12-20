@@ -26,8 +26,9 @@ define Package/isp-tester-tsmon/description
   and counts MPEG-TS continuity errors, transport errors, RTP gaps and
   pauses of every multicast group, continuously and without storing
   packets. Also reads the channel names (DVB SDT), the operator's IGMP
-  queries and the decoders' own IGMP reports and leaves. Used by
-  luci-app-isp-tester.
+  queries and the decoders' own IGMP reports and leaves, and writes the
+  bridge's per-VLAN counters once a second (netlink, no bridge process).
+  Used by luci-app-isp-tester.
 endef
 
 define Build/Prepare

@@ -560,11 +560,33 @@ function mdb_read(br, vid) {
  * counter: its RX is what entered the VLAN, i.e. the stream from the ISP.
  */
 
+/* the helper's per-VLAN counters (tsmon -B) in the shape of `bridge -j -s
+ * vlan show vid N`; null = not there or older than 3 s */
+const TSQ_VLAN = `${VARDIR}/tsmon.vlan`;
+let vsr = { n: 0, path: TSQ_VLAN };
+function vs_read(vid) {
+	if (!tsq.proc || tsq.no_b || !C.cfg.iptv.vlan) return null;
+	let data = fs.readfile(vsr.path);
+	if (data == null) return null;
+	let lines = split(data, '\n');
+	let t = match(lines[0] ?? '', /^ts ([0-9]+)$/);
+	if (!t || absf(now() - +t[1]) > 3) return null;
+	let out = [];
+	for (let i = 1; i < length(lines); i++) {
+		let f = split(lines[i], ' ');
+		if (length(f) != 5 || !valid_dev(f[0])) continue;
+		push(out, { ifname: f[0], vlans: [ { vid, rx_bytes: +f[1], rx_packets: +f[2], tx_bytes: +f[3], tx_packets: +f[4] } ] });
+	}
+	vsr.n++;
+	return out;
+}
+
 function vlan_sample() {
 	let vid = C.cfg.iptv.vlan;
 	if (!BRIDGE) { vl.error = 'no_bridge_tool'; vl.cnt = null; return; }
 
-	let j = bridge_json(`-s vlan show vid ${vid}`);
+	/* from the helper when it writes them (no process), else `bridge` */
+	let j = vs_read(vid) ?? bridge_json(`-s vlan show vid ${vid}`);
 	if (j == null) { vl.error = 'bridge_failed'; vl.cnt = null; return; }
 
 	let ports = [], st = {};
@@ -3139,8 +3161,14 @@ function mem_want() {
 	return C.cfg.iptv.decoders && C.cfg.iptv.vlan && !mem.off && tsq_target()?.dir == 'in';
 }
 
+/* the bridge's per-VLAN counters through the helper (-B): no bridge
+ * process a second for the bitrate (vlan_sample) */
+function vs_want() {
+	return !!C.cfg.iptv.vlan && !tsq.no_b && tsq_target() != null;
+}
+
 function tsm_want() {
-	return iptv_on() && (tsm_stream() || igq_want() || mem_want());
+	return iptv_on() && (tsm_stream() || igq_want() || mem_want() || (vs_want() && !!TSMON));
 }
 
 function tsm_args(tg) {
@@ -3151,6 +3179,7 @@ function tsm_args(tg) {
 	if (C.cfg.iptv.dhcp && tsm_stream()) push(a, '-D');
 	if (igq_want()) push(a, '-Q');
 	if (mem_want()) push(a, '-M');
+	if (vs_want()) push(a, '-B', TSQ_VLAN);
 	if (!tsm_stream()) push(a, '-I');
 	return join(' ', a);
 }
@@ -3187,8 +3216,12 @@ function tsm_start(tg) {
 		 * (exit 2): started again without the newest of them, the rest keeps
 		 * working */
 		let al = split(args, ' ');
-		if (code == 2 && now() - tsq.started < 10 && (index(al, '-u') >= 0 || index(al, '-M') >= 0)) {
-			if (index(al, '-u') >= 0) {
+		if (code == 2 && now() - tsq.started < 10 && (index(al, '-u') >= 0 || index(al, '-M') >= 0 || index(al, '-B') >= 0)) {
+			if (index(al, '-B') >= 0) {
+				tsq.no_b = true;
+				warn(`isp-tester: ${TSMON} has no -B (bridge VLAN counters): update isp-tester-tsmon\n`);
+			}
+			else if (index(al, '-u') >= 0) {
 				tsq.no_u = true;
 				warn(`isp-tester: ${TSMON} has no -u (untagged IPTV VLAN): update isp-tester-tsmon\n`);
 			}
@@ -3466,4 +3499,4 @@ function iptv_shift(by) {
 	if (tsq.flow) mv(tsq.flow, [ 'ts' ]);
 }
 
-export { mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };

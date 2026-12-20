@@ -9,7 +9,9 @@ locally administered ones, nothing from a real network.
 """
 import json
 import os
+import socket
 import struct
+import time
 import subprocess
 import tempfile
 import unittest
@@ -561,6 +563,58 @@ class TestVlanScan(unittest.TestCase):
 		j = run(fr, '-S', '0')
 		self.assertEqual([(x['vid'], x.get('inner')) for x in j['vlans']], [(5, None), (50, 40)])
 		self.assertEqual(j['vlans'][1]['arp'], 1)
+
+
+def nla(t, payload):
+	"""one netlink attribute, padded to 4 bytes"""
+	ln = 4 + len(payload)
+	return struct.pack('=HH', ln, t) + payload + bytes((4 - ln % 4) % 4)
+
+
+def vlan_x(vid, rxb, rxp, txb, txp):
+	# struct bridge_vlan_xstats: 4 x u64, u16 vid, u16 flags, u32 pad
+	return nla(1, struct.pack('=QQQQHHI', rxb, rxp, txb, txp, vid, 0, 0))   # BRIDGE_XSTATS_VLAN
+
+
+def stats_msg(ifindex, attr_type, vlans, seq=0):
+	# RTM_NEWSTATS (92): if_stats_msg (u8 family, u8, u16, u32 ifindex, u32 filter_mask) + attrs
+	body = struct.pack('=BBHII', 0, 0, 0, ifindex, 0)
+	body += nla(attr_type | 0x8000, nla(1 | 0x8000, b''.join(vlans)))   # XSTATS(_SLAVE) > LINK_XSTATS_TYPE_BRIDGE
+	return struct.pack('=IHHII', 16 + len(body), 92, 2, seq, 0) + body
+
+
+class TestBridgeVlanStats(unittest.TestCase):
+	"""-B: the bridge's per-VLAN counters from RTM_GETSTATS, no bridge process"""
+
+	def test_counters_of_the_vlan(self):
+		lo = socket.if_nametoindex('lo')
+		dump = stats_msg(lo, 2, [vlan_x(10, 1, 1, 1, 1), vlan_x(20, 4113220019, 3001234, 88123, 1102)])
+		dump += stats_msg(lo, 3, [vlan_x(20, 5, 6, 7, 8)])
+		dump += stats_msg(999999, 3, [vlan_x(20, 9, 9, 9, 9)])     # a device that is gone: left out
+		dump += struct.pack('=IHHII', 20, 3, 2, 0, 0) + struct.pack('=i', 0)   # NLMSG_DONE
+		with tempfile.TemporaryDirectory() as d:
+			nl = os.path.join(d, 'nl.bin')
+			with open(nl, 'wb') as f:
+				f.write(dump)
+			out = os.path.join(d, 'vlan.txt')
+			p = subprocess.Popen([TSMON, '-v', '20', '-I', '-B', out], env=dict(os.environ, TSMON_NL_REPLAY=nl))
+			try:
+				for _ in range(30):
+					time.sleep(0.1)
+					if os.path.exists(out):
+						break
+				time.sleep(0.2)
+				with open(out) as f:
+					lines = f.read().splitlines()
+			finally:
+				p.terminate()
+				p.wait(5)
+		self.assertTrue(lines[0].startswith('ts '), lines)
+		self.assertEqual(lines[1:], ['lo 4113220019 3001234 88123 1102', 'lo 5 6 7 8'])
+
+	def test_needs_a_vlan(self):
+		r = subprocess.run([TSMON, '-I', '-B', '/tmp/x'], capture_output=True, timeout=10)
+		self.assertEqual(r.returncode, 2)
 
 
 if __name__ == '__main__':
