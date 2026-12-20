@@ -622,18 +622,60 @@ const DEC_LINK_OFF = 120;
 /* does the bridge tool take "vlan" in fdb show: null = not known yet */
 let fdb_vlan = null;
 
+/*
+ * The bridge's MAC table without a process (A1a): one RTM_GETNEIGH dump
+ * (family AF_BRIDGE, filtered by the kernel to this bridge: NDA_MASTER)
+ * through ucode-mod-rtnl, shared by everything that asks in the same
+ * second (the decoders, the MACs of the other VLANs, one port's devices).
+ * The entries in the shape of `bridge -j -s fdb show`: state permanent /
+ * static, flags self, updated in seconds (the kernel gives clock ticks,
+ * USER_HZ = 100, as iproute2 divides them). null = no ucode-mod-rtnl or the
+ * dump failed: `bridge` is run as before. The VLAN is filtered here (the
+ * kernel's dump has no VLAN filter, iproute2 filters it the same way).
+ * A listener on the neighbour group was not used: it would wake the
+ * collector for every MAC learned anywhere in the LAN.
+ */
+let fdbr = { rt: null, m: null, br: null, list: null };
+const NUD_NOARP = 0x40, NUD_PERMANENT = 0x80, NTF_SELF = 0x02;
+
+function fdb_rtnl(br) {
+	if (fdbr.rt === false) return null;
+	if (fdbr.rt == null) {
+		try { fdbr.rt = require('rtnl'); } catch (e) { fdbr.rt = false; return null; }
+		if (type(fdbr.rt?.request) != 'function' || !fdbr.rt.const) { fdbr.rt = false; return null; }
+	}
+	let m = mono();
+	if (fdbr.list && fdbr.br == br && m - fdbr.m < 1) return fdbr.list;
+	let c = fdbr.rt.const, r;
+	try { r = fdbr.rt.request(c.RTM_GETNEIGH, c.NLM_F_DUMP, { family: c.AF_BRIDGE, master: br }); } catch (e) { r = null; }
+	if (type(r) != 'array') return null;
+	let out = [];
+	for (let x in r) {
+		if (x?.master != null && x.master != br) continue;
+		push(out, { mac: x?.lladdr, ifname: x?.dev, master: x?.master, vlan: x?.vlan,
+			state: (x?.state & NUD_PERMANENT) ? 'permanent' : (x?.state & NUD_NOARP) ? 'static' : '',
+			flags: (x?.flags & NTF_SELF) ? [ 'self' ] : [],
+			updated: (type(x?.cacheinfo?.updated) == 'int') ? int(x.cacheinfo.updated / 100) : null });
+	}
+	fdbr.m = m; fdbr.br = br; fdbr.list = out;
+	return out;
+}
+
 /* MAC -> { port, age } of the decoders in the IPTV VLAN */
 function dec_fdb() {
 	/* only the IPTV VLAN: when it is part of the LAN bridge (br-lan / br-all)
 	 * the whole table is every phone and PC at home, read and parsed every
 	 * interval for the few decoders in it */
-	let j = (fdb_vlan !== false) ? bridge_json(`-s fdb show br ${vl.bridge} vlan ${int(C.cfg.iptv.vlan)}`) : null;
-	if (j == null && fdb_vlan !== true) {
-		j = bridge_json(`-s fdb show br ${vl.bridge}`);
-		/* the whole table answers, the filtered one did not: no filter from now on */
-		if (j != null && fdb_vlan == null) fdb_vlan = false;
+	let j = fdb_rtnl(vl.bridge);
+	if (j == null) {
+		j = (fdb_vlan !== false) ? bridge_json(`-s fdb show br ${vl.bridge} vlan ${int(C.cfg.iptv.vlan)}`) : null;
+		if (j == null && fdb_vlan !== true) {
+			j = bridge_json(`-s fdb show br ${vl.bridge}`);
+			/* the whole table answers, the filtered one did not: no filter from now on */
+			if (j != null && fdb_vlan == null) fdb_vlan = false;
+		}
+		else if (j != null) fdb_vlan = true;
 	}
-	else if (j != null) fdb_vlan = true;
 	if (j == null) return null;
 	let out = {};
 	for (let e in j) {
@@ -663,7 +705,7 @@ let dec_other = { t: 0, seen: {} };
 function dec_other_vlans(t) {
 	if (t - dec_other.t >= 300) {
 		dec_other.t = t;
-		let j = bridge_json(`-s fdb show br ${vl.bridge}`);
+		let j = fdb_rtnl(vl.bridge) ?? bridge_json(`-s fdb show br ${vl.bridge}`);
 		for (let e in (j ?? [])) {
 			let mac = lc(`${e?.mac ?? ''}`);
 			if (e?.vlan != null && e.vlan != C.cfg.iptv.vlan && e.ifname != vl.upstream && index(vl.ports, e.ifname) >= 0)
@@ -749,7 +791,8 @@ function dec_port_shared(port) {
 	let p = dec.shared[port] ??= { m: null, v: false };
 	if (p.m != null && mono() - p.m < (p.v ? 600 : 60)) return p.v;
 	p.m = mono();
-	let j = bridge_json(`fdb show br ${vl.bridge} brport ${port}`);
+	let j = fdb_rtnl(vl.bridge);
+	j = (j != null) ? filter(j, (e) => e.ifname == port) : bridge_json(`fdb show br ${vl.bridge} brport ${port}`);
 	/* the table could not be read: keep what was known (a switch turned
 	 * into a decoder on the port for a minute) */
 	if (j == null) return p.v;
@@ -3372,4 +3415,4 @@ function iptv_shift(by) {
 	if (tsq.flow) mv(tsq.flow, [ 'ts' ]);
 }
 
-export { link_mark, link_bad, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { fdbr, fdb_rtnl, link_mark, link_bad, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
