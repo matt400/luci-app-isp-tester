@@ -42,6 +42,7 @@ import { RUNDIR, NO_UBUS, VARDIR, PROC, LOGREAD, MTR, TRACEROUTE, LEVEL, now, mo
 import { parse_log_line } from './lib/parsers.uc';
 import { read_dev, pid_usage, read_cpus, meminfo } from './lib/sysinfo.uc';
 import { pq_init, pq_read, pq_delta, pq_sum, pq_forget } from './lib/portq.uc';
+import { pu, peak_set, peak_tick, peak_take, peak_wanted, port_use } from './lib/portu.uc';
 import { load_config } from './lib/config.uc';
 import { tstamp_off } from './lib/messages.uc';
 import { link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
@@ -486,7 +487,7 @@ function hist_add(h, t, vals, max) {
 /* 1-minute aggregates for the long (24 h) history */
 const AGG_MODE = { rtt: 'avg', rttmax: 'max', loss: 'max', jit: 'max',
 	'iptv:kbps': 'avg', 'iptv:min': 'min', 'iptv:cc': 'sum', err: 'sum', drop: 'sum', lvl: 'max', maint: 'max', 'self:cpu': 'max',
-	'sfp:rx': 'min', 'sfp:tx': 'min', 'sfp:temp': 'max' };
+	'sfp:rx': 'min', 'sfp:tx': 'min', 'sfp:temp': 'max', use: 'max' };
 
 let agg = null;
 
@@ -777,6 +778,9 @@ function sample_device(m, dt) {
 		rx_crc_errors: cur.rx_crc_errors, carrier_changes: cur.carrier_changes
 	};
 	if (q && !q.unknown) { out.totals.pause_rx = q.c.pause_rx; out.totals.pause_tx = q.c.pause_tx; }
+	/* for the use of the port (portu.uc): its rate comes from the chip */
+	out.chip = chip;
+	out.qd = same ? null : qd;
 	/* where the counters come from, and what the port cannot show */
 	if (q && (q.src != 'sysfs' || !q.sysfs || q.unknown || q.need))
 		out.counters = { src: q.src, drv: q.id, sysfs: q.sysfs, std: q.std || null, need: q.need, unknown: q.unknown || null,
@@ -1133,7 +1137,7 @@ function csv_columns(dlist, tlist) {
 	let cols = [ 'time', 'overall', 'overall_why' ];
 	for (let t in tlist) push(cols, `ping_${t.label}_loss`, `ping_${t.label}_rtt`, `ping_${t.label}_jitter`);
 	if (iptv_on()) push(cols, 'iptv_state', 'iptv_kbps', 'iptv_min_kbps', 'iptv_stall_s', 'iptv_pps', 'iptv_channel');
-	for (let d in dlist) push(cols, `${d}_link`, `${d}_speed`, `${d}_err`, `${d}_crc`, `${d}_drop`, `${d}_rx_kbps`, `${d}_tx_kbps`);
+	for (let d in dlist) push(cols, `${d}_link`, `${d}_speed`, `${d}_err`, `${d}_crc`, `${d}_drop`, `${d}_rx_kbps`, `${d}_tx_kbps`, `${d}_use_pct`);
 	return cols;
 }
 
@@ -1227,6 +1231,37 @@ function push_tick() {
 	if (st?.ts && now() - st.ts < wait && now() >= st.ts) return;
 	push_m = mono();
 	system(`/bin/sh ${PUSH_SH} send >/dev/null 2>&1 &`);
+}
+
+/* -------------------------------------------------------- use of ports */
+
+/* the 1 s sampler of the busiest second (portu.uc): runs only while a port
+ * needs it (a slow link whose kernel counters see all of its traffic) */
+let peak_t = null;
+function peak_timer(on) {
+	if (on && !peak_t && loop_up)
+		peak_t = uloop.timer(1000, () => {
+			peak_t.set(1000);
+			try { peak_tick(); } catch (e) {}
+		});
+	else if (!on && peak_t) { peak_t.cancel(); peak_t = null; }
+}
+
+/* a port used to its limit for two readings in a row: information (a
+ * decoder's night download may fill a 100 Mbit/s link and is no fault); the
+ * analysis takes it when a freeze comes at the same time */
+const FULL_EVERY = 600;
+function port_full(m, r) {
+	let ds = devstate[m.dev];
+	if (!ds) return;
+	if (r.use?.full) ds.full_n = (ds.full_n ?? 0) + 1;
+	else ds.full_n = 0;
+	if (ds.full_n == 2 && due(now(), ds.last_full_ev ?? 0, FULL_EVERY)) {
+		ds.last_full_ev = now();
+		emit('info', m.area, m.dev, 'port_full', { dev: m.dev, speed: r.speed, pct: r.use.peak ?? r.use.avg,
+			...(r.use.peak != null ? { peak: 1 } : {}), ...(r.use.mc != null ? { mc: r.use.mc } : {}),
+			...((m.dev == vl.upstream || m.area == 'wan') ? { up: 1 } : {}) });
+	}
 }
 
 /* ------------------------------------------------------------------ tick */
@@ -1447,6 +1482,24 @@ function tick() {
 		});
 	}
 
+	/* ---- how full each port is: average of the interval, the busiest
+	 * second where it is sampled, the multicast share (portu.uc) */
+	{
+		let want = [];
+		for (let d in devs) {
+			let r = res[d.dev];
+			if (!r.present) continue;
+			let hw = r.chip ? port_hw(r.dev) : null;
+			let rx = r.chip ? hw?.rx_bps : r.delta?.rx_bps, tx = r.chip ? hw?.tx_bps : r.delta?.tx_bps;
+			r.use = r.up ? port_use(r.speed, rx, tx, peak_take(r.dev), r.qd) : null;
+			if (peak_wanted(!r.chip, r.up, r.speed)) push(want, r.dev);
+			port_full(d, r);
+		}
+		peak_set(want);
+		peak_timer(length(want) > 0);
+		for (let p in ports) if (res[p.dev]?.use) p.use = res[p.dev].use;
+	}
+
 	let overall = 'ok';
 	if (wan) overall = worst(overall, wan.level);
 	if (iptv_res) overall = worst(overall, iptv_res.level);
@@ -1509,6 +1562,7 @@ function tick() {
 			/* rx_errors already includes the CRC / frame errors: the larger of the two, not the sum */
 			hv[`err:${d.dev}`] = (r.delta && (r.delta.err != null || r.delta.crc != null)) ? max(r.delta.err ?? 0, r.delta.crc ?? 0) : null;
 			hv[`drop:${d.dev}`] = r.delta ? r.delta.drop : null;
+			if (r.use) hv[`use:${d.dev}`] = r.use.peak ?? r.use.avg;
 		}
 		hist_add(history, t, hv, cfg.history);
 		if (clk.on) clk.run_hist++;
@@ -1539,11 +1593,12 @@ function tick() {
 		}
 		for (let d in dlist) {
 			let r = res[d];
-			if (!r) { push(row, null, null, null, null, null, null, null); continue; }
+			if (!r) { push(row, null, null, null, null, null, null, null, null); continue; }
 			push(row, r.present ? (r.up ? 'up' : 'down') : 'missing', r.speed,
 				r.delta?.err, r.delta?.crc, r.delta?.drop,
 				r.nodata ? 'no data' : r.delta ? round(r.delta.rx_bps / 1000, 0) : null,
-				r.nodata ? 'no data' : r.delta ? round(r.delta.tx_bps / 1000, 0) : null);
+				r.nodata ? 'no data' : r.delta ? round(r.delta.tx_bps / 1000, 0) : null,
+				r.use ? (r.use.peak ?? r.use.avg) : null);
 		}
 		csv_append(row);
 	}

@@ -292,3 +292,19 @@ test('pause frames alone (no freeze) are context, no weight', () => {
 	const f = r.findings.find((x) => x.code === 'port_pause');
 	assert.ok(f && f.side === 'info', codes(r).join());
 });
+
+test('a freeze while the decoder port was full is the home side', () => {
+	const e = [
+		ev(100, 'iptv', 'port_full', { lvl: 'info', src: 'lan2', d: { dev: 'lan2', pct: 98, speed: 100, peak: 1 } }),
+		ev(105, 'iptv', 'stream_stall', { lvl: 'err', d: { up: 'gone' } })
+	];
+	const r = diagnose.analyze(e, T0, T0 + H, {});
+	const f = r.findings.find((x) => x.code === 'stall_port_full');
+	assert.ok(f && f.side === 'home', codes(r).join());
+});
+
+test('a full port at night without a freeze is no fault', () => {
+	const e = [ ev(100, 'iptv', 'port_full', { lvl: 'info', src: 'lan2', d: { dev: 'lan2', pct: 99, speed: 100 } }) ];
+	const r = diagnose.analyze(e, T0, T0 + H, {});
+	assert.equal(r.verdict, 'none');
+});

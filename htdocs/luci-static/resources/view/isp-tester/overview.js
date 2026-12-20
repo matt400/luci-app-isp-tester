@@ -414,6 +414,18 @@ function countersNote(c) {
 	return null;
 }
 
+/* use of a port in % of its speed: the interval's average, the busiest
+ * second in brackets; the multicast share in the tooltip */
+function useCell(u, speed) {
+	if (!u || (u.avg == null && u.peak == null)) return E('td', { 'class': 'n zero' }, '–');
+	var t = [ _('Average: %s%% of %s').format(u.avg != null ? u.avg : '?', fmtSpeed(speed)) ];
+	if (u.peak != null) t.push(_('Busiest second: %s%%').format(u.peak));
+	else t.push(_('The busiest second is not measured on this port (its counters are read from the switch chip once per interval).'));
+	if (u.mc != null) t.push(_('Multicast (TV) is %s%% of what the port sent').format(u.mc));
+	return E('td', { 'class': 'n' + (u.full ? ' bad' : ''), 'title': t.join('\n') },
+		(u.avg != null ? Math.round(u.avg) + ' %' : '–') + (u.peak != null ? ' (' + Math.round(u.peak) + ')' : ''));
+}
+
 /* a numeric table cell: right-aligned, a zero is greyed, a non-zero problem count is red */
 function numCell(v, badIfNonZero) {
 	if (v == null) return E('td', { 'class': 'n zero' }, '–');
@@ -560,6 +572,8 @@ function eventText0(e) {
 		(d.crc > 0 ? ' · ' + _('cable or connector') : '');
 	case 'drops':           return (d.room ? _('%s: %d dropped packets, %d of them for lack of room in the switch').format(d.dev, d.n, d.room) : _('%s: %d dropped packets').format(d.dev, d.n)) +
 		(d.up ? ' · ' + _('port towards the ISP') : '');
+	case 'port_full':       return _('%s: link full – %s%% of %s%s').format(d.dev, d.pct, fmtSpeed(d.speed), d.peak ? ' ' + _('in its busiest second') : '') +
+		(d.mc != null ? ' · ' + _('multicast %s%% of what it sent').format(d.mc) : '') + (d.up ? ' · ' + _('port towards the ISP') : '');
 	case 'port_pause':      return _('%s: pause frames – %d received, %d sent').format(d.dev, d.rx || 0, d.tx || 0) + ' · ' +
 		(d.rx ? _('the device on this port asked the router to stop sending for a moment (it cannot keep up)') : _('the switch asked the device on this port to wait (the switch\'s buffer was full)')) +
 		(d.up ? ' · ' + _('port towards the ISP') : '');
@@ -2130,6 +2144,7 @@ return view.extend({
 				E('td', { 'class': 'n' }, x.up ? fmtDur(rnow() - x.since) : '–'),
 				numCell(e, true),
 				numCell(d, false),
+				useCell(x.use, x.speed),
 				numCell(sum2(tot.pause_rx, tot.pause_tx), false),
 				numCell(tot.carrier_changes, false)
 			]);
@@ -2154,6 +2169,7 @@ return view.extend({
 				E('tr', {}, [ E('th', {}, _('Port')), E('th', {}, _('Link')), E('th', { 'class': 'n' }, _('Up for')),
 					E('th', { 'class': 'n', 'title': _('Total errors since boot') }, _('Err')),
 					E('th', { 'class': 'n', 'title': _('Total dropped packets since boot') }, _('Drop')),
+					E('th', { 'class': 'n', 'title': _('How full the link is: average of the last interval in % of the link speed; the busiest second in brackets where it is measured (links of 100 Mbit/s or slower whose kernel counters see all traffic)') }, _('Use')),
 					E('th', { 'class': 'n', 'title': _('Pause frames received and sent since boot (flow control); – = the port has no such counter') }, _('Pause')),
 					E('th', { 'class': 'n', 'title': _('Link state changes since boot') }, _('Flaps')) ])
 			].concat(rows)),

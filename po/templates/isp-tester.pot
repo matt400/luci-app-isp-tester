@@ -3562,3 +3562,33 @@ msgstr ""
 
 msgid "Pause frames (flow control) of a port are logged as information, and the analysis looks for them at the moment of an IPTV freeze. This many in one interval make a warning. 0 = never a warning."
 msgstr ""
+
+msgid "Average: %s%% of %s"
+msgstr ""
+
+msgid "Busiest second: %s%%"
+msgstr ""
+
+msgid "The busiest second is not measured on this port (its counters are read from the switch chip once per interval)."
+msgstr ""
+
+msgid "Multicast (TV) is %s%% of what the port sent"
+msgstr ""
+
+msgid "%s: link full – %s%% of %s%s"
+msgstr ""
+
+msgid "in its busiest second"
+msgstr ""
+
+msgid "multicast %s%% of what it sent"
+msgstr ""
+
+msgid "How full the link is: average of the last interval in % of the link speed; the busiest second in brackets where it is measured (links of 100 Mbit/s or slower whose kernel counters see all traffic)"
+msgstr ""
+
+msgid "Use"
+msgstr ""
+
+msgid "%d of %d IPTV freezes came while a home port was used to its limit (%s) – too little room on that link for TV and the rest (a 100 Mbit/s port, a download at the same time): home network, not the ISP."
+msgstr ""
