@@ -2131,7 +2131,8 @@ return view.extend({
 
 		var up = 0, errs = 0, drops = 0, flaps = 0, noErr = 0;
 		var rows = p.list.map(function(x) {
-			var link = !x.present ? E('span', { 'class': 'ispt-warn-text' }, _('missing'))
+			var link = x.unused ? E('span', { 'class': 'ispt-muted', 'title': _('No link and no traffic since the router started: not counted until something is plugged in.') }, _('not used'))
+				: !x.present ? E('span', { 'class': 'ispt-warn-text' }, _('missing'))
 				: x.up ? fmtSpeed(x.speed) + (x.duplex && x.duplex !== 'full' ? ' ' + x.duplex : '')
 				: E('span', { 'class': x.level === 'fail' ? 'ispt-warn-text' : 'ispt-muted' }, _('down'));
 			if (x.nodata && x.up)
@@ -2160,9 +2161,9 @@ return view.extend({
 		var reasons = [];
 		p.list.forEach(function(x) { (x.reasons || []).forEach(function(r) { reasons.push(r); }); });
 
-		var n = p.list.length;
+		var n = p.list.length, unusedN = p.list.filter(function(x) { return x.unused; }).length;
 		var kpis = E('div', { 'class': 'ispt-kpis' }, [
-			kpi(_('Links up'), num(up) + ' / ' + num(n), '', up < n ? lvl(p.level) : 'ok'),
+			kpi(_('Links up'), num(up) + ' / ' + num(n - unusedN), '', up < n - unusedN ? lvl(p.level) : 'ok'),
 			kpi(_('Errors'), noErr === n ? '–' : num(errs), '', errs ? 'warn' : 'ok', _('Total errors since boot')),
 			kpi(_('Dropped'), num(drops), '', 'ok', _('Total dropped packets since boot')),
 			kpi(_('Flaps'), num(flaps), '', 'ok', _('Link state changes since boot'))

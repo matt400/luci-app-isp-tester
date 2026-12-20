@@ -3628,3 +3628,9 @@ msgstr "druga strona nie negocjuje"
 
 msgid "Half duplex or a duplex mismatch on %s (%d×) – frames are lost under load: cable, plug or the settings of the device on that port."
 msgstr "Half duplex lub niedopasowanie duplexu na %s (%d×) – ramki giną pod obciążeniem: kabel, wtyk albo ustawienia urządzenia na tym porcie."
+
+msgid "No link and no traffic since the router started: not counted until something is plugged in."
+msgstr "Brak łącza i brak ruchu od startu routera: nie jest liczony, dopóki coś nie zostanie podłączone."
+
+msgid "not used"
+msgstr "nieużywany"

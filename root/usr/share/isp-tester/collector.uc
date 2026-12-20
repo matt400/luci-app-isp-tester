@@ -593,6 +593,21 @@ function uplink_lost(dev) {
 }
 
 /*
+ * A port without link since the collector started, through which nothing
+ * ever went since the router started (all its byte counters 0, the chip's
+ * where it has them): an empty socket. It makes no events (no "link down"
+ * at every start) and no row in the report until it gets a link. Decided
+ * at its first reading only.
+ */
+function unused(ds, q, cur) {
+	if (ds.unused == null) {
+		let rx = q?.c?.rx_bytes ?? cur.rx_bytes, tx = q?.c?.tx_bytes ?? cur.tx_bytes;
+		ds.unused = !cur.up && !rx && !tx;
+	}
+	return ds.unused;
+}
+
+/*
  * Duplex and autonegotiation of a port whose link is up:
  *   half duplex           - warn: a modern device should never need it
  *   autonegotiation off   - info, once per link: a port set to a fixed
@@ -672,6 +687,7 @@ function sample_device(m, dt) {
 	let same = q != null && q === qp;
 	let qd = (q && qp && !same) ? pq_delta(q, qp) : null;
 	let chip = q != null && !q.sysfs;
+	unused(ds, q, cur);
 
 	let p = ds.prev;
 	let d = { err: 0, drop: 0, crc: 0, rx_bps: 0, tx_bps: 0 };
@@ -790,15 +806,31 @@ function sample_device(m, dt) {
 			ds.last_pause_ev = t;
 		}
 	}
-	else if (ds.link == null && !cur.up && m.expect_up) {
+	else if (ds.link == null && !cur.up && m.expect_up && !ds.unused) {
 		emit('err', m.area, m.dev, 'link_down', { dev: m.dev });
 	}
 
 	if (ds.link != cur.up && ds.link == null) ds.since = now();
 	ds.link = cur.up;
 	ds.prev = cur;
+	/* in use from the first link on */
+	if (cur.up) ds.unused = false;
 
 	let level = 'ok', reasons = [];
+	if (ds.unused) {
+		/* no link and no traffic since the router started: an empty socket,
+		 * not a fault - no events, no row in the report */
+		out.level = 'ok';
+		out.reasons = [];
+		out.unused = true;
+		out.up = false;
+		out.speed = cur.speed;
+		out.since = ds.since;
+		out.delta = null;
+		out.totals = {};
+		out.cur = cur;
+		return out;
+	}
 	if (!cur.up && m.expect_up) {
 		level = 'fail';
 		push(reasons, { c: 'link_down', dev: m.dev, since: ds.since });
@@ -1524,7 +1556,7 @@ function tick() {
 			err: r.delta?.err, crc: r.delta?.crc, drop: r.delta?.drop, counters: r.counters,
 			rx_kbps: (r.delta && !r.nodata) ? round(r.delta.rx_bps / 1000, 0) : null,
 			tx_kbps: (r.delta && !r.nodata) ? round(r.delta.tx_bps / 1000, 0) : null,
-			...(r.nodata ? { nodata: true } : {}), ...(hw ? { hw: true } : {}),
+			...(r.nodata ? { nodata: true } : {}), ...(hw ? { hw: true } : {}), ...(r.unused ? { unused: true } : {}),
 			totals: r.totals
 		});
 	}

@@ -3625,3 +3625,9 @@ msgstr ""
 
 msgid "Half duplex or a duplex mismatch on %s (%d×) – frames are lost under load: cable, plug or the settings of the device on that port."
 msgstr ""
+
+msgid "No link and no traffic since the router started: not counted until something is plugged in."
+msgstr ""
+
+msgid "not used"
+msgstr ""
