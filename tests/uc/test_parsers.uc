@@ -5,6 +5,7 @@
 import { eq, ok, done } from './t.uc';
 import { urlenc, trace_parse_mtr, trace_parse_tr, trace_judge, median, sfp_dbm, sfp_parse, sfp_median,
 	cd_parse_val, parse_log_line, uniq_list } from '../../root/usr/share/isp-tester/lib/parsers.uc';
+import { cable_parse } from '../../root/usr/share/isp-tester/lib/parsers.uc';
 import { parse_stats, counters } from '../../root/usr/share/isp-tester/lib/portdrv.uc';
 
 /* ---- urlenc */
@@ -112,5 +113,14 @@ eq('qca8k', hw('qca8k', '     RxGoodByte: 55\n     TxByte: 66\n'), { rx: 55, tx:
 eq('mv88e6xxx', hw('mv88e6xxx', '     in_good_octets: 7\n     out_octets: 8\n'), { rx: 7, tx: 8 });
 eq('only the software counters: none', hw('mt7530', '     tx_bytes: 1\n     rx_bytes: 2\n'), { rx: null, tx: null });
 eq('nothing', parse_stats(null), null);
+
+/* ---- ethtool --cable-test */
+let ct = cable_parse('Cable test started for device lan1.\nCable test completed for device lan1.\nPair A code OK\nPair B code OK\nPair C code Open Circuit\nPair C, fault length: 2.40m\nPair D code Short within Pair\nPair D, fault length: 15.20m\n');
+eq('cable test: pairs', ct.pairs, [ { pair: 'A', code: 'OK', len: null }, { pair: 'B', code: 'OK', len: null },
+	{ pair: 'C', code: 'Open Circuit', len: 2.4 }, { pair: 'D', code: 'Short within Pair', len: 15.2 } ]);
+ok('cable test: done, not all OK', ct.done && !ct.ok);
+ok('cable test: all OK', cable_parse('Cable test completed for device lan1.\nPair A code OK\nPair B code OK\n').ok);
+let cerr = cable_parse('netlink error: Operation not supported\n');
+eq('cable test: the PHY cannot', [ cerr.ok, cerr.err, length(cerr.pairs) ], [ false, 'netlink error: Operation not supported', 0 ]);
 
 done('test_parsers');

@@ -82,6 +82,19 @@ var callHintClose = rpc.declare({
 	expect: { '': {} }
 });
 
+var callCableTest = rpc.declare({
+	object: 'luci.isp_tester',
+	method: 'cable_test',
+	params: [ 'device' ],
+	expect: { '': {} }
+});
+
+var callCableTestStatus = rpc.declare({
+	object: 'luci.isp_tester',
+	method: 'cable_test_status',
+	expect: { '': {} }
+});
+
 var callSetEnabled = rpc.declare({
 	object: 'luci.isp_tester',
 	method: 'set_enabled',
@@ -555,7 +568,7 @@ function eventText0(e) {
 	case 'dev_missing':     return _('Device %s disappeared').format(d.dev);
 	case 'dev_present':     return _('Device %s is back').format(d.dev);
 	/* (info: a port that may be unplugged - a TV, a decoder - not a fault) */
-	case 'link_down':       return d.boot
+	case 'link_down':       return d.ctest ? _('%s: link down for the cable test').format(d.dev) : d.boot
 		? _('%s: no link yet – the router is starting').format(d.dev)
 		: e.lvl === 'info'
 		? _('%s: no link (device off or cable unplugged)').format(d.dev)
@@ -563,11 +576,13 @@ function eventText0(e) {
 	/* first: it had no link when monitoring started (or the router was
 	 * starting) - it did not "come back" */
 	case 'link_up':         return d.first
-		? _('%s: link up (%s)').format(d.dev, fmtSpeed(d.speed)) + (d.boot ? ' · ' + _('router start') : '')
+		? _('%s: link up (%s)').format(d.dev, fmtSpeed(d.speed)) + (d.boot ? ' · ' + _('router start') : '') + (d.ctest ? ' · ' + _('after the cable test') : '')
 		: _('%s: link back after %s (%s)').format(d.dev, fmtDur(d.dur), fmtSpeed(d.speed));
 	case 'link_flap':       return _('%s: link dropped and came back %d× between samples').format(d.dev, d.n) +
 		(d.down_s != null ? ' · ' + _('down %s s in all, first at %s').format(d.down_s, fmtTime((d.at || [ e.ts ])[0])) : '') +
 		(d.boot ? ' · ' + _('router start') : '');
+	case 'cable_test':      return _('%s: cable test – %s').format(d.dev, d.err && !(d.pairs || []).length ? d.err
+		: (d.pairs || []).map(function(p) { return p.pair + ': ' + p.code + (p.len != null ? ' (' + _('%s m').format(p.len) + ')' : ''); }).join(', ') || '?');
 	case 'speed_change':    return _('%s: link speed changed %s → %s').format(d.dev, fmtSpeed(d.from), fmtSpeed(d.to));
 	case 'errors':          return _('%s: %d port errors, of them CRC/frame: %d').format(d.dev, d.err, d.crc) +
 		(d.crc > 0 ? ' · ' + _('cable or connector') : '');
@@ -1731,6 +1746,60 @@ return view.extend({
 		]);
 	},
 
+	/* ---- cable test of a port (ethtool-full, a PHY that can do it): on
+	 * request only, it takes the link down for a few seconds */
+	cableTestDialog: function(st) {
+		var ports = ((st.ports && st.ports.list) || []).map(function(p) { return p.dev; });
+		var sel = E('select', { 'class': 'cbi-input-select' }, ports.map(function(d) { return E('option', { 'value': d }, d); }));
+		var out = E('div', { 'style': 'margin-top:.8em' });
+		var start = E('button', { 'class': 'cbi-button cbi-button-negative' }, _('Test the cable now'));
+		var codeText = function(c) {
+			return c === 'OK' ? _('OK') : c === 'Open Circuit' ? _('open (cut or not connected)') : c === 'Short within Pair' ? _('short within the pair')
+				: c === 'Short to another pair' ? _('short to another pair') : (c || '?');
+		};
+		var show = function(r) {
+			if (r.state === 'running' || r.state === 'reading') { out.textContent = _('Testing %s…').format(r.dev); return false; }
+			if (r.state !== 'done' || !r.res) { out.textContent = _('The test did not give a result.') + (r.out ? ' ' + r.out : ''); return true; }
+			var x = r.res;
+			if (x.err && !(x.pairs || []).length) { out.textContent = _('The port cannot test its cable: %s').format(x.err); return true; }
+			out.innerHTML = '';
+			out.appendChild(E('table', { 'class': 'ispt-mini' }, [ E('tr', {}, [ E('th', {}, _('Pair')), E('th', {}, _('Result')), E('th', { 'class': 'n' }, _('Fault at')) ]) ].concat(
+				x.pairs.map(function(p) {
+					return E('tr', {}, [ E('td', {}, p.pair), E('td', { 'class': p.code === 'OK' ? '' : 'ispt-warn-text' }, codeText(p.code)),
+						E('td', { 'class': 'n' }, p.len != null ? _('%s m').format(p.len) : '–') ]);
+				}))));
+			out.appendChild(E('p', { 'class': 'ispt-muted' }, x.ok ? _('All pairs OK.') : _('A pair that is open or shorted at a few metres is usually the plug or the wall socket; near the far end, the device\'s plug. A 100 Mbit/s link uses only pairs A and B.')));
+			return true;
+		};
+		start.addEventListener('click', function() {
+			start.disabled = true;
+			out.textContent = _('Starting…');
+			callCableTest(sel.value).then(function(r) {
+				if (!r || !r.result) {
+					start.disabled = false;
+					out.textContent = ({ no_ethtool: _('ethtool is not installed.'), no_ethtool_full: _('The cable test needs the ethtool-full package.'),
+						no_device: _('Not a physical port.'), busy: _('A test is already running.') })[r && r.error] || _('Could not start the test.');
+					return;
+				}
+				var tries = 0;
+				var poll = function() {
+					callCableTestStatus().then(function(x) {
+						if (show(x) || ++tries > 30) start.disabled = false;
+						else setTimeout(poll, 3000);
+					});
+				};
+				setTimeout(poll, 3000);
+			});
+		});
+		ui.showModal(_('Cable test'), [
+			E('p', _('The port measures its cable pair by pair and finds a cut or a short, and how far away it is. Only ports whose chip can do it, and only with the ethtool-full package.')),
+			E('p', { 'class': 'ispt-warn-text' }, _('The link of the port goes down for a few seconds during the test (TV and Internet over it stop for that time). It is logged as the test, not as a fault.')),
+			E('div', { 'style': 'display:flex;gap:.6em;align-items:center' }, [ E('label', {}, _('Port')), sel, start ]),
+			out,
+			E('div', { 'class': 'right', 'style': 'margin-top:.8em' }, E('button', { 'class': 'cbi-button', 'click': ui.hideModal }, _('Close')))
+		]);
+	},
+
 	renderMaint: function(st) {
 		var m = st.maint, self = this;
 		if (!m || !m.active) return '';
@@ -2184,7 +2253,10 @@ return view.extend({
 					E('th', { 'class': 'n', 'title': _('Pause frames received and sent since boot (flow control); – = the port has no such counter') }, _('Pause')),
 					E('th', { 'class': 'n', 'title': _('Link state changes since boot') }, _('Flaps')) ])
 			].concat(rows)),
-			E('div', { 'class': 'ispt-muted', 'style': 'font-size:.8em;margin-top:.4em' }, _('Counters since the router started.'))
+			E('div', { 'class': 'ispt-muted', 'style': 'font-size:.8em;margin-top:.4em;display:flex;justify-content:space-between;gap:1em' }, [
+				_('Counters since the router started.'),
+				E('a', { 'href': '#', 'click': L.bind(function(ev) { ev.preventDefault(); this.cableTestDialog(st); }, this) }, _('Cable test…'))
+			])
 		]);
 	},
 

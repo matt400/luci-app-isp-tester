@@ -39,7 +39,7 @@
 import * as fs from 'fs';
 import * as uloop from 'uloop';
 import { RUNDIR, NO_UBUS, VARDIR, PROC, LOGREAD, MTR, TRACEROUTE, LEVEL, now, mono, num, write_atomic, round, absf, worst, kill_pids, is_collector } from './lib/common.uc';
-import { parse_log_line } from './lib/parsers.uc';
+import { parse_log_line, cable_parse } from './lib/parsers.uc';
 import { read_dev, pid_usage, read_cpus, meminfo } from './lib/sysinfo.uc';
 import { pq_init, pq_read, pq_delta, pq_sum, pq_forget, pq_link } from './lib/portq.uc';
 import { pu, peak_set, peak_tick, peak_take, peak_wanted, port_use } from './lib/portu.uc';
@@ -594,6 +594,39 @@ function uplink_lost(dev) {
 	}
 }
 
+/* --------------------------------------------------------- cable test */
+
+/*
+ * A cable test started from the web UI (rpcd runs `ethtool --cable-test` in
+ * the background): the port loses its link for a few seconds. Its link
+ * events meanwhile are information marked as the test (d.ctest), not a
+ * fault; the result is logged once (cable_test, a warning when a pair is
+ * not OK) and written for the web UI.
+ */
+const CT = `${VARDIR}/cable_test`;
+let ctest = { dev: null, until: 0 };
+function ctest_tick() {
+	if (!fs.stat(`${CT}.json`)) { ctest.dev = null; return; }
+	let j;
+	try { j = json(fs.readfile(`${CT}.json`) || 'null'); } catch (e) { j = null; }
+	if (type(j?.ts) != 'int' || !j.dev) return;
+	/* the link comes back some seconds after the test ends */
+	ctest = { dev: j.dev, until: j.ts + 60 };
+	if (j.logged || fs.readfile(`${CT}.rc`) == null) return;
+	let r = cable_parse(fs.readfile(`${CT}.out`));
+	let bad = filter(r.pairs, (x) => x.code != 'OK');
+	emit(length(bad) ? 'warn' : 'info', 'ports', j.dev, 'cable_test', { dev: j.dev, pairs: r.pairs, ok: r.ok,
+		...(r.err ? { err: r.err } : {}) });
+	write_atomic(`${CT}.res`, sprintf('%J', r));
+	j.logged = true;
+	write_atomic(`${CT}.json`, sprintf('%J', j));
+}
+
+/* a link event of a port under a cable test */
+function ctest_on(dev) {
+	return ctest.dev == dev && now() <= ctest.until;
+}
+
 /*
  * A port without link since the collector started, through which nothing
  * ever went since the router started (all its byte counters 0, the chip's
@@ -733,13 +766,16 @@ function sample_device(m, dt) {
 		 * link is no fault: every reboot logged "link DOWN" (err) on all
 		 * ports and "back after 10 s" right after. A port that comes up
 		 * without its loss logged (down at the start) did not "come back" */
-		let boot = booting();
+		/* a cable test of this port (web UI) takes its link down for a
+		 * moment: counted like the router's start - information only */
+		let ct = ctest_on(m.dev), boot = booting() || ct;
+		let bootf = ct ? { ctest: 1 } : boot ? { boot: 1 } : {};
 		if (ds.link != null && cur.up != ds.link) {
 			/* a port that may be unplugged (decoder switched on) coming up is not a problem */
 			if (cur.up) {
 				let first = !ds.down_ev;
 				emit((m.expect_up && !first) ? 'warn' : 'info', m.area, m.dev, 'link_up', { dev: m.dev, speed: cur.speed, dur: now() - ds.since,
-					...(first ? { first: 1 } : {}), ...(boot ? { boot: 1 } : {}) });
+					...(first ? { first: 1 } : {}), ...bootf });
 				ds.down_ev = false;
 				ds.link_n = null;
 			}
@@ -747,7 +783,7 @@ function sample_device(m, dt) {
 				/* the second the kernel announced it, not the reading's (up
 				 * to an interval later): matched against a freeze */
 				let at = (lk?.first_down != null && lk.first_down <= now()) ? lk.first_down : null;
-				emit((m.expect_up && !boot) ? 'err' : 'info', m.area, m.dev, 'link_down', { dev: m.dev, ...(boot ? { boot: 1 } : {}),
+				emit((m.expect_up && !boot) ? 'err' : 'info', m.area, m.dev, 'link_down', { dev: m.dev, ...bootf,
 					...(at != null ? { nl: 1 } : {}) }, at);
 				ds.down_ev = !boot;
 				if (m.expect_up && !boot) uplink_lost(m.dev);
@@ -761,7 +797,7 @@ function sample_device(m, dt) {
 			let sum = 0;
 			for (let x in fl) sum += x.dur;
 			emit((m.expect_up && !boot) ? 'warn' : 'info', m.area, m.dev, 'link_flap', { dev: m.dev, n: int((cur.carrier_changes - p.carrier_changes) / 2),
-				...(boot ? { boot: 1 } : {}),
+				...bootf,
 				...(length(fl) ? { at: map(slice(fl, 0, 10), (x) => x.t), down_s: int(sum * 1000 + 0.5) / 1000.0 } : {}) },
 				length(fl) ? fl[0].t : null);
 		}
@@ -1415,6 +1451,7 @@ function tick() {
 	 * data gap from the old time */
 	if (due(now(), alive_ts, 60)) alive_save(now());
 	handle_clear_request();
+	ctest_tick();
 	push_tick();
 	handle_marks();
 	handle_maint();

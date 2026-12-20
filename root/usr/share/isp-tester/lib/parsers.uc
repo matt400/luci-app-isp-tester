@@ -131,4 +131,29 @@ function uniq_list(a) {
 	return out;
 }
 
-export { urlenc, trace_parse_mtr, trace_parse_tr, trace_judge, median, sfp_dbm, sfp_num, sfp_parse, sfp_median, cd_parse_val, MONTHS, parse_log_line, uniq_list };
+/* `ethtool --cable-test <dev>` (ethtool-full, a PHY that can do it):
+ *   Cable test started for device lan1.
+ *   Cable test completed for device lan1.
+ *   Pair A code OK
+ *   Pair C code Open Circuit
+ *   Pair C, fault length: 2.40m
+ * { done, pairs: [ { pair, code, len } ], ok (every pair OK), err (the
+ * first line when it could not start: no PHY support, link busy...) } */
+function cable_parse(txt) {
+	let out = { done: false, pairs: [], ok: false, err: null }, by = {};
+	for (let l in split(txt ?? '', '\n')) {
+		l = trim(l);
+		if (match(l, /^Cable test completed/)) { out.done = true; continue; }
+		let c = match(l, /^Pair ([A-D]) code (.+)$/);
+		if (c) { by[c[1]] = { pair: c[1], code: c[2], len: by[c[1]]?.len }; continue; }
+		let f = match(l, /^Pair ([A-D]), fault length: ([0-9.]+)m$/);
+		if (f) { by[f[1]] ??= { pair: f[1], code: null }; by[f[1]].len = +f[2]; continue; }
+		if (out.err == null && l != '' && !match(l, /^Cable test/)) out.err = substr(l, 0, 120);
+	}
+	for (let k in sort(keys(by))) push(out.pairs, by[k]);
+	out.ok = out.done && length(out.pairs) > 0 && length(filter(out.pairs, (x) => x.code != 'OK')) == 0;
+	if (length(out.pairs)) out.err = null;
+	return out;
+}
+
+export { cable_parse, urlenc, trace_parse_mtr, trace_parse_tr, trace_judge, median, sfp_dbm, sfp_num, sfp_parse, sfp_median, cd_parse_val, MONTHS, parse_log_line, uniq_list };

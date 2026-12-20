@@ -73,6 +73,12 @@ function phys_ports() {
 	return sort(out);
 }
 
+/* a cable test of a port (ethtool-full, a PHY that can do it): run in the
+ * background like the VLAN scan; the collector reads the result, logs it
+ * and treats the port's link drop meanwhile as the test, not a fault */
+const CT = `${VARDIR}/cable_test`;
+const ETHTOOL_BIN = [ '/usr/sbin/ethtool', '/sbin/ethtool', '/usr/bin/ethtool' ];
+
 /* the port towards the ISP as set under IPTV -> Advanced, else eth1 when it exists */
 function default_port() {
 	let c = cursor();
@@ -344,6 +350,40 @@ return {
 				writefile(`${VS}.json`, sprintf('%J', { state: 'running', ts, dev, seconds: secs }));
 				system(`(${TSMON_BIN} -i ${dev} -S ${secs} >${VS}.out 2>${VS}.err; echo $? >${VS}.rc) </dev/null >/dev/null 2>&1 &`);
 				return { result: true, ts, dev, seconds: secs };
+			}
+		},
+
+		/* test the cable of a port: the link drops for a few seconds */
+		cable_test: {
+			args: { device: '' },
+			call: function(req) {
+				let bin = filter(ETHTOOL_BIN, (p) => stat(p)?.type == 'file')[0];
+				if (!bin) return { result: false, error: 'no_ethtool' };
+				if (!pkg_installed('ethtool-full')) return { result: false, error: 'no_ethtool_full' };
+				let dev = `${req.args.device ?? ''}`;
+				if (!valid_dev(dev) || index(phys_ports(), dev) < 0) return { result: false, error: 'no_device' };
+				let meta = read_json('cable_test.json', null, VARDIR);
+				if (meta?.state == 'running' && stat(`${CT}.rc`) == null && time() - meta.ts < 60)
+					return { result: false, error: 'busy' };
+				mkdir(VARDIR);
+				for (let x in [ 'out', 'rc', 'res' ]) unlink(`${CT}.${x}`);
+				let ts = time();
+				writefile(`${CT}.json`, sprintf('%J', { state: 'running', ts, dev }));
+				system(`(timeout 45 ${bin} --cable-test ${dev} >${CT}.out 2>&1; echo $? >${CT}.rc) </dev/null >/dev/null 2>&1 &`);
+				return { result: true, ts, dev };
+			}
+		},
+
+		/* the last cable test: running / done (result as the collector read it) */
+		cable_test_status: {
+			call: function() {
+				let meta = read_json('cable_test.json', null, VARDIR);
+				if (type(meta) != 'object') return { ports: phys_ports() };
+				let res = read_json('cable_test.res', null, VARDIR);
+				let rc = readfile(`${CT}.rc`);
+				return { ports: phys_ports(), ts: meta.ts, dev: meta.dev,
+					state: res ? 'done' : (rc == null && time() - meta.ts < 60) ? 'running' : (rc == null ? 'failed' : 'reading'),
+					res, out: (res || rc == null) ? null : substr(readfile(`${CT}.out`) ?? '', 0, 300) };
 			}
 		},
 

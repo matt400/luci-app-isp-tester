@@ -3643,3 +3643,81 @@ msgstr "do %d pakietów w kolejce"
 
 msgid "down %s s in all, first at %s"
 msgstr "bez łącza łącznie %s s, pierwszy raz o %s"
+
+msgid "%s: link down for the cable test"
+msgstr "%s: brak łącza na czas testu kabla"
+
+msgid "after the cable test"
+msgstr "po teście kabla"
+
+msgid "%s: cable test – %s"
+msgstr "%s: test kabla – %s"
+
+msgid "%s m"
+msgstr "%s m"
+
+msgid "Test the cable now"
+msgstr "Testuj kabel teraz"
+
+msgid "open (cut or not connected)"
+msgstr "przerwa (przecięty lub niepodłączony)"
+
+msgid "short within the pair"
+msgstr "zwarcie w parze"
+
+msgid "short to another pair"
+msgstr "zwarcie z inną parą"
+
+msgid "Testing %s…"
+msgstr "Testowanie %s…"
+
+msgid "The test did not give a result."
+msgstr "Test nie dał wyniku."
+
+msgid "The port cannot test its cable: %s"
+msgstr "Port nie potrafi testować kabla: %s"
+
+msgid "Pair"
+msgstr "Para"
+
+msgid "Result"
+msgstr "Wynik"
+
+msgid "Fault at"
+msgstr "Usterka w odległości"
+
+msgid "All pairs OK."
+msgstr "Wszystkie pary OK."
+
+msgid "A pair that is open or shorted at a few metres is usually the plug or the wall socket; near the far end, the device's plug. A 100 Mbit/s link uses only pairs A and B."
+msgstr "Para przerwana lub zwarta w odległości kilku metrów to zwykle wtyk albo gniazdo w ścianie; blisko drugiego końca – wtyk urządzenia. Łącze 100 Mbit/s używa tylko par A i B."
+
+msgid "Starting…"
+msgstr "Uruchamianie…"
+
+msgid "ethtool is not installed."
+msgstr "ethtool nie jest zainstalowany."
+
+msgid "The cable test needs the ethtool-full package."
+msgstr "Test kabla wymaga pakietu ethtool-full."
+
+msgid "Not a physical port."
+msgstr "To nie jest port fizyczny."
+
+msgid "A test is already running."
+msgstr "Test już trwa."
+
+msgid "Could not start the test."
+msgstr "Nie udało się uruchomić testu."
+
+msgid "Cable test"
+msgstr "Test kabla"
+
+msgid "The port measures its cable pair by pair and finds a cut or a short, and how far away it is. Only ports whose chip can do it, and only with the ethtool-full package."
+msgstr "Port mierzy swój kabel para po parze i znajduje przerwę lub zwarcie oraz jego odległość. Tylko porty, których układ to potrafi, i tylko z pakietem ethtool-full."
+
+msgid "The link of the port goes down for a few seconds during the test (TV and Internet over it stop for that time). It is logged as the test, not as a fault."
+msgstr "Łącze portu znika na kilka sekund w czasie testu (TV i Internet przez ten port w tym czasie stoją). Jest to zapisywane jako test, nie jako awaria."
+
+msgid "Cable test…"
+msgstr "Test kabla…"

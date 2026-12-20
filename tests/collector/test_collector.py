@@ -232,6 +232,37 @@ class TestPorts(unittest.TestCase):
 		self.assertIn('autoneg_off', t)
 		self.assertIn('duplex_mismatch', t)
 
+	def test_cable_test_is_no_fault(self):
+		"""a cable test from the web UI takes the link down: logged as the test"""
+		s = self.s
+		s.port('lan2', dsa=True)
+		s.answer('-i lan2', fixture='ethtool-i-dsa.txt')
+		s.answer('-S lan2', fixture='mt7531-6.12-lan-decoder.txt')
+		s.start()
+		s.wait(3)
+		var = os.path.join(s.dir, 'var')
+		with open(os.path.join(var, 'cable_test.json'), 'w') as f:
+			json.dump({'state': 'running', 'ts': int(time.time()), 'dev': 'lan2'}, f)
+		s.link('lan2', False)
+		s.wait(2.5)
+		with open(os.path.join(var, 'cable_test.out'), 'w') as f:
+			f.write('Cable test started for device lan2.\nCable test completed for device lan2.\n'
+				'Pair A code OK\nPair B code Open Circuit\nPair B, fault length: 3.20m\n')
+		with open(os.path.join(var, 'cable_test.rc'), 'w') as f:
+			f.write('0\n')
+		s.link('lan2', True)
+		s.wait(4)
+		s.stop()
+		ev = s.events()
+		down = [e for e in ev if e['type'] == 'link_down']
+		self.assertEqual([(e['lvl'], e['d'].get('ctest')) for e in down], [('info', 1)], ev)
+		ct = [e for e in ev if e['type'] == 'cable_test']
+		self.assertEqual(len(ct), 1, ev)
+		self.assertEqual(ct[0]['lvl'], 'warn')
+		self.assertEqual(ct[0]['d']['pairs'][1], {'pair': 'B', 'code': 'Open Circuit', 'len': 3.2})
+		with open(os.path.join(var, 'cable_test.res')) as f:
+			self.assertFalse(json.load(f)['ok'])
+
 	def test_half_duplex_and_speed(self):
 		s = self.s
 		s.port('eth1', speed=100, duplex='half')

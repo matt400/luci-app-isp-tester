@@ -3640,3 +3640,81 @@ msgstr ""
 
 msgid "down %s s in all, first at %s"
 msgstr ""
+
+msgid "%s: link down for the cable test"
+msgstr ""
+
+msgid "after the cable test"
+msgstr ""
+
+msgid "%s: cable test – %s"
+msgstr ""
+
+msgid "%s m"
+msgstr ""
+
+msgid "Test the cable now"
+msgstr ""
+
+msgid "open (cut or not connected)"
+msgstr ""
+
+msgid "short within the pair"
+msgstr ""
+
+msgid "short to another pair"
+msgstr ""
+
+msgid "Testing %s…"
+msgstr ""
+
+msgid "The test did not give a result."
+msgstr ""
+
+msgid "The port cannot test its cable: %s"
+msgstr ""
+
+msgid "Pair"
+msgstr ""
+
+msgid "Result"
+msgstr ""
+
+msgid "Fault at"
+msgstr ""
+
+msgid "All pairs OK."
+msgstr ""
+
+msgid "A pair that is open or shorted at a few metres is usually the plug or the wall socket; near the far end, the device's plug. A 100 Mbit/s link uses only pairs A and B."
+msgstr ""
+
+msgid "Starting…"
+msgstr ""
+
+msgid "ethtool is not installed."
+msgstr ""
+
+msgid "The cable test needs the ethtool-full package."
+msgstr ""
+
+msgid "Not a physical port."
+msgstr ""
+
+msgid "A test is already running."
+msgstr ""
+
+msgid "Could not start the test."
+msgstr ""
+
+msgid "Cable test"
+msgstr ""
+
+msgid "The port measures its cable pair by pair and finds a cut or a short, and how far away it is. Only ports whose chip can do it, and only with the ethtool-full package."
+msgstr ""
+
+msgid "The link of the port goes down for a few seconds during the test (TV and Internet over it stop for that time). It is logged as the test, not as a fault."
+msgstr ""
+
+msgid "Cable test…"
+msgstr ""
