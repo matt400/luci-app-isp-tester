@@ -16,6 +16,7 @@ const MSG = {
 		port_pause: '%s: pause frames %d received, %d sent (flow control: one side cannot keep up)',
 		port_full: '%s: link full - %s%% of %s Mbit/s',
 		duplex_half: '%s: link in HALF duplex at %s Mbit/s - check the cable and the device settings',
+		qdisc_drops: '%s: the router\'s own queue (%s) dropped %d packets',
 		autoneg_off: '%s: autonegotiation off (%s Mbit/s, %s duplex)',
 		speed_low: '%s: link at %s Mbit/s, expected %s Mbit/s - damaged cable pair or a bad plug',
 		duplex_mismatch: '%s: %d collisions on a full-duplex link - the other side runs half duplex (duplex mismatch)',
@@ -70,6 +71,7 @@ const MSG = {
 		port_pause: '%s: ramki pause %d odebrane, %d wysłane (sterowanie przepływem: jedna strona nie nadąża)',
 		port_full: '%s: łącze pełne - %s%% z %s Mbit/s',
 		duplex_half: '%s: łącze w trybie HALF duplex przy %s Mbit/s - sprawdź kabel i ustawienia urządzenia',
+		qdisc_drops: '%s: własna kolejka routera (%s) odrzuciła %d pakietów',
 		autoneg_off: '%s: autonegocjacja wyłączona (%s Mbit/s, %s duplex)',
 		speed_low: '%s: łącze %s Mbit/s, oczekiwane %s Mbit/s - uszkodzona para w kablu lub wtyk',
 		duplex_mismatch: '%s: %d kolizji na łączu full duplex - druga strona działa w half duplex (niedopasowanie duplexu)',
@@ -187,6 +189,7 @@ function event_text(e, lang) {
 	case 'port_pause': return sprintf(f, d.dev, d.rx ?? 0, d.tx ?? 0);
 	case 'port_full': return sprintf(f, d.dev, d.pct ?? '?', d.speed ?? '?');
 	case 'duplex_half': return sprintf(f, d.dev, d.speed ?? '?');
+	case 'qdisc_drops': return sprintf(f, d.dev ?? e.src, d.kind ?? '?', d.n ?? 0);
 	case 'autoneg_off': return sprintf(f, d.dev, d.speed ?? '?', d.duplex ?? '?');
 	case 'speed_low': return sprintf(f, d.dev, d.speed ?? '?', d.expect ?? '?');
 	case 'duplex_mismatch': return sprintf(f, d.dev, d.n ?? 0);

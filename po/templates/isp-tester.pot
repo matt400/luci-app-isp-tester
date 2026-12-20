@@ -3631,3 +3631,9 @@ msgstr ""
 
 msgid "not used"
 msgstr ""
+
+msgid "%s: the router's own queue (%s) dropped %d packets – a shaper (SQM) does this on purpose under load; together with ping loss it is the router or the home line, not the ISP"
+msgstr ""
+
+msgid "up to %d packets waiting"
+msgstr ""

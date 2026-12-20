@@ -43,6 +43,7 @@ import { parse_log_line } from './lib/parsers.uc';
 import { read_dev, pid_usage, read_cpus, meminfo } from './lib/sysinfo.uc';
 import { pq_init, pq_read, pq_delta, pq_sum, pq_forget, pq_link } from './lib/portq.uc';
 import { pu, peak_set, peak_tick, peak_take, peak_wanted, port_use } from './lib/portu.uc';
+import { TC, qdisc_devs, qdisc_tick } from './lib/qdisc.uc';
 import { load_config } from './lib/config.uc';
 import { tstamp_off } from './lib/messages.uc';
 import { link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
@@ -487,7 +488,7 @@ function hist_add(h, t, vals, max) {
 /* 1-minute aggregates for the long (24 h) history */
 const AGG_MODE = { rtt: 'avg', rttmax: 'max', loss: 'max', jit: 'max',
 	'iptv:kbps': 'avg', 'iptv:min': 'min', 'iptv:cc': 'sum', err: 'sum', drop: 'sum', lvl: 'max', maint: 'max', 'self:cpu': 'max',
-	'sfp:rx': 'min', 'sfp:tx': 'min', 'sfp:temp': 'max', use: 'max' };
+	'sfp:rx': 'min', 'sfp:tx': 'min', 'sfp:temp': 'max', use: 'max', qdrop: 'sum' };
 
 let agg = null;
 
@@ -1312,6 +1313,34 @@ function push_tick() {
 	system(`/bin/sh ${PUSH_SH} send >/dev/null 2>&1 &`);
 }
 
+/* ------------------------------------------------- the router's queues */
+
+/* drops of the WAN device's own queues (qdisc.uc), summed over QDISC_EVERY:
+ * one information event when they reach drop_warn - a shaper (SQM) drops
+ * by design; the analysis takes them when a loss comes at the same time */
+const QDISC_EVERY = 300;
+let qdst = { acc: null, last: 0 };
+function wan_qdisc() {
+	if (!TC || !cfg.wan.device) return null;
+	let list = qdisc_tick(qdisc_devs(cfg.wan.device));
+	if (!length(list)) return null;
+	let t = now(), n = 0, ol = 0, back = 0;
+	for (let x in list) { n += x.dropped ?? 0; ol += x.overlimits ?? 0; back = max(back, x.backlog_p ?? 0); }
+	if (n > 0) {
+		qdst.acc ??= { n: 0, ol: 0, back: 0, from: t, devs: {} };
+		qdst.acc.n += n; qdst.acc.ol += ol; qdst.acc.back = max(qdst.acc.back, back);
+		for (let x in list) if (x.dropped > 0) qdst.acc.devs[x.dev] = x.kind;
+	}
+	if (qdst.acc && qdst.acc.n >= cfg.drop_warn && due(t, qdst.last, QDISC_EVERY)) {
+		let a = qdst.acc;
+		emit('info', 'wan', cfg.wan.device, 'qdisc_drops', { dev: join(', ', keys(a.devs)), n: a.n, ol: a.ol, backlog: a.back,
+			kind: join(', ', uniq(values(a.devs))), from: a.from });
+		qdst.acc = null;
+		qdst.last = t;
+	}
+	return { list: map(list, (x) => ({ dev: x.dev, kind: x.kind, dropped: x.dropped, total: x.total, backlog: x.backlog_p })), n };
+}
+
 /* -------------------------------------------------------- use of ports */
 
 /* the 1 s sampler of the busiest second (portu.uc): runs only while a port
@@ -1440,6 +1469,7 @@ function tick() {
 			push(reasons, { c: 'no_ping_source', error: source.error, plugin: source.ping_plugin });
 
 		let wdev = cfg.wan.device ? res[cfg.wan.device] : null;
+		let qres = wan_qdisc();
 		/* also without counters (WAN device gone): a bufferbloat in progress must be able to end */
 		bloat_tick(now(), wdev?.delta?.rx_bps, wdev?.delta?.tx_bps);
 		sample_sfp();
@@ -1478,6 +1508,7 @@ function tick() {
 			trace: cfg.wan.trace ? { tool: MTR ? 'mtr' : (TRACEROUTE ? 'traceroute' : null), running: !!trace.proc, last: trace.last || null,
 				n: trace.n, cooldown: cfg.wan.trace_cooldown } : null,
 			bloat: bloat_out(),
+			qdisc: qres,
 			sfp: sfp_res,
 			v6,
 			dns: dns_res,
@@ -1617,6 +1648,7 @@ function tick() {
 			if (wan.sfp.tx != null) hv['sfp:tx'] = wan.sfp.tx;
 			if (wan.sfp.temp != null) hv['sfp:temp'] = wan.sfp.temp;
 		}
+		if (wan?.qdisc) hv['qdrop'] = wan.qdisc.n;
 		if (wan?.rx_kbps != null) {
 			hv['wan:rx'] = wan.rx_kbps;
 			hv['wan:tx'] = wan.tx_kbps;

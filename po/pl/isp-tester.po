@@ -3634,3 +3634,9 @@ msgstr "Brak łącza i brak ruchu od startu routera: nie jest liczony, dopóki c
 
 msgid "not used"
 msgstr "nieużywany"
+
+msgid "%s: the router's own queue (%s) dropped %d packets – a shaper (SQM) does this on purpose under load; together with ping loss it is the router or the home line, not the ISP"
+msgstr "%s: własna kolejka routera (%s) odrzuciła %d pakietów – ogranicznik (SQM) robi to celowo pod obciążeniem; razem ze stratą pingów to router lub łącze domowe, nie operator"
+
+msgid "up to %d packets waiting"
+msgstr "do %d pakietów w kolejce"

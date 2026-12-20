@@ -1,0 +1,8 @@
+qdisc cake 8007: root refcnt 2 bandwidth 95Mbit diffserv3 triple-isolate nonat nowash no-ack-filter split-gso rtt 100ms noatm overhead 18 mpu 64 
+ Sent 1203311990 bytes 9921102 pkt (dropped 1234, overlimits 55012 requeues 0) 
+ backlog 3028b 2p requeues 0
+ memory used: 1180Kb of 4750000b
+ capacity estimate: 95Mbit
+qdisc ingress ffff: parent ffff:fff1 ---------------- 
+ Sent 412339980112 bytes 301223344 pkt (dropped 0, overlimits 0 requeues 0) 
+ backlog 0b 0p requeues 0

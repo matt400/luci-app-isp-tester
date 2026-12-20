@@ -95,6 +95,14 @@ class Sim:
 		except OSError:
 			return []
 
+	def tool(self, name, script):
+		"""a fake command (tc, logread...) in the simulation's bin"""
+		path = os.path.join(self.dir, 'bin', name)
+		with open(path, 'w') as f:
+			f.write('#!/bin/sh\n' + script)
+		os.chmod(path, 0o755)
+		return path
+
 	def start(self, osrelease='6.12.112', env=None):
 		with open(os.path.join(self.dir, 'cfg.json'), 'w') as f:
 			json.dump(self.cfg, f)
@@ -236,6 +244,44 @@ class TestPorts(unittest.TestCase):
 		t = self.types()
 		self.assertIn('duplex_half', t)
 		self.assertIn('speed_low', t)
+
+
+@unittest.skipUnless(have_uloop(), 'ucode without the uloop module')
+class TestWan(unittest.TestCase):
+
+	def setUp(self):
+		self.s = Sim()
+
+	def tearDown(self):
+		if getattr(self.s, 'proc', None) and self.s.proc.poll() is None:
+			self.s.stop()
+		self.s.close()
+
+	def test_qdisc_drops(self):
+		"""the WAN device's own queue (SQM cake) dropping packets"""
+		s = self.s
+		s.port('eth1', speed=1000)
+		s.cfg['ports'] = []
+		s.cfg['wan'] = {'enabled': True, 'device': 'eth1', 'interface': ''}
+		s.answer('-i eth1', fixture='ethtool-i-mtk.txt')
+		s.answer('-S eth1', fixture='mtk-eth1.txt')
+		cnt = os.path.join(s.dir, 'drops')
+		with open(cnt, 'w') as f:
+			f.write('1000')
+		tc = s.tool('tc', f'''d=$(cat {cnt}); echo $((d + 100)) > {cnt}
+echo "qdisc cake 8007: root refcnt 2 bandwidth 95Mbit"
+echo " Sent 1203311990 bytes 9921102 pkt (dropped $d, overlimits 55012 requeues 0)"
+echo " backlog 3028b 2p requeues 0"
+''')
+		s.start(env={'ISP_TESTER_TC': tc})
+		s.wait(7)
+		s.stop()
+		ev = [e for e in s.events() if e['type'] == 'qdisc_drops']
+		self.assertEqual(len(ev), 1, s.events())
+		self.assertEqual(ev[0]['lvl'], 'info')
+		self.assertGreaterEqual(ev[0]['d']['n'], 100)
+		q = s.state()['wan']['qdisc']
+		self.assertEqual(q['list'][0]['kind'], 'cake')
 
 
 if __name__ == '__main__':
