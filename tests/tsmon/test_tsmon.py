@@ -678,7 +678,9 @@ class TestLive(unittest.TestCase):
 			p = subprocess.Popen([TSMON, '-i', 'lo', '-o', st], stderr=subprocess.PIPE)
 			time.sleep(0.8)
 			if p.poll() is not None:
-				self.skipTest('no packet socket here: ' + p.stderr.read().decode(errors='replace'))
+				err = p.stderr.read().decode(errors='replace')
+				p.stderr.close()
+				self.skipTest('no packet socket here: ' + err)
 			try:
 				s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 				s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton('127.0.0.1'))
@@ -696,6 +698,8 @@ class TestLive(unittest.TestCase):
 			finally:
 				p.terminate()
 				p.wait(5)
+				p.stderr.close()
+				s.close()
 		g = [x for x in j['groups'] if x['grp'] == '239.1.1.1']
 		if not g:
 			self.skipTest('the loopback does not carry multicast here')
