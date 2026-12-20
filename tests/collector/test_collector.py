@@ -46,8 +46,16 @@ class Sim:
 	def __init__(self):
 		self.dir = tempfile.mkdtemp(prefix='ispt-sim-')
 		self.sys = os.path.join(self.dir, 'sys')
-		for d in ('sys', 'run', 'var', 'dev', 'bin/answers', 'stub'):
+		for d in ('sys', 'run', 'var', 'dev', 'bin/answers', 'stub', 'proc'):
 			os.makedirs(os.path.join(self.dir, d), exist_ok=True)
+		# the host's /proc, but a router up for a day: a CI runner booted a
+		# minute ago would put the collector in the router's start period,
+		# where the link mode is not judged
+		self.proc_dir = os.path.join(self.dir, 'proc')
+		for n in ('loadavg', 'meminfo', 'net', 'self', 'stat', 'sys'):
+			os.symlink(os.path.join('/proc', n), os.path.join(self.proc_dir, n))
+		with open(os.path.join(self.proc_dir, 'uptime'), 'w') as f:
+			f.write('86400.00 80000.00\n')
 		self.eth = os.path.join(self.dir, 'bin/ethtool')
 		with open(self.eth, 'w') as f:
 			f.write(ETHTOOL)
@@ -109,7 +117,7 @@ class Sim:
 		e = dict(os.environ, ISP_TESTER_CONFIG=os.path.join(self.dir, 'cfg.json'), ISP_TESTER_SYSNET=self.sys,
 			ISP_TESTER_RUNDIR=os.path.join(self.dir, 'run'), ISP_TESTER_VARDIR=os.path.join(self.dir, 'var'),
 			ISP_TESTER_ETHTOOL=self.eth, ISP_TESTER_BRIDGE='/bin/false', ISP_TESTER_LOGREAD='/bin/true',
-			ISP_TESTER_WATCHDOG='60', ISP_TESTER_OSRELEASE=osrelease)
+			ISP_TESTER_WATCHDOG='60', ISP_TESTER_OSRELEASE=osrelease, ISP_TESTER_PROC=self.proc_dir)
 		e.update(env or {})
 		self.proc = subprocess.Popen(UCODE + ['-L', os.path.join(self.dir, 'stub'), COLLECTOR],
 			cwd=os.path.dirname(COLLECTOR), env=e, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
