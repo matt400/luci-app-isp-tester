@@ -57,7 +57,19 @@ jobs:
             -v "$PWD/out:/out" \
             ghcr.io/openwrt/sdk:x86_64-openwrt-${{ matrix.release }} \
             bash -ec '
-              [ -f setup.sh ] && bash setup.sh
+              # setup.sh: see the tsmon job (SNAPSHOT republished meanwhile)
+              if [ -f setup.sh ]; then
+                for i in 1 2 3 4 5; do
+                  bash setup.sh && break
+                  [ "$i" = 5 ] && exit 1
+                  echo "::warning::SDK download failed (attempt $i/5), retrying in $((i * 60)) s"
+                  rm -f sha256sums sha256sums.asc openwrt-sdk-*.tar.*
+                  # the CDN may keep serving a stale sha256sums (BAD signature
+                  # for 10+ min): the next tries go to the main server
+                  export UPSTREAM_URL=https://downloads.openwrt.org
+                  sleep $((i * 60))
+                done
+              fi
               cp -r /src package/luci-app-isp-tester
               rm -rf package/luci-app-isp-tester/.git package/luci-app-isp-tester/docs package/luci-app-isp-tester/tsmon
               ./scripts/feeds update base luci packages
@@ -146,7 +158,23 @@ jobs:
             -v "$PWD/out:/out" \
             ghcr.io/openwrt/sdk:${{ matrix.arch }}-openwrt-${{ matrix.release }} \
             bash -ec '
-              [ -f setup.sh ] && bash setup.sh
+              # setup.sh downloads the SDK of a SNAPSHOT release and checks it
+              # against sha256sums(.asc): while openwrt.org republishes a
+              # target the three do not match for a while ("computed
+              # checksum did NOT match", a bad signature) - wait and retry,
+              # from the main server instead of the CDN
+              if [ -f setup.sh ]; then
+                for i in 1 2 3 4 5; do
+                  bash setup.sh && break
+                  [ "$i" = 5 ] && exit 1
+                  echo "::warning::SDK download failed (attempt $i/5), retrying in $((i * 60)) s"
+                  rm -f sha256sums sha256sums.asc openwrt-sdk-*.tar.*
+                  # the CDN may keep serving a stale sha256sums (BAD signature
+                  # for 10+ min): the next tries go to the main server
+                  export UPSTREAM_URL=https://downloads.openwrt.org
+                  sleep $((i * 60))
+                done
+              fi
               cp -r /src/tsmon package/isp-tester-tsmon
               make defconfig
               sed -i "s/^CONFIG_SIGNED_PACKAGES=y/# CONFIG_SIGNED_PACKAGES is not set/" .config
