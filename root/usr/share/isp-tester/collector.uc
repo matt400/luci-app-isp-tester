@@ -48,7 +48,7 @@ import { lm, lm_watch, lm_start, lm_take } from './lib/linkmon.uc';
 import { ls, ls_start, ls_tick, ls_take, ls_stop } from './lib/logstream.uc';
 import { load_config } from './lib/config.uc';
 import { tstamp_off } from './lib/messages.uc';
-import { link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
+import { zap_stats, link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
 import { wl_tick, wan_init, wan_shift, targets, source, wansess, wanst, trace, bloat, sfp, target_why, target_level, bloat_load_peak, bloat_tick, bloat_out, sample_sfp, sfp_out, gateway_ip, sample_pings, ping_coarse, v6_out, dns_log_line, dns_judge_servers, sample_dns, refresh_wan6, refresh_wan_device } from './lib/wan.uc';
 import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
 import { peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift } from './lib/peer.uc';
@@ -493,7 +493,7 @@ function hist_add(h, t, vals, max) {
 
 /* 1-minute aggregates for the long (24 h) history */
 const AGG_MODE = { rtt: 'avg', rttmax: 'max', loss: 'max', jit: 'max',
-	'iptv:kbps': 'avg', 'iptv:min': 'min', 'iptv:cc': 'sum', err: 'sum', drop: 'sum', lvl: 'max', maint: 'max', 'self:cpu': 'max',
+	'iptv:kbps': 'avg', 'iptv:min': 'min', 'iptv:cc': 'sum', 'iptv:df': 'max', 'iptv:mlr': 'max', err: 'sum', drop: 'sum', lvl: 'max', maint: 'max', 'self:cpu': 'max',
 	'sfp:rx': 'min', 'sfp:tx': 'min', 'sfp:temp': 'max', use: 'max', qdrop: 'sum' };
 
 let agg = null;
@@ -1614,6 +1614,8 @@ function tick() {
 	let iptv_dev = cfg.iptv.vlan ? vl.upstream : cfg.iptv.device;
 	let iptv_res = sample_iptv(iptv_dev ? res[iptv_dev] : null);
 	tsm_poll();
+	/* channel change times (join -> first packet -> first PMT) */
+	if (iptv_res) { let z = zap_stats(null); if (z) iptv_res.zap = z; }
 	let dhcp_res = dhcp_tick();
 	if (iptv_res && dhcp_res != null) iptv_res.dhcp = dhcp_res;
 	let decs = dec_poll();
@@ -1758,6 +1760,9 @@ function tick() {
 			if (cfg.iptv.quality) {
 				hv['iptv:cc'] = tsq.cc_acc;
 				tsq.cc_acc = null;
+				/* the worst Delay Factor / Media Loss Rate of the interval (MDI) */
+				if (tsq.df_acc != null) { hv['iptv:df'] = tsq.df_acc; hv['iptv:mlr'] = tsq.mlr_acc; }
+				tsq.df_acc = tsq.mlr_acc = null;
 			}
 		}
 		for (let d in devs) {

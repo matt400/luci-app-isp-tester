@@ -3751,3 +3751,27 @@ msgstr "port routera w stronę operatora nie nadążył wtedy z odbiorem danych 
 
 msgid "the router asked the ISP's device to pause (its port's buffer was full) at that moment – the router, not the ISP"
 msgstr "router poprosił wtedy urządzenie operatora o wstrzymanie (bufor jego portu był pełny) – router, nie operator"
+
+msgid "Delivery jitter from (ms)"
+msgstr "Nierówne dostarczanie od (ms)"
+
+msgid "Delay Factor (MDI, RFC 4445): how late and bunched the IPTV packets arrive against the stream's own rate. This many milliseconds in at least two seconds of an interval, with no packet lost, is logged as delivery jitter. 0 = not judged."
+msgstr "Delay Factor (MDI, RFC 4445): jak bardzo spóźnione i zbite w grupy przychodzą pakiety IPTV względem własnej przepływności strumienia. Tyle milisekund w co najmniej dwóch sekundach interwału, bez zgubionych pakietów, jest zapisywane jako nierówne dostarczanie. 0 = nie oceniane."
+
+msgid "%s: delivery jitter – the IPTV packets came up to %d ms late and bunched (in %d of %d seconds), none was lost (Delay Factor, MDI)"
+msgstr "%s: nierówne dostarczanie – pakiety IPTV przychodziły do %d ms spóźnione i w zbitkach (w %d z %d sekund), żaden nie zginął (Delay Factor, MDI)"
+
+msgid "the network between the operator's source and the router delivers unevenly; the decoder's buffer may not cover it"
+msgstr "sieć między źródłem operatora a routerem dostarcza nierówno; bufor dekodera może tego nie pokryć"
+
+msgid "%s: stream structure error (TR 101 290, priority %d): PAT missing %d×, PMT missing %d×, PCR more than 100 ms apart %d×"
+msgstr "%s: błąd struktury strumienia (TR 101 290, priorytet %d): brak PAT %d×, brak PMT %d×, PCR rzadziej niż co 100 ms %d×"
+
+msgid "made where the stream is made – the operator's side"
+msgstr "powstaje tam, gdzie powstaje strumień – po stronie operatora"
+
+msgid "High delivery jitter without lost packets (%d×, %d of them near a freeze): the IPTV packets reached the router late and bunched – the operator's network delivers unevenly (Delay Factor, MDI)."
+msgstr "Duże nierówności dostarczania bez zgubionych pakietów (%d×, w tym %d blisko zacięcia): pakiety IPTV docierały do routera spóźnione i w zbitkach – sieć operatora dostarcza nierówno (Delay Factor, MDI)."
+
+msgid "Errors in the structure of the IPTV stream itself (%d×: PAT/PMT missing or PCR gaps, TR 101 290) – made where the stream is made, the operator's side."
+msgstr "Błędy w strukturze samego strumienia IPTV (%d×: brak PAT/PMT lub przerwy PCR, TR 101 290) – powstają tam, gdzie powstaje strumień, po stronie operatora."

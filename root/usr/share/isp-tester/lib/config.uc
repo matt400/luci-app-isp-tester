@@ -92,6 +92,8 @@ function default_config() {
 			/* the operator's IGMP queries on the IPTV VLAN (needs isp-tester-tsmon) */
 			igmp_query: true,
 			quality: false, q_warn: 1, q_fail: 30, q_gap: 500,
+			/* Delay Factor (MDI, ms) that makes delivery jitter, 0 = not judged */
+			df_warn: 100,
 			names: true, channels: {},
 			/* decoder restarts: bridge MAC table (bridged VLAN) + port link; decoders = { mac: label } */
 			decoders: true, dec_silence: 40, dec_off: 600, dec_labels: {},
@@ -286,6 +288,7 @@ function load_config() {
 		c.iptv.q_warn     = num(t.q_warn, c.iptv.q_warn);
 		c.iptv.q_fail     = num(t.q_fail, c.iptv.q_fail);
 		c.iptv.q_gap      = num(t.q_gap, c.iptv.q_gap);
+		c.iptv.df_warn    = num(t.df_warn, c.iptv.df_warn);
 		c.iptv.names      = bool(t.names, true);
 
 		/* channel names set by hand (they win over the names in the stream) */
@@ -364,6 +367,9 @@ function load_config() {
 	if (c.iptv.q_warn < 1) c.iptv.q_warn = 1;
 	if (c.iptv.q_fail < c.iptv.q_warn) c.iptv.q_fail = c.iptv.q_warn;
 	if (c.iptv.q_gap < 0) c.iptv.q_gap = 0;
+	c.iptv.df_warn = int(c.iptv.df_warn);
+	if (!(c.iptv.df_warn >= 0)) c.iptv.df_warn = 100;
+	if (c.iptv.df_warn > 0 && c.iptv.df_warn < 20) c.iptv.df_warn = 20;
 	if (c.iptv.igmp_device && !valid_dev(c.iptv.igmp_device)) c.iptv.igmp_device = '';
 	let chs = {};
 	for (let g, n in (type(c.iptv.channels) == 'object' ? c.iptv.channels : {})) {

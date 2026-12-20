@@ -243,6 +243,9 @@ return baseclass.extend({
 		var allStalls   = by(function(e) { return e.type === 'stream_stall'; });
 		var dips        = by(function(e) { return e.type === 'stream_dip'; });
 		var tsErr       = by(function(e) { return e.type === 'ts_errors'; });
+		/* MDI: delivery jitter without loss; TR 101 290: the stream itself */
+		var jitter      = by(function(e) { return e.type === 'stream_jitter'; });
+		var tr290       = by(function(e) { return e.type === 'tr290'; });
 		var proxyBad    = by(function(e) { return e.type === 'proxy_down' || e.type === 'proxy_restart' ||
 			(e.type === 'log' && e.d && e.d.kind === 'proxy_log'); });
 		var marks       = byAll(function(e) { return e.type === 'user_mark'; });
@@ -630,6 +633,9 @@ return baseclass.extend({
 		add(ctx.iptv_direction === 'tx' ? 'info' : 'isp', 0.5, 'stream_dip', dips);
 		/* counted on the stream as it arrives, before the router: lost packets are upstream */
 		add(ctx.iptv_direction === 'tx' ? 'info' : 'isp', 1.5, 'ts_errors', tsErr);
+		/* measured on the port towards the ISP: what the operator's network delivered */
+		add(ctx.iptv_direction === 'tx' ? 'info' : 'isp', 1, 'stream_jitter', jitter, { stalls: jitter.filter(function(e) { return near(allStalls, e.ts, 60); }).length });
+		add('isp', 1.5, 'tr290', tr290);
 
 		/* ---- the user's own reports: was anything measured at that moment? */
 		var measured = evAll.filter(function(e) { return e.lvl !== 'info' && e.area !== 'user' && e.area !== 'system'; });
@@ -744,6 +750,8 @@ return baseclass.extend({
 		case 'loss_idle':       return _('%d× the pings were lost while the Internet line was almost idle – nothing at home filled it, the loss is on the line or at the ISP.').format(f.n);
 		case 'loss_full':       return _('%d× the pings were lost while the Internet line was full (up to %d%% of its speed) – the own traffic filled a buffer (bufferbloat / the home line), not an ISP fault. SQM on the router helps.').format(f.n, a.max) +
 			(a.qdisc ? ' ' + _('The router\'s own queue dropped packets at %d of those times.').format(a.qdisc) : '');
+		case 'stream_jitter':   return _('High delivery jitter without lost packets (%d×, %d of them near a freeze): the IPTV packets reached the router late and bunched – the operator\'s network delivers unevenly (Delay Factor, MDI).').format(f.n, a.stalls);
+		case 'tr290':           return _('Errors in the structure of the IPTV stream itself (%d×: PAT/PMT missing or PCR gaps, TR 101 290) – made where the stream is made, the operator\'s side.').format(f.n);
 		case 'stall_port_full': return _('%d of %d IPTV freezes came while a home port was used to its limit (%s) – too little room on that link for TV and the rest (a 100 Mbit/s port, a download at the same time): home network, not the ISP.').format(f.n, a.total, a.devs);
 		case 'port_pause':      return _('Pause frames on %s (%d×, not at a freeze) – a device there could not keep up for a moment.').format(a.devs, f.n);
 		case 'stall_with_dev':  return _('%d of %d IPTV freezes came with errors on the IPTV device – cable/port on the IPTV path.').format(f.n, a.total);

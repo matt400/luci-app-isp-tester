@@ -337,3 +337,13 @@ test('loss on an idle line stays the ISP', () => {
 	assert.ok(codes(r).includes('gw_loss') && codes(r).includes('loss_idle'), codes(r).join());
 	assert.equal(r.verdict, 'isp');
 });
+
+test('delivery jitter and TR 101 290 errors point at the operator', () => {
+	const e = [
+		ev(100, 'iptv', 'stream_jitter', { src: 'quality', d: { grp: '239.1.1.1', df: 300, secs: 3, of: 10 } }),
+		ev(900, 'iptv', 'tr290', { src: 'quality', d: { grp: '239.1.1.1', pat: 1, pmt: 0, pcr_gap: 0, prio: 1 } })
+	];
+	const r = diagnose.analyze(e, T0, T0 + H, {});
+	assert.ok(codes(r).includes('stream_jitter') && codes(r).includes('tr290'), codes(r).join());
+	assert.equal(r.verdict, 'isp');
+});

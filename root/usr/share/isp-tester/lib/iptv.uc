@@ -1413,6 +1413,21 @@ const JRN_KEEP = 180;
 /* a join answered later than this (ms): the operator is slow to start a channel */
 const JOIN_SLOW_MS = 3000;
 
+/* the channel changes seen (join -> data -> PMT), the last ZAPS_KEEP:
+ * { n, med, p95 (first packet, ms), pmt_med, pmt_p95 (first PMT, ms) } */
+const ZAPS_KEEP = 200;
+function pct(a, q) {
+	if (!length(a)) return null;
+	let s = sort([ ...a ], (x, y) => x - y);
+	return s[min(length(s) - 1, int(q * (length(s) - 1) + 0.5))];
+}
+function zap_stats(since) {
+	let z = filter(tsq.zaps ?? [], (x) => since == null || x.ts >= since);
+	if (!length(z)) return null;
+	let ms = map(z, (x) => x.ms), pm = map(filter(z, (x) => x.pmt != null), (x) => x.pmt);
+	return { n: length(z), med: pct(ms, 0.5), p95: pct(ms, 0.95), pmt_n: length(pm), pmt_med: pct(pm, 0.5), pmt_p95: pct(pm, 0.95) };
+}
+
 function jrn_ingest(r) {
 	let t = now();
 	if (type(r?.jrn) != 'array') { tsq.jrn_on = false; return; }
@@ -1443,15 +1458,21 @@ function jrn_ingest(r) {
 		if (s <= tsq.join_s) continue;
 		tsq.join_s = s;
 		if (!valid_group(j.grp) || mc_ignored(j.grp) || !(+j.w > 0)) continue;
-		push(tsq.join_q, { ts: int(+j.w + 0.5), grp: j.grp, ms: int(j.ms ?? -1), due: t + 20 });
+		push(tsq.join_q, { ts: int(+j.w + 0.5), grp: j.grp, ms: int(j.ms ?? -1), pmt: (j.pmt_ms != null) ? int(j.pmt_ms) : null, due: t + 20 });
 	}
 	while (length(tsq.join_q) > 16) shift(tsq.join_q);
 	let keep = [];
 	for (let j in tsq.join_q) {
 		if (t < j.due) { push(keep, j); continue; }
+		let chan = !is_data(j.grp) && (is_av(j.grp) || chn_name(j.grp) != null);
+		/* the channel change times (B3): join -> first packet -> first PMT */
+		if (chan && j.ms >= 0) {
+			push(tsq.zaps ??= [], { ts: j.ts, ms: j.ms, pmt: (j.pmt != null && j.pmt >= 0) ? j.pmt : null });
+			if (length(tsq.zaps) > ZAPS_KEEP) tsq.zaps = slice(tsq.zaps, -ZAPS_KEEP);
+		}
 		/* only a channel (picture or sound, or a name) that came late; one that
 		 * never came is the "channel did not start" of a channel change */
-		if (j.ms < JOIN_SLOW_MS || is_data(j.grp) || !(is_av(j.grp) || chn_name(j.grp) != null)) continue;
+		if (j.ms < JOIN_SLOW_MS || !chan) continue;
 		let f = ch_fields(j.grp);
 		C.emit('warn', 'iptv', 'igmp', 'join_slow', { ms: j.ms, ch: f.ch, grp: f.grp }, j.ts);
 	}
@@ -3258,6 +3279,39 @@ function tsq_level(s) {
 	return 'ok';
 }
 
+/*
+ * The delivery and structure of a channel that plays (tsmon B1 / B2):
+ *   stream_jitter - the Delay Factor (RFC 4445: how far the stream's
+ *     arrival swung against its own rate, in ms) at df_warn or more in at
+ *     least two seconds of the interval, with no packet lost (MLR 0): the
+ *     packets came late and bunched - delivery jitter. The decoder's buffer
+ *     hides a little of it, a lot freezes the picture without any loss
+ *   tr290 - TR 101 290: PAT / PMT missing for more than 0.5 s while the
+ *     stream flowed (priority 1: the decoder cannot start or keep the
+ *     channel), PCR more than 100 ms apart (priority 2: the decoder's clock
+ *     drifts). Both made where the stream is made: the operator's side.
+ * At most one of each per channel every 10 min.
+ */
+const QM_EVERY = 600;
+function quality_more(g, d, t) {
+	let dfs = (type(g.df) == 'array') ? g.df : [], mlrs = (type(g.mlr) == 'array') ? g.mlr : [];
+	let w = C.cfg.iptv.df_warn;
+	let hi = filter(dfs, (x) => x >= w), lost = length(filter(mlrs, (x) => x > 0));
+	let last = tsq.qm_last ??= {};
+	if (w > 0 && length(hi) >= 2 && !lost && iptv.state == 'playing' && t - (last[`j${g.grp}`] ?? 0) >= QM_EVERY) {
+		last[`j${g.grp}`] = t;
+		let f = ch_fields(g.grp);
+		C.emit('warn', 'iptv', 'quality', 'stream_jitter', { ch: f.ch, grp: f.grp, df: max(...dfs), secs: length(hi), of: length(dfs), kbps: g.kbps }, t);
+	}
+	let p1 = d.pat + d.pmt;
+	if ((p1 > 0 || d.pcr_gap > 0) && t - (last[`t${g.grp}`] ?? 0) >= QM_EVERY) {
+		last[`t${g.grp}`] = t;
+		let f = ch_fields(g.grp);
+		C.emit('warn', 'iptv', 'quality', 'tr290', { ch: f.ch, grp: f.grp, pat: d.pat, pmt: d.pmt, pcr_gap: d.pcr_gap,
+			prio: p1 > 0 ? 1 : 2 }, t);
+	}
+}
+
 function tsm_read() {
 	let r;
 	try { r = json(fs.readfile(TSQ_STATE) || 'null'); } catch (e) { r = null; }
@@ -3338,11 +3392,16 @@ function tsm_read() {
 	for (let g in r.groups) {
 		if (!valid_group(g?.grp)) continue;
 		let key = `${r.pid}:${g.id}`;
-		let p = tsq.seen[key] ?? { cc: 0, lost: 0, tei: 0, gaps: 0, rtp_lost: 0 };
+		let p = tsq.seen[key] ?? { cc: 0, lost: 0, tei: 0, gaps: 0, rtp_lost: 0, pat: 0, pmt: 0, pcr_gap: 0, pcr_ac: 0 };
 		let d = {}, c = {};
 		for (let k in [ 'cc', 'lost', 'tei', 'gaps', 'rtp_lost' ]) {
 			c[k] = g[k] ?? 0;
 			d[k] = max(0, c[k] - p[k]);
+		}
+		/* TR 101 290 counters (a helper from before them: none) */
+		for (let k in [ 'pat', 'pmt', 'pcr_gap', 'pcr_ac' ]) {
+			c[k] = g.tr?.[k] ?? 0;
+			d[k] = max(0, c[k] - (p[k] ?? 0));
 		}
 		seen[key] = c;
 
@@ -3354,6 +3413,13 @@ function tsm_read() {
 		if (!C.cfg.iptv.quality) continue;
 
 		push(list, g);
+		/* the stream's delivery (MDI) and structure (TR 101 290): only for
+		 * a channel (picture or sound, or a name) that played on, not in its
+		 * first seconds or while a channel was just joined, and not for a
+		 * decoder's data fetch */
+		let tv = !is_data(g.grp) && (is_av(g.grp) || chn_name(g.grp) != null);
+		let settled = tsq.seen[key] != null && (g.age ?? 0) >= C.cfg.interval + 5 && !length(filter(keys(zj), (x) => x != g.grp));
+		if (tv && settled && ddrop == 0) quality_more(g, d, t);
 		let bad = d.cc + d.tei + (C.cfg.iptv.q_gap > 0 ? d.gaps : 0);
 		/* the first read of a group that just began to flow: the start of a
 		 * channel just switched to comes in bursts and pauses for a few
@@ -3390,9 +3456,17 @@ function tsm_read() {
 		let s = sum[g.grp] ?? { cc: 0, tei: 0, lost: 0, gaps: 0, gap: 0 };
 		/* streams that stopped (zapped away) are only kept while they have errors */
 		if ((g.idle ?? 0) > 5 && !(s.cc + s.tei + s.gaps)) continue;
+		let dfs = (type(g.df) == 'array') ? g.df : [], mlrs = (type(g.mlr) == 'array') ? g.mlr : [];
 		push(out, { grp: g.grp, ch: chn_name(g.grp), kbps: g.kbps, pps: g.pps, cc: s.cc, tei: s.tei, lost: s.lost,
 			gap: s.gap, gap_max: g.gap_max_ms, rtp_lost: g.rtp ? g.rtp_lost : null, total: (g.cc ?? 0) + (g.tei ?? 0),
-			age: g.age, lvl: tsq_level(s) });
+			age: g.age, lvl: tsq_level(s),
+			/* MDI of the last seconds (DF ms : MLR packets/s), TR 101 290 counts since the stream began */
+			...(length(dfs) ? { df: max(...dfs), mlr: length(mlrs) ? max(...mlrs) : 0 } : {}),
+			...(g.tr ? { tr: { pat: g.tr.pat, pmt: g.tr.pmt, pcr_gap: g.tr.pcr_gap, pcr_ac: g.tr.pcr_ac, pcr_n: g.tr.pcr_n } } : {}) });
+		if (length(dfs)) {
+			tsq.df_acc = max(tsq.df_acc ?? 0, max(...dfs));
+			tsq.mlr_acc = max(tsq.mlr_acc ?? 0, length(mlrs) ? max(...mlrs) : 0);
+		}
 	}
 	tsq.last = { ts: t, up: r.up, groups: out };
 
@@ -3499,4 +3573,4 @@ function iptv_shift(by) {
 	if (tsq.flow) mv(tsq.flow, [ 'ts' ]);
 }
 
-export { vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { quality_more, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };

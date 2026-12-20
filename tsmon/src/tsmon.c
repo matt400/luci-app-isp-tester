@@ -84,6 +84,10 @@
 #define PSI_MAX      4096
 #define NAME_MAX_LEN 64
 #define RTP_JUMP     4096    /* RTP sequence jump ahead that is a new sequence, not a loss */
+#define MDI_N        10      /* 1 s windows of DF / MLR reported (the collector reads every 10 s) */
+#define PSI_MISS     0.5     /* s: PAT / PMT missing longer is a TR 101 290 error */
+#define PCR_GAP      (27000000ULL / 10)  /* 100 ms in 27 MHz units */
+#define PCR_AC_NS    500.0
 
 struct psibuf {
 	uint8_t data[PSI_MAX + 188];
@@ -132,6 +136,22 @@ struct group {
 	double t_frep;           /* last IGMPv1/v2 report for it that came IN, < 0 = none */
 	double q_t, q_dl;        /* a general query waiting for its answer (< 0 = none), until when it is in time */
 	int q_other;             /* another subscriber of the VLAN answered it (IGMPv2 report suppression) */
+	/* MDI (RFC 4445) per 1 s window: a virtual buffer filled by the TS bytes
+	 * as they arrive and drained at the stream's rate of the window before;
+	 * DF = its swing / that rate, MLR = TS packets lost per second */
+	double vb, vb_min, vb_max, vb_t, vb_rate, win_t;
+	uint64_t win_bytes, win_lost;
+	int vb_skip;             /* windows not judged (a new stream, a restart) */
+	unsigned df_ms[MDI_N], mlr[MDI_N];
+	unsigned mdi_n;          /* windows done; the last MDI_N are in the rings */
+	/* ETSI TR 101 290: PAT / PMT missing > 0.5 s while the stream flows (P1),
+	 * PCR every > 100 ms of stream time (P2), PCR accuracy > 500 ns (P2,
+	 * only on a constant-rate stream) */
+	double t_pat, t_pmt;
+	int pat_miss, pmt_miss, pcr_pid;
+	uint64_t tr_pat, tr_pmt, tr_pcr_gap, tr_pcr_ac, tr_pcr_n;
+	uint64_t pcr[2], pcr_pos[2], pcr_lost;
+	int npcr;
 };
 
 static struct group groups[MAX_GROUPS];
@@ -415,6 +435,8 @@ static void parse_section(struct group *g, const uint8_t *s, int n)
 		 * (or, for type 6 "private PES", by the descriptor of the codec) */
 		int pil = ((s[10] & 0x0f) << 8) | s[11];
 		int p = 12 + pil, v = 0, a = 0;
+		int pcr = ((s[8] & 0x1f) << 8) | s[9];
+		if (pcr != g->pcr_pid) { g->pcr_pid = (pcr == 0x1fff) ? 0 : pcr; g->npcr = 0; }
 		while (p + 5 <= n - 4) {
 			int st = s[p], esl = ((s[p + 3] & 0x0f) << 8) | s[p + 4];
 			int d = p + 5, dend = d + esl;
@@ -613,6 +635,9 @@ static struct group *group_get(uint32_t addr, double t)
 	g->t_last = -1;             /* no datagram yet */
 	g->t_frep = g->q_t = g->q_dl = -1;
 	g->t_rep = rep_last(addr);
+	g->t_pat = g->t_pmt = -1;
+	g->vb_skip = 2;
+	g->win_t = g->vb_t = t;
 	cc_reset(g);
 	psi_reset(g);
 	return g;
@@ -949,18 +974,24 @@ static void jrn_add(char k, uint32_t grp, double t, const uint8_t *mac)
 #define JOIN_PEND 8
 #define JOIN_RING 16
 #define JOIN_WAIT 15.0
-static struct { uint32_t grp; double t, wall; } join_pend[JOIN_PEND];
-struct join_res { unsigned seq; uint32_t grp; int ms; double wall; };
+#define JOIN_PMT  5.0       /* s after the first datagram to wait for the PMT */
+/* data_ms >= 0: the first datagram came, the PMT is awaited (the decoder
+ * can show the picture only after it: the time of a channel change) */
+static struct { uint32_t grp; double t, wall, t_data; int data_ms; } join_pend[JOIN_PEND];
+static int join_wait_pmt;  /* joins waiting for their PMT: the TS loop looks only then */
+struct join_res { unsigned seq; uint32_t grp; int ms, pmt_ms; double wall; };
 static struct join_res join_ring[JOIN_RING];
 static unsigned join_seq;
 
-static void join_done(int i, int ms)
+static void join_done(int i, int ms, int pmt_ms)
 {
 	struct join_res *r = &join_ring[++join_seq % JOIN_RING];
 	r->seq = join_seq;
 	r->grp = join_pend[i].grp;
 	r->ms = ms;
+	r->pmt_ms = pmt_ms;
 	r->wall = join_pend[i].wall;
+	if (join_pend[i].data_ms >= 0 && join_wait_pmt > 0) join_wait_pmt--;
 	join_pend[i].grp = 0;
 }
 
@@ -979,23 +1010,41 @@ static void join_note(uint32_t grp, double t)
 	join_pend[free_i].grp = grp;
 	join_pend[free_i].t = t;
 	join_pend[free_i].wall = jrn_wall(t);
+	join_pend[free_i].data_ms = -1;
 }
 
 /* the first datagram of addr since it was asked for */
 static void join_data(uint32_t addr, double t)
 {
 	for (int i = 0; i < JOIN_PEND; i++)
-		if (join_pend[i].grp == addr) {
+		if (join_pend[i].grp == addr && join_pend[i].data_ms < 0) {
 			double d = t - join_pend[i].t;
-			join_done(i, d < 0 ? 0 : (int)(d * 1000 + 0.5));
+			join_pend[i].data_ms = d < 0 ? 0 : (int)(d * 1000 + 0.5);
+			join_pend[i].t_data = t;
+			join_wait_pmt++;
+			return;
+		}
+}
+
+/* the first PMT of addr after its first datagram */
+static void join_pmt(uint32_t addr, double t)
+{
+	for (int i = 0; i < JOIN_PEND; i++)
+		if (join_pend[i].grp == addr && join_pend[i].data_ms >= 0) {
+			double d = t - join_pend[i].t;
+			join_done(i, join_pend[i].data_ms, d < 0 ? 0 : (int)(d * 1000 + 0.5));
 			return;
 		}
 }
 
 static void join_expire(double t)
 {
-	for (int i = 0; i < JOIN_PEND; i++)
-		if (join_pend[i].grp && t - join_pend[i].t > JOIN_WAIT) join_done(i, -1);
+	for (int i = 0; i < JOIN_PEND; i++) {
+		if (!join_pend[i].grp) continue;
+		/* data, but no PMT (not a TV stream, or the PAT / PMT is missing) */
+		if (join_pend[i].data_ms >= 0) { if (t - join_pend[i].t_data > JOIN_PMT) join_done(i, join_pend[i].data_ms, -1); }
+		else if (t - join_pend[i].t > JOIN_WAIT) join_done(i, -1, -1);
+	}
 }
 
 /* a decoder's own message going out: the journal and the join timer */
@@ -1063,6 +1112,44 @@ static void igmp_frame(const uint8_t *g, int n, const uint8_t *src, double t)
 	}
 	/* IGMPv1 has no max response time: 10 s */
 	ans_query(t, igmpq.max_resp_ds ? igmpq.max_resp_ds / 10.0 : 10.0);
+}
+
+/*
+ * A PCR of the group's programme (TR 101 290 P2): the gap to the previous
+ * one in stream time (> 100 ms: PCR_repetition), and the accuracy - the
+ * third of three PCRs against where the first two put it by the bytes in
+ * between (> 500 ns: PCR_accuracy). The accuracy is judged only on a
+ * constant-rate stream (the two rates within 0.5 %) with no packet lost in
+ * between: a variable-rate stream would fail it for nothing.
+ */
+#define PCR_WRAP (8589934592ULL * 300)   /* 2^33 x 300 */
+static void pcr_note(struct group *g, const uint8_t *q, double t)
+{
+	(void)t;
+	uint64_t base = ((uint64_t)q[6] << 25) | ((uint64_t)q[7] << 17) | ((uint64_t)q[8] << 9) | ((uint64_t)q[9] << 1) | (q[10] >> 7);
+	uint64_t pcr = base * 300 + (((q[10] & 1) << 8) | q[11]);
+	uint64_t pos = g->ts_pkts;
+	/* discontinuity indicator: a new time base */
+	if (q[5] & 0x80) g->npcr = 0;
+	if (g->npcr >= 1) {
+		uint64_t d = (pcr + PCR_WRAP - g->pcr[1]) % PCR_WRAP;
+		g->tr_pcr_n++;
+		if (d > PCR_GAP && d < PCR_WRAP / 2) g->tr_pcr_gap++;
+		if (g->npcr >= 2 && g->pcr_lost == g->lost && pos > g->pcr_pos[1] && g->pcr_pos[1] > g->pcr_pos[0]) {
+			uint64_t d01 = (g->pcr[1] + PCR_WRAP - g->pcr[0]) % PCR_WRAP;
+			double r01 = (double)(g->pcr_pos[1] - g->pcr_pos[0]) / (double)d01;     /* packets per 27 MHz tick */
+			double r12 = (double)(pos - g->pcr_pos[1]) / (double)(d ? d : 1);
+			if (d01 && d && r01 > 0 && (r12 > r01 ? r12 - r01 : r01 - r12) / r01 < 0.005) {
+				double want = (double)(pos - g->pcr_pos[1]) / r01;
+				double err_ns = ((double)d - want) / 27.0 * 1000.0;
+				if (err_ns > PCR_AC_NS || err_ns < -PCR_AC_NS) g->tr_pcr_ac++;
+			}
+		}
+	}
+	g->pcr[0] = g->pcr[1]; g->pcr_pos[0] = g->pcr_pos[1];
+	g->pcr[1] = pcr; g->pcr_pos[1] = pos;
+	g->pcr_lost = g->lost;
+	if (g->npcr < 2) g->npcr++;
 }
 
 /* frame: Ethernet frame as received (VLAN tag inline or already removed by
@@ -1143,6 +1230,9 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 		if (gap >= GAP_RESET) {
 			g->restarts++;
 			cc_reset(g);
+			g->vb_skip = 2;
+			g->vb_rate = 0;
+			g->npcr = 0;
 		}
 		else if (gap > 0) {
 			unsigned ms = (unsigned)(gap * 1000 + 0.5);
@@ -1182,6 +1272,22 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 		g->rtp_seq = seq;
 	}
 
+	/* MDI: the virtual buffer drains at the rate of the window before and
+	 * fills with this datagram's TS bytes */
+	if (g->vb_rate > 0) {
+		g->vb -= g->vb_rate * (t - g->vb_t);
+		if (g->vb < g->vb_min) g->vb_min = g->vb;
+	}
+	g->vb += tlen;
+	if (g->vb > g->vb_max) g->vb_max = g->vb;
+	g->vb_t = t;
+	g->win_bytes += tlen;
+	/* a pause of the whole stream is a gap, not a missing PAT / PMT */
+	if (gap > 0.2) {
+		if (g->t_pat >= 0) g->t_pat = t;
+		if (g->t_pmt >= 0) g->t_pmt = t;
+	}
+
 	g->t_last = t;
 	g->pkts++;
 	g->bytes += wirelen;
@@ -1209,6 +1315,13 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 		if (pid == 0x1fff) continue;
 		int afc = (x3 >> 4) & 3;
 		if (afc == 0) continue;
+		if (pid == 0) { g->t_pat = t; g->pat_miss = 0; }
+		else if (g->pmt_pid && pid == g->pmt_pid) {
+			g->t_pmt = t; g->pmt_miss = 0;
+			if (join_wait_pmt && (x1 & 0x40)) join_pmt(g->addr, t);
+		}
+		if (g->pcr_pid && pid == g->pcr_pid && (afc & 2) && q[4] >= 7 && (q[5] & 0x10))
+			pcr_note(g, q, t);
 		/* PAT / SDT / PMT for the channel name and the content, until known */
 		if (!g->psi_done && (pid == 0 || pid == 0x11 || (g->pmt_pid && pid == g->pmt_pid)) && (afc & 1))
 			psi_packet(g, pid, q, x1, afc);
@@ -1247,6 +1360,9 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 		}
 		g->last_cc[pid] = cc;
 	}
+	/* P1: the stream flows, its PAT / PMT does not come */
+	if (g->t_pat >= 0 && !g->pat_miss && t - g->t_pat > PSI_MISS) { g->tr_pat++; g->pat_miss = 1; }
+	if (g->t_pmt >= 0 && !g->pmt_miss && t - g->t_pmt > PSI_MISS) { g->tr_pmt++; g->pmt_miss = 1; }
 }
 
 /* ---------------------------------------------------------- output */
@@ -1293,6 +1409,17 @@ static void write_json(FILE *o, double t, double up, const char *dev, int vid, t
 			g->pat_seen ? "true" : "false", g->sdt_seen ? "true" : "false", g->pmt_seen ? "true" : "false",
 			!g->pmt_seen ? "null" : g->has_video ? "\"video\"" : g->has_audio ? "\"audio\"" : "\"none\"",
 			g->t_rep >= 0 ? t - g->t_rep : -1.0, g->t_frep >= 0 ? t - g->t_frep : -1.0);
+		/* the last MDI_N windows, oldest first */
+		unsigned nw = g->mdi_n < MDI_N ? g->mdi_n : MDI_N;
+		fputs(",\"df\":[", o);
+		for (unsigned w = 0; w < nw; w++)
+			fprintf(o, "%s%u", w ? "," : "", g->df_ms[(g->mdi_n - nw + w) % MDI_N]);
+		fputs("],\"mlr\":[", o);
+		for (unsigned w = 0; w < nw; w++)
+			fprintf(o, "%s%u", w ? "," : "", g->mlr[(g->mdi_n - nw + w) % MDI_N]);
+		fprintf(o, "],\"mdi_n\":%u,\"tr\":{\"pat\":%llu,\"pmt\":%llu,\"pcr_gap\":%llu,\"pcr_ac\":%llu,\"pcr_n\":%llu}",
+			g->mdi_n, (unsigned long long)g->tr_pat, (unsigned long long)g->tr_pmt, (unsigned long long)g->tr_pcr_gap,
+			(unsigned long long)g->tr_pcr_ac, (unsigned long long)g->tr_pcr_n);
 		const struct service *sv = group_service(g);
 		if (sv) {
 			fprintf(o, ",\"svc\":{\"sid\":%d,\"type\":%d,\"name\":", sv->sid, sv->type);
@@ -1407,12 +1534,35 @@ static void write_json(FILE *o, double t, double up, const char *dev, int vid, t
 			const struct join_res *r = &join_ring[s % JOIN_RING];
 			if (r->seq != s) continue;
 			inet_ntop(AF_INET, &r->grp, a, sizeof(a));
-			fprintf(o, "%s{\"s\":%u,\"w\":%.3f,\"grp\":\"%s\",\"ms\":%d}", first ? "" : ",", r->seq, r->wall, a, r->ms);
+			fprintf(o, "%s{\"s\":%u,\"w\":%.3f,\"grp\":\"%s\",\"ms\":%d,\"pmt_ms\":%d}", first ? "" : ",", r->seq, r->wall, a, r->ms, r->pmt_ms);
 			first = 0;
 		}
 		fputc(']', o);
 	}
 	fputs("}\n", o);
+}
+
+/* MDI of the window that ends: DF in ms, MLR in lost TS packets/s; not for
+ * a window without a rate before it (a new or restarted stream) */
+static void mdi_close(struct group *g, double t)
+{
+	double dt = t - g->win_t;
+	if (dt < 0.5) return;
+	double rate = g->win_bytes / dt;
+	if (g->vb_skip > 0 || g->vb_rate <= 0) {
+		if (g->vb_skip > 0) g->vb_skip--;
+	}
+	else {
+		unsigned k = g->mdi_n++ % MDI_N;
+		double df = (g->vb_max - g->vb_min) / g->vb_rate * 1000.0;
+		g->df_ms[k] = df > 60000 ? 60000 : (unsigned)(df + 0.5);
+		g->mlr[k] = (unsigned)((g->lost - g->win_lost) / dt + 0.5);
+	}
+	g->vb_rate = (rate > 0) ? rate : 0;
+	g->vb = g->vb_min = g->vb_max = 0;
+	g->vb_t = g->win_t = t;
+	g->win_bytes = 0;
+	g->win_lost = g->lost;
 }
 
 static void update_rates(double t)
@@ -1427,6 +1577,7 @@ static void update_rates(double t)
 		g->rep_bytes = g->bytes;
 		g->rep_pkts = g->pkts;
 		g->rep_t = t;
+		mdi_close(g, t);
 	}
 }
 
@@ -1661,6 +1812,9 @@ static int run_pcap(const char *file)
 		if (in && incl >= 12)
 			snprintf(mac, sizeof(mac), "%02x:%02x:%02x:%02x:%02x:%02x", buf[6], buf[7], buf[8], buf[9], buf[10], buf[11]);
 		pcap_in = in && !strcasecmp(in, mac);
+		/* the MDI's 1 s windows, as live */
+		for (int i = 0; i < MAX_GROUPS; i++)
+			if (groups[i].used && t - groups[i].win_t >= 1.0) mdi_close(&groups[i], t);
 		handle_frame(buf, incl, orig, t, 0);
 		if ((want_members || want_igmp) && !pcap_in) handle_frame(buf, incl, orig, t, 1);
 	}
@@ -1675,6 +1829,9 @@ static int run_pcap(const char *file)
 	members_expire(t);
 	ans_expire(t);
 	join_expire(t);
+	/* the capture ended: a join with data whose PMT did not come in it */
+	for (int i = 0; i < JOIN_PEND; i++)
+		if (join_pend[i].grp && join_pend[i].data_ms >= 0) join_done(i, join_pend[i].data_ms, -1);
 	update_rates(t);
 	write_json(stdout, t, t0 >= 0 ? t - t0 : 0, file, 0, time(NULL));
 	return 0;

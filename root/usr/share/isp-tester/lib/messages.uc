@@ -18,6 +18,8 @@ const MSG = {
 		duplex_half: '%s: link in HALF duplex at %s Mbit/s - check the cable and the device settings',
 		qdisc_drops: '%s: the router\'s own queue (%s) dropped %d packets',
 		cable_test: '%s: cable test - %s',
+		stream_jitter: '%s: IPTV delivery jitter - packets came up to %s ms late and bunched, none lost (MDI)',
+		tr290: '%s: IPTV stream structure error (TR 101 290 priority %s) - PAT missing %dx, PMT missing %dx, PCR gap %dx',
 		autoneg_off: '%s: autonegotiation off (%s Mbit/s, %s duplex)',
 		speed_low: '%s: link at %s Mbit/s, expected %s Mbit/s - damaged cable pair or a bad plug',
 		duplex_mismatch: '%s: %d collisions on a full-duplex link - the other side runs half duplex (duplex mismatch)',
@@ -74,6 +76,8 @@ const MSG = {
 		duplex_half: '%s: łącze w trybie HALF duplex przy %s Mbit/s - sprawdź kabel i ustawienia urządzenia',
 		qdisc_drops: '%s: własna kolejka routera (%s) odrzuciła %d pakietów',
 		cable_test: '%s: test kabla - %s',
+		stream_jitter: '%s: nierówne dostarczanie IPTV - pakiety do %s ms opóźnione i w zbitkach, bez strat (MDI)',
+		tr290: '%s: błąd struktury strumienia IPTV (TR 101 290 priorytet %s) - brak PAT %dx, brak PMT %dx, przerwa PCR %dx',
 		autoneg_off: '%s: autonegocjacja wyłączona (%s Mbit/s, %s duplex)',
 		speed_low: '%s: łącze %s Mbit/s, oczekiwane %s Mbit/s - uszkodzona para w kablu lub wtyk',
 		duplex_mismatch: '%s: %d kolizji na łączu full duplex - druga strona działa w half duplex (niedopasowanie duplexu)',
@@ -191,6 +195,8 @@ function event_text(e, lang) {
 	case 'port_pause': return sprintf(f, d.dev, d.rx ?? 0, d.tx ?? 0);
 	case 'port_full': return sprintf(f, d.dev, d.pct ?? '?', d.speed ?? '?');
 	case 'duplex_half': return sprintf(f, d.dev, d.speed ?? '?');
+	case 'stream_jitter': return sprintf(f, d.ch ?? d.grp ?? '?', d.df ?? '?');
+	case 'tr290': return sprintf(f, d.ch ?? d.grp ?? '?', d.prio ?? '?', d.pat ?? 0, d.pmt ?? 0, d.pcr_gap ?? 0);
 	case 'cable_test': return sprintf(f, d.dev, join(', ', map(d.pairs ?? [], (x) => `${x.pair}: ${x.code}${x.len != null ? ` (${x.len} m)` : ''}`)) || d.err || '?');
 	case 'qdisc_drops': return sprintf(f, d.dev ?? e.src, d.kind ?? '?', d.n ?? 0);
 	case 'autoneg_off': return sprintf(f, d.dev, d.speed ?? '?', d.duplex ?? '?');

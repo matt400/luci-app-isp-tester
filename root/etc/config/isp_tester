@@ -130,6 +130,10 @@ config iptv 'iptv'
 	option q_fail '30'
 	# also warn when the stream pauses this long (ms), 0 = off
 	option q_gap '500'
+	# Delay Factor of the stream (MDI, RFC 4445, ms): this much in at least
+	# two seconds of an interval, with no packet lost, is delivery jitter;
+	# 0 = not judged (needs the picture quality on)
+	option df_warn '100'
 	# channel names: read from the streams themselves (DVB SDT table) by the
 	# same helper (isp-tester-tsmon). Names can also be set by hand in
 	# 'channel' sections, which win over the stream.

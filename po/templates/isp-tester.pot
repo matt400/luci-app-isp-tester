@@ -3748,3 +3748,27 @@ msgstr ""
 
 msgid "the router asked the ISP's device to pause (its port's buffer was full) at that moment – the router, not the ISP"
 msgstr ""
+
+msgid "Delivery jitter from (ms)"
+msgstr ""
+
+msgid "Delay Factor (MDI, RFC 4445): how late and bunched the IPTV packets arrive against the stream's own rate. This many milliseconds in at least two seconds of an interval, with no packet lost, is logged as delivery jitter. 0 = not judged."
+msgstr ""
+
+msgid "%s: delivery jitter – the IPTV packets came up to %d ms late and bunched (in %d of %d seconds), none was lost (Delay Factor, MDI)"
+msgstr ""
+
+msgid "the network between the operator's source and the router delivers unevenly; the decoder's buffer may not cover it"
+msgstr ""
+
+msgid "%s: stream structure error (TR 101 290, priority %d): PAT missing %d×, PMT missing %d×, PCR more than 100 ms apart %d×"
+msgstr ""
+
+msgid "made where the stream is made – the operator's side"
+msgstr ""
+
+msgid "High delivery jitter without lost packets (%d×, %d of them near a freeze): the IPTV packets reached the router late and bunched – the operator's network delivers unevenly (Delay Factor, MDI)."
+msgstr ""
+
+msgid "Errors in the structure of the IPTV stream itself (%d×: PAT/PMT missing or PCR gaps, TR 101 290) – made where the stream is made, the operator's side."
+msgstr ""

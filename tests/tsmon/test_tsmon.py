@@ -511,6 +511,21 @@ class TestJournal(unittest.TestCase):
 		self.assertEqual(j['joins'][0]['grp'], GRP)
 		self.assertAlmostEqual(j['joins'][0]['ms'], 5000, delta=5)
 
+	def test_join_time_to_the_first_pmt(self):
+		# asked for at 999, data at 1000.5, its first PMT at 1000.9: the picture can start then
+		fr = [(999.0, igmp_report_v2())]
+		st = Stream()
+		for i in range(30):
+			t = 1000.5 + i * 0.02
+			d = st.datagram()[:5 * 188]
+			if i == 20:
+				d = psi_ts(0, pat(), 0) + psi_ts(0x1000, pmt([(0x1b, 0x100, b'')]), 0) + d
+			fr.append((t, stream_frame(d)))
+		j = run(fr, '-Q')
+		self.assertEqual(len(j['joins']), 1)
+		self.assertAlmostEqual(j['joins'][0]['ms'], 1500, delta=5)
+		self.assertAlmostEqual(j['joins'][0]['pmt_ms'], 1900, delta=5)
+
 	def test_refresh_of_a_flowing_channel_is_no_join(self):
 		fr = self.stream(10)
 		fr.append((1005.0, igmp_report_v2()))
@@ -563,6 +578,95 @@ class TestVlanScan(unittest.TestCase):
 		j = run(fr, '-S', '0')
 		self.assertEqual([(x['vid'], x.get('inner')) for x in j['vlans']], [(5, None), (50, 40)])
 		self.assertEqual(j['vlans'][1]['arp'], 1)
+
+
+def pcr_ts(pid, cc, pcr, payload=True):
+	"""a TS packet with an adaptation field carrying a PCR (27 MHz)"""
+	base, ext = pcr // 300, pcr % 300
+	af = bytes([7, 0x10]) + struct.pack('!I', base >> 1) + bytes([((base & 1) << 7) | 0x7e | (ext >> 8), ext & 0xff])
+	afc = 0x30 if payload else 0x20
+	return bytes([0x47, pid >> 8, pid & 0xff, afc | (cc & 15)]) + af + b'\xaa' * (184 - len(af))
+
+
+class TestQuality(unittest.TestCase):
+	"""MDI (RFC 4445) and the TR 101 290 checks"""
+
+	def mdi_stream(self, secs, jitter_at=None):
+		"""50 datagrams a second, evenly; at jitter_at a 300 ms hold then a burst"""
+		s, fr, t = Stream(), [], 1000.0
+		for i in range(secs * 50):
+			at = 1000.0 + i * 0.02
+			if jitter_at is not None and jitter_at <= at < jitter_at + 0.3:
+				at = jitter_at + 0.3
+			fr.append((at, stream_frame(s.datagram())))
+		return fr
+
+	def test_mdi_even_stream(self):
+		g = one_group(run(self.mdi_stream(6)))
+		self.assertTrue(g['df'], g)
+		self.assertLessEqual(max(g['df']), 25, g['df'])
+		self.assertEqual(max(g['mlr']), 0)
+
+	def test_mdi_delivery_jitter(self):
+		g = one_group(run(self.mdi_stream(6, jitter_at=1003.2)))
+		self.assertGreaterEqual(max(g['df']), 250, g['df'])
+		self.assertEqual(max(g['mlr']), 0, 'no loss: jitter only')
+
+	def test_mdi_loss_rate(self):
+		s, fr = Stream(), []
+		for i in range(300):
+			fr.append((1000.0 + i * 0.02, stream_frame(s.datagram(skip_ts=2 if i % 50 == 25 else 0))))
+		g = one_group(run(fr))
+		self.assertGreaterEqual(max(g['mlr']), 2, g['mlr'])
+
+	def test_mdi_new_stream_not_judged(self):
+		g = one_group(run(self.mdi_stream(2)))
+		self.assertLessEqual(len(g['df']), 1, 'the first windows of a new stream are skipped')
+
+	def psi_pcr_stream(self, secs, pat_from=None, pat_to=None, pcr_every=0.04, pcr_jump=None):
+		"""a channel: PAT + PMT (PCR on PID 0x100) every 0.1 s, PCR every pcr_every s"""
+		fr, cc, cc0, cc1, n = [], 0, 0, 0, 0
+		next_pcr = 1000.0
+		for i in range(int(secs / 0.02)):
+			t = 1000.0 + i * 0.02
+			d = b''
+			if i % 5 == 0:
+				if not (pat_from is not None and pat_from <= t < pat_to):
+					d += psi_ts(0, pat(), cc0)
+					cc0 += 1
+				d += psi_ts(0x1000, pmt([(0x1b, 0x100, b'')]), cc1)
+				cc1 += 1
+			if t >= next_pcr - 1e-9:
+				pcr = int(round((t - 1000.0) * 27000000))
+				if pcr_jump and t >= pcr_jump:
+					pcr += 27000000 // 5
+				d += pcr_ts(0x100, cc, pcr)
+				cc += 1
+				next_pcr += pcr_every
+			while len(d) < 7 * 188:
+				d += ts_packet(0x100, cc)
+				cc += 1
+			fr.append((t, stream_frame(d)))
+		return fr
+
+	def test_tr290_clean(self):
+		tr = one_group(run(self.psi_pcr_stream(4)))['tr']
+		self.assertEqual((tr['pat'], tr['pmt'], tr['pcr_gap']), (0, 0, 0), tr)
+		self.assertGreater(tr['pcr_n'], 50)
+
+	def test_tr290_pat_missing(self):
+		tr = one_group(run(self.psi_pcr_stream(4, pat_from=1001.0, pat_to=1002.0)))['tr']
+		self.assertEqual((tr['pat'], tr['pmt']), (1, 0), tr)
+
+	def test_tr290_pcr_gap(self):
+		tr = one_group(run(self.psi_pcr_stream(4, pcr_every=0.2)))['tr']
+		self.assertGreater(tr['pcr_gap'], 5, tr)
+
+	def test_tr290_whole_stream_pause_is_no_pat_error(self):
+		fr = self.psi_pcr_stream(2) + [(t + 1.0, f) for t, f in self.psi_pcr_stream(2)[0:0]]
+		fr2 = [(t + 2.8, f) for t, f in self.psi_pcr_stream(2)]
+		tr = one_group(run(fr + fr2))['tr']
+		self.assertEqual((tr['pat'], tr['pmt']), (0, 0), tr)
 
 
 def nla(t, payload):

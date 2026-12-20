@@ -638,6 +638,10 @@ function eventText0(e) {
 		(d.up ? ' · ' + _('port towards the ISP') : '');
 	case 'port_full':       return _('%s: link full – %s%% of %s%s').format(d.dev, d.pct, fmtSpeed(d.speed), d.peak ? ' ' + _('in its busiest second') : '') +
 		(d.mc != null ? ' · ' + _('multicast %s%% of what it sent').format(d.mc) : '') + (d.up ? ' · ' + _('port towards the ISP') : '');
+	case 'stream_jitter':   return _('%s: delivery jitter – the IPTV packets came up to %d ms late and bunched (in %d of %d seconds), none was lost (Delay Factor, MDI)').format(d.ch || d.grp || '?', d.df, d.secs, d.of) +
+		' · ' + _('the network between the operator\'s source and the router delivers unevenly; the decoder\'s buffer may not cover it');
+	case 'tr290':           return _('%s: stream structure error (TR 101 290, priority %d): PAT missing %d×, PMT missing %d×, PCR more than 100 ms apart %d×').format(d.ch || d.grp || '?', d.prio, d.pat || 0, d.pmt || 0, d.pcr_gap || 0) +
+		' · ' + _('made where the stream is made – the operator\'s side');
 	case 'qdisc_drops':     return _('%s: the router\'s own queue (%s) dropped %d packets – a shaper (SQM) does this on purpose under load; together with ping loss it is the router or the home line, not the ISP').format(d.dev || e.src, d.kind || '?', d.n || 0) +
 		(d.backlog ? ' · ' + _('up to %d packets waiting').format(d.backlog) : '');
 	case 'duplex_half':     return _('%s: the link runs in HALF duplex at %s – slow and losing frames under load; check the cable and the settings of the device on it').format(d.dev, fmtSpeed(d.speed)) +
