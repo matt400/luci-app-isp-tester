@@ -128,7 +128,9 @@ function default_config() {
 		/* port quality (portq.uc): interval = s between two reads of the
 		 * switch / network chip counters of a port (ethtool -S, one call per
 		 * port), 0 = every sampling interval */
-		portq: { interval: 0 },
+		/* pause_warn = pause frames per interval that make a warning (0 = the
+		 * pause event is information only) */
+		portq: { interval: 0, pause_warn: 0 },
 		err_cooldown: 60,
 		drop_warn: 50
 	};
@@ -163,6 +165,7 @@ function load_config() {
 		let pqs = cur.get_all('isp_tester', 'portq') || {};
 
 		c.portq.interval = num(pqs.interval, c.portq.interval);
+		c.portq.pause_warn = num(pqs.pause_warn, c.portq.pause_warn);
 
 		c.tvport.ports = aslist(tp.ports);
 
@@ -409,6 +412,8 @@ function load_config() {
 	c.portq.interval = int(c.portq.interval);
 	if (!(c.portq.interval > 0)) c.portq.interval = 0;
 	else c.portq.interval = min(300, max(c.interval, c.portq.interval));
+	c.portq.pause_warn = int(c.portq.pause_warn);
+	if (!(c.portq.pause_warn > 0)) c.portq.pause_warn = 0;
 
 	c.peer.port = int(c.peer.port);
 	if (c.peer.port < 1 || c.peer.port > 65535) c.peer.port = 51477;

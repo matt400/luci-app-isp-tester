@@ -265,3 +265,30 @@ test('the second router\'s freeze judged by the main one is counted once', () =>
 	const r = diagnose.analyze(e, T0, T0 + H, { iptv_on: true });
 	assert.equal(r.findings.find((x) => x.code === 'stall_isp_proof').args.total, 1);
 });
+
+test('a freeze with pause frames on the decoder port is the home side', () => {
+	const e = [
+		ev(100, 'iptv', 'port_pause', { lvl: 'info', src: 'lan2', d: { dev: 'lan2', rx: 40, tx: 0 } }),
+		ev(110, 'iptv', 'stream_stall', { lvl: 'err', d: { up: 'gone' } })
+	];
+	const r = diagnose.analyze(e, T0, T0 + H, {});
+	assert.ok(codes(r).includes('stall_with_pause'), codes(r).join());
+	assert.ok(!codes(r).some((c) => /^stall_upstream/.test(c)), codes(r).join());
+	assert.equal(r.findings.find((f) => f.code === 'stall_with_pause').side, 'home');
+});
+
+test('pause frames on the port towards the ISP are not the home network', () => {
+	const e = [
+		ev(100, 'iptv', 'port_pause', { lvl: 'info', src: 'wan', d: { dev: 'wan', rx: 40, tx: 0, up: 1 } }),
+		ev(110, 'iptv', 'stream_stall', { lvl: 'err', d: { up: 'gone' } })
+	];
+	const r = diagnose.analyze(e, T0, T0 + H, {});
+	assert.ok(!codes(r).includes('stall_with_pause'), codes(r).join());
+});
+
+test('pause frames alone (no freeze) are context, no weight', () => {
+	const e = [ ev(100, 'ports', 'port_pause', { lvl: 'info', src: 'lan3', d: { dev: 'lan3', rx: 5, tx: 0 } }) ];
+	const r = diagnose.analyze(e, T0, T0 + H, {});
+	const f = r.findings.find((x) => x.code === 'port_pause');
+	assert.ok(f && f.side === 'info', codes(r).join());
+});

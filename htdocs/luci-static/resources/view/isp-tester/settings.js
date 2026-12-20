@@ -412,7 +412,7 @@ var RESET = {
 		  keep: [ 'enabled', 'vlan', 'upstream', 'device', 'direction', 'bridge', 'igmp_device', 'quality' ] }
 	],
 	ports: [
-		{ sid: 'portq', set: { interval: '0' }, keep: [] }
+		{ sid: 'portq', set: { interval: '0', pause_warn: '0' }, keep: [] }
 	],
 	notify: [
 		{ sid: 'notify', set: { min_level: 'err', cooldown: '300', lang: 'auto' },
@@ -1052,6 +1052,13 @@ return view.extend({
 		o.placeholder = '0';
 		o.optional = true;
 		need(o, DEPS && DEPS.ethtool !== false, [ 'ethtool' ], _('ethtool is not installed – the switch ports\' errors, pause frames and the bitrate of hardware-forwarded traffic cannot be read:'));
+		adv(o);
+
+		o = s.option(form.Value, 'pause_warn', _('Pause frames for a warning'),
+			_('Pause frames (flow control) of a port are logged as information, and the analysis looks for them at the moment of an IPTV freeze. This many in one interval make a warning. 0 = never a warning.'));
+		o.datatype = 'uinteger';
+		o.placeholder = '0';
+		o.optional = true;
 		adv(o);
 
 		/* ---- notifications */

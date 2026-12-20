@@ -3532,3 +3532,36 @@ msgstr "Sekundy między dwoma odczytami liczników układu dla portu (jedno wywo
 
 msgid "ethtool is not installed – the switch ports' errors, pause frames and the bitrate of hardware-forwarded traffic cannot be read:"
 msgstr "ethtool nie jest zainstalowany – błędów, ramek pause portów przełącznika ani przepływności ruchu przełączanego sprzętowo nie da się odczytać:"
+
+msgid "%s: %d dropped packets, %d of them for lack of room in the switch"
+msgstr "%s: %d odrzuconych pakietów, w tym %d z braku miejsca w przełączniku"
+
+msgid "port towards the ISP"
+msgstr "port w stronę operatora"
+
+msgid "%s: pause frames – %d received, %d sent"
+msgstr "%s: ramki pause – %d odebrane, %d wysłane"
+
+msgid "the device on this port asked the router to stop sending for a moment (it cannot keep up)"
+msgstr "urządzenie na tym porcie poprosiło router o chwilowe wstrzymanie wysyłania (nie nadąża)"
+
+msgid "the switch asked the device on this port to wait (the switch's buffer was full)"
+msgstr "przełącznik poprosił urządzenie na tym porcie o chwilę czekania (bufor przełącznika był pełny)"
+
+msgid "Pause frames received and sent since boot (flow control); – = the port has no such counter"
+msgstr "Ramki pause odebrane i wysłane od startu (sterowanie przepływem); – = port nie ma takiego licznika"
+
+msgid "Pause"
+msgstr "Pause"
+
+msgid "%d of %d IPTV freezes came with pause frames or drops for lack of room in the switch on a home port (%s) – that port, its cable or the home network (a device that cannot keep up, or a port flooded with traffic), not the ISP."
+msgstr "%d z %d zacięć IPTV wystąpiło razem z ramkami pause lub odrzuceniami z braku miejsca w przełączniku na porcie domowym (%s) – ten port, jego kabel albo sieć domowa (urządzenie, które nie nadąża, lub port zalany ruchem), nie operator."
+
+msgid "Pause frames on %s (%d×, not at a freeze) – a device there could not keep up for a moment."
+msgstr "Ramki pause na %s (%d×, nie w chwili zacięcia) – urządzenie tam przez chwilę nie nadążało."
+
+msgid "Pause frames for a warning"
+msgstr "Ramki pause dla ostrzeżenia"
+
+msgid "Pause frames (flow control) of a port are logged as information, and the analysis looks for them at the moment of an IPTV freeze. This many in one interval make a warning. 0 = never a warning."
+msgstr "Ramki pause (sterowanie przepływem) portu są zapisywane jako informacja, a analiza szuka ich w chwili zacięcia IPTV. Tyle w jednym interwale daje ostrzeżenie. 0 = nigdy ostrzeżenie."

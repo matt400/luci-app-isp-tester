@@ -224,6 +224,10 @@ return baseclass.extend({
 		var wanErr      = by(function(e) { return e.area === 'wan' && e.type === 'errors'; });
 		var iptvDevErr  = by(function(e) { return e.area === 'iptv' && (e.type === 'errors' || e.type === 'drops' || (e.type === 'link_down' && e.lvl !== 'info')); });
 		var anyPort     = portLink.concat(portSpeed, portErr);
+		/* flow control and drops in the switch on a home port (not the one
+		 * towards the ISP, d.up): that port, its cable or the home network */
+		var homePause   = byAll(function(e) { return e.type === 'port_pause' && !(e.d && e.d.up); });
+		var homeRoom    = byAll(function(e) { return e.type === 'drops' && e.d && e.d.room > 0 && !e.d.up; });
 
 		var allStalls   = by(function(e) { return e.type === 'stream_stall'; });
 		var dips        = by(function(e) { return e.type === 'stream_dip'; });
@@ -426,7 +430,7 @@ return baseclass.extend({
 			if (e.type === 'target_degraded' && e.d && !(e.d.loss > 0)) return false;
 			return !(oneHost != null && e.src === oneHost && farOnly.indexOf(e) >= 0);
 		});
-		var withWan = [], withPort = [], withDev = [], withProxy = [], withNoQuery = [], withQSwitch = [], withNoQuerier = [], withNoReport = [], withIspProof = [], lonely = [];
+		var withWan = [], withPort = [], withPause = [], withDev = [], withProxy = [], withNoQuery = [], withQSwitch = [], withNoQuerier = [], withNoReport = [], withIspProof = [], lonely = [];
 		/* the ISP had no report for the channel for longer than it keeps one
 		 * (d.rep_ago, d.limit: stream_stall), or a query about it went
 		 * unanswered shortly before: the answer did not get from here to the ISP */
@@ -448,6 +452,7 @@ return baseclass.extend({
 		stalls.forEach(function(s) {
 			if (near(proxyBad, s.ts, 60)) withProxy.push(s);
 			else if (near(wanHard, s.ts)) withWan.push(s);
+			else if (near(homePause.concat(homeRoom), s.ts)) withPause.push(s);
 			else if (near(anyPort, s.ts) || (s.d && (s.d.who === 'link' || s.d.mw === 'link'))) withPort.push(s);
 			else if (near(iptvDevErr, s.ts)) withDev.push(s);
 			/* the ISP lets the membership expire about when the router takes over: just before or after it */
@@ -486,6 +491,10 @@ return baseclass.extend({
 		add('home', 2, 'stall_with_port', withPort, { total: stalls.length,
 			devs: uniq(anyPort.filter(function(p) { return near(withPort, p.ts); }), 'src').join(', ') });
 		add('edge', 1.5, 'stall_with_dev', withDev, { total: stalls.length });
+		add('home', 2, 'stall_with_pause', withPause, { total: stalls.length,
+			devs: uniq(homePause.concat(homeRoom).filter(function(p) { return near(withPause, p.ts); }), 'src').join(', ') });
+		/* pause frames at other times: context */
+		add('info', 0, 'port_pause', homePause.filter(function(p) { return !near(withPause, p.ts); }), { devs: uniq(homePause, 'src').join(', ') });
 		/* the memberships expired because the operator's queries stopped: not the router's timers */
 		add('isp', 3, 'stall_no_query', withNoQuery, { total: stalls.length });
 		add('info', 0, 'igmp_noquery', by(function(e) { return e.type === 'igmp_noquery' && !qRouter(e); }).filter(function(e) { return withNoQuery.length === 0; }));
@@ -709,6 +718,8 @@ return baseclass.extend({
 
 		case 'stall_with_wan':  return _('%d of %d IPTV freezes happened together with Internet problems – shared cause on the ISP line.').format(f.n, a.total);
 		case 'stall_with_port': return _('%d of %d IPTV freezes coincided with port problems (%s) – cable or switch at home.').format(f.n, a.total, a.devs);
+		case 'stall_with_pause': return _('%d of %d IPTV freezes came with pause frames or drops for lack of room in the switch on a home port (%s) – that port, its cable or the home network (a device that cannot keep up, or a port flooded with traffic), not the ISP.').format(f.n, a.total, a.devs);
+		case 'port_pause':      return _('Pause frames on %s (%d×, not at a freeze) – a device there could not keep up for a moment.').format(a.devs, f.n);
 		case 'stall_with_dev':  return _('%d of %d IPTV freezes came with errors on the IPTV device – cable/port on the IPTV path.').format(f.n, a.total);
 		case 'stall_periodic':  return a.timer
 			? _('IPTV freezes repeat every ~%d s – the same as the bridge\'s IGMP %s interval (%d s): the membership times out. Enable the IGMP querier on the bridge or fix the proxy.').format(a.period, a.timer === 'membership' ? _('membership') : _('query'), a.timer_s)

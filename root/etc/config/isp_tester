@@ -253,3 +253,6 @@ config portq 'portq'
 	# 0 = every sampling interval. ethtool-full adds the kernel's standard
 	# statistics where the driver's own names lack a counter
 	option interval '0'
+	# pause frames (flow control) of a port are logged as information; this
+	# many in one interval make it a warning (0 = never)
+	option pause_warn '0'

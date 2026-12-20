@@ -558,7 +558,11 @@ function eventText0(e) {
 	case 'speed_change':    return _('%s: link speed changed %s → %s').format(d.dev, fmtSpeed(d.from), fmtSpeed(d.to));
 	case 'errors':          return _('%s: %d port errors, of them CRC/frame: %d').format(d.dev, d.err, d.crc) +
 		(d.crc > 0 ? ' · ' + _('cable or connector') : '');
-	case 'drops':           return _('%s: %d dropped packets').format(d.dev, d.n);
+	case 'drops':           return (d.room ? _('%s: %d dropped packets, %d of them for lack of room in the switch').format(d.dev, d.n, d.room) : _('%s: %d dropped packets').format(d.dev, d.n)) +
+		(d.up ? ' · ' + _('port towards the ISP') : '');
+	case 'port_pause':      return _('%s: pause frames – %d received, %d sent').format(d.dev, d.rx || 0, d.tx || 0) + ' · ' +
+		(d.rx ? _('the device on this port asked the router to stop sending for a moment (it cannot keep up)') : _('the switch asked the device on this port to wait (the switch\'s buffer was full)')) +
+		(d.up ? ' · ' + _('port towards the ISP') : '');
 	/* one ping per collectd reading (as luci-app-statistics ships it: ping every
 	 * 30 s): one lost ping is 100 % of that reading - no outage of 30 s */
 	case 'target_degraded': return d.one
@@ -2126,6 +2130,7 @@ return view.extend({
 				E('td', { 'class': 'n' }, x.up ? fmtDur(rnow() - x.since) : '–'),
 				numCell(e, true),
 				numCell(d, false),
+				numCell(sum2(tot.pause_rx, tot.pause_tx), false),
 				numCell(tot.carrier_changes, false)
 			]);
 		});
@@ -2149,6 +2154,7 @@ return view.extend({
 				E('tr', {}, [ E('th', {}, _('Port')), E('th', {}, _('Link')), E('th', { 'class': 'n' }, _('Up for')),
 					E('th', { 'class': 'n', 'title': _('Total errors since boot') }, _('Err')),
 					E('th', { 'class': 'n', 'title': _('Total dropped packets since boot') }, _('Drop')),
+					E('th', { 'class': 'n', 'title': _('Pause frames received and sent since boot (flow control); – = the port has no such counter') }, _('Pause')),
 					E('th', { 'class': 'n', 'title': _('Link state changes since boot') }, _('Flaps')) ])
 			].concat(rows)),
 			E('div', { 'class': 'ispt-muted', 'style': 'font-size:.8em;margin-top:.4em' }, _('Counters since the router started.'))

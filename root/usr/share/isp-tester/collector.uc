@@ -634,6 +634,8 @@ function sample_device(m, dt) {
 
 	let p = ds.prev;
 	let d = { err: 0, drop: 0, crc: 0, rx_bps: 0, tx_bps: 0 };
+	/* the port towards the ISP (the IPTV VLAN's uplink, the WAN device) */
+	let up = m.dev == vl.upstream || m.area == 'wan';
 
 	if (p && dt > 0) {
 		let delta = (k) => { let v = cur[k] - p[k]; return v < 0 ? 0 : v; };   /* counter reset */
@@ -653,6 +655,14 @@ function sample_device(m, dt) {
 			/* no room in the switch / FIFO overflow; a VLAN or ingress rule
 			 * dropping frames (RxIngressDrop, RxArlDrop, RxFiltering) is no fault */
 			d.drop = zs([ 'dropb_tx', 'dropb_rx' ]);
+			d.drop_room = z('dropb_tx');
+			d.drop_buf = z('dropb_rx');
+		}
+		/* pause from the chip (any port the driver table knows) */
+		if (q && !q.unknown) {
+			let z = (k) => same ? ((q.c[k] != null) ? 0 : null) : qd ? qd[k] : null;
+			d.pause_rx = z('pause_rx');
+			d.pause_tx = z('pause_tx');
 		}
 
 		/* link state transitions. While the router starts (netifd and the
@@ -699,13 +709,37 @@ function sample_device(m, dt) {
 		}
 
 		if (d.drop >= cfg.drop_warn) {
-			ds.drop_acc ??= { n: 0, from: t };
+			ds.drop_acc ??= { n: 0, from: t, room: null, buf: null };
 			ds.drop_acc.n += d.drop;
+			/* where the chip dropped them: no room in the switch (egress, e.g.
+			 * TxDrop) or on receive (buffer / FIFO overflow) */
+			if (chip && d.drop_room != null) ds.drop_acc.room = (ds.drop_acc.room ?? 0) + d.drop_room;
+			if (chip && d.drop_buf != null) ds.drop_acc.buf = (ds.drop_acc.buf ?? 0) + d.drop_buf;
 		}
 		if (ds.drop_acc && due(t, ds.last_drop_ev, cfg.err_cooldown)) {
-			emit('warn', m.area, m.dev, 'drops', { dev: m.dev, n: ds.drop_acc.n, from: ds.drop_acc.from });
+			let a = ds.drop_acc;
+			emit('warn', m.area, m.dev, 'drops', { dev: m.dev, n: a.n, from: a.from,
+				...(a.room != null ? { room: a.room } : {}), ...(a.buf != null ? { buf: a.buf } : {}), ...(up ? { up: 1 } : {}) });
 			ds.drop_acc = null;
 			ds.last_drop_ev = t;
+		}
+
+		/* pause frames (flow control): the other side asked this port to wait
+		 * (rx) or the port asked it to (tx). Info unless above portq.pause_warn
+		 * per interval: a slow device may send them all day; the analysis
+		 * looks for them at the moment of a freeze */
+		if (d.pause_rx > 0 || d.pause_tx > 0) {
+			ds.pause_acc ??= { rx: 0, tx: 0, from: t, max: 0 };
+			ds.pause_acc.rx += d.pause_rx ?? 0;
+			ds.pause_acc.tx += d.pause_tx ?? 0;
+			ds.pause_acc.max = max(ds.pause_acc.max, (d.pause_rx ?? 0) + (d.pause_tx ?? 0));
+		}
+		if (ds.pause_acc && due(t, ds.last_pause_ev ?? 0, cfg.err_cooldown)) {
+			let a = ds.pause_acc, pw = cfg.portq.pause_warn;
+			emit((pw > 0 && a.max >= pw && !boot) ? 'warn' : 'info', m.area, m.dev, 'port_pause',
+				{ dev: m.dev, rx: a.rx, tx: a.tx, from: a.from, ...(up ? { up: 1 } : {}) });
+			ds.pause_acc = null;
+			ds.last_pause_ev = t;
 		}
 	}
 	else if (ds.link == null && !cur.up && m.expect_up) {
@@ -742,6 +776,7 @@ function sample_device(m, dt) {
 		rx_dropped: cur.rx_dropped, tx_dropped: cur.tx_dropped,
 		rx_crc_errors: cur.rx_crc_errors, carrier_changes: cur.carrier_changes
 	};
+	if (q && !q.unknown) { out.totals.pause_rx = q.c.pause_rx; out.totals.pause_tx = q.c.pause_tx; }
 	/* where the counters come from, and what the port cannot show */
 	if (q && (q.src != 'sysfs' || !q.sysfs || q.unknown || q.need))
 		out.counters = { src: q.src, drv: q.id, sysfs: q.sysfs, std: q.std || null, need: q.need, unknown: q.unknown || null,
