@@ -476,6 +476,54 @@ class TestAnswers(unittest.TestCase):
 		self.assertEqual(a['miss_age'], -1.0)
 
 
+class TestJournal(unittest.TestCase):
+	"""the IGMP journal and the join times (-Q / -M): the order of the
+	messages around a freeze tells whose it was"""
+
+	OTHER = '239.1.1.2'
+
+	def stream(self, secs, t0=1000.0, grp=GRP):
+		s = Stream()
+		return [(t0 + i * 0.1, stream_frame(s.datagram(), grp)) for i in range(int(secs * 10))]
+
+	def gsq(self, grp=GRP):
+		return eth(mcast_mac(grp), ISP_MAC, ipv4(ISP_IP, grp, 2, igmp(0x11, 10, grp), opts=RA))
+
+	def test_order_of_messages(self):
+		fr = self.stream(30)
+		fr += [(1002.0, igmp_query_v2()), (1003.0, igmp_report_v2()), (1020.0, self.gsq()),
+			(1025.0, igmp_leave_v2())]
+		fr.sort(key=lambda x: x[0])
+		j = run(fr, '-Q', '-M')
+		ks = [(e['k'], e['grp']) for e in j['jrn']]
+		self.assertEqual(ks, [('G', ''), ('R', GRP), ('Q', GRP), ('L', GRP)])
+		w = [e['w'] for e in j['jrn']]
+		self.assertAlmostEqual(w[3] - w[0], 23.0, delta=0.01)
+		self.assertEqual(j['jrn_seq'], 4)
+
+	def test_join_answered_late(self):
+		# asked for at 999, the first datagram at 1004: 5 s
+		fr = [(999.0, igmp_report_v2())] + self.stream(5, t0=1004.0)
+		j = run(fr, '-Q')
+		self.assertEqual(len(j['joins']), 1)
+		self.assertEqual(j['joins'][0]['grp'], GRP)
+		self.assertAlmostEqual(j['joins'][0]['ms'], 5000, delta=5)
+
+	def test_refresh_of_a_flowing_channel_is_no_join(self):
+		fr = self.stream(10)
+		fr.append((1005.0, igmp_report_v2()))
+		fr.sort(key=lambda x: x[0])
+		self.assertEqual(run(fr, '-Q')['joins'], [])
+
+	def test_join_never_answered(self):
+		fr = [(999.0, igmp_report_v2(self.OTHER))] + self.stream(20)
+		j = run(fr, '-Q')
+		self.assertEqual([(x['grp'], x['ms']) for x in j['joins']], [(self.OTHER, -1)])
+
+	def test_no_journal_without_igmp(self):
+		self.assertNotIn('jrn', run(self.stream(2)))
+
+
 class TestVlanScan(unittest.TestCase):
 	"""-S: the VLANs seen in a capture and what each one carries (example VIDs)"""
 
