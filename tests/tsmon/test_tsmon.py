@@ -662,6 +662,80 @@ class TestQuality(unittest.TestCase):
 		tr = one_group(run(self.psi_pcr_stream(4, pcr_every=0.2)))['tr']
 		self.assertGreater(tr['pcr_gap'], 5, tr)
 
+	def rate_stream(self, secs, cbr=True, nulls=True, pcr_off=None, seed=7, spread=60):
+		"""a channel, 7 TS packets per datagram.
+		cbr: 2700 packets/s (~4 Mbit/s), a PCR every 100 packets, PCR =
+		packet index x 10000 ticks exactly, a null packet (PID 0x1FFF) every
+		10th. Else ~10000 packets/s with the null packets cut out (as an IPTV
+		operator sends it): a PCR every 40 ms of stream time and 400 +-
+		spread packets between two (spread 2 = 0.5 %: within the old check's
+		"constant rate", yet each PCR ~100 us off the bytes).
+		pcr_off(k) = ticks added to the k-th PCR"""
+		import random
+		rnd = random.Random(seed)
+		pkts, cc, ccp, ccm, k = [], 0, 0, 0, 0
+		next_pcr, t_stream = 0, 0.0
+		rate = 2700 if cbr else 10000
+		total = int(secs * rate)
+		while len(pkts) < total:
+			i = len(pkts)
+			if i % 250 == 0:
+				pkts.append(psi_ts(0, pat(), ccp)); ccp += 1
+				pkts.append(psi_ts(0x1000, pmt([(0x1b, 0x100, b'')]), ccm)); ccm += 1
+				continue
+			if i >= next_pcr:
+				pcr = i * 10000 if cbr else int(t_stream * 27000000)
+				pcr += pcr_off(k) if pcr_off else 0
+				pkts.append(pcr_ts(0x100, cc, pcr)); cc += 1; k += 1
+				if cbr:
+					next_pcr = i + 100
+				else:
+					n = rnd.randint(400 - spread, 400 + spread)
+					next_pcr = i + n
+					t_stream += 0.04
+				continue
+			if cbr and nulls and i % 10 == 0:
+				pkts.append(ts_packet(0x1fff, 0))
+			else:
+				pkts.append(ts_packet(0x100, cc)); cc += 1
+		fr = []
+		for j in range(0, len(pkts) - 6, 7):
+			fr.append((1000.0 + j / rate, stream_frame(b''.join(pkts[j:j + 7]))))
+		return fr
+
+	def test_pcr_accuracy_cbr_clean(self):
+		tr = one_group(run(self.rate_stream(6)))['tr']
+		self.assertEqual(tr['pcr_mode'], 'cbr', tr)
+		self.assertEqual(tr['pcr_ac'], 0, tr)
+		self.assertEqual(tr['pcr_gap'], 0, tr)
+
+	def test_pcr_accuracy_cbr_shifted_pcr_found(self):
+		"""every 5th PCR 2 us (54 ticks) off: a real accuracy error"""
+		tr = one_group(run(self.rate_stream(6, pcr_off=lambda k: 54 if k % 5 == 4 else 0)))['tr']
+		self.assertEqual(tr['pcr_mode'], 'cbr', tr)
+		self.assertGreater(tr['pcr_ac'], 10, tr)
+
+	def test_pcr_accuracy_vbr_not_applicable(self):
+		"""a variable-rate stream without null packets (as IPTV operators
+		send it): ~25 PCRs/s were all 'inaccurate' before - not applicable"""
+		for spread in (2, 60):
+			tr = one_group(run(self.rate_stream(8, cbr=False, spread=spread)))['tr']
+			self.assertEqual(tr['pcr_mode'], 'vbr', (spread, tr))
+			self.assertEqual(tr['pcr_ac'], 0, (spread, tr))
+			self.assertGreater(tr['pcr_n'], 150, tr)
+
+	def test_pcr_accuracy_steady_without_nulls_not_judged(self):
+		"""a steady rate but no null packets: no constant-rate TS, not judged"""
+		tr = one_group(run(self.rate_stream(6, nulls=False, pcr_off=lambda k: 54 if k % 5 == 4 else 0)))['tr']
+		self.assertEqual(tr['pcr_mode'], 'vbr', tr)
+		self.assertEqual(tr['pcr_ac'], 0, tr)
+
+	def test_pcr_accuracy_short_stream_unknown(self):
+		"""under 2 s of stream time: not known yet, nothing counted"""
+		tr = one_group(run(self.rate_stream(1.2)))['tr']
+		self.assertIsNone(tr['pcr_mode'], tr)
+		self.assertEqual(tr['pcr_ac'], 0, tr)
+
 	def test_tr290_whole_stream_pause_is_no_pat_error(self):
 		fr = self.psi_pcr_stream(2) + [(t + 1.0, f) for t, f in self.psi_pcr_stream(2)[0:0]]
 		fr2 = [(t + 2.8, f) for t, f in self.psi_pcr_stream(2)]

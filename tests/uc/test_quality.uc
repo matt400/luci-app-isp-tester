@@ -33,6 +33,13 @@ eq('PAT missing: TR 101 290 priority 1', map(evs, (e) => [ e.type, e.d.prio, e.d
 evs = [];
 quality_more({ grp: '239.1.1.6', kbps: 8000, df: [], mlr: [] }, { pat: 0, pmt: 0, pcr_gap: 4 }, T);
 eq('PCR gaps: priority 2', map(evs, (e) => [ e.type, e.d.prio ]), [ [ 'tr290', 2 ] ]);
+evs = [];
+let ac = { pat: 0, pmt: 0, pcr_gap: 0, pcr_ac: 2886 };
+quality_more({ grp: '239.1.1.7', kbps: 8000, df: [], mlr: [], tr: { pcr_mode: 'vbr', pcr_ac: 2886 } }, ac, T);
+quality_more({ grp: '239.1.1.8', kbps: 8000, df: [], mlr: [], tr: { pcr_ac: 2886 } }, ac, T);
+eq('PCR accuracy of a variable-rate stream (or not known): not applicable, no event', evs, []);
+quality_more({ grp: '239.1.1.9', kbps: 8000, df: [], mlr: [], tr: { pcr_mode: 'cbr', pcr_ac: 5 } }, { pat: 0, pmt: 0, pcr_gap: 0, pcr_ac: 5 }, T);
+eq('PCR accuracy of a constant-rate stream: priority 2', map(evs, (e) => [ e.type, e.d.prio, e.d.pcr_ac ]), [ [ 'tr290', 2, 5 ] ]);
 
 /* channel changes */
 eq('median, p95', [ pct([ 100, 300, 200, 900, 400 ], 0.5), pct([ 100, 300, 200, 900, 400 ], 0.95) ], [ 300, 900 ]);

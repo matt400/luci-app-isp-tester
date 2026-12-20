@@ -62,7 +62,7 @@ Timeline:
 | Cable *(on request)* | `ethtool --cable-test` (`ethtool-full`) | open / shorted pair and the distance to the fault |
 | Router's queues | `tc -s qdisc` of the WAN device (and its SQM `ifb`) | packets the router's own queue dropped |
 | Line load at a loss | WAN counters read every second | loss on an idle line (ISP) vs. on a full one (own traffic) |
-| TV stream *(optional)* | `isp-tester-tsmon` | MDI (RFC 4445: delay factor, media loss rate), TR 101 290 (PAT / PMT missing, PCR gaps), channel change time (to the first packet and to the first PMT) |
+| TV stream *(optional)* | `isp-tester-tsmon` | MDI (RFC 4445: delay factor, media loss rate), TR 101 290 (PAT / PMT missing, PCR gaps, PCR accuracy – only on a constant-rate stream, "not applicable" on the usual variable-rate IPTV), channel change time (to the first packet and to the first PMT) |
 | Router | `/proc` | CPU/RAM overload, conntrack table full |
 | Path | `mtr` or `traceroute` on loss | hop where the loss starts |
 | Bufferbloat | ping vs. WAN load | ping rises only when the link is full |

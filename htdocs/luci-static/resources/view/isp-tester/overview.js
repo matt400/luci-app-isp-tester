@@ -470,15 +470,23 @@ function mdiText(g) {
 	return _('MDI %d:%d (delay factor ms : lost packets/s)').format(g.df, g.mlr || 0);
 }
 
-/* TR 101 290 counts of a stream since it began; '' when all are 0 */
+/* TR 101 290 counts of a stream since it began; '' when all are 0. The PCR
+ * accuracy counts only on a constant-rate stream (pcr_mode 'cbr'): on a
+ * variable-rate one (IPTV is mostly sent so) it does not apply - a count of
+ * an older helper without pcr_mode is not shown either */
 function trText(tr) {
 	if (!tr) return '';
 	var p = [];
 	if (tr.pat) p.push(_('PAT missing %d×').format(tr.pat));
 	if (tr.pmt) p.push(_('PMT missing %d×').format(tr.pmt));
 	if (tr.pcr_gap) p.push(_('PCR gap %d×').format(tr.pcr_gap));
-	if (tr.pcr_ac) p.push(_('PCR inaccurate %d×').format(tr.pcr_ac));
+	if (tr.pcr_mode === 'cbr' && tr.pcr_ac) p.push(_('PCR inaccurate %d×').format(tr.pcr_ac));
 	return p.length ? 'TR 101 290: ' + p.join(', ') : '';
+}
+
+/* the PCR accuracy check of a stream: '' (judged, or not known yet), or why it is not judged */
+function pcrAcText(tr) {
+	return tr && tr.pcr_mode === 'vbr' ? _('PCR accuracy: not applicable (variable bitrate)') : '';
 }
 
 /* report: what the stream itself looked like (needs the picture quality) */
@@ -494,6 +502,12 @@ function reportTv(st, evs, count, x, row) {
 	rows += row(_('Stream structure errors (TR 101 290)'), _('%d×').format(tr.length) + (tr.length ? ' · ' + _('PAT missing %d×, PMT missing %d×, PCR gap %d×').format(
 		tr.reduce(function(a, e) { return a + (e.d.pat || 0); }, 0), tr.reduce(function(a, e) { return a + (e.d.pmt || 0); }, 0),
 		tr.reduce(function(a, e) { return a + (e.d.pcr_gap || 0); }, 0)) : ''));
+	/* the PCR accuracy: judged only on a constant-rate stream */
+	var gs = (q && q.last && q.last.groups || []).filter(function(g) { return g.tr && g.tr.pcr_mode; });
+	if (gs.length)
+		rows += row(_('PCR accuracy (TR 101 290)'), gs.map(function(g) {
+			return (g.ch || g.grp) + ': ' + (g.tr.pcr_mode === 'cbr' ? _('%d× inaccurate').format(g.tr.pcr_ac || 0) : _('not applicable (variable bitrate)'));
+		}).join(' · '));
 	if (t.zap && t.zap.n)
 		rows += row(_('Channel change time (median, 95th percentile)'), _('%s to the first packet, %s to the picture, %d changes').format(
 			msPair(t.zap.med, t.zap.p95), t.zap.pmt_n ? msPair(t.zap.pmt_med, t.zap.pmt_p95) : '–', t.zap.n));
@@ -707,6 +721,7 @@ function eventText0(e) {
 	case 'stream_jitter':   return _('%s: delivery jitter – the IPTV packets came up to %d ms late and bunched (in %d of %d seconds), none was lost (Delay Factor, MDI)').format(d.ch || d.grp || '?', d.df, d.secs, d.of) +
 		' · ' + _('the network between the operator\'s source and the router delivers unevenly; the decoder\'s buffer may not cover it');
 	case 'tr290':           return _('%s: stream structure error (TR 101 290, priority %d): PAT missing %d×, PMT missing %d×, PCR more than 100 ms apart %d×').format(d.ch || d.grp || '?', d.prio, d.pat || 0, d.pmt || 0, d.pcr_gap || 0) +
+		(d.pcr_ac ? ' · ' + _('PCR inaccurate %d× (constant-rate stream)').format(d.pcr_ac) : '') +
 		' · ' + _('made where the stream is made – the operator\'s side');
 	case 'qdisc_drops':     return _('%s: the router\'s own queue (%s) dropped %d packets – a shaper (SQM) does this on purpose under load; together with ping loss it is the router or the home line, not the ISP').format(d.dev || e.src, d.kind || '?', d.n || 0) +
 		(d.backlog ? ' · ' + _('up to %d packets waiting').format(d.backlog) : '');
@@ -2208,7 +2223,7 @@ return view.extend({
 							g.gap >= 100 ? _('longest pause %d ms').format(g.gap) : '',
 							g.total ? _('%d since the channel started').format(g.total) : '',
 							g.df != null ? mdiText(g) : '',
-							trText(g.tr) ]) ]);
+							trText(g.tr), pcrAcText(g.tr) ]) ]);
 				});
 
 			head.push(E('span', { 'class': 'k' }, _('Picture quality')), E('span', {}, qv));

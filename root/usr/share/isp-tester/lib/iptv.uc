@@ -3289,7 +3289,10 @@ function tsq_level(s) {
  *   tr290 - TR 101 290: PAT / PMT missing for more than 0.5 s while the
  *     stream flowed (priority 1: the decoder cannot start or keep the
  *     channel), PCR more than 100 ms apart (priority 2: the decoder's clock
- *     drifts). Both made where the stream is made: the operator's side.
+ *     drifts), PCR inaccurate (priority 2) - only on a constant-rate stream
+ *     (tsmon's pcr_mode 'cbr'): on a variable-rate one, as IPTV is mostly
+ *     sent, the check does not apply (TR 101 290 5.3.2.6) and is never an
+ *     event. Made where the stream is made: the operator's side.
  * At most one of each per channel every 10 min.
  */
 const QM_EVERY = 600;
@@ -3304,11 +3307,12 @@ function quality_more(g, d, t) {
 		C.emit('warn', 'iptv', 'quality', 'stream_jitter', { ch: f.ch, grp: f.grp, df: max(...dfs), secs: length(hi), of: length(dfs), kbps: g.kbps }, t);
 	}
 	let p1 = d.pat + d.pmt;
-	if ((p1 > 0 || d.pcr_gap > 0) && t - (last[`t${g.grp}`] ?? 0) >= QM_EVERY) {
+	let ac = (g.tr?.pcr_mode == 'cbr') ? (d.pcr_ac ?? 0) : 0;
+	if ((p1 > 0 || d.pcr_gap > 0 || ac > 0) && t - (last[`t${g.grp}`] ?? 0) >= QM_EVERY) {
 		last[`t${g.grp}`] = t;
 		let f = ch_fields(g.grp);
 		C.emit('warn', 'iptv', 'quality', 'tr290', { ch: f.ch, grp: f.grp, pat: d.pat, pmt: d.pmt, pcr_gap: d.pcr_gap,
-			prio: p1 > 0 ? 1 : 2 }, t);
+			...(ac ? { pcr_ac: ac } : {}), prio: p1 > 0 ? 1 : 2 }, t);
 	}
 }
 
@@ -3462,7 +3466,10 @@ function tsm_read() {
 			age: g.age, lvl: tsq_level(s),
 			/* MDI of the last seconds (DF ms : MLR packets/s), TR 101 290 counts since the stream began */
 			...(length(dfs) ? { df: max(...dfs), mlr: length(mlrs) ? max(...mlrs) : 0 } : {}),
-			...(g.tr ? { tr: { pat: g.tr.pat, pmt: g.tr.pmt, pcr_gap: g.tr.pcr_gap, pcr_ac: g.tr.pcr_ac, pcr_n: g.tr.pcr_n } } : {}) });
+			/* the accuracy only of a constant-rate stream (pcr_mode cbr); vbr =
+			 * not applicable, null = not known yet (or a helper from before) */
+			...(g.tr ? { tr: { pat: g.tr.pat, pmt: g.tr.pmt, pcr_gap: g.tr.pcr_gap, pcr_n: g.tr.pcr_n,
+				pcr_mode: g.tr.pcr_mode ?? null, pcr_ac: g.tr.pcr_mode == 'cbr' ? g.tr.pcr_ac : null } } : {}) });
 		if (length(dfs)) {
 			tsq.df_acc = max(tsq.df_acc ?? 0, max(...dfs));
 			tsq.mlr_acc = max(tsq.mlr_acc ?? 0, length(mlrs) ? max(...mlrs) : 0);

@@ -3862,3 +3862,18 @@ msgstr "Zgubione pakiety/s"
 
 msgid "IPTV delivery (MDI): delay factor and media loss rate – the worst second of each point"
 msgstr "Dostarczanie IPTV (MDI): delay factor i media loss rate – najgorsza sekunda każdego punktu"
+
+msgid "PCR inaccurate %d× (constant-rate stream)"
+msgstr "niedokładny PCR %d× (strumień o stałej przepływności)"
+
+msgid "PCR accuracy: not applicable (variable bitrate)"
+msgstr "dokładność PCR: nie dotyczy (zmienna przepływność)"
+
+msgid "PCR accuracy (TR 101 290)"
+msgstr "Dokładność PCR (TR 101 290)"
+
+msgid "%d× inaccurate"
+msgstr "niedokładny %d×"
+
+msgid "not applicable (variable bitrate)"
+msgstr "nie dotyczy (zmienna przepływność)"

@@ -62,7 +62,7 @@ Oś czasu:
 | Kabel *(na żądanie)* | `ethtool --cable-test` (`ethtool-full`) | przerwana / zwarta para i odległość do usterki |
 | Kolejki routera | `tc -s qdisc` urządzenia WAN (i jego `ifb` z SQM) | pakiety odrzucone przez własną kolejkę routera |
 | Obciążenie łącza przy stratach | liczniki WAN czytane co sekundę | strata przy pustym łączu (operator) vs. przy pełnym (własny ruch) |
-| Strumień TV *(opcja)* | `isp-tester-tsmon` | MDI (RFC 4445: delay factor, media loss rate), TR 101 290 (brak PAT / PMT, przerwy PCR), czas zmiany kanału (do pierwszego pakietu i do pierwszej PMT) |
+| Strumień TV *(opcja)* | `isp-tester-tsmon` | MDI (RFC 4445: delay factor, media loss rate), TR 101 290 (brak PAT / PMT, przerwy PCR, dokładność PCR – tylko na strumieniu o stałej przepływności, „nie dotyczy” na zwykłym IPTV o zmiennej), czas zmiany kanału (do pierwszego pakietu i do pierwszej PMT) |
 | Router | `/proc` | przeciążenie CPU/RAM, pełna tablica conntrack |
 | Trasa | `mtr` lub `traceroute` przy stratach | skok, od którego zaczynają się straty |
 | Bufferbloat | ping vs. obciążenie WAN | ping rośnie tylko przy pełnym łączu |

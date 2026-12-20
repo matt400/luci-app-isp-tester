@@ -3859,3 +3859,18 @@ msgstr ""
 
 msgid "IPTV delivery (MDI): delay factor and media loss rate – the worst second of each point"
 msgstr ""
+
+msgid "PCR inaccurate %d× (constant-rate stream)"
+msgstr ""
+
+msgid "PCR accuracy: not applicable (variable bitrate)"
+msgstr ""
+
+msgid "PCR accuracy (TR 101 290)"
+msgstr ""
+
+msgid "%d× inaccurate"
+msgstr ""
+
+msgid "not applicable (variable bitrate)"
+msgstr ""
