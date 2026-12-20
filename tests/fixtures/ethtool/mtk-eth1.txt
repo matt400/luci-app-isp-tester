@@ -1,0 +1,20 @@
+NIC statistics:
+     tx_bytes: 1203311990
+     tx_packets: 9921102
+     tx_skip: 0
+     tx_collisions: 0
+     rx_bytes: 412339980112
+     rx_packets: 301223344
+     rx_overflow: 0
+     rx_fcs_errors: 7
+     rx_short_errors: 0
+     rx_long_errors: 0
+     rx_checksum_errors: 0
+     rx_flow_control_packets: 0
+     rx_xdp_redirect: 0
+     rx_xdp_pass: 0
+     rx_xdp_drop: 0
+     rx_xdp_tx: 0
+     rx_xdp_tx_errors: 0
+     tx_xdp_xmit: 0
+     tx_xdp_xmit_errors: 0

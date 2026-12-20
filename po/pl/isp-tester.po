@@ -3469,3 +3469,51 @@ msgstr "błędy CRC lub zanik łącza na porcie do operatora w tej chwili – ka
 
 msgid "the port towards the ISP (%s) had errors or dropped its link – cable or plug"
 msgstr "port do operatora (%s) miał błędy lub zanik łącza – kabel lub wtyk"
+
+msgid "CRC errors"
+msgstr "błędy CRC"
+
+msgid "pause received"
+msgstr "odebrane ramki pause"
+
+msgid "pause sent"
+msgstr "wysłane ramki pause"
+
+msgid "drops in the switch"
+msgstr "odrzucenia w przełączniku"
+
+msgid "collisions"
+msgstr "kolizje"
+
+msgid "switch / network chip counters (ethtool -S, driver %s)"
+msgstr "liczniki układu przełącznika / karty sieciowej (ethtool -S, sterownik %s)"
+
+msgid "standard kernel statistics (ethtool-full)"
+msgstr "standardowe statystyki jądra (ethtool-full)"
+
+msgid "kernel interface counters (/sys)"
+msgstr "liczniki interfejsu w jądrze (/sys)"
+
+msgid "Counters: %s"
+msgstr "Liczniki: %s"
+
+msgid "The kernel interface counters of this switch port count only what passes the router's CPU – errors and drops are read from the chip."
+msgstr "Liczniki interfejsu w jądrze dla tego portu przełącznika liczą tylko to, co przechodzi przez procesor routera – błędy i odrzucenia są czytane z układu przełącznika."
+
+msgid "No data: %s"
+msgstr "Brak danych: %s"
+
+msgid "This driver's counters have not been checked: its errors, pause and drops are not judged, only shown as raw counters."
+msgstr "Liczniki tego sterownika nie zostały sprawdzone: jego błędy, ramki pause i odrzucenia nie są oceniane, tylko pokazane jako surowe liczniki."
+
+msgid "unknown driver"
+msgstr "nieznany sterownik"
+
+msgid "Install %s to see: %s"
+msgstr "Zainstaluj %s, aby widzieć: %s"
+
+msgid "all counters"
+msgstr "wszystkie liczniki"
+
+msgid "install %s"
+msgstr "zainstaluj %s"

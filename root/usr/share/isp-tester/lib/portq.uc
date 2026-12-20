@@ -1,0 +1,203 @@
+'use strict';
+
+/*
+ * luci-app-isp-tester: the counters of each watched port, through the driver
+ * table of portdrv.uc. Sources, chosen per port when it is first seen and
+ * kept (probed again when the device comes back, or after an hour while no
+ * driver is known):
+ *   1. the kernel's standard statistics (`ethtool -S dev --all-groups`,
+ *      `ethtool -I -a dev`): only with ethtool-full (netlink); used for what
+ *      the driver's own names lack (pause on mt7530 from 6.16, rtl83xx)
+ *   2. `ethtool -S dev` with the driver's names (one call per read)
+ *   3. /sys/class/net/<dev>/statistics - complete on a network card and on
+ *      switches whose driver has get_stats64; on the others (mt7530 before
+ *      6.16, qca8k, b53, mv88e6xxx) only the DSA software counters: errors,
+ *      pause and drops are "no data" there, never 0
+ * One `ethtool -S` per port per read, shared by everything that asks during
+ * the same interval (bitrate, errors, pause, multicast share).
+ */
+
+import * as fs from 'fs';
+import { SYSNET, PROC, ETHTOOL, TIMEOUT, mono, num, valid_dev } from './common.uc';
+import { KEYS, DRIVERS, parse_stats, std_counters, driver_id, kver, sysfs_hw, raw_interesting, counters, missing } from './portdrv.uc';
+
+/* s between two standard-statistics reads when they only fill gaps */
+const STD_EVERY = 60;
+/* s before a port without a known driver is probed again */
+const REPROBE = 3600;
+
+function sysrd(dev, f) {
+	let v = fs.readfile(`${SYSNET}/${dev}/${f}`);
+	return (v == null) ? null : trim(v);
+}
+
+function ethtool(args) {
+	if (!ETHTOOL) return null;
+	let f = fs.popen(`${TIMEOUT ? TIMEOUT + ' 5 ' : ''}${ETHTOOL} ${args} 2>/dev/null`, 'r');
+	if (!f) return null;
+	let out = f.read('all');
+	f.close();
+	return out;
+}
+
+/* the switch's driver of a DSA port: the port's parent device is the switch
+ * (net/dsa/user.c: SET_NETDEV_DEV(user_dev, ds->dev)) */
+function sw_driver(dev) {
+	let d = fs.readlink(`${SYSNET}/${dev}/device/driver`);
+	let p = split(d ?? '', '/'), n = p[length(p) - 1];
+	let comp = fs.readfile(`${SYSNET}/${dev}/device/of_node/compatible`);
+	return trim(join(' ', filter([ n, replace(comp ?? '', /\0/g, ' ') ], length)));
+}
+
+/* hooks, replaced by the tests */
+let pq = {
+	ports: {},
+	/* s between two reads of one port (0 = every call) */
+	iv: 0,
+	kv: kver(getenv('ISP_TESTER_OSRELEASE') || trim(fs.readfile(`${PROC}/sys/kernel/osrelease`) ?? '')),
+	/* ethtool-full seen (netlink: --all-groups answered) */
+	full: null,
+	run: ethtool,
+	rd: sysrd,
+	swdrv: sw_driver,
+	/* a physical device (has a parent device): virtual ones (pppoe, VLAN,
+	 * bridge) are read from sysfs without probing */
+	phys: (dev) => fs.stat(`${SYSNET}/${dev}/device`) != null,
+	/* a port of a switch chip: its switch id, or a link to the CPU port */
+	dsa: (dev) => sysrd(dev, 'phys_switch_id') != null || sysrd(dev, 'ifindex') != sysrd(dev, 'iflink')
+};
+
+function pq_init(o) {
+	for (let k, v in (o ?? {})) pq[k] = v;
+}
+
+function std_read(dev) {
+	let out = pq.run(`-S ${dev} --all-groups`);
+	let full = match(out ?? '', /Standard stats for /) != null;
+	let raw = parse_stats(out) ?? {};
+	let pa = pq.run(`-I -a ${dev}`);
+	if (match(pa ?? '', /Statistics:/)) {
+		full = true;
+		for (let k, v in (parse_stats(pa) ?? {})) raw[k] ??= v;
+	}
+	return { full, std: std_counters(raw) };
+}
+
+/* what the port's counters come from */
+function probe(dev) {
+	let s = { t: mono(), id: null, src: 'sysfs', sysfs: true, std: false, std_keys: [], unknown: false, info: null };
+	if (!pq.phys(dev)) return s;
+	if (!ETHTOOL && pq.run === ethtool) {
+		/* no ethtool at all: a switch port whose sysfs is only the DSA
+		 * software counters shows no errors at all, not 0 */
+		s.need = 'ethtool';
+		if (pq.dsa(dev)) {
+			s.id = driver_id('dsa', pq.swdrv(dev), null);
+			s.sysfs = s.id ? sysfs_hw(s.id, pq.kv) : false;
+		}
+		return s;
+	}
+	let info = match(pq.run(`-i ${dev}`) ?? '', /(^|\n)driver:\s*([^\n]+)/);
+	s.info = info ? trim(info[2]) : null;
+	let dsa = s.info == 'dsa' || pq.dsa(dev);
+	let raw = parse_stats(pq.run(`-S ${dev}`));
+	s.id = driver_id(s.info, dsa ? pq.swdrv(dev) : null, raw);
+	let st = std_read(dev);
+	if (st.full) pq.full = true;
+	else pq.full ??= false;
+	s.sysfs = s.id ? sysfs_hw(s.id, pq.kv) : !dsa;
+	if (s.id) {
+		s.src = 'ethtool';
+		/* what the standard statistics add to the driver's names */
+		let c = counters(s.id, raw, null);
+		if (st.std) s.std_keys = filter(KEYS, (k) => c[k] == null && st.std[k] != null);
+		s.std = length(s.std_keys) > 0;
+		if (!st.full && DRIVERS[s.id]?.pause_std) s.need = 'ethtool-full';
+		if (!st.full && DRIVERS[s.id]?.sysfs_from && s.sysfs) s.need = 'ethtool-full';
+	}
+	else if (st.std) { s.src = 'std'; s.std = true; s.std_keys = filter(KEYS, (k) => st.std[k] != null); }
+	else {
+		/* a physical port of a driver nobody checked: the raw counters are
+		 * shown, no events come from them */
+		s.unknown = raw != null || dsa;
+		if (!st.full && raw == null) s.need = 'ethtool-full';
+	}
+	return s;
+}
+
+function sysfs_counters(dev, c) {
+	let g = (k) => num(pq.rd(dev, `statistics/${k}`), null);
+	c.crc_rx ??= g('rx_crc_errors');
+	c.rx_bytes ??= g('rx_bytes');
+	c.tx_bytes ??= g('tx_bytes');
+	if (c.dropb_rx == null) {
+		let a = g('rx_fifo_errors'), b = g('rx_missed_errors');
+		if (a != null || b != null) c.dropb_rx = (a ?? 0) + (b ?? 0);
+	}
+}
+
+/*
+ * One reading of a port: { m, c (counters, null = no data), src, id, sysfs,
+ * std, unknown, need, raw (unknown drivers only) }. The same reading is
+ * returned to every caller within pq.iv s.
+ */
+function pq_read(dev, force) {
+	if (!valid_dev(dev)) return null;
+	let s = pq.ports[dev];
+	let m = mono();
+	if (s && !force && s.last && m - s.last.m < pq.iv - 0.5) return s.last;
+	if (!s || (s.p.unknown && m - s.p.t >= REPROBE)) {
+		s = pq.ports[dev] = { p: probe(dev), last: null, prev: null, std: null, std_m: null };
+	}
+	let p = s.p, raw = null, c = {};
+	if (p.src == 'ethtool' || p.unknown) raw = parse_stats(pq.run(`-S ${dev}`));
+	if (p.src == 'ethtool' && raw) c = counters(p.id, raw, null);
+	if (p.std && (p.src == 'std' || s.std_m == null || m - s.std_m >= STD_EVERY)) {
+		s.std = std_read(dev).std;
+		s.std_m = m;
+	}
+	if (p.std && s.std)
+		for (let k in p.std_keys) c[k] ??= s.std[k];
+	/* the driver gave nothing this time (it failed, the device is going):
+	 * no counters rather than the software ones */
+	if (p.src == 'ethtool' && !raw) c = {};
+	if (p.sysfs) sysfs_counters(dev, c);
+	for (let k in KEYS) c[k] ??= null;
+	let r = { m, c, src: p.src, id: p.id, sysfs: p.sysfs, std: p.std, unknown: p.unknown, need: p.need ?? null,
+		missing: missing(c) };
+	if (p.unknown && raw) r.raw = raw_interesting(raw);
+	s.prev = s.last;
+	s.last = r;
+	return r;
+}
+
+/* the reading before the last one (for deltas) */
+function pq_prev(dev) {
+	return pq.ports[dev]?.prev;
+}
+
+/* a port came back (or another device took its name): probed again */
+function pq_forget(dev) {
+	delete pq.ports[dev];
+}
+
+/* per key: what was counted between two readings, null = no data; a counter
+ * that went back (the chip or the driver started again) counts as 0 */
+function pq_delta(cur, prev) {
+	if (!cur || !prev || !(cur.m > prev.m)) return null;
+	let d = { dt: cur.m - prev.m };
+	for (let k in KEYS) {
+		let a = cur.c[k], b = prev.c[k];
+		d[k] = (a == null || b == null) ? null : (a >= b ? a - b : 0);
+	}
+	return d;
+}
+
+/* the sum of the keys that are not null; null when all are */
+function pq_sum(c, keys) {
+	let s = null;
+	for (let k in keys) if (c?.[k] != null) s = (s ?? 0) + c[k];
+	return s;
+}
+
+export { pq, pq_init, pq_read, pq_prev, pq_forget, pq_delta, pq_sum, probe, STD_EVERY };

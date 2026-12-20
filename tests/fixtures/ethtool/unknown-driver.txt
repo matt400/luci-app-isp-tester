@@ -1,0 +1,7 @@
+NIC statistics:
+     tx_packets: 1
+     rx_packets: 2
+     port_rx_crc: 4
+     tx_pause_ctrl: 1
+     rx_good: 100
+     tx_queue_0_drops: 3

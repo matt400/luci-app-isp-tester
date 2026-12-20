@@ -3466,3 +3466,51 @@ msgstr ""
 
 msgid "the port towards the ISP (%s) had errors or dropped its link – cable or plug"
 msgstr ""
+
+msgid "CRC errors"
+msgstr ""
+
+msgid "pause received"
+msgstr ""
+
+msgid "pause sent"
+msgstr ""
+
+msgid "drops in the switch"
+msgstr ""
+
+msgid "collisions"
+msgstr ""
+
+msgid "switch / network chip counters (ethtool -S, driver %s)"
+msgstr ""
+
+msgid "standard kernel statistics (ethtool-full)"
+msgstr ""
+
+msgid "kernel interface counters (/sys)"
+msgstr ""
+
+msgid "Counters: %s"
+msgstr ""
+
+msgid "The kernel interface counters of this switch port count only what passes the router's CPU – errors and drops are read from the chip."
+msgstr ""
+
+msgid "No data: %s"
+msgstr ""
+
+msgid "This driver's counters have not been checked: its errors, pause and drops are not judged, only shown as raw counters."
+msgstr ""
+
+msgid "unknown driver"
+msgstr ""
+
+msgid "Install %s to see: %s"
+msgstr ""
+
+msgid "all counters"
+msgstr ""
+
+msgid "install %s"
+msgstr ""

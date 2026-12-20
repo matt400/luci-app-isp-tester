@@ -1,0 +1,22 @@
+NIC statistics:
+     tx_packets: 0
+     tx_bytes: 0
+     rx_packets: 0
+     rx_bytes: 0
+     TxOctets: 800000
+     TxDropPkts: 1
+     TxBroadcastPkts: 3
+     TxMulticastPkts: 400
+     TxUnicastPkts: 90
+     TxCollisions: 0
+     TxDeferredTransmit: 0
+     TxLateCollision: 0
+     TxPausePkts: 2
+     RxOctets: 120000
+     RxPausePkts: 0
+     RxDropPkts: 0
+     RxFCSErrors: 5
+     RxAlignmentErrors: 0
+     RxFragments: 0
+     RxJabbers: 0
+     RxDiscard: 0

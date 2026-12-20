@@ -378,6 +378,42 @@ function kpi(label, value, unit, level, title) {
 	]);
 }
 
+/* the names of the port counters a driver lacks */
+function counterName(k) {
+	switch (k) {
+	case 'crc_rx':   return _('CRC errors');
+	case 'pause_rx': return _('pause received');
+	case 'pause_tx': return _('pause sent');
+	case 'dropb_tx': return _('drops in the switch');
+	case 'coll':     return _('collisions');
+	default:         return k;
+	}
+}
+
+/* where a port's counters come from (tooltip lines) */
+function countersTitle(c) {
+	if (!c) return [];
+	var src = c.src === 'ethtool' ? _('switch / network chip counters (ethtool -S, driver %s)').format(c.drv || '?')
+		: c.src === 'std' ? _('standard kernel statistics (ethtool-full)')
+		: _('kernel interface counters (/sys)');
+	var out = [ _('Counters: %s').format(src) + (c.std && c.src === 'ethtool' ? ' + ' + _('standard kernel statistics (ethtool-full)') : '') ];
+	if (!c.sysfs) out.push(_('The kernel interface counters of this switch port count only what passes the router\'s CPU – errors and drops are read from the chip.'));
+	if (c.missing) out.push(_('No data: %s').format(c.missing.map(counterName).join(', ')));
+	if (c.raw) Object.keys(c.raw).forEach(function(k) { out.push('  ' + k + ': ' + c.raw[k]); });
+	return out;
+}
+
+/* a short note beside the link when the port cannot show everything */
+function countersNote(c) {
+	if (!c) return null;
+	if (c.unknown)
+		return E('span', { 'class': 'ispt-warn-text', 'title': _('This driver\'s counters have not been checked: its errors, pause and drops are not judged, only shown as raw counters.') }, _('unknown driver'));
+	if (c.need)
+		return E('span', { 'class': 'ispt-muted', 'title': _('Install %s to see: %s').format(c.need, (c.missing || []).map(counterName).join(', ') || _('all counters')) },
+			_('install %s').format(c.need));
+	return null;
+}
+
 /* a numeric table cell: right-aligned, a zero is greyed, a non-zero problem count is red */
 function numCell(v, badIfNonZero) {
 	if (v == null) return E('td', { 'class': 'n zero' }, '–');
@@ -2068,7 +2104,7 @@ return view.extend({
 		if (!p || !p.list || !p.list.length)
 			return this.disabledCard(_('Ports'), _('Add ports to watch in Settings.'));
 
-		var up = 0, errs = 0, drops = 0, flaps = 0;
+		var up = 0, errs = 0, drops = 0, flaps = 0, noErr = 0;
 		var rows = p.list.map(function(x) {
 			var link = !x.present ? E('span', { 'class': 'ispt-warn-text' }, _('missing'))
 				: x.up ? fmtSpeed(x.speed) + (x.duplex && x.duplex !== 'full' ? ' ' + x.duplex : '')
@@ -2076,10 +2112,15 @@ return view.extend({
 			if (x.nodata && x.up)
 				link = E('span', {}, [ link, ' ', E('span', { 'class': 'ispt-muted', 'title': _('The switch chip forwards this port\'s traffic by itself, so the router\'s counters do not see it: the bitrate cannot be measured.') }, _('bitrate: no data')) ]);
 			var tot = x.totals || {};
-			var e = (tot.rx_errors || 0) + (tot.tx_errors || 0), d = (tot.rx_dropped || 0) + (tot.tx_dropped || 0);
+			/* null = the port has no such counter ("no data"), not 0 */
+			var sum2 = function(a, b) { return (a == null && b == null) ? null : (a || 0) + (b || 0); };
+			var e = sum2(tot.rx_errors, tot.tx_errors), d = sum2(tot.rx_dropped, tot.tx_dropped);
 			if (x.up) up++;
-			errs += e; drops += d; flaps += tot.carrier_changes || 0;
-			return E('tr', { 'title': (x.reasons || []).map(reasonText).join('\n') }, [
+			if (e == null) noErr++;
+			errs += e || 0; drops += d || 0; flaps += tot.carrier_changes || 0;
+			var cn = countersNote(x.counters);
+			if (cn) link = E('span', {}, [ link, ' ', cn ]);
+			return E('tr', { 'title': (x.reasons || []).map(reasonText).concat(countersTitle(x.counters)).join('\n') }, [
 				E('td', {}, [ dot(x.level), x.label ? E('span', {}, [ x.label, ' ', E('span', { 'class': 'ispt-muted' }, x.dev) ]) : x.dev ]),
 				E('td', { 'style': 'white-space:nowrap' }, link),
 				E('td', { 'class': 'n' }, x.up ? fmtDur(rnow() - x.since) : '–'),
@@ -2095,7 +2136,7 @@ return view.extend({
 		var n = p.list.length;
 		var kpis = E('div', { 'class': 'ispt-kpis' }, [
 			kpi(_('Links up'), num(up) + ' / ' + num(n), '', up < n ? lvl(p.level) : 'ok'),
-			kpi(_('Errors'), num(errs), '', errs ? 'warn' : 'ok', _('Total errors since boot')),
+			kpi(_('Errors'), noErr === n ? '–' : num(errs), '', errs ? 'warn' : 'ok', _('Total errors since boot')),
 			kpi(_('Dropped'), num(drops), '', 'ok', _('Total dropped packets since boot')),
 			kpi(_('Flaps'), num(flaps), '', 'ok', _('Link state changes since boot'))
 		]);

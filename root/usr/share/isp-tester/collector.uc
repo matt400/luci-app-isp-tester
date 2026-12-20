@@ -31,7 +31,8 @@
  *   ISP_TESTER_RUNDIR, ISP_TESTER_VARDIR, ISP_TESTER_SYSNET, ISP_TESTER_CONFIG
  *   (JSON file instead of UCI), ISP_TESTER_ROUTE (/proc/net/route path),
  *   ISP_TESTER_PROC (/proc), ISP_TESTER_WANSTATUS, ISP_TESTER_LOGREAD,
- *   ISP_TESTER_FETCH, ISP_TESTER_BRIDGE, ISP_TESTER_RRDTOOL
+ *   ISP_TESTER_FETCH, ISP_TESTER_BRIDGE, ISP_TESTER_RRDTOOL, ISP_TESTER_ETHTOOL,
+ *   ISP_TESTER_OSRELEASE (kernel version for the port counter drivers)
  */
 'use strict';
 
@@ -40,6 +41,7 @@ import * as uloop from 'uloop';
 import { RUNDIR, NO_UBUS, VARDIR, PROC, LOGREAD, MTR, TRACEROUTE, LEVEL, now, mono, num, write_atomic, round, absf, worst, kill_pids, is_collector } from './lib/common.uc';
 import { parse_log_line } from './lib/parsers.uc';
 import { read_dev, pid_usage, read_cpus, meminfo } from './lib/sysinfo.uc';
+import { pq_read, pq_delta, pq_sum, pq_forget } from './lib/portq.uc';
 import { load_config } from './lib/config.uc';
 import { tstamp_off } from './lib/messages.uc';
 import { link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
@@ -610,8 +612,21 @@ function sample_device(m, dt) {
 
 	if (ds.missing) {
 		ds.missing = false;
+		/* it may be another device under the same name now: its counters
+		 * are probed again */
+		pq_forget(m.dev);
+		ds.q = null;
 		emit('info', m.area, m.dev, 'dev_present', { dev: m.dev });
 	}
+
+	/* the port's own counters (portq.uc): on a switch port whose sysfs holds
+	 * only the DSA software counters (mt7530 before 6.16, qca8k, b53,
+	 * mv88e6xxx) the errors, CRC and drops come from the chip - sysfs had
+	 * rx_crc_errors 0 there whatever the cable did. Without them: no data */
+	let q = pq_read(m.dev), qp = ds.q;
+	ds.q = q;
+	let qd = (q && qp) ? pq_delta(q, qp) : null;
+	let chip = q != null && !q.sysfs;
 
 	let p = ds.prev;
 	let d = { err: 0, drop: 0, crc: 0, rx_bps: 0, tx_bps: 0 };
@@ -626,6 +641,13 @@ function sample_device(m, dt) {
 		d.rx_pps = delta('rx_packets') / dt;
 		d.tx_pps = delta('tx_packets') / dt;
 		d.mcast_pps = delta('multicast') / dt;
+		if (chip) {
+			d.crc = qd ? qd.crc_rx : null;
+			d.err = qd ? pq_sum(qd, [ 'crc_rx', 'err_rx', 'err_tx' ]) : null;
+			/* no room in the switch / FIFO overflow; a VLAN or ingress rule
+			 * dropping frames (RxIngressDrop, RxArlDrop, RxFiltering) is no fault */
+			d.drop = qd ? pq_sum(qd, [ 'dropb_tx', 'dropb_rx' ]) : null;
+		}
 
 		/* link state transitions. While the router starts (netifd and the
 		 * switch bring the ports up, often more than once) a port without
@@ -705,11 +727,19 @@ function sample_device(m, dt) {
 	out.operstate = cur.operstate;
 	out.since = ds.since;
 	out.delta = (p && dt > 0) ? d : null;
-	out.totals = {
+	out.totals = chip ? {
+		rx_errors: pq_sum(q.c, [ 'crc_rx', 'err_rx' ]), tx_errors: q.c.err_tx,
+		rx_dropped: q.c.dropb_rx, tx_dropped: q.c.dropb_tx,
+		rx_crc_errors: q.c.crc_rx, carrier_changes: cur.carrier_changes
+	} : {
 		rx_errors: cur.rx_errors, tx_errors: cur.tx_errors,
 		rx_dropped: cur.rx_dropped, tx_dropped: cur.tx_dropped,
 		rx_crc_errors: cur.rx_crc_errors, carrier_changes: cur.carrier_changes
 	};
+	/* where the counters come from, and what the port cannot show */
+	if (q && (q.src != 'sysfs' || !q.sysfs || q.unknown || q.need))
+		out.counters = { src: q.src, drv: q.id, sysfs: q.sysfs, std: q.std || null, need: q.need, unknown: q.unknown || null,
+			missing: length(q.missing) ? q.missing : null, ...(q.raw ? { raw: q.raw } : {}) };
 	out.cur = cur;
 	return out;
 }
@@ -1368,7 +1398,7 @@ function tick() {
 		push(ports, {
 			dev: r.dev, label: r.label, level: r.level, reasons: r.reasons, present: r.present,
 			up: r.up, speed: r.speed, duplex: r.duplex, since: r.since, expect_up: r.expect_up,
-			err: r.delta?.err, crc: r.delta?.crc, drop: r.delta?.drop,
+			err: r.delta?.err, crc: r.delta?.crc, drop: r.delta?.drop, counters: r.counters,
 			rx_kbps: (r.delta && !r.nodata) ? round(r.delta.rx_bps / 1000, 0) : null,
 			tx_kbps: (r.delta && !r.nodata) ? round(r.delta.tx_bps / 1000, 0) : null,
 			...(r.nodata ? { nodata: true } : {}), ...(hw ? { hw: true } : {}),
@@ -1436,7 +1466,7 @@ function tick() {
 		for (let d in devs) {
 			let r = res[d.dev];
 			/* rx_errors already includes the CRC / frame errors: the larger of the two, not the sum */
-			hv[`err:${d.dev}`] = r.delta ? max(r.delta.err, r.delta.crc) : null;
+			hv[`err:${d.dev}`] = (r.delta && (r.delta.err != null || r.delta.crc != null)) ? max(r.delta.err ?? 0, r.delta.crc ?? 0) : null;
 			hv[`drop:${d.dev}`] = r.delta ? r.delta.drop : null;
 		}
 		hist_add(history, t, hv, cfg.history);
