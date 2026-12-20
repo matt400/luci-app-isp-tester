@@ -27,6 +27,7 @@ const MSG = {
 		cpu_high: 'Router CPU busy: %d%% (softirq %d%%)', mem_low: 'Router RAM low: %d%% free', conntrack_full: 'Connection table %d%% full',
 		igmp_noquery: 'No IGMP query from the operator for %s (usually every %s)', igmp_noquery_ok: 'IGMP queries from the operator again after %s',
 		igmp_noanswer: 'No answer to the operator\'s IGMP query for %s - no report from here reached the ISP',
+		join_slow: 'The ISP started channel %s only %s after it was asked for',
 		igmp_foreign: 'IPTV: another decoder reported watching %s (through %s) - a decoder here may skip its own report; no matter if the main router feeds TV to the port towards this router',
 		igmp_querier: 'IGMP querier of VLAN %s: %s -> %s', igmp_no_querier: 'NO IGMP querier on VLAN %s - the memberships will expire',
 		igmp_no_querier_ok: 'IGMP querier on VLAN %s again after %s: %s',
@@ -74,6 +75,7 @@ const MSG = {
 		cpu_high: 'Router przeciążony: CPU %d%% (softirq %d%%)', mem_low: 'Mało RAM: wolne %d%%', conntrack_full: 'Tablica połączeń zajęta w %d%%',
 		igmp_noquery: 'Brak zapytań IGMP od operatora od %s (zwykle co %s)', igmp_noquery_ok: 'Zapytania IGMP od operatora wróciły po %s',
 		igmp_noanswer: 'Brak odpowiedzi na zapytanie IGMP operatora o %s - żaden raport stąd nie dotarł do operatora',
+		join_slow: 'Operator uruchomił kanał %s dopiero %s po zamówieniu',
 		igmp_foreign: 'IPTV: inny dekoder zgłosił oglądanie %s (przez %s) - dekoder za tym routerem może przez to pominąć własne zgłoszenie; bez znaczenia, jeśli router główny podaje TV na stałe na port do tego routera',
 		igmp_querier: 'Querier IGMP w VLAN %s: %s -> %s', igmp_no_querier: 'BRAK queriera IGMP w VLAN %s - subskrypcje wygasną',
 		igmp_no_querier_ok: 'Querier IGMP w VLAN %s znów jest po %s: %s',
@@ -118,6 +120,16 @@ const MARK_EN = { tv_freeze: 'TV froze', tv_pixel: 'TV picture breaks up', net_s
 
 const MARK_PL = { tv_freeze: 'obraz TV zamarzł', tv_pixel: 'obraz TV się rozpada', net_slow: 'Internet działa wolno',
 	net_down: 'Internet nie działa', other: 'coś innego' };
+
+const WHO = {
+	left: [ 'a decoder here left the channel - not the ISP', 'dekoder w domu opuścił kanał - nie operator' ],
+	q_noans: [ 'the ISP asked about the channel, nothing here answered - home side', 'operator pytał o kanał, nic stąd nie odpowiedziało - strona domowa' ],
+	norep: [ 'no report for it reached the ISP - home side', 'żaden raport o nim nie dotarł do operatora - strona domowa' ],
+	isp_all: [ 'every channel from the ISP stopped at once - ISP', 'wszystkie kanały od operatora stanęły naraz - operator' ],
+	isp: [ 'reports went out, no leave, the ISP stopped the channel - ISP', 'raporty szły, nikt nie opuścił kanału, operator przestał nadawać - operator' ],
+	link: [ 'errors or a dropped link on the port towards the ISP at that moment - cable or plug', 'błędy lub zanik łącza na porcie do operatora w tej chwili - kabel lub wtyk' ],
+	blind: [ 'decoder IGMP not visible on the ISP port - undetermined', 'IGMP dekoderów niewidoczne na porcie operatora - nieustalone' ],
+};
 
 function dur_txt(s) {
 	s = int(s ?? 0);
@@ -189,6 +201,7 @@ function event_text(e, lang) {
 		return sprintf(f, dur_txt(d.dur));
 	case 'igmp_noquery': return sprintf(f, dur_txt(d.silent), dur_txt(d.expected));
 	case 'igmp_noanswer': return sprintf(f, d.ch ?? d.grp ?? '?');
+	case 'join_slow': return sprintf(f, d.ch ?? d.grp ?? '?', sprintf('%.1f s', (d.ms ?? 0) / 1000.0));
 	case 'igmp_foreign': return sprintf(f, d.ch ?? d.grp ?? '?', d.port ?? '?');
 	case 'igmp_noquery_ok': return sprintf(f, dur_txt(d.dur));
 	case 'igmp_querier': return sprintf(f, d.vlan ?? '?', querier_name(d.from, d.prev_addr, d.prev_port, lang), querier_name(d.to, d.addr, d.port, lang));
@@ -256,6 +269,9 @@ function event_msg(e, lang) {
 		s += (lang == 'pl') ? ' (router główny się restartował - nie awaria)' : ' (the main router was restarting - not an outage)';
 	if (d.peer)
 		s += (lang == 'pl') ? ` (router ${d.peer} się restartował - nie awaria)` : ` (router ${d.peer} was restarting - not a fault)`;
+	/* whose freeze it was, by the IGMP messages on the ISP's port (iptv.uc stall_ev) */
+	let who = (e.type == 'stream_stall') ? (d.who ?? d.mw) : null;
+	if (who && WHO[who]) s += ` (${WHO[who][(lang == 'pl') ? 1 : 0]})`;
 	/* received from the second router */
 	if (e.host) s = `[${e.host}] ${s}`;
 	return s;

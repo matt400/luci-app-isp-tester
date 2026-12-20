@@ -870,15 +870,165 @@ static void ans_expire(double t)
 		if (groups[i].used) ans_settle(&groups[i], t, 0);
 }
 
+/*
+ * The IGMP journal (-Q / -M): every IGMP message on the ISP-side port, both
+ * ways, with its time - kept for JRN_KEEP s and handed to the collector.
+ * The counters above say how often; a freeze needs the order: did a leave
+ * for the channel go out before it stopped (a decoder here left it: a
+ * channel change, standby), did the ISP ask about that one group just
+ * before (it got a leave - from here, or from someone else on its side), was
+ * the last report long ago (nothing here asked for it any more). Only that
+ * order tells the operator's fault from the home side's.
+ *   G general query in   Q group-specific query in   r another subscriber's report in
+ *   R report out (join or refresh)   L leave out
+ */
+#define JRN_RING 96
+#define JRN_KEEP 180.0
+struct jrn_ev {
+	unsigned seq;
+	double t;                /* monotonic */
+	double wall;             /* realtime, s with ms */
+	char k;
+	uint32_t grp;            /* 0 = general query */
+	int host;                /* members[] slot of a decoder's own message, -1 = none */
+};
+static struct jrn_ev jrn[JRN_RING];
+static unsigned jrn_seq;
+
+static double wall_now(void)
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_REALTIME, &ts);
+	return ts.tv_sec + ts.tv_nsec / 1e9;
+}
+
+/* in a capture the frame's own time is all there is (its wall clock too) */
+static double jrn_wall(double t)
+{
+	return pcap_mode ? t : wall_now();
+}
+
+static int host_slot(const uint8_t *mac)
+{
+	if (!mac) return -1;
+	for (int i = 0; i < MEM_HOSTS; i++)
+		if (members[i].used && !memcmp(members[i].mac, mac, 6)) return i;
+	return -1;
+}
+
+static void jrn_add(char k, uint32_t grp, double t, const uint8_t *mac)
+{
+	if (grp && mem_skip(grp)) return;
+	struct jrn_ev *e = &jrn[++jrn_seq % JRN_RING];
+	e->seq = jrn_seq;
+	e->t = t;
+	e->wall = jrn_wall(t);
+	e->k = k;
+	e->grp = grp;
+	e->host = host_slot(mac);
+}
+
+/*
+ * How long the ISP takes to start a channel asked for: from a report sent
+ * out for a group that does not flow (a join) to its first datagram. The
+ * operator's multicast replication, not anything at home: a zap that takes
+ * 5 s, or a channel that comes only at the next query, is its side.
+ * JOIN_WAIT s without data: no answer (ms = -1) - outside the subscription,
+ * or not sent. A ring of the last results.
+ */
+#define JOIN_PEND 8
+#define JOIN_RING 16
+#define JOIN_WAIT 15.0
+static struct { uint32_t grp; double t, wall; } join_pend[JOIN_PEND];
+struct join_res { unsigned seq; uint32_t grp; int ms; double wall; };
+static struct join_res join_ring[JOIN_RING];
+static unsigned join_seq;
+
+static void join_done(int i, int ms)
+{
+	struct join_res *r = &join_ring[++join_seq % JOIN_RING];
+	r->seq = join_seq;
+	r->grp = join_pend[i].grp;
+	r->ms = ms;
+	r->wall = join_pend[i].wall;
+	join_pend[i].grp = 0;
+}
+
+/* a report out for grp: a join when the group does not flow now */
+static void join_note(uint32_t grp, double t)
+{
+	if (mem_skip(grp)) return;
+	struct group *g = group_find(grp);
+	if (g && g->t_last >= 0 && t - g->t_last <= 2.0) return;
+	int free_i = -1;
+	for (int i = 0; i < JOIN_PEND; i++) {
+		if (join_pend[i].grp == grp) return;     /* the first report counts */
+		if (!join_pend[i].grp && free_i < 0) free_i = i;
+	}
+	if (free_i < 0) return;
+	join_pend[free_i].grp = grp;
+	join_pend[free_i].t = t;
+	join_pend[free_i].wall = jrn_wall(t);
+}
+
+/* the first datagram of addr since it was asked for */
+static void join_data(uint32_t addr, double t)
+{
+	for (int i = 0; i < JOIN_PEND; i++)
+		if (join_pend[i].grp == addr) {
+			double d = t - join_pend[i].t;
+			join_done(i, d < 0 ? 0 : (int)(d * 1000 + 0.5));
+			return;
+		}
+}
+
+static void join_expire(double t)
+{
+	for (int i = 0; i < JOIN_PEND; i++)
+		if (join_pend[i].grp && t - join_pend[i].t > JOIN_WAIT) join_done(i, -1);
+}
+
+/* a decoder's own message going out: the journal and the join timer */
+static void jrn_out(const uint8_t *g, int n, const uint8_t *mac, double t)
+{
+	uint32_t grp;
+	if (n < 8) return;
+	if (g[0] == 0x12 || g[0] == 0x16 || g[0] == 0x17) {
+		memcpy(&grp, g + 4, 4);
+		jrn_add(g[0] == 0x17 ? 'L' : 'R', grp, t, mac);
+		if (g[0] != 0x17) join_note(grp, t);
+		return;
+	}
+	if (g[0] != 0x22) return;
+	int nrec = be16(g + 6), p = 8;
+	for (int r = 0; r < nrec && p + 8 <= n; r++) {
+		int type = g[p], aux = g[p + 1], ns = be16(g + p + 2);
+		memcpy(&grp, g + p + 4, 4);
+		if (type == 2 || type == 4 || type == 5 || ((type == 1 || type == 3) && ns > 0)) {
+			jrn_add('R', grp, t, mac);
+			join_note(grp, t);
+		}
+		else if ((type == 1 || type == 3) && ns == 0) jrn_add('L', grp, t, mac);
+		p += 8 + 4 * ns + 4 * aux;
+	}
+}
+
 /* IGMP membership query (type 0x11), g = IGMP message, n bytes of it, src = the IP source */
 static void igmp_frame(const uint8_t *g, int n, const uint8_t *src, double t)
 {
 	if (!want_igmp || n < 8) return;
 	/* a report coming in: another subscriber answered (not in a capture,
 	 * where the decoders' own come this way too) */
-	if (g[0] != 0x11) { if (!pcap_mode || pcap_in) ans_frame(g, n, t, 0); return; }
+	if (g[0] != 0x11) {
+		if (!pcap_mode || pcap_in) {
+			ans_frame(g, n, t, 0);
+			if (g[0] == 0x12 || g[0] == 0x16) { uint32_t rg; memcpy(&rg, g + 4, 4); jrn_add('r', rg, t, NULL); }
+		}
+		return;
+	}
 	uint32_t grp;
 	memcpy(&grp, g + 4, 4);
+	jrn_add(grp ? 'Q' : 'G', grp, t, NULL);
 	igmpq.total++;
 	igmpq.t_any = t;
 	if (grp) return;                   /* group-specific: sent after a leave, not the periodic one */
@@ -930,6 +1080,7 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 			if (rev) {
 				if (want_members) member_frame(h + l4, len, h + 12, f + 6, t);
 				if (want_igmp) ans_frame(h + l4, len, t, 1);
+				jrn_out(h + l4, len, f + 6, t);
 			}
 			else igmp_frame(h + l4, len, h + 12, t);
 		}
@@ -973,6 +1124,7 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 	}
 
 	struct group *g = group_get(addr, t);
+	if (want_igmp || want_members) join_data(addr, t);
 
 	/* datagram timing; a long silence is a new stream (channel changed
 	 * back, decoder restarted), where the counters start over */
@@ -1219,6 +1371,33 @@ static void write_json(FILE *o, double t, double up, const char *dev, int vid, t
 				fprintf(o, ",\"leave\":{\"grp\":\"%s\",\"age\":%.1f}", a, t - h->t_leave);
 			}
 			fputc('}', o);
+			first = 0;
+		}
+		fputc(']', o);
+	}
+	if (want_igmp || want_members) {
+		/* the journal (oldest first) and the join times; ages from t, and the
+		 * wall time of each, so the collector need not trust its own clock read */
+		char a[INET_ADDRSTRLEN];
+		fprintf(o, ",\"jrn_seq\":%u,\"jrn\":[", jrn_seq);
+		first = 1;
+		unsigned from = jrn_seq > JRN_RING ? jrn_seq - JRN_RING + 1 : 1;
+		for (unsigned s = from; s <= jrn_seq; s++) {
+			const struct jrn_ev *e = &jrn[s % JRN_RING];
+			if (e->seq != s || t - e->t > JRN_KEEP) continue;
+			if (e->grp) inet_ntop(AF_INET, &e->grp, a, sizeof(a)); else a[0] = 0;
+			fprintf(o, "%s{\"s\":%u,\"w\":%.3f,\"k\":\"%c\",\"grp\":\"%s\",\"h\":%d}",
+				first ? "" : ",", e->seq, e->wall, e->k, a, e->host);
+			first = 0;
+		}
+		fprintf(o, "],\"join_seq\":%u,\"joins\":[", join_seq);
+		first = 1;
+		from = join_seq > JOIN_RING ? join_seq - JOIN_RING + 1 : 1;
+		for (unsigned s = from; s <= join_seq; s++) {
+			const struct join_res *r = &join_ring[s % JOIN_RING];
+			if (r->seq != s) continue;
+			inet_ntop(AF_INET, &r->grp, a, sizeof(a));
+			fprintf(o, "%s{\"s\":%u,\"w\":%.3f,\"grp\":\"%s\",\"ms\":%d}", first ? "" : ",", r->seq, r->wall, a, r->ms);
 			first = 0;
 		}
 		fputc(']', o);
@@ -1485,6 +1664,7 @@ static int run_pcap(const char *file)
 		if (groups[i].used) groups[i].rep_t = groups[i].t_first;
 	members_expire(t);
 	ans_expire(t);
+	join_expire(t);
 	update_rates(t);
 	write_json(stdout, t, t0 >= 0 ? t - t0 : 0, file, 0, time(NULL));
 	return 0;
@@ -1713,6 +1893,7 @@ static int run_live(const char *dev, int vid, int dir_out, const char *state)
 			if (getsockopt(fd, SOL_PACKET, PACKET_STATISTICS, &ps, &pl) == 0)
 				sock_drops += ps.tp_drops;
 			ans_expire(nowm);
+			join_expire(nowm);
 			groups_expire(nowm);
 			members_expire(nowm);
 			update_rates(nowm);

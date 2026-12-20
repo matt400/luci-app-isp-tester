@@ -4,7 +4,7 @@
 
 import { eq, ok, done } from './t.uc';
 import { round } from '../../root/usr/share/isp-tester/lib/common.uc';
-import { hwp, port_hw, iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, vl, dec, home_held, igmpq_out } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { hwp, port_hw, iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, vl, dec, home_held, igmpq_out, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, link_mark, uplink_trouble } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
 let log = [], evs = [];
 const CFG = { interval: 10, iptv: { dhcp: true, dec_labels: {}, channels: {}, min_kbps: 500, stall_after: 2, idle_after: 60,
@@ -725,5 +725,83 @@ tsq.reps = { [CH]: [ RT - 2 * 86400 ] };
 eq('no_rep: the last report seen days ago in this session: nothing claimed', stall_rep(CH, RT), {});
 tsq.first = { [CH]: { from: RT - 300, last: RT } };
 eq('no_rep: a report from an earlier session does not count, this one had none', stall_rep(CH, RT), { rep_ago: 300, limit: LIM, no_rep: 1 });
+
+/* ---- the IGMP journal: whose freeze it was (real case 20.12: TVN HD stopped,
+ * the decoder behind the second router; was it a zap, the home side or the ISP?) */
+const J = '239.9.1.1', K = '239.9.1.2';
+let JT = time(), jp = 7000;
+function jrn(list, joins) {
+	jrn_ingest({ pid: ++jp, jrn: map(list, (e, i) => ({ s: i + 1, w: JT + e[0], k: e[1], grp: e[2] ?? '', h: -1 })), joins: joins ?? [] });
+}
+tsq.reps = {}; tsq.rep_ever = true;
+igq.on = false;
+tsq.first = { [K]: { from: JT - 600, last: JT } };
+const NO_REP = {};
+
+jrn([ [ -100, 'G' ], [ -99, 'R', J ], [ -40, 'G' ], [ -39, 'R', J ] ]);
+ok('journal: read', jrn_fresh());
+tsq.flow = { ts: JT + 3, groups: [ { grp: K, kbps: 5000, idle: 0 } ] };
+eq('ISP stopped one channel, reports went out, no leave: isp',
+	stall_ev(J, JT, 'gone', NO_REP, null), { ev: { rep: 39, gq: 40, on: 1, off: 0 }, who: 'isp' });
+
+tsq.flow = { ts: JT + 3, groups: [ { grp: K, kbps: 0, idle: 3 } ] };
+eq('every channel stopped at once: isp_all',
+	stall_ev(J, JT, 'gone', NO_REP, null).who, 'isp_all');
+
+jrn([ [ -40, 'G' ], [ -39, 'R', J ], [ -0.5, 'L', J ], [ 0.2, 'R', K ] ]);
+tsq.flow = { ts: JT + 3, groups: [] };
+eq('a leave went out with the stop: left', stall_ev(J, JT, 'gone', NO_REP, null), { ev: { lv: -0.5, rep: 39, gq: 40, on: 0, off: 0 }, who: 'left' });
+tsq.first = {};
+iptv.watch = J;
+ok('leave + join of a channel that did not flow: a zap seen on the wire', jrn_zap(J, JT, 1));
+jrn([ [ -40, 'G' ], [ -39, 'R', J ], [ -0.5, 'L', J ], [ 0.3, 'R', J ] ]);
+ok('left and joined the same channel again: retrying, no zap', !jrn_zap(J, JT, 1));
+
+jrn([ [ -40, 'G' ], [ -39, 'R', J ], [ -1.5, 'Q', J ] ]);
+eq('the ISP asked about the channel, nothing answered: q_noans', stall_ev(J, JT, 'gone', NO_REP, null).who, 'q_noans');
+jrn([ [ -40, 'G' ], [ -39, 'R', J ], [ -1.5, 'Q', J ], [ -1.0, 'R', J ] ]);
+eq('the ISP asked, a report answered, it stopped anyway: isp', stall_ev(J, JT, 'gone', NO_REP, null).who, 'isp');
+
+/* the decoders' messages never seen on this port (passed in hardware) */
+tsq.jrn_out = null;
+jrn([ [ -40, 'G' ] ]);
+eq('no decoder message seen: blind', stall_ev(J, JT, 'gone', NO_REP, null).who, 'blind');
+
+/* a slow channel start: logged once its content is known */
+evs = [];
+tsq.jrn_out = null;
+jrn([], [ { s: 1, w: JT - 30, grp: J, ms: 5200 }, { s: 2, w: JT - 30, grp: K, ms: 800 } ]);
+CFG.iptv.channels = { [J]: 'Slow TV' };
+chn.db[J] = { name: 'Slow TV', ts: JT };
+for (let q in tsq.join_q) q.due = 0;
+jrn_ingest({ pid: jp, jrn: [], joins: [] });
+eq('slow join: one event, the late channel', map(filter(evs, (e) => e.type == 'join_slow'), (e) => [ e.d.ms, e.d.grp ]), [ [ 5200, J ] ]);
+
+/* ---- the cable towards the ISP (real case 20.12 12:42: router moved, eth1
+ * 7 CRC errors, freeze 3 s later, link dropped 7 s after the freeze) */
+vl.upstream = 'eth1';
+let LT = time();
+evs = [ { ts: LT - 3, lvl: 'warn', area: 'iptv', src: 'eth1', type: 'errors', d: { dev: 'eth1', err: 0, crc: 7, from: LT - 12 } } ];
+eq('CRC on the uplink just before the freeze: the cable', uplink_trouble(LT), 'eth1');
+eq('nothing on the uplink an hour before: not the cable', uplink_trouble(LT + 3600), null);
+/* (in the order they are stored: by time) */
+evs = [
+	{ ts: LT - 600, lvl: 'err', area: 'iptv', src: 'stream', type: 'stream_stall', d: { up: 'gone', who: 'isp' } },
+	{ ts: LT - 1, lvl: 'err', area: 'iptv', src: 'stream', type: 'stream_stall', host: 'R2', d: { up: 'unknown', mw: 'isp' } },
+	{ ts: LT, lvl: 'err', area: 'iptv', src: 'stream', type: 'stream_stall', d: { up: 'gone', who: 'isp' } }
+];
+let flap = { ts: LT + 7, lvl: 'warn', area: 'iptv', src: 'eth1', type: 'link_flap', d: { dev: 'eth1', n: 1 } };
+push(evs, flap);
+/* the resume came later than the link event: judged when it is logged */
+push(evs, { ts: LT + 25, lvl: 'warn', area: 'iptv', src: 'stream', type: 'stream_resume', d: { dur: 25 } });
+link_mark(flap);
+eq('link drop after the freeze: marked the cable', [ evs[2].d.who, evs[2].d.link ], [ 'link', 'eth1' ]);
+eq('the second router\'s freeze too', evs[1].d.mw, 'link');
+eq('a freeze 10 min before: untouched', evs[0].d.who, 'isp');
+let lan = { ts: LT + 7, lvl: 'warn', area: 'ports', src: 'lan2', type: 'link_flap', d: { dev: 'lan2', n: 1 } };
+evs[2].d.who = 'isp';
+link_mark(lan);
+eq('a home port dropping: not the cable towards the ISP', evs[2].d.who, 'isp');
+vl.upstream = null;
 
 done('test_iptv');

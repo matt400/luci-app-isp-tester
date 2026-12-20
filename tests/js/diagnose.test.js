@@ -231,3 +231,37 @@ test('a freeze whose "no report" lasted far longer than the ISP keeps a channel 
 	assert.ok(codes(diagnose.analyze(mk(400), T0 - 60, T0 + H, {})).indexOf('stall_no_report') >= 0);
 	assert.ok(codes(diagnose.analyze(mk(5 * 86400), T0 - 60, T0 + H, {})).indexOf('stall_no_report') < 0);
 });
+
+/* the IGMP journal's verdict on a freeze (collector: stall_ev) */
+test('freezes proven on the ISP port count against the ISP', () => {
+	const e = [];
+	for (let i = 0; i < 3; i++)
+		e.push(ev(i * 900, 'iptv', 'stream_stall', { lvl: 'err', d: { up: 'gone', who: i ? 'isp' : 'isp_all', ch: 'X', grp: '239.9.0.1' } }));
+	const r = diagnose.analyze(e, T0, T0 + H, { iptv_on: true });
+	const f = r.findings.find((x) => x.code === 'stall_isp_proof');
+	assert.ok(f, codes(r).join());
+	assert.equal(f.n, 3);
+	assert.equal(f.args.all, 1);
+	assert.equal(r.verdict, 'isp');
+});
+
+test('a freeze where a decoder left the channel is a channel change', () => {
+	const e = [ ev(10, 'iptv', 'stream_stall', { lvl: 'err', d: { up: 'gone', who: 'left', grp: '239.9.0.1' } }) ];
+	const r = diagnose.analyze(e, T0, T0 + H, { iptv_on: true });
+	assert.ok(codes(r).includes('stall_zap'), codes(r).join());
+	assert.ok(!codes(r).some((c) => /^stall_(upstream|isp)/.test(c)), codes(r).join());
+});
+
+test('the ISP asked about the channel and nothing answered: home side', () => {
+	const e = [ ev(10, 'iptv', 'stream_stall', { lvl: 'err', d: { up: 'gone', who: 'q_noans', grp: '239.9.0.1' } }) ];
+	const r = diagnose.analyze(e, T0, T0 + H, { iptv_on: true });
+	assert.ok(codes(r).includes('stall_no_report'), codes(r).join());
+});
+
+test('the second router\'s freeze judged by the main one is counted once', () => {
+	const d = { up: 'gone', who: 'isp', grp: '239.9.0.1' };
+	const e = [ ev(10, 'iptv', 'stream_stall', { lvl: 'err', d }),
+		ev(11, 'iptv', 'stream_stall', { lvl: 'err', host: 'R2', d: { up: 'unknown', mw: 'isp', grp: '239.9.0.1' } }) ];
+	const r = diagnose.analyze(e, T0, T0 + H, { iptv_on: true });
+	assert.equal(r.findings.find((x) => x.code === 'stall_isp_proof').args.total, 1);
+});
