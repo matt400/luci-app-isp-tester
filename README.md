@@ -203,7 +203,7 @@ Packages end up in `bin/packages/*/base/`. A release is made by pushing a tag li
 
 ```sh
 ROUTER=root@192.168.1.1
-ssh $ROUTER 'opkg update && opkg install ucode-mod-fs ucode-mod-uloop ucode-mod-uci ucode-mod-ubus ucode-mod-socket ucode-mod-digest rpcd-mod-ucode ip-bridge'
+ssh $ROUTER 'opkg update && opkg install ucode-mod-fs ucode-mod-uloop ucode-mod-uci ucode-mod-ubus ucode-mod-socket ucode-mod-digest ucode-mod-rtnl rpcd-mod-ucode ip-bridge'
 scp -O -r root/* $ROUTER:/
 scp -O -r htdocs/luci-static/resources/* $ROUTER:/www/luci-static/resources/
 ssh $ROUTER 'chmod +x /etc/init.d/isp_tester && sh /etc/uci-defaults/80_luci-isp-tester'
