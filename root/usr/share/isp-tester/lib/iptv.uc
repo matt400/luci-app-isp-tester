@@ -8,7 +8,8 @@ import * as fs from 'fs';
 import * as uloop from 'uloop';
 import { RUNDIR, VARDIR, PROC, SYSNET, BRIDGE, PROXIES, TSMON, LEVEL, now, mono, num, round, valid_dev, valid_group, mc_ignored, write_atomic, kill_pids, worst, absf } from './common.uc';
 import { median } from './parsers.uc';
-import { rd, base, is_uplink, bridge_json, bridge_mdb, is_switch_port, hw_bytes } from './sysinfo.uc';
+import { rd, base, is_uplink, bridge_json, bridge_mdb, is_switch_port } from './sysinfo.uc';
+import { pq_read } from './portq.uc';
 import { have_of } from './tvport.uc';
 
 let C = null;
@@ -1642,23 +1643,38 @@ function port_blind(dev, up, delta, io) {
 }
 
 /* the switch chip's own byte counters of a port: { rx_bps, tx_bps } since the
- * last reading, null = none (not a switch port, the driver has none, the first
- * reading). A port without them is asked again after HW_RETRY s */
+ * last reading, null = none (not a switch port, sysfs already holds them, the
+ * first reading). The reading is portq's, shared with the error counters of
+ * the same interval (one ethtool call per port). A port without them is
+ * asked again after HW_RETRY s */
 const HW_RETRY = 600;
-let hwp = { ports: {}, read: hw_bytes, sw: is_switch_port };
+
+/* the chip's bytes of a port whose sysfs misses what the chip forwards; maxage:
+ * how old the shared reading may be (s, see pq_read) */
+function chip_bytes(dev, maxage) {
+	let r = pq_read(dev, maxage);
+	return (r && !r.sysfs && r.c.rx_bytes != null && r.c.tx_bytes != null) ? { rx: r.c.rx_bytes, tx: r.c.tx_bytes, m: r.m } : null;
+}
+
+let hwp = { ports: {}, read: chip_bytes, sw: is_switch_port };
 
 function port_hw(dev) {
-	let s = hwp.ports[dev] ??= { ok: null, prev: null, m: null, tried: null };
+	let s = hwp.ports[dev] ??= { ok: null, prev: null, m: null, tried: null, rate: null };
 	let m = mono();
 	if (s.ok === false && s.tried != null && m - s.tried < HW_RETRY) return null;
 	let c = hwp.sw(dev) ? hwp.read(dev) : null;
-	if (!c) { s.ok = false; s.tried = m; s.prev = null; return null; }
+	if (!c) { s.ok = false; s.tried = m; s.prev = null; s.rate = null; return null; }
 	s.ok = true;
+	let cm = c.m ?? m;
+	/* the same shared reading as last time (read less often than asked):
+	 * the same rate */
+	if (s.prev && s.m == cm) return s.rate;
 	let p = s.prev, pm = s.m;
-	s.prev = c; s.m = m;
+	s.prev = c; s.m = cm;
 	/* first reading, or the counters started again */
-	if (!p || !(m - pm > 0.5) || c.rx < p.rx || c.tx < p.tx) return null;
-	return { rx_bps: (c.rx - p.rx) * 8 / (m - pm), tx_bps: (c.tx - p.tx) * 8 / (m - pm) };
+	s.rate = (!p || !(cm - pm > 0.5) || c.rx < p.rx || c.tx < p.tx) ? null
+		: { rx_bps: (c.rx - p.rx) * 8 / (cm - pm), tx_bps: (c.tx - p.tx) * 8 / (cm - pm) };
+	return s.rate;
 }
 
 function iptv_out(devres) {
@@ -2657,9 +2673,12 @@ let pw = { prev: null, first: {}, cand: {}, tm: {},
  * { b, m }, null = none. A switch port's sysfs counters miss what the chip
  * forwards by itself: only its own counters (ethtool -S) then */
 function port_tx(dev) {
-	let b = null;
-	if (hwp.sw(dev)) b = hwp.read(dev)?.tx;
-	else b = num(rd(dev, 'statistics/tx_bytes'), null);
+	if (hwp.sw(dev)) {
+		/* the evidence needs readings a few seconds apart: one at most 2 s old */
+		let c = hwp.read(dev, 2);
+		if (c) return { b: c.tx, m: c.m ?? mono() };
+	}
+	let b = num(rd(dev, 'statistics/tx_bytes'), null);
 	return (b == null) ? null : { b, m: mono() };
 }
 

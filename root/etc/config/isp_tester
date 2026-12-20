@@ -245,3 +245,11 @@ config dns 'dns'
 	option warn_pct '10'
 	option min_queries '5'
 	option dump '300'
+
+config portq 'portq'
+	# the switch / network chip's own counters of every watched port
+	# (ethtool -S: CRC, pause, drops in the switch, the chip's byte counters)
+	# are read once per this many seconds, one ethtool call per port;
+	# 0 = every sampling interval. ethtool-full adds the kernel's standard
+	# statistics where the driver's own names lack a counter
+	option interval '0'

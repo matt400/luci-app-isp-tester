@@ -5,7 +5,7 @@
 import { eq, ok, done } from './t.uc';
 import { urlenc, trace_parse_mtr, trace_parse_tr, trace_judge, median, sfp_dbm, sfp_parse, sfp_median,
 	cd_parse_val, parse_log_line, uniq_list } from '../../root/usr/share/isp-tester/lib/parsers.uc';
-import { hw_parse } from '../../root/usr/share/isp-tester/lib/sysinfo.uc';
+import { parse_stats, counters } from '../../root/usr/share/isp-tester/lib/portdrv.uc';
 
 /* ---- urlenc */
 eq('urlenc plain', urlenc('abc-XYZ_09.~'), 'abc-XYZ_09.~');
@@ -103,12 +103,14 @@ eq('log bad month', parse_log_line('Mon Foo 23 09:05:07 2026 daemon.info x: y'),
 /* ---- uniq_list */
 eq('uniq keeps order, drops null', uniq_list([ 'b', 'a', null, 'b', 'c', 'a' ]), [ 'b', 'a', 'c' ]);
 
-/* the switch chip's own counters of a port (ethtool -S), per driver */
+/* the switch chip's own byte counters of a port (ethtool -S), per driver
+ * (the rest of the driver table: test_portdrv.uc) */
+function hw(id, text) { let c = counters(id, parse_stats(text), null); return c ? { rx: c.rx_bytes, tx: c.tx_bytes } : null; }
 let mt = 'NIC statistics:\n     tx_packets: 12\n     tx_bytes: 3400\n     rx_packets: 9\n     rx_bytes: 1200\n     TxDrop: 0\n     TxBytes: 912345678\n     RxBytes: 4567890\n';
-eq('mt7530: the chip\'s bytes, not the CPU\'s', hw_parse(mt), { rx: 4567890, tx: 912345678 });
-eq('qca8k', hw_parse('     RxGoodByte: 55\n     TxByte: 66\n'), { rx: 55, tx: 66 });
-eq('mv88e6xxx', hw_parse('     in_good_octets: 7\n     out_octets: 8\n'), { rx: 7, tx: 8 });
-eq('only the software counters: none', hw_parse('     tx_bytes: 1\n     rx_bytes: 2\n'), null);
-eq('nothing', hw_parse(null), null);
+eq('mt7530: the chip\'s bytes, not the CPU\'s', hw('mt7530', mt), { rx: 4567890, tx: 912345678 });
+eq('qca8k', hw('qca8k', '     RxGoodByte: 55\n     TxByte: 66\n'), { rx: 55, tx: 66 });
+eq('mv88e6xxx', hw('mv88e6xxx', '     in_good_octets: 7\n     out_octets: 8\n'), { rx: 7, tx: 8 });
+eq('only the software counters: none', hw('mt7530', '     tx_bytes: 1\n     rx_bytes: 2\n'), { rx: null, tx: null });
+eq('nothing', parse_stats(null), null);
 
 done('test_parsers');

@@ -114,6 +114,8 @@ function deps() {
 		bridge: have_bin([ '/usr/sbin/bridge', '/sbin/bridge' ]),
 		ip_full: stat('/usr/libexec/ip-full') != null,
 		ethtool: have_bin([ '/usr/sbin/ethtool', '/sbin/ethtool', '/usr/bin/ethtool' ]),
+		/* netlink: standard statistics (pause on mt7530 from 6.16), cable test */
+		ethtool_full: pkg_installed('ethtool-full'),
 		mtr: have_bin([ '/usr/sbin/mtr', '/usr/bin/mtr' ]),
 		traceroute: have_bin([ '/usr/bin/traceroute', '/bin/traceroute', '/usr/sbin/traceroute' ]),
 		nft_bridge: index(mods, 'nft_meta_bridge ') >= 0 || pkg_installed('kmod-nft-bridge'),

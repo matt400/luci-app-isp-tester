@@ -3514,3 +3514,18 @@ msgstr ""
 
 msgid "install %s"
 msgstr ""
+
+msgid "Port counters"
+msgstr ""
+
+msgid "Errors, pause frames and drops of every watched port are read from the switch or network chip itself (ethtool), because the kernel's interface counters of many switch ports see only what passes the router's CPU."
+msgstr ""
+
+msgid "Read the chip counters every"
+msgstr ""
+
+msgid "Seconds between two reads of a port's chip counters (one ethtool call per port). Empty or 0 = every sampling interval. A longer time loads the router less; errors are still all counted, only later."
+msgstr ""
+
+msgid "ethtool is not installed – the switch ports' errors, pause frames and the bitrate of hardware-forwarded traffic cannot be read:"
+msgstr ""

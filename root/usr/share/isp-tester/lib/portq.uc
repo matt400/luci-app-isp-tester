@@ -139,13 +139,15 @@ function sysfs_counters(dev, c) {
 /*
  * One reading of a port: { m, c (counters, null = no data), src, id, sysfs,
  * std, unknown, need, raw (unknown drivers only) }. The same reading is
- * returned to every caller within pq.iv s.
+ * returned to every caller within pq.iv s (or within maxage s when given:
+ * a caller that needs a fresher one; true = read now).
  */
-function pq_read(dev, force) {
+function pq_read(dev, maxage) {
 	if (!valid_dev(dev)) return null;
 	let s = pq.ports[dev];
 	let m = mono();
-	if (s && !force && s.last && m - s.last.m < pq.iv - 0.5) return s.last;
+	let age = (maxage === true) ? 0 : (maxage ?? (pq.iv - 0.5));
+	if (s && s.last && m - s.last.m < age) return s.last;
 	if (!s || (s.p.unknown && m - s.p.t >= REPROBE)) {
 		s = pq.ports[dev] = { p: probe(dev), last: null, prev: null, std: null, std_m: null };
 	}

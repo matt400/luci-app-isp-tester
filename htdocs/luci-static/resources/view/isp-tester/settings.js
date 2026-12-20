@@ -411,6 +411,9 @@ var RESET = {
 			q_warn: '1', q_fail: '30', q_gap: '500', names: '1' },
 		  keep: [ 'enabled', 'vlan', 'upstream', 'device', 'direction', 'bridge', 'igmp_device', 'quality' ] }
 	],
+	ports: [
+		{ sid: 'portq', set: { interval: '0' }, keep: [] }
+	],
 	notify: [
 		{ sid: 'notify', set: { min_level: 'err', cooldown: '300', lang: 'auto' },
 		  keep: [ 'enabled', 'service', 'url', 'token', 'chat_id', 'lang_auto' ] }
@@ -1036,6 +1039,20 @@ return view.extend({
 		o.default = '1';
 		o.editable = true;
 		o.rmempty = false;
+
+		/* ---- port quality: the chip's own counters (all advanced) */
+		s = m.section(form.NamedSection, 'portq', 'portq', _('Port counters'),
+			_('Errors, pause frames and drops of every watched port are read from the switch or network chip itself (ethtool), because the kernel\'s interface counters of many switch ports see only what passes the router\'s CPU.'));
+		place(s, 'ports', true);
+		s.addremove = false;
+
+		o = s.option(form.Value, 'interval', _('Read the chip counters every'),
+			_('Seconds between two reads of a port\'s chip counters (one ethtool call per port). Empty or 0 = every sampling interval. A longer time loads the router less; errors are still all counted, only later.'));
+		o.datatype = 'or(\'0\',and(uinteger,range(2,300)))';
+		o.placeholder = '0';
+		o.optional = true;
+		need(o, DEPS && DEPS.ethtool !== false, [ 'ethtool' ], _('ethtool is not installed – the switch ports\' errors, pause frames and the bitrate of hardware-forwarded traffic cannot be read:'));
+		adv(o);
 
 		/* ---- notifications */
 		s = m.section(form.NamedSection, 'notify', 'notify', _('Notifications'),

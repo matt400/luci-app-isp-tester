@@ -698,6 +698,15 @@ let hr = port_hw(P2);
 ok('hw counters: the stream the chip forwards is seen (~11 Mbit/s out)', hr && hr.tx_bps > 10000000 && hr.tx_bps < 12000000);
 eq('hw counters: none for a port without them', port_hw(P1), null);
 ok('hw counters: not asked again at once', hwp.ports[P1].ok === false);
+/* the reading is shared (portq): asked again before a new one is taken, the
+ * same rate, not "no rate" and not a rate over 0 s */
+let HWR = { rx: 5000, tx: 9000, m: 100.0 };
+hwp.ports = {}; hwp.read = () => ({ ...HWR });
+port_hw(P2);
+HWR = { rx: 6000, tx: 9000 + 1250000, m: 110.0 };
+let r1 = port_hw(P2);
+eq('shared reading: rate over the readings\' own times', r1?.tx_bps, 1000000);
+eq('the same reading asked again: the same rate', port_hw(P2), r1);
 blind.dsa = () => false;
 
 /* ---- "no IGMP report for it went to the ISP in X": X counts from when the

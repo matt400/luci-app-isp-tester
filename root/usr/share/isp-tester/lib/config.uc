@@ -125,6 +125,10 @@ function default_config() {
 		/* second router: 'send' its events to the one that 'receive's them */
 		peer: { role: 'off', host: '', port: 51477, key: '' },
 		ports: [],
+		/* port quality (portq.uc): interval = s between two reads of the
+		 * switch / network chip counters of a port (ethtool -S, one call per
+		 * port), 0 = every sampling interval */
+		portq: { interval: 0 },
 		err_cooldown: 60,
 		drop_warn: 50
 	};
@@ -156,6 +160,9 @@ function load_config() {
 		let dn = cur.get_all('isp_tester', 'dns') || {};
 		let qr = cur.get_all('isp_tester', 'querier') || {};
 		let tp = cur.get_all('isp_tester', 'tvport') || {};
+		let pqs = cur.get_all('isp_tester', 'portq') || {};
+
+		c.portq.interval = num(pqs.interval, c.portq.interval);
 
 		c.tvport.ports = aslist(tp.ports);
 
@@ -397,6 +404,11 @@ function load_config() {
 	if (index([ 'unmanaged', 'off', 'backup', 'router' ], c.querier.mode) < 0) c.querier.mode = 'unmanaged';
 	/* names go into bridge commands and a shell script: only plain device names */
 	c.tvport.ports = uniq(filter(aslist(c.tvport.ports), valid_dev));
+
+	/* not more often than the sampling interval, not less than once in 5 min */
+	c.portq.interval = int(c.portq.interval);
+	if (!(c.portq.interval > 0)) c.portq.interval = 0;
+	else c.portq.interval = min(300, max(c.interval, c.portq.interval));
 
 	c.peer.port = int(c.peer.port);
 	if (c.peer.port < 1 || c.peer.port > 65535) c.peer.port = 51477;

@@ -41,7 +41,7 @@ import * as uloop from 'uloop';
 import { RUNDIR, NO_UBUS, VARDIR, PROC, LOGREAD, MTR, TRACEROUTE, LEVEL, now, mono, num, write_atomic, round, absf, worst, kill_pids, is_collector } from './lib/common.uc';
 import { parse_log_line } from './lib/parsers.uc';
 import { read_dev, pid_usage, read_cpus, meminfo } from './lib/sysinfo.uc';
-import { pq_read, pq_delta, pq_sum, pq_forget } from './lib/portq.uc';
+import { pq_init, pq_read, pq_delta, pq_sum, pq_forget } from './lib/portq.uc';
 import { load_config } from './lib/config.uc';
 import { tstamp_off } from './lib/messages.uc';
 import { link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
@@ -623,9 +623,13 @@ function sample_device(m, dt) {
 	 * only the DSA software counters (mt7530 before 6.16, qca8k, b53,
 	 * mv88e6xxx) the errors, CRC and drops come from the chip - sysfs had
 	 * rx_crc_errors 0 there whatever the cable did. Without them: no data */
-	let q = pq_read(m.dev), qp = ds.q;
+	/* one reading per portq.interval, shared with the bitrate (port_hw); a
+	 * port without link counts nothing: not read until it comes up */
+	let qp = ds.q, q = (cur.up || !qp) ? pq_read(m.dev) : qp;
 	ds.q = q;
-	let qd = (q && qp) ? pq_delta(q, qp) : null;
+	/* same: no new reading since the last tick - nothing new counted */
+	let same = q != null && q === qp;
+	let qd = (q && qp && !same) ? pq_delta(q, qp) : null;
 	let chip = q != null && !q.sysfs;
 
 	let p = ds.prev;
@@ -642,11 +646,13 @@ function sample_device(m, dt) {
 		d.tx_pps = delta('tx_packets') / dt;
 		d.mcast_pps = delta('multicast') / dt;
 		if (chip) {
-			d.crc = qd ? qd.crc_rx : null;
-			d.err = qd ? pq_sum(qd, [ 'crc_rx', 'err_rx', 'err_tx' ]) : null;
+			let z = (k) => same ? ((q.c[k] != null) ? 0 : null) : qd ? qd[k] : null;
+			let zs = (ks) => { let v = null; for (let k in ks) { let x = z(k); if (x != null) v = (v ?? 0) + x; } return v; };
+			d.crc = z('crc_rx');
+			d.err = zs([ 'crc_rx', 'err_rx', 'err_tx' ]);
 			/* no room in the switch / FIFO overflow; a VLAN or ingress rule
 			 * dropping frames (RxIngressDrop, RxArlDrop, RxFiltering) is no fault */
-			d.drop = qd ? pq_sum(qd, [ 'dropb_tx', 'dropb_rx' ]) : null;
+			d.drop = zs([ 'dropb_tx', 'dropb_rx' ]);
 		}
 
 		/* link state transitions. While the router starts (netifd and the
@@ -1580,6 +1586,8 @@ let load_hist = (name, max) => {
 	}
 	return h;
 };
+/* the chip counters of the ports: one ethtool call per port per this many s */
+pq_init({ iv: cfg.portq.interval || cfg.interval });
 iptv_init({ cfg, emit, recent_level, events: () => events, save_events, querier_none, querier_query, querier_router });
 querier_init({ cfg, emit });
 tvport_init({ cfg });
