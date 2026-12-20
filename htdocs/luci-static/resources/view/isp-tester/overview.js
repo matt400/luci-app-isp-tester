@@ -141,7 +141,7 @@ var CSS = [
 	'.ispt-pulse{animation:ispt-pulse 1.2s ease-in-out infinite}',
 	'@keyframes ispt-pulse{0%,100%{opacity:1}50%{opacity:.35}}',
 	'.ispt-cards{display:flex;flex-wrap:wrap;gap:1em;margin-bottom:1em}',
-	'.ispt-card{flex:1 1 300px;min-width:280px;border:1px solid rgba(128,128,128,.25);border-left-width:6px;border-radius:8px;padding:.8em 1em}',
+	'.ispt-card{flex:1 1 300px;min-width:0;border:1px solid rgba(128,128,128,.25);border-left-width:6px;border-radius:8px;padding:.8em 1em}',
 	'.ispt-card.l-ok{border-left-color:#2e9d4f}.ispt-card.l-warn{border-left-color:#e0a100}.ispt-card.l-fail{border-left-color:#d64541}.ispt-card.l-unknown{border-left-color:#999}',
 	'.ispt-card h3{margin:0 0 .5em 0;display:flex;align-items:center;gap:.4em;font-size:1.15em;border:0;padding:0}',
 	'.ispt-card h3 .chip{margin-left:auto;font-size:.75em;padding:.15em .6em;border-radius:1em;color:#fff}',
@@ -149,7 +149,7 @@ var CSS = [
 	'.ispt-card{display:flex;flex-direction:column;line-height:1.45}',
 	/* one label and one value per row, a thin line between rows (easier to
 	 * follow a row across); labels at 75 %: still over 4.5:1 contrast */
-	'.ispt-kv{display:grid;grid-template-columns:minmax(8em,13em) 1fr;column-gap:1em;font-size:.93em;align-items:baseline}',
+	'.ispt-kv{display:grid;grid-template-columns:minmax(8em,13em) minmax(0,1fr);column-gap:1em;font-size:.93em;align-items:baseline}',
 	'.ispt-kv>span{padding:.32em 0;border-bottom:1px solid rgba(128,128,128,.13)}',
 	'.ispt-kv>span:nth-last-child(-n+2){border-bottom:0}',
 	'.ispt-kv .k{opacity:.75}',
@@ -172,6 +172,17 @@ var CSS = [
 	'.ispt-mini td,.ispt-mini th{padding:.3em .35em;text-align:left;border-bottom:1px solid rgba(128,128,128,.15)}',
 	'.ispt-mini th{opacity:.65;font-weight:normal;font-size:.9em;white-space:nowrap}',
 	'.ispt-mini .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}',
+	/* a table wider than its card scrolls inside it instead of spilling out
+	 * (the last resort: short headers and folded columns come first); a
+	 * label may wrap, numbers do not */
+	'.ispt-tscroll{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}',
+	'.ispt-mini .lbl{overflow-wrap:anywhere;min-width:6em}.ispt-dtab td{overflow-wrap:break-word}',
+	'.ispt-mini th[title],.ispt-dtab th[title]{cursor:help;text-decoration:underline dotted rgba(128,128,128,.5)}',
+	'.ispt-tnote{font-size:.8em;margin-top:.3em}',
+	/* stream quality chips: a long one wraps inside the card */
+	'.ispt-qc{margin-top:.2em}.ispt-qc .ispt-stat{white-space:normal}',
+	/* a phone (~360 px): narrower labels, the cards' own padding smaller */
+	'@media (max-width:480px){.ispt-kv{grid-template-columns:minmax(6em,9em) minmax(0,1fr);column-gap:.6em}.ispt-card{padding:.7em .7em}.ispt-mini td,.ispt-mini th{padding:.3em .25em}.ispt-mini .pk{display:none}}',
 	'.ispt-mini .zero{opacity:.4}',
 	'.ispt-mini .bad{color:#d64541;font-weight:600}',
 	'.ispt-chart{margin:.3em 0 1em 0}',
@@ -281,6 +292,43 @@ function fmtDur(s) {
 	if (h > 0) return _('%d h %d min').format(h, m);
 	if (m > 0) return _('%d min %d s').format(m, sec);
 	return _('%d s').format(sec);
+}
+
+/* a duration in a table cell: "45 s", "4 min", "2 h 5 min", "3 d 4 h" -
+ * seconds only under a minute (fmtDur keeps them: "4 min 1 s") */
+function fmtDurShort(s) {
+	s = Math.max(0, Math.round(s || 0));
+	var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+	if (d > 0) return h ? _('%d d %d h').format(d, h) : _('%d d').format(d);
+	if (h > 0) return m ? _('%d h %d min').format(h, m) : _('%d h').format(h);
+	if (m > 0) return _('%d min').format(m);
+	return _('%d s').format(s);
+}
+
+/* a table that scrolls inside its card when it is still too wide */
+function tscroll(table) {
+	return E('div', { 'class': 'ispt-tscroll' }, table);
+}
+
+/*
+ * The count columns of the ports table, folded when they say nothing: a
+ * column that is 0 (or has no data) on every port becomes one note under the
+ * table ("Pause: 0 on all ports"). vals = one { key: number|null } per port;
+ * returns { show: [ keys ], notes: [ { k, zero } ] } (zero false = no data
+ * on any port)
+ */
+function foldCols(keys, vals) {
+	var show = [], notes = [];
+	keys.forEach(function(k) {
+		var any = false, data = false;
+		vals.forEach(function(v) {
+			if (v[k] != null) data = true;
+			if (v[k] != null && v[k] !== 0) any = true;
+		});
+		if (any) show.push(k);
+		else notes.push({ k: k, zero: data });
+	});
+	return { show: show, notes: notes };
 }
 
 /* the language set in LuCI (System → Language), which the theme writes into
@@ -508,7 +556,7 @@ function qualityParts(g) {
 
 function qualityChips(g) {
 	var p = qualityParts(g);
-	return p.length ? E('span', { 'class': 'ispt-stats' }, p.map(function(x) {
+	return p.length ? E('span', { 'class': 'ispt-stats ispt-qc' }, p.map(function(x) {
 		return E('span', { 'class': 'ispt-stat' + (x.bad ? ' bad' : ''), 'title': x.title }, x.t);
 	})) : '';
 }
@@ -577,8 +625,9 @@ function useCell(u, speed) {
 	if (u.peak != null) t.push(_('Busiest second: %s%%').format(u.peak));
 	else t.push(_('The busiest second is not measured on this port (its counters are read from the switch chip once per interval).'));
 	if (u.mc != null) t.push(_('Multicast (TV) is %s%% of what the port sent').format(u.mc));
-	return E('td', { 'class': 'n' + (u.full ? ' bad' : ''), 'title': t.join('\n') },
-		(u.avg != null ? Math.round(u.avg) + ' %' : '–') + (u.peak != null ? ' (' + Math.round(u.peak) + ')' : ''));
+	/* the busiest second is left out on a phone (it stays in the title) */
+	return E('td', { 'class': 'n' + (u.full ? ' bad' : ''), 'title': t.join('\n') }, [
+		u.avg != null ? Math.round(u.avg) + ' %' : '–', u.peak != null ? E('span', { 'class': 'pk' }, ' (' + Math.round(u.peak) + ')') : '' ]);
 }
 
 /* a numeric table cell: right-aligned, a zero is greyed, a non-zero problem count is red */
@@ -1025,7 +1074,7 @@ function traceText(e) {
 
 /* the hops of a snapshot, as a table (timeline and report) */
 function traceTable(d) {
-	return E('table', { 'class': 'ispt-mini', 'style': 'margin:.3em 0;max-width:36em' }, [
+	return tscroll(E('table', { 'class': 'ispt-mini', 'style': 'margin:.3em 0;max-width:36em' }, [
 		E('tr', {}, [ E('th', {}, _('Hop')), E('th', {}, _('Address')), E('th', {}, _('Loss')), E('th', {}, _('Ping')) ])
 	].concat((d.hops || []).map(function(h) {
 		var bad = d.first_bad != null && h.n >= d.first_bad;
@@ -1033,7 +1082,7 @@ function traceTable(d) {
 			E('td', {}, String(h.n)), E('td', {}, h.ip || '???'), E('td', {}, '%d%%'.format(h.loss)),
 			E('td', {}, h.avg != null ? fmtMs(h.avg) : '–')
 		]);
-	})));
+	}))));
 }
 
 /* events received from the second router carry its host name */
@@ -1108,9 +1157,9 @@ function portTag(p) {
 
 /* a small table for the details: header texts, rows of cells */
 function dtab(head, rows) {
-	return E('table', { 'class': 'ispt-dtab' }, [
+	return tscroll(E('table', { 'class': 'ispt-dtab' }, [
 		E('tr', {}, head.map(function(h) { return E('th', {}, h); }))
-	].concat(rows.map(function(r) { return E('tr', {}, r.map(function(c) { return E('td', {}, c); })); })));
+	].concat(rows.map(function(r) { return E('tr', {}, r.map(function(c) { return E('td', {}, c); })); }))));
 }
 
 /* "since 21:18 (2 min 15 s)": the clock time and how long */
@@ -1924,11 +1973,11 @@ return view.extend({
 			var x = r.res;
 			if (x.err && !(x.pairs || []).length) { out.textContent = _('The port cannot test its cable: %s').format(x.err); return true; }
 			out.innerHTML = '';
-			out.appendChild(E('table', { 'class': 'ispt-mini' }, [ E('tr', {}, [ E('th', {}, _('Pair')), E('th', {}, _('Result')), E('th', { 'class': 'n' }, _('Fault at')) ]) ].concat(
+			out.appendChild(tscroll(E('table', { 'class': 'ispt-mini' }, [ E('tr', {}, [ E('th', {}, _('Pair')), E('th', {}, _('Result')), E('th', { 'class': 'n' }, _('Fault at')) ]) ].concat(
 				x.pairs.map(function(p) {
-					return E('tr', {}, [ E('td', {}, p.pair), E('td', { 'class': p.code === 'OK' ? '' : 'ispt-warn-text' }, codeText(p.code)),
+					return E('tr', {}, [ E('td', {}, p.pair), E('td', { 'class': p.code === 'OK' ? 'lbl' : 'lbl ispt-warn-text' }, codeText(p.code)),
 						E('td', { 'class': 'n' }, p.len != null ? _('%s m').format(p.len) : '–') ]);
-				}))));
+				})))));
 			out.appendChild(E('p', { 'class': 'ispt-muted' }, x.ok ? _('All pairs OK.') : _('A pair that is open or shorted at a few metres is usually the plug or the wall socket; near the far end, the device\'s plug. A 100 Mbit/s link uses only pairs A and B.')));
 			return true;
 		};
@@ -2133,10 +2182,10 @@ return view.extend({
 			E('h3', {}, [ _('Internet'), chip(w.level) ]),
 			this.reasons(w.reasons),
 			kpis,
-			E('table', { 'class': 'ispt-mini' }, [
+			tscroll(E('table', { 'class': 'ispt-mini' }, [
 				E('tr', {}, [ E('th', {}, _('Target')), E('th', { 'class': 'n' }, _('Loss')), E('th', { 'class': 'n' }, _('Ping')),
 					E('th', { 'class': 'n', 'title': _('Standard deviation of the ping time (collectd)') }, _('Jitter')) ])
-			].concat(rows.length ? rows : [ E('tr', {}, E('td', { colspan: 4, 'class': 'ispt-muted' }, _('Waiting for ping results…'))) ])),
+			].concat(rows.length ? rows : [ E('tr', {}, E('td', { colspan: 4, 'class': 'ispt-muted' }, _('Waiting for ping results…'))) ]))),
 			coarse,
 			this.details('wan', head, [
 				[ _('Connection'), conn ], [ 'IPv6', v6kv ], [ 'DNS', dnskv ], [ _('Line'), linekv ]
@@ -2367,33 +2416,55 @@ return view.extend({
 		if (!p || !p.list || !p.list.length)
 			return this.disabledCard(_('Ports'), _('Add ports to watch in Settings.'));
 
+		/* null = the port has no such counter ("no data"), not 0 */
+		var sum2 = function(a, b) { return (a == null && b == null) ? null : (a || 0) + (b || 0); };
 		var up = 0, errs = 0, drops = 0, flaps = 0, noErr = 0;
-		var rows = p.list.map(function(x) {
+		var vals = p.list.map(function(x) {
+			var tot = x.totals || {};
+			var v = { err: sum2(tot.rx_errors, tot.tx_errors), drop: sum2(tot.rx_dropped, tot.tx_dropped),
+				use: x.use && (x.use.avg != null || x.use.peak != null) ? 1 : null,
+				pause: sum2(tot.pause_rx, tot.pause_tx), flaps: tot.carrier_changes != null ? tot.carrier_changes : null };
+			if (x.up) up++;
+			if (v.err == null) noErr++;
+			errs += v.err || 0; drops += v.drop || 0; flaps += v.flaps || 0;
+			return v;
+		});
+
+		/* the count columns: a short header, what it is in full in its title */
+		var COLS = {
+			err:   { h: _('Err'), full: _('Errors'), title: _('Total errors since boot'), cell: function(v) { return numCell(v.err, true); } },
+			drop:  { h: _('Drop'), full: _('Dropped'), title: _('Total dropped packets since boot'), cell: function(v) { return numCell(v.drop, false); } },
+			use:   { h: _('Use'), full: _('Use of the link'), title: _('How full the link is: average of the last interval in % of the link speed; the busiest second in brackets where it is measured (links of 100 Mbit/s or slower whose kernel counters see all traffic)'),
+				cell: function(v, x) { return useCell(x.use, x.speed); } },
+			pause: { h: _('Pause'), full: _('Pause frames'), title: _('Pause frames received and sent since boot (flow control); – = the port has no such counter'), cell: function(v) { return numCell(v.pause, false); } },
+			flaps: { h: _('Flaps'), full: _('Link flaps'), title: _('Link state changes since boot'), cell: function(v) { return numCell(v.flaps, false); } }
+		};
+		var fold = foldCols([ 'err', 'drop', 'pause', 'flaps' ], vals);
+		var useNo = vals.every(function(v) { return v.use == null; });
+		var cols = [ 'err', 'drop' ].filter(function(k) { return fold.show.indexOf(k) >= 0; })
+			.concat(useNo ? [] : [ 'use' ])
+			.concat([ 'pause', 'flaps' ].filter(function(k) { return fold.show.indexOf(k) >= 0; }));
+		var name = function(n) { return COLS[n.k].full; };
+		var zero = fold.notes.filter(function(n) { return n.zero; }).map(name);
+		var nodata = fold.notes.filter(function(n) { return !n.zero; }).map(name).concat(useNo ? [ COLS.use.full ] : []);
+		var notes = [];
+		if (zero.length) notes.push(_('0 on all ports: %s').format(zero.join(', ')));
+		if (nodata.length) notes.push(_('No data from any port: %s').format(nodata.join(', ')));
+
+		var rows = p.list.map(function(x, i) {
 			var link = x.unused ? E('span', { 'class': 'ispt-muted', 'title': _('No link and no traffic since the router started: not counted until something is plugged in.') }, _('not used'))
 				: !x.present ? E('span', { 'class': 'ispt-warn-text' }, _('missing'))
 				: x.up ? fmtSpeed(x.speed) + (x.duplex && x.duplex !== 'full' ? ' ' + x.duplex : '')
 				: E('span', { 'class': x.level === 'fail' ? 'ispt-warn-text' : 'ispt-muted' }, _('down'));
 			if (x.nodata && x.up)
 				link = E('span', {}, [ link, ' ', E('span', { 'class': 'ispt-muted', 'title': _('The switch chip forwards this port\'s traffic by itself, so the router\'s counters do not see it: the bitrate cannot be measured.') }, _('bitrate: no data')) ]);
-			var tot = x.totals || {};
-			/* null = the port has no such counter ("no data"), not 0 */
-			var sum2 = function(a, b) { return (a == null && b == null) ? null : (a || 0) + (b || 0); };
-			var e = sum2(tot.rx_errors, tot.tx_errors), d = sum2(tot.rx_dropped, tot.tx_dropped);
-			if (x.up) up++;
-			if (e == null) noErr++;
-			errs += e || 0; drops += d || 0; flaps += tot.carrier_changes || 0;
 			var cn = countersNote(x.counters);
 			if (cn) link = E('span', {}, [ link, ' ', cn ]);
 			return E('tr', { 'title': (x.reasons || []).map(reasonText).concat(countersTitle(x.counters)).join('\n') }, [
-				E('td', {}, [ dot(x.level), x.label ? E('span', {}, [ x.label, ' ', E('span', { 'class': 'ispt-muted' }, x.dev) ]) : x.dev ]),
-				E('td', { 'style': 'white-space:nowrap' }, link),
-				E('td', { 'class': 'n' }, x.up ? fmtDur(rnow() - x.since) : '–'),
-				numCell(e, true),
-				numCell(d, false),
-				useCell(x.use, x.speed),
-				numCell(sum2(tot.pause_rx, tot.pause_tx), false),
-				numCell(tot.carrier_changes, false)
-			]);
+				E('td', { 'class': 'lbl' }, [ dot(x.level), x.label ? E('span', {}, [ x.label, ' ', E('span', { 'class': 'ispt-muted' }, x.dev) ]) : x.dev ]),
+				E('td', { 'class': 'n', 'style': 'text-align:left' }, link),
+				E('td', { 'class': 'n', 'title': x.up ? fmtDur(rnow() - x.since) : null }, x.up ? fmtDurShort(rnow() - x.since) : '–')
+			].concat(cols.map(function(k) { return COLS[k].cell(vals[i], x); })));
 		});
 
 		var reasons = [];
@@ -2404,21 +2475,20 @@ return view.extend({
 			kpi(_('Links up'), num(up) + ' / ' + num(n - unusedN), '', up < n - unusedN ? lvl(p.level) : 'ok'),
 			kpi(_('Errors'), noErr === n ? '–' : num(errs), '', errs ? 'warn' : 'ok', _('Total errors since boot')),
 			kpi(_('Dropped'), num(drops), '', 'ok', _('Total dropped packets since boot')),
-			kpi(_('Flaps'), num(flaps), '', 'ok', _('Link state changes since boot'))
+			kpi(_('Link flaps'), num(flaps), '', 'ok', _('Link state changes since boot'))
 		]);
 
 		return E('div', { 'class': 'ispt-card l-' + lvl(p.level) }, [
 			E('h3', {}, [ _('Ports'), chip(p.level) ]),
 			this.reasons(reasons),
 			kpis,
-			E('table', { 'class': 'ispt-mini' }, [
-				E('tr', {}, [ E('th', {}, _('Port')), E('th', {}, _('Link')), E('th', { 'class': 'n' }, _('Up for')),
-					E('th', { 'class': 'n', 'title': _('Total errors since boot') }, _('Err')),
-					E('th', { 'class': 'n', 'title': _('Total dropped packets since boot') }, _('Drop')),
-					E('th', { 'class': 'n', 'title': _('How full the link is: average of the last interval in % of the link speed; the busiest second in brackets where it is measured (links of 100 Mbit/s or slower whose kernel counters see all traffic)') }, _('Use')),
-					E('th', { 'class': 'n', 'title': _('Pause frames received and sent since boot (flow control); – = the port has no such counter') }, _('Pause')),
-					E('th', { 'class': 'n', 'title': _('Link state changes since boot') }, _('Flaps')) ])
-			].concat(rows)),
+			tscroll(E('table', { 'class': 'ispt-mini' }, [
+				E('tr', {}, [ E('th', {}, _('Port')), E('th', {}, _('Link')),
+					E('th', { 'class': 'n', 'title': _('How long the link has been up') }, _('Up for')) ].concat(cols.map(function(k) {
+					return E('th', { 'class': 'n', 'title': COLS[k].full + ': ' + COLS[k].title }, COLS[k].h);
+				})))
+			].concat(rows))),
+			notes.length ? E('div', { 'class': 'ispt-muted ispt-tnote' }, notes.join(' · ')) : '',
 			E('div', { 'class': 'ispt-muted', 'style': 'font-size:.8em;margin-top:.4em;display:flex;justify-content:space-between;gap:1em' }, [
 				_('Counters since the router started.'),
 				E('a', { 'href': '#', 'click': L.bind(function(ev) { ev.preventDefault(); this.cableTestDialog(st); }, this) }, _('Cable test…'))

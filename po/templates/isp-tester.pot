@@ -3886,3 +3886,29 @@ msgstr ""
 
 msgid "PCR accuracy: n/a · VBR"
 msgstr ""
+
+msgid "%d d"
+msgstr ""
+
+msgid "%d h"
+msgstr ""
+
+msgid "Use of the link"
+msgstr ""
+
+msgid "Pause frames"
+msgstr ""
+
+msgid "Link flaps"
+msgstr ""
+
+
+
+msgid "How long the link has been up"
+msgstr ""
+
+msgid "0 on all ports: %s"
+msgstr ""
+
+msgid "No data from any port: %s"
+msgstr ""

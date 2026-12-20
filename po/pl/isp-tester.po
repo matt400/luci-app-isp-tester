@@ -498,13 +498,13 @@ msgid "Link"
 msgstr "Łącze"
 
 msgid "Up for"
-msgstr "Działa od"
+msgstr "Od"
 
 msgid "Link state changes since boot"
 msgstr "Zmiany stanu łącza od startu"
 
 msgid "Flaps"
-msgstr "Mrugnięcia"
+msgstr "Mrug."
 
 msgid "Disabled in Settings."
 msgstr "Wyłączone w Ustawieniach."
@@ -3591,7 +3591,7 @@ msgid "How full the link is: average of the last interval in % of the link speed
 msgstr "Wykorzystanie łącza: średnia z ostatniego interwału w % prędkości łącza; w nawiasie najbardziej obciążona sekunda, gdzie jest mierzona (łącza 100 Mbit/s lub wolniejsze, których liczniki w jądrze widzą cały ruch)"
 
 msgid "Use"
-msgstr "Wykorzystanie"
+msgstr "Wyk."
 
 msgid "%d of %d IPTV freezes came while a home port was used to its limit (%s) – too little room on that link for TV and the rest (a 100 Mbit/s port, a download at the same time): home network, not the ISP."
 msgstr "%d z %d zacięć IPTV wystąpiło, gdy port domowy był wykorzystany do granic (%s) – za mało miejsca na tym łączu na TV i resztę (port 100 Mbit/s, równoczesne pobieranie): sieć domowa, nie operator."
@@ -3889,3 +3889,29 @@ msgstr "TR 101 290 ocenia dokładność PCR tylko na strumieniu o stałej przep�
 
 msgid "PCR accuracy: n/a · VBR"
 msgstr "dokładność PCR: nie dotyczy · VBR"
+
+msgid "%d d"
+msgstr "%d d"
+
+msgid "%d h"
+msgstr "%d h"
+
+msgid "Use of the link"
+msgstr "Wykorzystanie łącza"
+
+msgid "Pause frames"
+msgstr "Ramki pause"
+
+msgid "Link flaps"
+msgstr "Mrugnięcia"
+
+
+
+msgid "How long the link has been up"
+msgstr "Jak długo łącze działa bez przerwy"
+
+msgid "0 on all ports: %s"
+msgstr "0 na wszystkich portach: %s"
+
+msgid "No data from any port: %s"
+msgstr "Brak danych z żadnego portu: %s"
