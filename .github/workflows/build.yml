@@ -26,7 +26,7 @@ jobs:
           - release: '25.12'
             ext: apk
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: src
 
@@ -83,7 +83,7 @@ jobs:
           done
           ls -l
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: packages-${{ matrix.ext }}
           path: out/*.${{ matrix.ext }}
@@ -115,7 +115,7 @@ jobs:
           - release: '25.12'
             ext: apk
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: src
 
@@ -165,7 +165,7 @@ jobs:
           done
           ls -l
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tsmon-${{ matrix.arch }}-${{ matrix.ext }}
           path: out/*.${{ matrix.ext }}
@@ -177,7 +177,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
@@ -187,7 +187,7 @@ jobs:
           sha256sum * > SHA256SUMS
           ls -l
 
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           files: dist/*
           generate_release_notes: true
