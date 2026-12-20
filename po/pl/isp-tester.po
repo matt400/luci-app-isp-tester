@@ -3776,8 +3776,6 @@ msgstr "Duże nierówności dostarczania bez zgubionych pakietów (%d×, w tym %
 msgid "Errors in the structure of the IPTV stream itself (%d×: PAT/PMT missing or PCR gaps, TR 101 290) – made where the stream is made, the operator's side."
 msgstr "Błędy w strukturze samego strumienia IPTV (%d×: brak PAT/PMT lub przerwy PCR, TR 101 290) – powstają tam, gdzie powstaje strumień, po stronie operatora."
 
-msgid "MDI %d:%d (delay factor ms : lost packets/s)"
-msgstr "MDI %d:%d (delay factor ms : zgubione pakiety/s)"
 
 msgid "PAT missing %d×"
 msgstr "brak PAT %d×"
@@ -3866,8 +3864,6 @@ msgstr "Dostarczanie IPTV (MDI): delay factor i media loss rate – najgorsza se
 msgid "PCR inaccurate %d× (constant-rate stream)"
 msgstr "niedokładny PCR %d× (strumień o stałej przepływności)"
 
-msgid "PCR accuracy: not applicable (variable bitrate)"
-msgstr "dokładność PCR: nie dotyczy (zmienna przepływność)"
 
 msgid "PCR accuracy (TR 101 290)"
 msgstr "Dokładność PCR (TR 101 290)"
@@ -3877,3 +3873,19 @@ msgstr "niedokładny %d×"
 
 msgid "not applicable (variable bitrate)"
 msgstr "nie dotyczy (zmienna przepływność)"
+
+msgid "DF %d ms · MLR %d/s"
+msgstr "DF %d ms · MLR %d/s"
+
+msgid "MDI (RFC 4445), the worst second of the last minute. DF = Delay Factor: how late and bunched the packets came, in ms of buffer the decoder needs. MLR = Media Loss Rate: TS packets lost per second."
+msgstr "MDI (RFC 4445), najgorsza sekunda ostatniej minuty. DF = Delay Factor: jak bardzo pakiety się spóźniały i przychodziły paczkami, w ms bufora potrzebnego dekoderowi. MLR = Media Loss Rate: zgubione pakiety TS na sekundę."
+
+msgid "ETSI TR 101 290 checks since the channel started: PAT / PMT missing for over 0.5 s (priority 1), PCR more than 100 ms apart and PCR inaccurate (priority 2)."
+msgstr "Testy ETSI TR 101 290 od włączenia kanału: brak PAT / PMT dłużej niż 0,5 s (priorytet 1), PCR rzadziej niż co 100 ms i niedokładny PCR (priorytet 2)."
+
+
+msgid "TR 101 290 judges the PCR accuracy only on a constant-rate stream. This channel comes at a variable bitrate (as IPTV usually does), so the check does not apply – it is no fault."
+msgstr "TR 101 290 ocenia dokładność PCR tylko na strumieniu o stałej przepływności. Ten kanał ma zmienną przepływność (jak zwykle IPTV), więc ten test nie dotyczy go – to nie jest usterka."
+
+msgid "PCR accuracy: n/a · VBR"
+msgstr "dokładność PCR: nie dotyczy · VBR"

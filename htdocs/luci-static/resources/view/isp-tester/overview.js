@@ -465,9 +465,10 @@ function countersNote(c) {
 	return null;
 }
 
-/* MDI (RFC 4445) of a stream: Delay Factor : Media Loss Rate */
+/* MDI (RFC 4445) of a stream as two numbers with units: Delay Factor and
+ * Media Loss Rate (what the abbreviations mean is in the chip's title) */
 function mdiText(g) {
-	return _('MDI %d:%d (delay factor ms : lost packets/s)').format(g.df, g.mlr || 0);
+	return _('DF %d ms · MLR %d/s').format(g.df, g.mlr || 0);
 }
 
 /* TR 101 290 counts of a stream since it began; '' when all are 0. The PCR
@@ -484,9 +485,32 @@ function trText(tr) {
 	return p.length ? 'TR 101 290: ' + p.join(', ') : '';
 }
 
-/* the PCR accuracy check of a stream: '' (judged, or not known yet), or why it is not judged */
-function pcrAcText(tr) {
-	return tr && tr.pcr_mode === 'vbr' ? _('PCR accuracy: not applicable (variable bitrate)') : '';
+/*
+ * The stream quality of one channel as separate measures (shown as chips,
+ * one per measure, never glued into one line): [ { k, t, title, bad } ].
+ * mdi - delay factor and loss rate; tr - TR 101 290 errors (only when there
+ * are some); pcr - the PCR accuracy is not judged (variable bitrate)
+ */
+function qualityParts(g) {
+	var out = [];
+	if (g.df != null)
+		out.push({ k: 'mdi', t: mdiText(g), bad: (g.mlr || 0) > 0,
+			title: _('MDI (RFC 4445), the worst second of the last minute. DF = Delay Factor: how late and bunched the packets came, in ms of buffer the decoder needs. MLR = Media Loss Rate: TS packets lost per second.') });
+	var tr = trText(g.tr);
+	if (tr)
+		out.push({ k: 'tr', t: tr, bad: true,
+			title: _('ETSI TR 101 290 checks since the channel started: PAT / PMT missing for over 0.5 s (priority 1), PCR more than 100 ms apart and PCR inaccurate (priority 2).') });
+	if (g.tr && g.tr.pcr_mode === 'vbr')
+		out.push({ k: 'pcr', t: _('PCR accuracy: n/a · VBR'), bad: false,
+			title: _('TR 101 290 judges the PCR accuracy only on a constant-rate stream. This channel comes at a variable bitrate (as IPTV usually does), so the check does not apply – it is no fault.') });
+	return out;
+}
+
+function qualityChips(g) {
+	var p = qualityParts(g);
+	return p.length ? E('span', { 'class': 'ispt-stats' }, p.map(function(x) {
+		return E('span', { 'class': 'ispt-stat' + (x.bad ? ' bad' : ''), 'title': x.title }, x.t);
+	})) : '';
 }
 
 /* report: what the stream itself looked like (needs the picture quality) */
@@ -2222,8 +2246,7 @@ return view.extend({
 						vv(bad ? _('%d lost-packet gaps (~%d packets) in the last minute').format(bad, g.lost) : _('no errors in the last minute'), [
 							g.gap >= 100 ? _('longest pause %d ms').format(g.gap) : '',
 							g.total ? _('%d since the channel started').format(g.total) : '',
-							g.df != null ? mdiText(g) : '',
-							trText(g.tr), pcrAcText(g.tr) ]) ]);
+							qualityChips(g) ]) ]);
 				});
 
 			head.push(E('span', { 'class': 'k' }, _('Picture quality')), E('span', {}, qv));

@@ -3773,8 +3773,6 @@ msgstr ""
 msgid "Errors in the structure of the IPTV stream itself (%d×: PAT/PMT missing or PCR gaps, TR 101 290) – made where the stream is made, the operator's side."
 msgstr ""
 
-msgid "MDI %d:%d (delay factor ms : lost packets/s)"
-msgstr ""
 
 msgid "PAT missing %d×"
 msgstr ""
@@ -3863,8 +3861,6 @@ msgstr ""
 msgid "PCR inaccurate %d× (constant-rate stream)"
 msgstr ""
 
-msgid "PCR accuracy: not applicable (variable bitrate)"
-msgstr ""
 
 msgid "PCR accuracy (TR 101 290)"
 msgstr ""
@@ -3873,4 +3869,20 @@ msgid "%d× inaccurate"
 msgstr ""
 
 msgid "not applicable (variable bitrate)"
+msgstr ""
+
+msgid "DF %d ms · MLR %d/s"
+msgstr ""
+
+msgid "MDI (RFC 4445), the worst second of the last minute. DF = Delay Factor: how late and bunched the packets came, in ms of buffer the decoder needs. MLR = Media Loss Rate: TS packets lost per second."
+msgstr ""
+
+msgid "ETSI TR 101 290 checks since the channel started: PAT / PMT missing for over 0.5 s (priority 1), PCR more than 100 ms apart and PCR inaccurate (priority 2)."
+msgstr ""
+
+
+msgid "TR 101 290 judges the PCR accuracy only on a constant-rate stream. This channel comes at a variable bitrate (as IPTV usually does), so the check does not apply – it is no fault."
+msgstr ""
+
+msgid "PCR accuracy: n/a · VBR"
 msgstr ""
