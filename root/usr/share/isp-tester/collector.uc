@@ -44,6 +44,7 @@ import { read_dev, pid_usage, read_cpus, meminfo } from './lib/sysinfo.uc';
 import { pq_init, pq_read, pq_delta, pq_sum, pq_forget, pq_link } from './lib/portq.uc';
 import { pu, peak_set, peak_tick, peak_take, peak_wanted, port_use } from './lib/portu.uc';
 import { TC, qdisc_devs, qdisc_tick } from './lib/qdisc.uc';
+import { lm, lm_watch, lm_start, lm_take } from './lib/linkmon.uc';
 import { load_config } from './lib/config.uc';
 import { tstamp_off } from './lib/messages.uc';
 import { link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
@@ -690,6 +691,8 @@ function sample_device(m, dt) {
 	let chip = q != null && !q.sysfs;
 	unused(ds, q, cur);
 
+	/* what the kernel announced since the last reading (linkmon.uc) */
+	let lk = lm_take(m.dev);
 	let p = ds.prev;
 	let d = { err: 0, drop: 0, crc: 0, rx_bps: 0, tx_bps: 0 };
 	/* the port towards the ISP (the IPTV VLAN's uplink, the WAN device) */
@@ -741,16 +744,26 @@ function sample_device(m, dt) {
 				ds.link_n = null;
 			}
 			else {
-				emit((m.expect_up && !boot) ? 'err' : 'info', m.area, m.dev, 'link_down', { dev: m.dev, ...(boot ? { boot: 1 } : {}) });
+				/* the second the kernel announced it, not the reading's (up
+				 * to an interval later): matched against a freeze */
+				let at = (lk?.first_down != null && lk.first_down <= now()) ? lk.first_down : null;
+				emit((m.expect_up && !boot) ? 'err' : 'info', m.area, m.dev, 'link_down', { dev: m.dev, ...(boot ? { boot: 1 } : {}),
+					...(at != null ? { nl: 1 } : {}) }, at);
 				ds.down_ev = !boot;
 				if (m.expect_up && !boot) uplink_lost(m.dev);
 			}
-			ds.since = now();
+			ds.since = (!cur.up && lk?.first_down != null && lk.first_down <= now()) ? lk.first_down : now();
 		}
 		else if (cur.carrier_changes - p.carrier_changes >= 2) {
-			/* went down and up again between two samples */
+			/* went down and up again between two samples; with the kernel's
+			 * announcements: when, and for how long (a 300 ms blink) */
+			let fl = filter(lk?.downs ?? [], (x) => !x.cont && x.dur != null);
+			let sum = 0;
+			for (let x in fl) sum += x.dur;
 			emit((m.expect_up && !boot) ? 'warn' : 'info', m.area, m.dev, 'link_flap', { dev: m.dev, n: int((cur.carrier_changes - p.carrier_changes) / 2),
-				...(boot ? { boot: 1 } : {}) });
+				...(boot ? { boot: 1 } : {}),
+				...(length(fl) ? { at: map(slice(fl, 0, 10), (x) => x.t), down_s: int(sum * 1000 + 0.5) / 1000.0 } : {}) },
+				length(fl) ? fl[0].t : null);
 		}
 
 		if (cur.up && p.up && p.speed > 0 && cur.speed > 0 && cur.speed != p.speed)
@@ -1427,6 +1440,7 @@ function tick() {
 		emit('info', 'system', 'collector', 'data_gap', { from: int(now() - dt), to: now(), len: int(dt), why: 'stall' }, int(now() - dt));
 
 	let devs = monitored_devices();
+	lm_watch(map(devs, (x) => x.dev));
 	let res = {};
 	for (let d in devs)
 		res[d.dev] = sample_device(d, dt);
@@ -1722,7 +1736,7 @@ function tick() {
 		overall,
 		wan,
 		iptv: iptv_res,
-		ports: { level: ports_level, list: ports },
+		ports: { level: ports_level, list: ports, nl: lm.on || null },
 		own,
 		peer: peer_out(),
 		peers: peers ? peers : null,
@@ -1825,6 +1839,8 @@ gap_check();
 
 uloop.init();
 loop_up = true;
+/* link changes as the kernel announces them, when ucode-mod-rtnl is there */
+try { lm_start(); } catch (e) {}
 /* one of these failing at the router's start (an interface not up yet)
  * ended the whole run, and procd started it again: two runs and two
  * monitor_start in the first 20 s. Each one on its own, the run goes on */

@@ -3637,3 +3637,6 @@ msgstr ""
 
 msgid "up to %d packets waiting"
 msgstr ""
+
+msgid "down %s s in all, first at %s"
+msgstr ""

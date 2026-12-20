@@ -3640,3 +3640,6 @@ msgstr "%s: własna kolejka routera (%s) odrzuciła %d pakietów – ogranicznik
 
 msgid "up to %d packets waiting"
 msgstr "do %d pakietów w kolejce"
+
+msgid "down %s s in all, first at %s"
+msgstr "bez łącza łącznie %s s, pierwszy raz o %s"

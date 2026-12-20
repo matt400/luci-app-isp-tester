@@ -566,6 +566,7 @@ function eventText0(e) {
 		? _('%s: link up (%s)').format(d.dev, fmtSpeed(d.speed)) + (d.boot ? ' · ' + _('router start') : '')
 		: _('%s: link back after %s (%s)').format(d.dev, fmtDur(d.dur), fmtSpeed(d.speed));
 	case 'link_flap':       return _('%s: link dropped and came back %d× between samples').format(d.dev, d.n) +
+		(d.down_s != null ? ' · ' + _('down %s s in all, first at %s').format(d.down_s, fmtTime((d.at || [ e.ts ])[0])) : '') +
 		(d.boot ? ' · ' + _('router start') : '');
 	case 'speed_change':    return _('%s: link speed changed %s → %s').format(d.dev, fmtSpeed(d.from), fmtSpeed(d.to));
 	case 'errors':          return _('%s: %d port errors, of them CRC/frame: %d').format(d.dev, d.err, d.crc) +
