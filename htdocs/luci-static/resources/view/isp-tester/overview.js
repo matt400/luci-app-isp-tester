@@ -2437,7 +2437,12 @@ return view.extend({
 			use:   { h: _('Use'), full: _('Use of the link'), title: _('How full the link is: average of the last interval in % of the link speed; the busiest second in brackets where it is measured (links of 100 Mbit/s or slower whose kernel counters see all traffic)'),
 				cell: function(v, x) { return useCell(x.use, x.speed); } },
 			pause: { h: _('Pause'), full: _('Pause frames'), title: _('Pause frames received and sent since boot (flow control); – = the port has no such counter'), cell: function(v) { return numCell(v.pause, false); } },
-			flaps: { h: _('Flaps'), full: _('Link flaps'), title: _('Link state changes since boot'), cell: function(v) { return numCell(v.flaps, false); } }
+			flaps: { h: _('Flaps'), full: _('Link flaps'), title: _('Link state changes since the router\'s start ended (the ports negotiating while it starts are not counted)'),
+				cell: function(v, x) {
+					var c = numCell(v.flaps, false), b = (x.totals || {}).boot_flaps;
+					if (b) c.setAttribute('title', _('%d more while the router was starting (not counted)').format(b));
+					return c;
+				} }
 		};
 		var fold = foldCols([ 'err', 'drop', 'pause', 'flaps' ], vals);
 		var useNo = vals.every(function(v) { return v.use == null; });
@@ -2450,6 +2455,12 @@ return view.extend({
 		var notes = [];
 		if (zero.length) notes.push(_('0 on all ports: %s').format(zero.join(', ')));
 		if (nodata.length) notes.push(_('No data from any port: %s').format(nodata.join(', ')));
+		/* link changes while the router started: the ports negotiating, not faults */
+		var bootF = p.list.filter(function(x) { return x.totals && x.totals.boot_flaps; }).map(function(x) {
+			return _('%s %d×').format(x.label || x.dev, x.totals.boot_flaps);
+		});
+		if (p.su) notes.push(_('The router is starting: link changes now are not counted as flaps.'));
+		else if (bootF.length) notes.push(_('Link changes while the router started, not counted: %s').format(bootF.join(', ')));
 
 		var rows = p.list.map(function(x, i) {
 			var link = x.unused ? E('span', { 'class': 'ispt-muted', 'title': _('No link and no traffic since the router started: not counted until something is plugged in.') }, _('not used'))
@@ -2475,7 +2486,7 @@ return view.extend({
 			kpi(_('Links up'), num(up) + ' / ' + num(n - unusedN), '', up < n - unusedN ? lvl(p.level) : 'ok'),
 			kpi(_('Errors'), noErr === n ? '–' : num(errs), '', errs ? 'warn' : 'ok', _('Total errors since boot')),
 			kpi(_('Dropped'), num(drops), '', 'ok', _('Total dropped packets since boot')),
-			kpi(_('Link flaps'), num(flaps), '', 'ok', _('Link state changes since boot'))
+			kpi(_('Link flaps'), num(flaps), '', 'ok', _('Link state changes since the router\'s start ended (the ports negotiating while it starts are not counted)'))
 		]);
 
 		return E('div', { 'class': 'ispt-card l-' + lvl(p.level) }, [

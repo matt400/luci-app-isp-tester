@@ -326,8 +326,33 @@ let alive_ts = 0;
  * wrong clock (see prev_run_fix). su / su_end = the router's start period (boot.uc) */
 function alive_save(t) {
 	alive_ts = t;
+	let cc = {}, n = 0;
+	for (let dev, ds in devstate)
+		if (ds.cc_su != null) { cc[dev] = ds.cc_su; n++; }
 	write_atomic(ALIVE, sprintf('%J', { ts: t, boot_id: BOOT_ID, started, host: HOSTNAME,
-		off: round(time() - mono(), 1), su: su.boot, su_on: su.on || null, su_end: su.end }));
+		off: round(time() - mono(), 1), su: su.boot, su_on: su.on || null, su_end: su.end, ...(n ? { su_cc: cc } : {}) }));
+}
+
+/*
+ * The link changes of each port during the router's start (boot.uc su): the
+ * ports come up one by one and negotiate, often more than once - that is the
+ * router starting, not a fault. carrier_changes counts from the boot, so
+ * the panel showed "3 flaps" four minutes after a restart. Kept apart:
+ * cc_su = the port's carrier_changes when the start ended; the totals show
+ * only those after it (boot_flaps = those of the start). Saved in
+ * alive.json, so a collector restarted later in the same boot (settings
+ * saved) still tells them apart. Unknown (a run that did not start with the
+ * router and found nothing saved): all are counted, as before.
+ */
+let su_cc = {};
+
+function flaps_split(ds, dev, cc) {
+	if (cc == null) return { after: null, boot: null };
+	if (su.on) ds.cc_su = cc;
+	else if (ds.cc_su == null && su_cc[dev] != null) ds.cc_su = su_cc[dev];
+	/* the device came back with fresh counters */
+	if (ds.cc_su != null && cc < ds.cc_su) ds.cc_su = 0;
+	return { after: cc - (ds.cc_su ?? 0), boot: ds.cc_su };
 }
 
 function gap_check() {
@@ -366,6 +391,7 @@ function gap_check() {
 		 * sign of life too: the gap and "silent for" would carry the step) */
 		let same = a?.boot_id && BOOT_ID && a.boot_id == BOOT_ID;
 		if (same) {
+			if (type(a?.su_cc) == 'object') su_cc = a.su_cc;
 			prev = { ...a };
 			run_start(prev);
 			let by = prev_run_fix();
@@ -902,14 +928,15 @@ function sample_device(m, dt) {
 	out.operstate = cur.operstate;
 	out.since = ds.since;
 	out.delta = (p && dt > 0) ? d : null;
+	let fl = flaps_split(ds, m.dev, cur.carrier_changes);
 	out.totals = chip ? {
 		rx_errors: pq_sum(q.c, [ 'crc_rx', 'err_rx' ]), tx_errors: q.c.err_tx,
 		rx_dropped: q.c.dropb_rx, tx_dropped: q.c.dropb_tx,
-		rx_crc_errors: q.c.crc_rx, carrier_changes: cur.carrier_changes
+		rx_crc_errors: q.c.crc_rx, carrier_changes: fl.after, boot_flaps: fl.boot
 	} : {
 		rx_errors: cur.rx_errors, tx_errors: cur.tx_errors,
 		rx_dropped: cur.rx_dropped, tx_dropped: cur.tx_dropped,
-		rx_crc_errors: cur.rx_crc_errors, carrier_changes: cur.carrier_changes
+		rx_crc_errors: cur.rx_crc_errors, carrier_changes: fl.after, boot_flaps: fl.boot
 	};
 	if (q && !q.unknown) { out.totals.pause_rx = q.c.pause_rx; out.totals.pause_tx = q.c.pause_tx; }
 	/* for the use of the port (portu.uc): its rate comes from the chip */
@@ -1821,7 +1848,9 @@ function tick() {
 		overall,
 		wan,
 		iptv: iptv_res,
-		ports: { level: ports_level, list: ports, nl: lm.on || null },
+		/* boot: when the router started (the counters count from then); su:
+		 * its start period is still going on (boot.uc) */
+		ports: { level: ports_level, list: ports, nl: lm.on || null, boot: uptime_s() != null ? int(t - uptime_s()) : null, su: su.on || null },
 		own,
 		peer: peer_out(),
 		peers: peers ? peers : null,

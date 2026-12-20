@@ -497,8 +497,6 @@ msgstr ""
 msgid "Up for"
 msgstr ""
 
-msgid "Link state changes since boot"
-msgstr ""
 
 msgid "Flaps"
 msgstr ""
@@ -3911,4 +3909,19 @@ msgid "0 on all ports: %s"
 msgstr ""
 
 msgid "No data from any port: %s"
+msgstr ""
+
+msgid "Link state changes since the router's start ended (the ports negotiating while it starts are not counted)"
+msgstr ""
+
+msgid "%d more while the router was starting (not counted)"
+msgstr ""
+
+msgid "%s %d×"
+msgstr ""
+
+msgid "The router is starting: link changes now are not counted as flaps."
+msgstr ""
+
+msgid "Link changes while the router started, not counted: %s"
 msgstr ""
