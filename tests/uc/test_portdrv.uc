@@ -5,7 +5,7 @@
 import * as fs from 'fs';
 import { eq, ok, done } from './t.uc';
 import { parse_stats, std_counters, driver_id, kver, sysfs_hw, counters, missing, raw_interesting } from '../../root/usr/share/isp-tester/lib/portdrv.uc';
-import { pq, pq_init, pq_read, pq_delta, pq_sum, pq_forget } from '../../root/usr/share/isp-tester/lib/portq.uc';
+import { pq, pq_init, pq_read, pq_delta, pq_sum, pq_forget, link_parse } from '../../root/usr/share/isp-tester/lib/portq.uc';
 
 const FX = 'tests/fixtures/ethtool';
 function fx(n) { return fs.readfile(`${FX}/${n}`); }
@@ -159,5 +159,23 @@ files['-S|lan2|std'] = null;
 r = pq_read('lan2', true);
 eq('6.16 + plain ethtool: pause no data, needs ethtool-full', [ r.c.pause_rx, r.need ], [ null, 'ethtool-full' ]);
 eq('missing keys for the UI', r.missing, [ 'pause_rx', 'pause_tx' ]);
+
+/* ---- autonegotiation (ethtool <dev>) */
+let lk = `Settings for lan3:
+	Supported ports: [ TP MII ]
+	Supported link modes:   10baseT/Half 10baseT/Full
+	                        100baseT/Half 100baseT/Full
+	Advertised link modes:  Not reported
+	Link partner advertised link modes:  100baseT/Full
+	Link partner advertised auto-negotiation: No
+	Speed: 100Mb/s
+	Duplex: Full
+	Port: MII
+	Auto-negotiation: off
+	Link detected: yes
+`;
+eq('autonegotiation off on both sides', link_parse(lk), { autoneg: false, lp_autoneg: false });
+eq('no ethtool output', link_parse(null), null);
+eq('only autoneg', link_parse('Settings for x:\n\tAuto-negotiation: on\n'), { autoneg: true, lp_autoneg: null });
 
 done('test_portdrv.uc');

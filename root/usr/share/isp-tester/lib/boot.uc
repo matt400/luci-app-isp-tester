@@ -100,7 +100,9 @@ let run = { prev: null, m0: null, by: 0 };
  * for the same source */
 const STATE_FAMILY = { target_fail: 't', target_degraded: 't', target_ok: 't', link_down: 'l', link_up: 'l',
 	wan_down: 'w', wan_up: 'w', wan_if_down: 'i', wan_if_up: 'i', dev_missing: 'd', dev_present: 'd', v6_down: '6', v6_up: '6',
-	igmp_no_querier: 'q', igmp_no_querier_ok: 'q', stream_start: 's', stream_off: 's', stream_lost: 's', stream_stall: 's', stream_resume: 's' };
+	igmp_no_querier: 'q', igmp_no_querier_ok: 'q', stream_start: 's', stream_off: 's', stream_lost: 's', stream_stall: 's', stream_resume: 's',
+	/* the mode of a link: noted once per link, not again by a restarted run */
+	duplex_half: 'H', autoneg_off: 'A', speed_low: 'S' };
 
 /* at the start of this run: prev = alive.json of the run before in this boot
  * (with why it ended), or null */

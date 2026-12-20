@@ -295,7 +295,8 @@ function load_config() {
 
 		cur.foreach('isp_tester', 'port', (s) => {
 			if (bool(s.enabled, true) && s.device)
-				push(c.ports, { device: s.device, label: s.label ?? '', expect_up: bool(s.expect_up, true) });
+				push(c.ports, { device: s.device, label: s.label ?? '', expect_up: bool(s.expect_up, true),
+					expect_speed: num(s.expect_speed, 0) });
 		});
 
 	}

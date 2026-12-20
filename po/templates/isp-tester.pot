@@ -3592,3 +3592,36 @@ msgstr ""
 
 msgid "%d of %d IPTV freezes came while a home port was used to its limit (%s) – too little room on that link for TV and the rest (a 100 Mbit/s port, a download at the same time): home network, not the ISP."
 msgstr ""
+
+msgid "Expected speed"
+msgstr ""
+
+msgid "A link that comes up slower is logged as a warning (a damaged pair in the cable often gives 100 Mbit/s instead of 1 Gbit/s)."
+msgstr ""
+
+msgid "any"
+msgstr ""
+
+msgid "%s: the link runs in HALF duplex at %s – slow and losing frames under load; check the cable and the settings of the device on it"
+msgstr ""
+
+msgid "autonegotiation is off on the router's port"
+msgstr ""
+
+msgid "%s: autonegotiation is off (fixed %s, %s duplex) – if the other side negotiates, it falls back to half duplex"
+msgstr ""
+
+msgid "the other side does not negotiate either"
+msgstr ""
+
+msgid "%s: link at %s, expected %s – a damaged pair in the cable, a bad plug, or the device switched to a lower speed"
+msgstr ""
+
+msgid "%s: %d collisions / deferred frames on a link that reports full duplex – the other side runs half duplex (duplex mismatch): frames are lost under load"
+msgstr ""
+
+msgid "the other side does not negotiate"
+msgstr ""
+
+msgid "Half duplex or a duplex mismatch on %s (%d×) – frames are lost under load: cable, plug or the settings of the device on that port."
+msgstr ""

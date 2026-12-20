@@ -574,6 +574,13 @@ function eventText0(e) {
 		(d.up ? ' · ' + _('port towards the ISP') : '');
 	case 'port_full':       return _('%s: link full – %s%% of %s%s').format(d.dev, d.pct, fmtSpeed(d.speed), d.peak ? ' ' + _('in its busiest second') : '') +
 		(d.mc != null ? ' · ' + _('multicast %s%% of what it sent').format(d.mc) : '') + (d.up ? ' · ' + _('port towards the ISP') : '');
+	case 'duplex_half':     return _('%s: the link runs in HALF duplex at %s – slow and losing frames under load; check the cable and the settings of the device on it').format(d.dev, fmtSpeed(d.speed)) +
+		(d.an === 0 ? ' · ' + _('autonegotiation is off on the router\'s port') : '');
+	case 'autoneg_off':     return _('%s: autonegotiation is off (fixed %s, %s duplex) – if the other side negotiates, it falls back to half duplex').format(d.dev, fmtSpeed(d.speed), d.duplex || '?') +
+		(d.lp === 0 ? ' · ' + _('the other side does not negotiate either') : '');
+	case 'speed_low':       return _('%s: link at %s, expected %s – a damaged pair in the cable, a bad plug, or the device switched to a lower speed').format(d.dev, fmtSpeed(d.speed), fmtSpeed(d.expect));
+	case 'duplex_mismatch': return _('%s: %d collisions / deferred frames on a link that reports full duplex – the other side runs half duplex (duplex mismatch): frames are lost under load').format(d.dev, d.n || 0) +
+		(d.an === 0 ? ' · ' + _('autonegotiation is off on the router\'s port') : d.lp === 0 ? ' · ' + _('the other side does not negotiate') : '');
 	case 'port_pause':      return _('%s: pause frames – %d received, %d sent').format(d.dev, d.rx || 0, d.tx || 0) + ' · ' +
 		(d.rx ? _('the device on this port asked the router to stop sending for a moment (it cannot keep up)') : _('the switch asked the device on this port to wait (the switch\'s buffer was full)')) +
 		(d.up ? ' · ' + _('port towards the ISP') : '');

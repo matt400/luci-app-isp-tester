@@ -41,7 +41,7 @@ import * as uloop from 'uloop';
 import { RUNDIR, NO_UBUS, VARDIR, PROC, LOGREAD, MTR, TRACEROUTE, LEVEL, now, mono, num, write_atomic, round, absf, worst, kill_pids, is_collector } from './lib/common.uc';
 import { parse_log_line } from './lib/parsers.uc';
 import { read_dev, pid_usage, read_cpus, meminfo } from './lib/sysinfo.uc';
-import { pq_init, pq_read, pq_delta, pq_sum, pq_forget } from './lib/portq.uc';
+import { pq_init, pq_read, pq_delta, pq_sum, pq_forget, pq_link } from './lib/portq.uc';
 import { pu, peak_set, peak_tick, peak_take, peak_wanted, port_use } from './lib/portu.uc';
 import { load_config } from './lib/config.uc';
 import { tstamp_off } from './lib/messages.uc';
@@ -548,8 +548,10 @@ function monitored_devices() {
 		push(list, { dev, area, label: label ?? '', expect_up: expect });
 	};
 
-	for (let p in cfg.ports)
+	for (let p in cfg.ports) {
 		add(p.device, 'ports', p.label, p.expect_up);
+		if (p.expect_speed > 0) list[length(list) - 1].expect_speed = p.expect_speed;
+	}
 	if (cfg.wan.enabled)
 		add(cfg.wan.device, 'wan', 'WAN', true);
 	if (cfg.iptv.enabled)
@@ -587,6 +589,44 @@ function uplink_lost(dev) {
 		delete e.d.unwatched;
 		save_events();
 		break;
+	}
+}
+
+/*
+ * Duplex and autonegotiation of a port whose link is up:
+ *   half duplex           - warn: a modern device should never need it
+ *   autonegotiation off   - info, once per link: a port set to a fixed
+ *                           speed while the other side negotiates falls
+ *                           back to half duplex on that side
+ *   speed below expect_speed (per port, Mbit/s) - warn: a 1 Gbit/s device
+ *                           at 100 Mbit/s is a damaged pair in the cable
+ *   collisions / deferred frames while full duplex - warn: they exist only
+ *                           in half duplex, so the other side runs half:
+ *                           a duplex mismatch (late collisions, lost frames)
+ */
+const MISMATCH_EVERY = 600;
+function link_mode(m, ds, cur, p, d) {
+	let lk = pq_link(m.dev, ds.link_n == null);
+	ds.link_n = 1;
+	let key = `${cur.speed}|${cur.duplex}|${lk?.autoneg}`;
+	if (key != ds.mode_key) {
+		ds.mode_key = key;
+		if (cur.duplex == 'half')
+			emit('warn', m.area, m.dev, 'duplex_half', { dev: m.dev, speed: cur.speed, ...(lk?.autoneg === false ? { an: 0 } : {}) });
+		else if (lk?.autoneg === false)
+			emit('info', m.area, m.dev, 'autoneg_off', { dev: m.dev, speed: cur.speed, duplex: cur.duplex,
+				...(lk.lp_autoneg != null ? { lp: lk.lp_autoneg ? 1 : 0 } : {}) });
+		if (m.expect_speed > 0 && cur.speed > 0 && cur.speed < m.expect_speed)
+			emit('warn', m.area, m.dev, 'speed_low', { dev: m.dev, speed: cur.speed, expect: m.expect_speed });
+	}
+	if (d && d.coll > 0 && cur.duplex == 'full') {
+		ds.coll_acc = (ds.coll_acc ?? 0) + d.coll;
+		if (due(now(), ds.last_mm_ev ?? 0, MISMATCH_EVERY)) {
+			emit('warn', m.area, m.dev, 'duplex_mismatch', { dev: m.dev, n: ds.coll_acc, speed: cur.speed,
+				...(lk?.autoneg === false ? { an: 0 } : {}), ...(lk?.lp_autoneg === false ? { lp: 0 } : {}) });
+			ds.coll_acc = 0;
+			ds.last_mm_ev = now();
+		}
 	}
 }
 
@@ -659,11 +699,13 @@ function sample_device(m, dt) {
 			d.drop_room = z('dropb_tx');
 			d.drop_buf = z('dropb_rx');
 		}
-		/* pause from the chip (any port the driver table knows) */
+		/* pause and half-duplex symptoms from the chip (any port the driver
+		 * table knows) */
 		if (q && !q.unknown) {
 			let z = (k) => same ? ((q.c[k] != null) ? 0 : null) : qd ? qd[k] : null;
 			d.pause_rx = z('pause_rx');
 			d.pause_tx = z('pause_tx');
+			d.coll = z('coll');
 		}
 
 		/* link state transitions. While the router starts (netifd and the
@@ -679,6 +721,7 @@ function sample_device(m, dt) {
 				emit((m.expect_up && !first) ? 'warn' : 'info', m.area, m.dev, 'link_up', { dev: m.dev, speed: cur.speed, dur: now() - ds.since,
 					...(first ? { first: 1 } : {}), ...(boot ? { boot: 1 } : {}) });
 				ds.down_ev = false;
+				ds.link_n = null;
 			}
 			else {
 				emit((m.expect_up && !boot) ? 'err' : 'info', m.area, m.dev, 'link_down', { dev: m.dev, ...(boot ? { boot: 1 } : {}) });
@@ -695,6 +738,10 @@ function sample_device(m, dt) {
 
 		if (cur.up && p.up && p.speed > 0 && cur.speed > 0 && cur.speed != p.speed)
 			emit('warn', m.area, m.dev, 'speed_change', { dev: m.dev, from: p.speed, to: cur.speed });
+
+		/* duplex and autonegotiation, judged on a link up for two readings
+		 * (they settle while the link comes up) */
+		if (cur.up && p.up && !boot) link_mode(m, ds, cur, p, chip || (q && !q.unknown) ? d : null);
 
 		/* errors: aggregated, at most one event per cooldown */
 		let t = now();

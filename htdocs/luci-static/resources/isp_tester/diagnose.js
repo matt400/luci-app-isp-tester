@@ -218,12 +218,15 @@ return baseclass.extend({
 		/* ports of both routers (a port of the second router is never the WAN of this one) */
 		/* a port that may be unplugged (decoder, PC switched off) logs its link changes as info: not a fault */
 		var portLink    = byAll(function(e) { return e.area === 'ports' && e.lvl !== 'info' && (e.type === 'link_down' || e.type === 'link_flap'); });
-		var portSpeed   = byAll(function(e) { return e.area === 'ports' && e.type === 'speed_change' && e.d && e.d.to < e.d.from; });
+		var portSpeed   = byAll(function(e) { return (e.area === 'ports' && e.type === 'speed_change' && e.d && e.d.to < e.d.from) ||
+			e.type === 'speed_low'; });
+		/* a link in half duplex, or a duplex mismatch: frames lost under load */
+		var portDuplex  = byAll(function(e) { return e.type === 'duplex_half' || e.type === 'duplex_mismatch'; });
 		var portErr     = byAll(function(e) { return e.area === 'ports' && (e.type === 'errors' || e.type === 'drops'); });
 		var portMissing = byAll(function(e) { return e.type === 'dev_missing' && (e.host || (e.area !== 'wan' && e.src !== wanDev)); });
 		var wanErr      = by(function(e) { return e.area === 'wan' && e.type === 'errors'; });
 		var iptvDevErr  = by(function(e) { return e.area === 'iptv' && (e.type === 'errors' || e.type === 'drops' || (e.type === 'link_down' && e.lvl !== 'info')); });
-		var anyPort     = portLink.concat(portSpeed, portErr);
+		var anyPort     = portLink.concat(portSpeed, portErr, portDuplex);
 		/* flow control and drops in the switch on a home port (not the one
 		 * towards the ISP, d.up): that port, its cable or the home network */
 		var homePause   = byAll(function(e) { return e.type === 'port_pause' && !(e.d && e.d.up); });
@@ -630,6 +633,7 @@ return baseclass.extend({
 
 		/* ---- home network */
 		add('home', 2, 'port_speed', portSpeed, { devs: uniq(portSpeed, 'src').join(', ') });
+		add('home', 2, 'port_duplex', portDuplex, { devs: uniq(portDuplex, 'src').join(', ') });
 		add('home', 1.5, 'port_link', portLink, { devs: uniq(portLink, 'src').join(', ') });
 		add('home', 1, 'port_errors', portErr, { devs: uniq(portErr, 'src').join(', ') });
 		add('home', 2, 'dev_missing', portMissing, { devs: uniq(portMissing, 'src').join(', ') });
@@ -724,6 +728,7 @@ return baseclass.extend({
 		case 'stall_with_wan':  return _('%d of %d IPTV freezes happened together with Internet problems – shared cause on the ISP line.').format(f.n, a.total);
 		case 'stall_with_port': return _('%d of %d IPTV freezes coincided with port problems (%s) – cable or switch at home.').format(f.n, a.total, a.devs);
 		case 'stall_with_pause': return _('%d of %d IPTV freezes came with pause frames or drops for lack of room in the switch on a home port (%s) – that port, its cable or the home network (a device that cannot keep up, or a port flooded with traffic), not the ISP.').format(f.n, a.total, a.devs);
+		case 'port_duplex':     return _('Half duplex or a duplex mismatch on %s (%d×) – frames are lost under load: cable, plug or the settings of the device on that port.').format(a.devs, f.n);
 		case 'stall_port_full': return _('%d of %d IPTV freezes came while a home port was used to its limit (%s) – too little room on that link for TV and the rest (a 100 Mbit/s port, a download at the same time): home network, not the ISP.').format(f.n, a.total, a.devs);
 		case 'port_pause':      return _('Pause frames on %s (%d×, not at a freeze) – a device there could not keep up for a moment.').format(a.devs, f.n);
 		case 'stall_with_dev':  return _('%d of %d IPTV freezes came with errors on the IPTV device – cable/port on the IPTV path.').format(f.n, a.total);

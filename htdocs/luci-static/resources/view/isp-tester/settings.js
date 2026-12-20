@@ -1040,6 +1040,17 @@ return view.extend({
 		o.editable = true;
 		o.rmempty = false;
 
+		o = s.option(form.ListValue, 'expect_speed', _('Expected speed'),
+			_('A link that comes up slower is logged as a warning (a damaged pair in the cable often gives 100 Mbit/s instead of 1 Gbit/s).'));
+		o.value('', _('any'));
+		o.value('100', '100 Mbit/s');
+		o.value('1000', '1 Gbit/s');
+		o.value('2500', '2.5 Gbit/s');
+		o.value('10000', '10 Gbit/s');
+		o.optional = true;
+		o.modalonly = true;
+		adv(o);
+
 		/* ---- port quality: the chip's own counters (all advanced) */
 		s = m.section(form.NamedSection, 'portq', 'portq', _('Port counters'),
 			_('Errors, pause frames and drops of every watched port are read from the switch or network chip itself (ethtool), because the kernel\'s interface counters of many switch ports see only what passes the router\'s CPU.'));

@@ -148,8 +148,8 @@ function pq_read(dev, maxage) {
 	let m = mono();
 	let age = (maxage === true) ? 0 : (maxage ?? (pq.iv - 0.5));
 	if (s && s.last && m - s.last.m < age) return s.last;
-	if (!s || (s.p.unknown && m - s.p.t >= REPROBE)) {
-		s = pq.ports[dev] = { p: probe(dev), last: null, prev: null, std: null, std_m: null };
+	if (!s || !s.p || (s.p.unknown && m - s.p.t >= REPROBE)) {
+		s = pq.ports[dev] = { ...(s ?? {}), p: probe(dev), last: null, prev: null, std: null, std_m: null };
 	}
 	let p = s.p, raw = null, c = {};
 	if (p.src == 'ethtool' || p.unknown) raw = parse_stats(pq.run(`-S ${dev}`));
@@ -202,4 +202,26 @@ function pq_sum(c, keys) {
 	return s;
 }
 
-export { pq, pq_init, pq_read, pq_prev, pq_forget, pq_delta, pq_sum, probe, STD_EVERY };
+/* "ethtool dev": autonegotiation of the port and of the other side, null =
+ * not said. Read on a link change and every LINK_EVERY s, not per tick */
+const LINK_EVERY = 600;
+
+function link_parse(text) {
+	if (!text) return null;
+	let a = match(text, /\n\s*Auto-negotiation:\s*(on|off)/);
+	let lp = match(text, /\n\s*Link partner advertised auto-negotiation:\s*(Yes|No)/);
+	if (!a && !lp) return null;
+	return { autoneg: a ? a[1] == 'on' : null, lp_autoneg: lp ? lp[1] == 'Yes' : null };
+}
+
+function pq_link(dev, force) {
+	if (!valid_dev(dev) || (!ETHTOOL && pq.run === ethtool) || !pq.phys(dev)) return null;
+	let s = pq.ports[dev] ??= { p: null, last: null, prev: null, std: null, std_m: null };
+	let m = mono();
+	if (!force && s.link_m != null && m - s.link_m < LINK_EVERY) return s.link;
+	s.link_m = m;
+	s.link = link_parse(pq.run(dev));
+	return s.link;
+}
+
+export { link_parse, pq_link, LINK_EVERY, pq, pq_init, pq_read, pq_prev, pq_forget, pq_delta, pq_sum, probe, STD_EVERY };

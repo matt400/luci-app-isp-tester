@@ -308,3 +308,13 @@ test('a full port at night without a freeze is no fault', () => {
 	const r = diagnose.analyze(e, T0, T0 + H, {});
 	assert.equal(r.verdict, 'none');
 });
+
+test('a duplex mismatch on a home port at a freeze is the home side', () => {
+	const e = [
+		ev(100, 'ports', 'duplex_mismatch', { src: 'lan3', d: { dev: 'lan3', n: 25, speed: 100 } }),
+		ev(110, 'iptv', 'stream_stall', { lvl: 'err', d: { up: 'gone' } })
+	];
+	const r = diagnose.analyze(e, T0, T0 + H, {});
+	assert.ok(codes(r).includes('port_duplex') && codes(r).includes('stall_with_port'), codes(r).join());
+	assert.ok(!codes(r).some((c) => /^stall_upstream/.test(c)), codes(r).join());
+});

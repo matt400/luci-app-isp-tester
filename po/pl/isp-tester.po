@@ -3595,3 +3595,36 @@ msgstr "Wykorzystanie"
 
 msgid "%d of %d IPTV freezes came while a home port was used to its limit (%s) – too little room on that link for TV and the rest (a 100 Mbit/s port, a download at the same time): home network, not the ISP."
 msgstr "%d z %d zacięć IPTV wystąpiło, gdy port domowy był wykorzystany do granic (%s) – za mało miejsca na tym łączu na TV i resztę (port 100 Mbit/s, równoczesne pobieranie): sieć domowa, nie operator."
+
+msgid "Expected speed"
+msgstr "Oczekiwana prędkość"
+
+msgid "A link that comes up slower is logged as a warning (a damaged pair in the cable often gives 100 Mbit/s instead of 1 Gbit/s)."
+msgstr "Łącze, które zestawi się wolniej, jest zapisywane jako ostrzeżenie (uszkodzona para w kablu często daje 100 Mbit/s zamiast 1 Gbit/s)."
+
+msgid "any"
+msgstr "dowolna"
+
+msgid "%s: the link runs in HALF duplex at %s – slow and losing frames under load; check the cable and the settings of the device on it"
+msgstr "%s: łącze działa w trybie HALF duplex przy %s – wolno i gubi ramki pod obciążeniem; sprawdź kabel i ustawienia podłączonego urządzenia"
+
+msgid "autonegotiation is off on the router's port"
+msgstr "autonegocjacja wyłączona na porcie routera"
+
+msgid "%s: autonegotiation is off (fixed %s, %s duplex) – if the other side negotiates, it falls back to half duplex"
+msgstr "%s: autonegocjacja wyłączona (na sztywno %s, %s duplex) – jeśli druga strona negocjuje, przejdzie na half duplex"
+
+msgid "the other side does not negotiate either"
+msgstr "druga strona też nie negocjuje"
+
+msgid "%s: link at %s, expected %s – a damaged pair in the cable, a bad plug, or the device switched to a lower speed"
+msgstr "%s: łącze %s, oczekiwane %s – uszkodzona para w kablu, zły wtyk albo urządzenie przełączyło się na niższą prędkość"
+
+msgid "%s: %d collisions / deferred frames on a link that reports full duplex – the other side runs half duplex (duplex mismatch): frames are lost under load"
+msgstr "%s: %d kolizji / opóźnionych ramek na łączu zgłaszającym full duplex – druga strona działa w half duplex (niedopasowanie duplexu): ramki giną pod obciążeniem"
+
+msgid "the other side does not negotiate"
+msgstr "druga strona nie negocjuje"
+
+msgid "Half duplex or a duplex mismatch on %s (%d×) – frames are lost under load: cable, plug or the settings of the device on that port."
+msgstr "Half duplex lub niedopasowanie duplexu na %s (%d×) – ramki giną pod obciążeniem: kabel, wtyk albo ustawienia urządzenia na tym porcie."
