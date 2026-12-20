@@ -554,7 +554,7 @@ function eventText0(e) {
 		(d.zap && d.to_ch ? ' · ' + _('switched to %s').format(d.to_ch) : '') + (d.main ? '' : (d.nohome != null && d.up !== 'flowing'
 			/* no home port had the channel any more: nothing reported it to the ISP */
 			? ' · ' + _('no decoder here had the channel in this router\'s table for %s before – no report went to the ISP, so it stopped sending (router side, not the ISP)').format(fmtDur(d.nohome))
-			: uplinkNote(d.up))) + mainNote(d.main) + whoNote(d.who, false) + whoNote(d.mw, true) + evNote(d.ev) +
+			: (d.who === 'link' ? '' : uplinkNote(d.up)))) + mainNote(d.main) + whoNote(d.who, false) + whoNote(d.mw, true) + evNote(d.ev) +
 		/* the ISP had heard nothing about this channel for longer than it keeps one */
 		/* (not beyond about twice that: the channel kept coming, so the reports
 		 * went where this router does not see them - older entries said "5 d") */
@@ -563,7 +563,8 @@ function eventText0(e) {
 			: '');
 	/* to_ch: it came back on another channel - the viewer switched away from
 	 * the frozen one (ch is the channel that stopped) */
-	case 'stream_resume':   return _('IPTV stream resumed after %s').format(fmtDur(d.dur)) + igmpNote(d.igmp) + chNote(d.ch) +
+	case 'stream_resume':   return _('IPTV stream resumed after %s').format(fmtDur(d.dur)) +
+		(d.link ? ' · ' + _('the port towards the ISP (%s) had errors or dropped its link – cable or plug').format(d.link) : igmpNote(d.igmp)) + chNote(d.ch) +
 		(d.to_ch ? ' · ' + _('then switched to %s').format(d.to_ch) : '');
 	case 'stream_off':      return d.svc
 		/* avg is the highest rate of its pieces, dur from the first piece to
@@ -953,6 +954,7 @@ function whoNote(who, main) {
 	case 'norep':   t = _('no IGMP report about the channel reached the ISP for longer than it keeps one – home side'); break;
 	case 'isp_all': t = _('every channel from the ISP stopped at the same moment – ISP side or the line to it'); break;
 	case 'isp':     t = _('reports went out, no decoder left the channel, the ISP stopped it anyway – ISP side'); break;
+	case 'link':    t = _('CRC errors or a dropped link on the port towards the ISP at that moment – cable or plug (crimp), not the ISP'); break;
 	case 'blind':   t = _('the decoders\' IGMP messages are not visible on the ISP port – cannot be told'); break;
 	default:        return '';
 	}

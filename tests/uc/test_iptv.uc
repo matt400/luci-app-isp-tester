@@ -4,7 +4,7 @@
 
 import { eq, ok, done } from './t.uc';
 import { round } from '../../root/usr/share/isp-tester/lib/common.uc';
-import { hwp, port_hw, iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, vl, dec, home_held, igmpq_out, jrn_ingest, jrn_fresh, jrn_zap, stall_ev } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { hwp, port_hw, iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, vl, dec, home_held, igmpq_out, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, link_mark, uplink_trouble } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
 let log = [], evs = [];
 const CFG = { interval: 10, iptv: { dhcp: true, dec_labels: {}, channels: {}, min_kbps: 500, stall_after: 2, idle_after: 60,
@@ -776,5 +776,32 @@ chn.db[J] = { name: 'Slow TV', ts: JT };
 for (let q in tsq.join_q) q.due = 0;
 jrn_ingest({ pid: jp, jrn: [], joins: [] });
 eq('slow join: one event, the late channel', map(filter(evs, (e) => e.type == 'join_slow'), (e) => [ e.d.ms, e.d.grp ]), [ [ 5200, J ] ]);
+
+/* ---- the cable towards the ISP (real case 20.12 12:42: router moved, eth1
+ * 7 CRC errors, freeze 3 s later, link dropped 7 s after the freeze) */
+vl.upstream = 'eth1';
+let LT = time();
+evs = [ { ts: LT - 3, lvl: 'warn', area: 'iptv', src: 'eth1', type: 'errors', d: { dev: 'eth1', err: 0, crc: 7, from: LT - 12 } } ];
+eq('CRC on the uplink just before the freeze: the cable', uplink_trouble(LT), 'eth1');
+eq('nothing on the uplink an hour before: not the cable', uplink_trouble(LT + 3600), null);
+/* (in the order they are stored: by time) */
+evs = [
+	{ ts: LT - 600, lvl: 'err', area: 'iptv', src: 'stream', type: 'stream_stall', d: { up: 'gone', who: 'isp' } },
+	{ ts: LT - 1, lvl: 'err', area: 'iptv', src: 'stream', type: 'stream_stall', host: 'R2', d: { up: 'unknown', mw: 'isp' } },
+	{ ts: LT, lvl: 'err', area: 'iptv', src: 'stream', type: 'stream_stall', d: { up: 'gone', who: 'isp' } }
+];
+let flap = { ts: LT + 7, lvl: 'warn', area: 'iptv', src: 'eth1', type: 'link_flap', d: { dev: 'eth1', n: 1 } };
+push(evs, flap);
+/* the resume came later than the link event: judged when it is logged */
+push(evs, { ts: LT + 25, lvl: 'warn', area: 'iptv', src: 'stream', type: 'stream_resume', d: { dur: 25 } });
+link_mark(flap);
+eq('link drop after the freeze: marked the cable', [ evs[2].d.who, evs[2].d.link ], [ 'link', 'eth1' ]);
+eq('the second router\'s freeze too', evs[1].d.mw, 'link');
+eq('a freeze 10 min before: untouched', evs[0].d.who, 'isp');
+let lan = { ts: LT + 7, lvl: 'warn', area: 'ports', src: 'lan2', type: 'link_flap', d: { dev: 'lan2', n: 1 } };
+evs[2].d.who = 'isp';
+link_mark(lan);
+eq('a home port dropping: not the cable towards the ISP', evs[2].d.who, 'isp');
+vl.upstream = null;
 
 done('test_iptv');

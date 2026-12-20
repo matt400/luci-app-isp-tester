@@ -448,7 +448,7 @@ return baseclass.extend({
 		stalls.forEach(function(s) {
 			if (near(proxyBad, s.ts, 60)) withProxy.push(s);
 			else if (near(wanHard, s.ts)) withWan.push(s);
-			else if (near(anyPort, s.ts)) withPort.push(s);
+			else if (near(anyPort, s.ts) || (s.d && (s.d.who === 'link' || s.d.mw === 'link'))) withPort.push(s);
 			else if (near(iptvDevErr, s.ts)) withDev.push(s);
 			/* the ISP lets the membership expire about when the router takes over: just before or after it */
 			else if (near(qSwitch, s.ts, 90)) withQSwitch.push(s);

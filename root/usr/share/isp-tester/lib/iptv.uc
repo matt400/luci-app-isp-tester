@@ -2132,6 +2132,73 @@ function stall_ev(grp, ts, up, rep, nohome) {
 	return { ev, ...(who ? { who } : {}) };
 }
 
+/*
+ * The port towards the ISP had trouble around the freeze: CRC/frame errors,
+ * its link dropping for a moment or going down. Real case (20.12 12:42):
+ * the router was moved, eth1 logged 7 CRC errors, the stream stopped 3 s
+ * later, every ping target lost 17 % and the link dropped 7 s after that -
+ * and the freeze read "the ISP stopped sending (the channel was gone on the
+ * uplink)". The channel was gone because the cable did not carry it: a loose
+ * plug or a bad crimp, not the operator. Judged on both sides of the stop
+ * (the link event comes with the next port reading, up to 10 s later):
+ * at the stall from the events before it, and again by link_mark() when a
+ * port event comes after it.
+ */
+const LINK_WIN = 15;
+const LINK_TYPES = { link_down: true, link_flap: true, errors: true };
+
+function uplink_dev() {
+	return (C.cfg.peer?.role == 'send') ? null : (vl.upstream ?? C.cfg.iptv.upstream ?? null);
+}
+
+/* a port event that is trouble of the line: link lost, or errors with CRC */
+function link_bad(e, dev) {
+	if (e.host || !LINK_TYPES[e.type] || dev == null || (e.d?.dev ?? e.src) != dev || e.d?.boot || e.d?.main || e.d?.peer) return false;
+	return e.type != 'errors' || (e.d?.crc ?? 0) > 0 || (e.d?.err ?? 0) > 0;
+}
+
+/* the time span the event covers: errors are counted since d.from */
+function link_span(e) {
+	return [ (e.type == 'errors' && type(e.d?.from) == 'int') ? min(e.d.from, e.ts) : e.ts, e.ts ];
+}
+
+function uplink_trouble(ts) {
+	let dev = uplink_dev();
+	if (dev == null || ts == null || !C.events) return null;
+	let evs = C.events();
+	for (let i = length(evs) - 1; i >= 0; i--) {
+		let x = evs[i];
+		if (x.ts < ts - 2 * LINK_WIN) break;
+		let sp = link_span(x);
+		if (link_bad(x, dev) && sp[1] >= ts - LINK_WIN && sp[0] <= ts + LINK_WIN) return dev;
+	}
+	return null;
+}
+
+/* a port event just logged: the freezes of the last seconds around it
+ * (this router's, and the second router's judged by this one) were the line */
+function link_mark(e) {
+	let dev = uplink_dev();
+	if (!link_bad(e, dev) || !C.events) return;
+	let sp = link_span(e), evs = C.events(), n = 0, stalled = {};
+	for (let i = length(evs) - 1; i >= 0; i--) {
+		let x = evs[i];
+		if (x.ts < sp[0] - 3 * LINK_WIN) break;
+		if (x.area != 'iptv' || x.d?.zap || x.d?.main) continue;
+		let near = x.ts >= sp[0] - LINK_WIN && x.ts <= sp[1] + LINK_WIN;
+		if (x.type == 'stream_stall' && near && x.d?.who != 'left') {
+			if (x.host) { if (x.d.mw != 'link') { x.d.mw = 'link'; x.d.mlink = dev; n++; } }
+			else if (x.d.who != 'link') { x.d.who = 'link'; x.d.link = dev; n++; }
+			stalled[x.host ?? ''] = x.ts;
+		}
+	}
+	/* their resumes ("the channel was subscribed, the ISP stopped sending") */
+	for (let x in evs)
+		if (x.area == 'iptv' && x.type == 'stream_resume' && stalled[x.host ?? ''] != null &&
+		    x.ts >= stalled[x.host ?? ''] && x.ts - stalled[x.host ?? ''] <= 300 && x.d?.link == null) { x.d.link = dev; n++; }
+	if (n && C.save_events) C.save_events();
+}
+
 function iptv_flag_stall(kbps, zap) {
 	let f = ch_fields(iptv.watch);
 	/* zap: ch is the channel left, to_ch the one that did not start - the
@@ -2146,7 +2213,7 @@ function iptv_flag_stall(kbps, zap) {
 		...(zap ? {} : { up }),
 		...(nh != null ? { nohome: nh } : {}),
 		...rep,
-		...(zap ? {} : stall_ev(f.grp, iptv.low_w, up, rep, nh)) }, iptv.low_w);
+		...(zap ? {} : ((ev, ln) => ln ? { ...ev, who: 'link', link: ln } : ev)(stall_ev(f.grp, iptv.low_w, up, rep, nh), uplink_trouble(iptv.low_w))) }, iptv.low_w);
 	iptv.state = 'stalled';
 	iptv.stall_zap = !!zap;
 	iptv.stall_since = iptv.low_w;
@@ -2490,7 +2557,8 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 			let stopped = iptv.watch;
 			let f = ch_fields(chn_playing());
 			let other = stopped != null && f.grp != null && f.grp != stopped;
-			C.emit('warn', 'iptv', 'stream', 'stream_resume', { dur: dur < 1 ? 1 : dur, kbps,
+			let ln = iptv.stall_zap ? null : uplink_trouble(iptv.stall_since);
+			C.emit('warn', 'iptv', 'stream', 'stream_resume', { dur: dur < 1 ? 1 : dur, kbps, ...(ln ? { link: ln } : {}),
 				igmp: igmp_classify(iptv.stall_since), ch: other ? chn_label(stopped) : f.ch, grp: other ? stopped : f.grp,
 				...(other ? { to_ch: f.ch, to_grp: f.grp } : {}) });
 			iptv.state = 'playing';
@@ -3262,4 +3330,4 @@ function iptv_shift(by) {
 	if (tsq.flow) mv(tsq.flow, [ 'ts' ]);
 }
 
-export { jrn_ingest, jrn_fresh, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { link_mark, uplink_trouble, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };

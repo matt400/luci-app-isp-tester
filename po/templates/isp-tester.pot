@@ -3460,3 +3460,9 @@ msgstr ""
 
 msgid "%d other channel(s) stopped too"
 msgstr ""
+
+msgid "CRC errors or a dropped link on the port towards the ISP at that moment – cable or plug (crimp), not the ISP"
+msgstr ""
+
+msgid "the port towards the ISP (%s) had errors or dropped its link – cable or plug"
+msgstr ""
