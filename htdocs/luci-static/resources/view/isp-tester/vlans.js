@@ -126,7 +126,7 @@ function vlanTable(r) {
 	if (sc.drops) notes.push(_('%d frames were missed (router busy): the counts are a little low.').format(sc.drops));
 	notes.push(_('Some switch chips drop VLANs that are not set up on the router before they can be seen; a VLAN missing here may still be sent by the ISP.'));
 	return E('div', {}, [
-		E('table', { 'class': 'table' }, rows),
+		E('div', { 'style': 'max-width:100%;overflow-x:auto' }, E('table', { 'class': 'table' }, rows)),
 		E('ul', { 'class': 'ispt-vnotes' }, notes.map(function(n) { return E('li', {}, n); }))
 	]);
 }

@@ -497,8 +497,6 @@ msgstr ""
 msgid "Up for"
 msgstr ""
 
-msgid "Link state changes since boot"
-msgstr ""
 
 msgid "Flaps"
 msgstr ""
@@ -3773,8 +3771,6 @@ msgstr ""
 msgid "Errors in the structure of the IPTV stream itself (%d×: PAT/PMT missing or PCR gaps, TR 101 290) – made where the stream is made, the operator's side."
 msgstr ""
 
-msgid "MDI %d:%d (delay factor ms : lost packets/s)"
-msgstr ""
 
 msgid "PAT missing %d×"
 msgstr ""
@@ -3858,4 +3854,77 @@ msgid "Lost packets/s"
 msgstr ""
 
 msgid "IPTV delivery (MDI): delay factor and media loss rate – the worst second of each point"
+msgstr ""
+
+msgid "PCR inaccurate %d× (constant-rate stream)"
+msgstr ""
+
+
+msgid "PCR accuracy (TR 101 290)"
+msgstr ""
+
+msgid "%d× inaccurate"
+msgstr ""
+
+msgid "not applicable (variable bitrate)"
+msgstr ""
+
+msgid "DF %d ms · MLR %d/s"
+msgstr ""
+
+msgid "MDI (RFC 4445), the worst second of the last minute. DF = Delay Factor: how late and bunched the packets came, in ms of buffer the decoder needs. MLR = Media Loss Rate: TS packets lost per second."
+msgstr ""
+
+msgid "ETSI TR 101 290 checks since the channel started: PAT / PMT missing for over 0.5 s (priority 1), PCR more than 100 ms apart and PCR inaccurate (priority 2)."
+msgstr ""
+
+
+msgid "TR 101 290 judges the PCR accuracy only on a constant-rate stream. This channel comes at a variable bitrate (as IPTV usually does), so the check does not apply – it is no fault."
+msgstr ""
+
+msgid "PCR accuracy: n/a · VBR"
+msgstr ""
+
+msgid "%d d"
+msgstr ""
+
+msgid "%d h"
+msgstr ""
+
+msgid "Use of the link"
+msgstr ""
+
+msgid "Pause frames"
+msgstr ""
+
+msgid "Link flaps"
+msgstr ""
+
+
+
+msgid "How long the link has been up"
+msgstr ""
+
+msgid "0 on all ports: %s"
+msgstr ""
+
+msgid "No data from any port: %s"
+msgstr ""
+
+msgid "Link state changes since the router's start ended (the ports negotiating while it starts are not counted)"
+msgstr ""
+
+msgid "%d more while the router was starting (not counted)"
+msgstr ""
+
+msgid "%s %d×"
+msgstr ""
+
+msgid "The router is starting: link changes now are not counted as flaps."
+msgstr ""
+
+msgid "Link changes while the router started, not counted: %s"
+msgstr ""
+
+msgid "Counters since the router started, %s ago."
 msgstr ""

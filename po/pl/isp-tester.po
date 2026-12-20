@@ -498,13 +498,11 @@ msgid "Link"
 msgstr "Łącze"
 
 msgid "Up for"
-msgstr "Działa od"
+msgstr "Od"
 
-msgid "Link state changes since boot"
-msgstr "Zmiany stanu łącza od startu"
 
 msgid "Flaps"
-msgstr "Mrugnięcia"
+msgstr "Mrug."
 
 msgid "Disabled in Settings."
 msgstr "Wyłączone w Ustawieniach."
@@ -3591,7 +3589,7 @@ msgid "How full the link is: average of the last interval in % of the link speed
 msgstr "Wykorzystanie łącza: średnia z ostatniego interwału w % prędkości łącza; w nawiasie najbardziej obciążona sekunda, gdzie jest mierzona (łącza 100 Mbit/s lub wolniejsze, których liczniki w jądrze widzą cały ruch)"
 
 msgid "Use"
-msgstr "Wykorzystanie"
+msgstr "Wyk."
 
 msgid "%d of %d IPTV freezes came while a home port was used to its limit (%s) – too little room on that link for TV and the rest (a 100 Mbit/s port, a download at the same time): home network, not the ISP."
 msgstr "%d z %d zacięć IPTV wystąpiło, gdy port domowy był wykorzystany do granic (%s) – za mało miejsca na tym łączu na TV i resztę (port 100 Mbit/s, równoczesne pobieranie): sieć domowa, nie operator."
@@ -3776,8 +3774,6 @@ msgstr "Duże nierówności dostarczania bez zgubionych pakietów (%d×, w tym %
 msgid "Errors in the structure of the IPTV stream itself (%d×: PAT/PMT missing or PCR gaps, TR 101 290) – made where the stream is made, the operator's side."
 msgstr "Błędy w strukturze samego strumienia IPTV (%d×: brak PAT/PMT lub przerwy PCR, TR 101 290) – powstają tam, gdzie powstaje strumień, po stronie operatora."
 
-msgid "MDI %d:%d (delay factor ms : lost packets/s)"
-msgstr "MDI %d:%d (delay factor ms : zgubione pakiety/s)"
 
 msgid "PAT missing %d×"
 msgstr "brak PAT %d×"
@@ -3862,3 +3858,76 @@ msgstr "Zgubione pakiety/s"
 
 msgid "IPTV delivery (MDI): delay factor and media loss rate – the worst second of each point"
 msgstr "Dostarczanie IPTV (MDI): delay factor i media loss rate – najgorsza sekunda każdego punktu"
+
+msgid "PCR inaccurate %d× (constant-rate stream)"
+msgstr "niedokładny PCR %d× (strumień o stałej przepływności)"
+
+
+msgid "PCR accuracy (TR 101 290)"
+msgstr "Dokładność PCR (TR 101 290)"
+
+msgid "%d× inaccurate"
+msgstr "niedokładny %d×"
+
+msgid "not applicable (variable bitrate)"
+msgstr "nie dotyczy (zmienna przepływność)"
+
+msgid "DF %d ms · MLR %d/s"
+msgstr "DF %d ms · MLR %d/s"
+
+msgid "MDI (RFC 4445), the worst second of the last minute. DF = Delay Factor: how late and bunched the packets came, in ms of buffer the decoder needs. MLR = Media Loss Rate: TS packets lost per second."
+msgstr "MDI (RFC 4445), najgorsza sekunda ostatniej minuty. DF = Delay Factor: jak bardzo pakiety się spóźniały i przychodziły paczkami, w ms bufora potrzebnego dekoderowi. MLR = Media Loss Rate: zgubione pakiety TS na sekundę."
+
+msgid "ETSI TR 101 290 checks since the channel started: PAT / PMT missing for over 0.5 s (priority 1), PCR more than 100 ms apart and PCR inaccurate (priority 2)."
+msgstr "Testy ETSI TR 101 290 od włączenia kanału: brak PAT / PMT dłużej niż 0,5 s (priorytet 1), PCR rzadziej niż co 100 ms i niedokładny PCR (priorytet 2)."
+
+
+msgid "TR 101 290 judges the PCR accuracy only on a constant-rate stream. This channel comes at a variable bitrate (as IPTV usually does), so the check does not apply – it is no fault."
+msgstr "TR 101 290 ocenia dokładność PCR tylko na strumieniu o stałej przepływności. Ten kanał ma zmienną przepływność (jak zwykle IPTV), więc ten test nie dotyczy go – to nie jest usterka."
+
+msgid "PCR accuracy: n/a · VBR"
+msgstr "dokładność PCR: nie dotyczy · VBR"
+
+msgid "%d d"
+msgstr "%d d"
+
+msgid "%d h"
+msgstr "%d h"
+
+msgid "Use of the link"
+msgstr "Wykorzystanie łącza"
+
+msgid "Pause frames"
+msgstr "Ramki pause"
+
+msgid "Link flaps"
+msgstr "Mrugnięcia"
+
+
+
+msgid "How long the link has been up"
+msgstr "Jak długo łącze działa bez przerwy"
+
+msgid "0 on all ports: %s"
+msgstr "0 na wszystkich portach: %s"
+
+msgid "No data from any port: %s"
+msgstr "Brak danych z żadnego portu: %s"
+
+msgid "Link state changes since the router's start ended (the ports negotiating while it starts are not counted)"
+msgstr "Zmiany stanu łącza od zakończenia startu routera (negocjacja portów podczas startu nie jest liczona)"
+
+msgid "%d more while the router was starting (not counted)"
+msgstr "jeszcze %d podczas startu routera (nie liczone)"
+
+msgid "%s %d×"
+msgstr "%s %d×"
+
+msgid "The router is starting: link changes now are not counted as flaps."
+msgstr "Router się uruchamia: zmiany łącza teraz nie są liczone jako mrugnięcia."
+
+msgid "Link changes while the router started, not counted: %s"
+msgstr "Zmiany łącza podczas startu routera, nie liczone: %s"
+
+msgid "Counters since the router started, %s ago."
+msgstr "Liczniki od uruchomienia routera, %s temu."

@@ -89,6 +89,7 @@
 #define PSI_MISS     0.5     /* s: PAT / PMT missing longer is a TR 101 290 error */
 #define PCR_GAP      (27000000ULL / 10)  /* 100 ms in 27 MHz units */
 #define PCR_AC_NS    500.0
+enum { PCRM_UNKNOWN, PCRM_CBR, PCRM_VBR };
 
 struct psibuf {
 	uint8_t data[PSI_MAX + 188];
@@ -147,12 +148,17 @@ struct group {
 	unsigned mdi_n;          /* windows done; the last MDI_N are in the rings */
 	/* ETSI TR 101 290: PAT / PMT missing > 0.5 s while the stream flows (P1),
 	 * PCR every > 100 ms of stream time (P2), PCR accuracy > 500 ns (P2,
-	 * only on a constant-rate stream) */
+	 * only on a constant-rate stream, see pcr_note) */
 	double t_pat, t_pmt;
 	int pat_miss, pmt_miss, pcr_pid;
 	uint64_t tr_pat, tr_pmt, tr_pcr_gap, tr_pcr_ac, tr_pcr_n;
-	uint64_t pcr[2], pcr_pos[2], pcr_lost;
+	uint64_t pcr_last, pcr_lost, nulls;
 	int npcr;
+	/* PCR accuracy: an anchor PCR and the stream time / packets since it */
+	int pcr_mode;            /* PCRM_UNKNOWN, PCRM_CBR, PCRM_VBR */
+	int ac_ready;            /* constant rate shown since the anchor: judged */
+	unsigned ac_out;         /* PCRs off the line by a packet or more, in a row */
+	uint64_t ac_pos, ac_null, ac_d, ac_pd, ac_pn;
 };
 
 static struct group groups[MAX_GROUPS];
@@ -1117,13 +1123,75 @@ static void igmp_frame(const uint8_t *g, int n, const uint8_t *src, double t)
 
 /*
  * A PCR of the group's programme (TR 101 290 P2): the gap to the previous
- * one in stream time (> 100 ms: PCR_repetition), and the accuracy - the
- * third of three PCRs against where the first two put it by the bytes in
- * between (> 500 ns: PCR_accuracy). The accuracy is judged only on a
- * constant-rate stream (the two rates within 0.5 %) with no packet lost in
- * between: a variable-rate stream would fail it for nothing.
+ * one in stream time (> 100 ms: PCR_repetition), and the accuracy
+ * (PCR_accuracy, > 500 ns): the PCR against the value the byte position of
+ * its packet gives on a constant-rate line.
+ *
+ * TR 101 290 5.3.2.6: the accuracy "can be calculated for constant bitrate
+ * TS, the measurement may not produce meaningful results in variable
+ * bitrate TS". IPTV operators mostly send a variable-rate stream (the null
+ * packets of the broadcast multiplex cut out): there every PCR is off the
+ * line of the bytes by far more than 500 ns, and the old check (two rates
+ * within 0.5 %, i.e. ~200 us at a 40 ms PCR interval) counted nearly every
+ * PCR of such a stream as an error. Now (as a CBR analyser does) the line
+ * is learned from an anchor PCR: the stream counts as constant-rate only
+ * when for PCR_CBR_LEARN of stream time every PCR stays within half a
+ * packet of the line AND it carries null packets (PID 0x1FFF, the padding
+ * that keeps a rate constant). Only then is the accuracy judged, against
+ * the line through the anchor and the previous good PCR (a baseline that
+ * grows, so the rate gets ever more exact). A PCR off by a packet or more
+ * three times in a row means the rate is not constant: the stream is
+ * variable-rate (pcr_mode "vbr", accuracy not applicable, never counted).
+ * A packet lost, a discontinuity or a new stream start the line again.
  */
 #define PCR_WRAP (8589934592ULL * 300)   /* 2^33 x 300 */
+#define PCR_CBR_LEARN (27000000ULL * 2)   /* 2 s of stream time */
+#define PCR_BASE_MIN  (27000000ULL / 10)  /* 100 ms: the first baseline */
+#define PCR_CBR_TOL   0.5                /* packets off the line */
+#define PCR_CBR_OUT   3
+
+static void pcr_anchor(struct group *g, uint64_t pos)
+{
+	g->ac_pos = pos;
+	g->ac_null = g->nulls;
+	g->ac_d = g->ac_pd = g->ac_pn = 0;
+	g->ac_ready = 0;
+	g->ac_out = 0;
+}
+
+static void pcr_accuracy(struct group *g, uint64_t d, uint64_t pos)
+{
+	uint64_t D = g->ac_d + d, N = pos - g->ac_pos;
+	g->ac_d = D;
+	if (g->ac_pd < PCR_BASE_MIN) {
+		g->ac_pd = D; g->ac_pn = N;
+		return;
+	}
+	double r = (double)g->ac_pn / (double)g->ac_pd;    /* packets per 27 MHz tick */
+	double off = (double)N - r * (double)D;           /* packets off the line */
+	if (r <= 0) { pcr_anchor(g, pos); return; }
+	if (off >= PCR_CBR_TOL || off <= -PCR_CBR_TOL) {
+		if (g->ac_ready && ++g->ac_out < PCR_CBR_OUT) return;
+		/* not a constant rate: a new line from here */
+		g->pcr_mode = PCRM_VBR;
+		pcr_anchor(g, pos);
+		return;
+	}
+	if (g->ac_ready) {
+		/* the PCRs just before that were off by a packet or more: real errors */
+		g->tr_pcr_ac += g->ac_out;
+		g->ac_out = 0;
+		double err_ns = ((double)D - (double)N / r) / 27.0 * 1000.0;
+		if (err_ns > PCR_AC_NS || err_ns < -PCR_AC_NS) g->tr_pcr_ac++;
+	}
+	else if (D >= PCR_CBR_LEARN) {
+		if (g->nulls > g->ac_null) { g->pcr_mode = PCRM_CBR; g->ac_ready = 1; }
+		/* a steady rate without null packets: not a constant-rate TS either */
+		else g->pcr_mode = PCRM_VBR;
+	}
+	g->ac_pd = D; g->ac_pn = N;
+}
+
 static void pcr_note(struct group *g, const uint8_t *q, double t)
 {
 	(void)t;
@@ -1133,24 +1201,16 @@ static void pcr_note(struct group *g, const uint8_t *q, double t)
 	/* discontinuity indicator: a new time base */
 	if (q[5] & 0x80) g->npcr = 0;
 	if (g->npcr >= 1) {
-		uint64_t d = (pcr + PCR_WRAP - g->pcr[1]) % PCR_WRAP;
+		uint64_t d = (pcr + PCR_WRAP - g->pcr_last) % PCR_WRAP;
 		g->tr_pcr_n++;
 		if (d > PCR_GAP && d < PCR_WRAP / 2) g->tr_pcr_gap++;
-		if (g->npcr >= 2 && g->pcr_lost == g->lost && pos > g->pcr_pos[1] && g->pcr_pos[1] > g->pcr_pos[0]) {
-			uint64_t d01 = (g->pcr[1] + PCR_WRAP - g->pcr[0]) % PCR_WRAP;
-			double r01 = (double)(g->pcr_pos[1] - g->pcr_pos[0]) / (double)d01;     /* packets per 27 MHz tick */
-			double r12 = (double)(pos - g->pcr_pos[1]) / (double)(d ? d : 1);
-			if (d01 && d && r01 > 0 && (r12 > r01 ? r12 - r01 : r01 - r12) / r01 < 0.005) {
-				double want = (double)(pos - g->pcr_pos[1]) / r01;
-				double err_ns = ((double)d - want) / 27.0 * 1000.0;
-				if (err_ns > PCR_AC_NS || err_ns < -PCR_AC_NS) g->tr_pcr_ac++;
-			}
-		}
+		if (g->pcr_lost != g->lost || !d || d >= PCR_WRAP / 2 || pos <= g->ac_pos) pcr_anchor(g, pos);
+		else pcr_accuracy(g, d, pos);
 	}
-	g->pcr[0] = g->pcr[1]; g->pcr_pos[0] = g->pcr_pos[1];
-	g->pcr[1] = pcr; g->pcr_pos[1] = pos;
+	else pcr_anchor(g, pos);
+	g->pcr_last = pcr;
 	g->pcr_lost = g->lost;
-	if (g->npcr < 2) g->npcr++;
+	g->npcr = 1;
 }
 
 /* frame: Ethernet frame as received (VLAN tag inline or already removed by
@@ -1234,6 +1294,7 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 			g->vb_skip = 2;
 			g->vb_rate = 0;
 			g->npcr = 0;
+			g->pcr_mode = PCRM_UNKNOWN;
 		}
 		else if (gap > 0) {
 			unsigned ms = (unsigned)(gap * 1000 + 0.5);
@@ -1313,7 +1374,7 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 			continue;
 		}
 		int pid = ((x1 & 0x1f) << 8) | x2;
-		if (pid == 0x1fff) continue;
+		if (pid == 0x1fff) { g->nulls++; continue; }
 		int afc = (x3 >> 4) & 3;
 		if (afc == 0) continue;
 		if (pid == 0) { g->t_pat = t; g->pat_miss = 0; }
@@ -1418,9 +1479,10 @@ static void write_json(FILE *o, double t, double up, const char *dev, int vid, t
 		fputs("],\"mlr\":[", o);
 		for (unsigned w = 0; w < nw; w++)
 			fprintf(o, "%s%u", w ? "," : "", g->mlr[(g->mdi_n - nw + w) % MDI_N]);
-		fprintf(o, "],\"mdi_n\":%u,\"tr\":{\"pat\":%llu,\"pmt\":%llu,\"pcr_gap\":%llu,\"pcr_ac\":%llu,\"pcr_n\":%llu}",
+		fprintf(o, "],\"mdi_n\":%u,\"tr\":{\"pat\":%llu,\"pmt\":%llu,\"pcr_gap\":%llu,\"pcr_ac\":%llu,\"pcr_n\":%llu,\"pcr_mode\":%s}",
 			g->mdi_n, (unsigned long long)g->tr_pat, (unsigned long long)g->tr_pmt, (unsigned long long)g->tr_pcr_gap,
-			(unsigned long long)g->tr_pcr_ac, (unsigned long long)g->tr_pcr_n);
+			(unsigned long long)g->tr_pcr_ac, (unsigned long long)g->tr_pcr_n,
+			g->pcr_mode == PCRM_CBR ? "\"cbr\"" : g->pcr_mode == PCRM_VBR ? "\"vbr\"" : "null");
 		const struct service *sv = group_service(g);
 		if (sv) {
 			fprintf(o, ",\"svc\":{\"sid\":%d,\"type\":%d,\"name\":", sv->sid, sv->type);

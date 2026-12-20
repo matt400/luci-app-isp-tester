@@ -215,6 +215,50 @@ class TestPorts(unittest.TestCase):
 		self.assertEqual(self.types(), [])
 		self.assertTrue(s.state()['ports']['list'][0].get('unused'))
 
+	def uptime(self, secs):
+		with open(os.path.join(self.s.proc_dir, 'uptime'), 'w') as f:
+			f.write(f'{secs}.00 10.00\n')
+
+	def test_flaps_of_the_routers_start_kept_apart(self):
+		"""the ports negotiating while the router starts are no flaps of the
+		port: shown apart (boot_flaps), also after the collector restarts"""
+		s = self.s
+		s.port('lan1')
+		s.write('lan1/carrier_changes', 3)
+		self.uptime(60)
+		s.start()
+		s.wait(3)
+		tot = s.state()['ports']['list'][0]['totals']
+		self.assertEqual((tot['carrier_changes'], tot['boot_flaps']), (0, 3))
+		self.assertTrue(s.state()['ports']['su'])
+		# the start is over (300 s), then one real flap (down and up)
+		self.uptime(400)
+		s.wait(2.5)
+		s.write('lan1/carrier_changes', 5)
+		s.wait(2.5)
+		st = s.state()['ports']
+		self.assertEqual((st['list'][0]['totals']['carrier_changes'], st['list'][0]['totals']['boot_flaps']), (2, 3))
+		self.assertIsNone(st['su'])
+		self.assertIsInstance(st['boot'], int)
+		s.stop()
+		# a restart of the collector in the same boot (settings saved)
+		s.start()
+		s.wait(3)
+		s.stop()
+		tot = s.state()['ports']['list'][0]['totals']
+		self.assertEqual((tot['carrier_changes'], tot['boot_flaps']), (2, 3), s.log)
+
+	def test_flaps_without_the_start_all_counted(self):
+		"""a run that did not start with the router and found nothing saved"""
+		s = self.s
+		s.port('lan1')
+		s.write('lan1/carrier_changes', 3)
+		s.start()
+		s.wait(3)
+		s.stop()
+		tot = s.state()['ports']['list'][0]['totals']
+		self.assertEqual((tot['carrier_changes'], tot['boot_flaps']), (3, None))
+
 	def test_used_port_down_is_still_a_fault(self):
 		s = self.s
 		s.port('lan4', dsa=True, up=False)
