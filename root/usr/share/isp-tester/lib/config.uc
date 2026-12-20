@@ -314,7 +314,8 @@ function load_config() {
 	if (c.history_auto) c.history = min(2000, int(3600 / c.interval + 0.5));
 	let at_least = (k, lo, dflt) => { let v = int(c[k]); c[k] = (v != v) ? dflt : max(v, lo); };
 	at_least('max_events', 50, 1000);
-	at_least('max_samples', 60, 8640);
+	/* (a JSON test config may keep a few rows, to see the file rotate) */
+	at_least('max_samples', getenv('ISP_TESTER_CONFIG') ? 2 : 60, 8640);
 	at_least('history', 30, 360);
 	at_least('long_history', 60, 1440);
 	at_least('warn_window', 60, 900);

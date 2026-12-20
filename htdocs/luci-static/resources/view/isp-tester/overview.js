@@ -335,6 +335,26 @@ function samplesCsv(data) {
 	}).replace(/,no data(?=,|$)/gm, ',' + _('no data'));
 }
 
+/* samples.csv and the file before it (samples.prev.csv): the collector
+ * starts a new file when one holds keep_s of rows (a rename, not a rewrite).
+ * With the same columns they are one table, cut to the last keep_s; a file
+ * with other columns (from before a ping target or a port was added) is
+ * given apart: { csv, other } */
+function joinSamples(prev, cur, keep, now) {
+	var lines = function(t) { return (t || '').split('\n').filter(function(l) { return l !== ''; }); };
+	var p = lines(prev), c = lines(cur);
+	if (!c.length) return { csv: prev || '', other: null };
+	if (p.length < 2) return { csv: cur, other: null };
+	if (p[0] !== c[0]) return { csv: cur, other: prev };
+	var from = now - keep;
+	var rows = p.slice(1).concat(c.slice(1)).filter(function(l) {
+		var m = l.match(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)([+-]\d\d:\d\d)?,/);
+		if (!m || !m[3]) return true;
+		return Date.parse(m[1] + 'T' + m[2] + m[3]) / 1000 >= from;
+	});
+	return { csv: [ c[0] ].concat(rows).join('\n') + '\n', other: null };
+}
+
 /* in the router's time (see RTZ) */
 function isoTime(ts) {
 	var p = rparts(ts);
@@ -2919,15 +2939,17 @@ return view.extend({
 	},
 
 	exportSamples: function() {
+		var st = this.last && this.last[0] && this.last[0].state;
+		var keep = (st && st.csv_keep_s) || 86400;
 		return fs.read_direct('/tmp/isp-tester/samples.csv').then(function(data) {
-			download('isp-tester-samples-' + stamp() + '.csv', samplesCsv(data));
-			/* the measurements from before the columns last changed (a ping target
-			 * or a port added) are kept in their own file: offered too, it was
-			 * readable by nobody but the data push */
-			return fs.read_direct('/tmp/isp-tester/samples.prev.csv').then(function(prev) {
-				if (prev && prev.indexOf('\n') > 0 && prev.indexOf('\n') < prev.length - 1)
-					download('isp-tester-samples-' + stamp() + '-previous.csv', samplesCsv(prev));
-			}).catch(function() {});
+			return fs.read_direct('/tmp/isp-tester/samples.prev.csv').catch(function() { return ''; }).then(function(prev) {
+				var j = joinSamples(prev, data, keep, rnow());
+				download('isp-tester-samples-' + stamp() + '.csv', samplesCsv(j.csv));
+				/* the measurements from before the columns last changed (a ping
+				 * target or a port added): their own file */
+				if (j.other)
+					download('isp-tester-samples-' + stamp() + '-previous.csv', samplesCsv(j.other));
+			});
 		}).catch(function(e) {
 			ui.addNotification(null, E('p', _('Unable to read measurements: %s').format(e.message)), 'error');
 		});

@@ -74,3 +74,25 @@ test('hours and days of the report in the router\'s time', () => {
 	setZone(null);
 	assert.equal(dayTs('2026-12-10'), Date.parse('2026-12-09T23:00:00Z') / 1000, 'no zone: the browser\'s');
 });
+
+const { joinSamples } = new Function(fn('joinSamples') + 'return { joinSamples };')();
+
+test('the CSV and the file before it are one table, cut to the hours kept', () => {
+	const H = 'time,overall,lan2_link';
+	const now = Date.parse('2026-12-20T12:00:00Z') / 1000;
+	const prev = H + '\n2026-12-19 10:00:00+00:00,ok,up\n2026-12-19 13:00:00+00:00,ok,up\n';
+	const cur = H + '\n2026-12-20 11:59:50+00:00,warn,down\n';
+	const j = joinSamples(prev, cur, 86400, now);
+	assert.equal(j.csv, H + '\n2026-12-19 13:00:00+00:00,ok,up\n2026-12-20 11:59:50+00:00,warn,down\n');
+	assert.equal(j.other, null);
+});
+
+test('a file before with other columns is given apart', () => {
+	const j = joinSamples('time,overall\n2026-12-19 13:00:00+00:00,ok\n', 'time,overall,x\n2026-12-20 11:59:50+00:00,ok,1\n', 86400, 0);
+	assert.ok(j.other && j.csv.startsWith('time,overall,x'));
+});
+
+test('only the new file, or the new file still empty', () => {
+	assert.equal(joinSamples('', 'time\n', 86400, 0).csv, 'time\n');
+	assert.equal(joinSamples('time\nx\n', '', 86400, 0).csv, 'time\nx\n');
+});

@@ -263,6 +263,25 @@ class TestPorts(unittest.TestCase):
 		with open(os.path.join(var, 'cable_test.res')) as f:
 			self.assertFalse(json.load(f)['ok'])
 
+	def test_csv_rotates_without_rewriting(self):
+		"""a full samples.csv becomes samples.prev.csv; the rows are not rewritten"""
+		s = self.s
+		s.port('eth1', speed=1000)
+		s.answer('-i eth1', fixture='ethtool-i-mtk.txt')
+		s.answer('-S eth1', fixture='mtk-eth1.txt')
+		s.cfg['max_samples'] = 2
+		s.start()
+		s.wait(9)
+		s.stop()
+		run = os.path.join(s.dir, 'run')
+		with open(os.path.join(run, 'samples.prev.csv')) as f:
+			prev = f.read().splitlines()
+		with open(os.path.join(run, 'samples.csv')) as f:
+			cur = f.read().splitlines()
+		self.assertEqual(prev[0], cur[0])
+		self.assertEqual(len(prev), 3, prev)     # header + max_samples rows
+		self.assertLessEqual(len(cur) - 1, 2, cur)
+
 	def test_half_duplex_and_speed(self):
 		s = self.s
 		s.port('eth1', speed=100, duplex='half')

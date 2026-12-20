@@ -1342,19 +1342,16 @@ function csv_append(row) {
 	f.close();
 	csv_rows++;
 
-	/* trim with 10% slack to avoid rewriting the file on every tick */
-	if (csv_rows > cfg.max_samples + int(cfg.max_samples / 10) + 1) {
-		let data = fs.readfile(path);
-		/* deleted or unreadable meanwhile (stick pulled): start it again */
-		if (data == null) { csv_header = null; return; }
-		let lines = split(trim(data), '\n');
-		let keep = slice(lines, max(1, length(lines) - cfg.max_samples));
-		write_atomic(path, csv_header + '\n' + join('\n', keep) + '\n');
-		csv_rows = length(keep);
-		/* the rows from before the last header change are older than every
-		 * row just dropped: kept, they were exported for days as "-previous"
-		 * (two rows from a boot three days before, the days between gone) */
-		fs.unlink(`${RUNDIR}/samples.prev.csv`);
+	/* full (keep_h of rows): the file becomes samples.prev.csv and a new
+	 * one starts - a rename, not a rewrite. Before, every 10 % over the limit
+	 * the whole file (2 MB for 24 h) was read and written again, on a USB
+	 * stick too. The two files together always hold at least keep_h; the
+	 * export joins them and cuts them to keep_h */
+	if (csv_rows >= cfg.max_samples) {
+		if (!fs.stat(path)) { csv_header = null; return; }
+		fs.rename(path, `${RUNDIR}/samples.prev.csv`);
+		fs.writefile(path, csv_header + '\n');
+		csv_rows = 0;
 	}
 }
 
@@ -1812,6 +1809,7 @@ function tick() {
 		counts: { h1: count_events(t - 3600), h24: count_events24(t) },
 		history,
 		csv_rows,
+		csv_keep_s: cfg.max_samples * cfg.interval,
 		data: { dir: RUNDIR, link: (fs.lstat(RUNDIR)?.type == 'link') ? fs.readlink(RUNDIR) : null },
 		ntp: ntp_out(),
 		self: { ...me, log_stream: ls.on ? { restarts: ls.starts - 1, port: ls.port } : null },
