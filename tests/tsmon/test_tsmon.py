@@ -612,6 +612,18 @@ class TestQuality(unittest.TestCase):
 		self.assertGreaterEqual(max(g['df']), 250, g['df'])
 		self.assertEqual(max(g['mlr']), 0, 'no loss: jitter only')
 
+	def test_mdi_vbr_rate_step_no_jitter(self):
+		"""a variable-rate channel: 30 datagrams a second, then 80 (even
+		delivery all along) - drained at the window before's rate this read
+		as a DF of over 1000 ms"""
+		s, fr, at = Stream(), [], 1000.0
+		while at < 1008.0:
+			fr.append((at, stream_frame(s.datagram())))
+			at += (1 / 30) if at < 1004.0 else (1 / 80)
+		g = one_group(run(fr))
+		self.assertTrue(g['df'], g)
+		self.assertLessEqual(max(g['df']), 40, g['df'])
+
 	def test_mdi_loss_rate(self):
 		s, fr = Stream(), []
 		for i in range(300):
