@@ -1122,6 +1122,15 @@ msgstr "Strumień IPTV nie wrócił w ciągu %s (kanał nadal subskrybowany: awa
 msgid "Picture errors in the incoming IPTV stream (see timeline)"
 msgstr "Błędy obrazu w przychodzącym strumieniu IPTV (patrz oś czasu)"
 
+msgid "Uneven IPTV delivery in the last minutes, no packet lost (see timeline)"
+msgstr "Nierówne dostarczanie IPTV w ostatnich minutach, bez zgubionych pakietów (patrz oś czasu)"
+
+msgid "IPTV stream structure warnings in the last minutes (see timeline)"
+msgstr "Ostrzeżenia o strukturze strumienia IPTV w ostatnich minutach (patrz oś czasu)"
+
+msgid "IPTV picture-quality warnings in the last minutes (see timeline)"
+msgstr "Ostrzeżenia o jakości obrazu IPTV w ostatnich minutach (patrz oś czasu)"
+
 msgid "longest pause %d ms"
 msgstr "najdłuższa przerwa %d ms"
 
@@ -3756,11 +3765,11 @@ msgstr "Nierówne dostarczanie od (ms)"
 msgid "Delay Factor (MDI, RFC 4445): how late and bunched the IPTV packets arrive against the stream's own rate. This many milliseconds in at least two seconds of an interval, with no packet lost, is logged as delivery jitter. 0 = not judged."
 msgstr "Delay Factor (MDI, RFC 4445): jak bardzo spóźnione i zbite w grupy przychodzą pakiety IPTV względem własnej przepływności strumienia. Tyle milisekund w co najmniej dwóch sekundach interwału, bez zgubionych pakietów, jest zapisywane jako nierówne dostarczanie. 0 = nie oceniane."
 
-msgid "%s: delivery jitter – the IPTV packets came up to %d ms late and bunched (in %d of %d seconds), none was lost (Delay Factor, MDI)"
-msgstr "%s: nierówne dostarczanie – pakiety IPTV przychodziły do %d ms spóźnione i w zbitkach (w %d z %d sekund), żaden nie zginął (Delay Factor, MDI)"
+msgid "%s: uneven delivery – the decoder needed up to %d ms of buffer to play it smoothly (in %d of %d seconds), no packet was lost (Delay Factor, MDI)"
+msgstr "%s: nierówne dostarczanie – dekoder potrzebował do %d ms bufora, by grać płynnie (w %d z %d sekund), żaden pakiet nie zginął (Delay Factor, MDI)"
 
-msgid "the network between the operator's source and the router delivers unevenly; the decoder's buffer may not cover it"
-msgstr "sieć między źródłem operatora a routerem dostarcza nierówno; bufor dekodera może tego nie pokryć"
+msgid "if the picture froze then, the network between the operator's source and the router delivers unevenly"
+msgstr "jeśli obraz wtedy się zaciął, sieć między źródłem operatora a routerem dostarcza nierówno"
 
 msgid "%s: stream structure error (TR 101 290, priority %d): PAT missing %d×, PMT missing %d×, PCR more than 100 ms apart %d×"
 msgstr "%s: błąd struktury strumienia (TR 101 290, priorytet %d): brak PAT %d×, brak PMT %d×, PCR rzadziej niż co 100 ms %d×"
