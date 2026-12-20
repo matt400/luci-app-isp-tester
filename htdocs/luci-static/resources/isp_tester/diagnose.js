@@ -191,7 +191,13 @@ return baseclass.extend({
 		var isV6 = function(e) { return !!(e.d && e.d.fam === 6); };
 		/* (not one lost ping of a collectd reading with one ping: 1 of 1 lost is
 		 * "100 %", no outage) */
-		var isLoss = function(e) { return e.area === 'wan' && (e.type === 'target_degraded' || e.type === 'target_fail') && !isJitter(e) && !bloatLag(e) && !isV6(e) && !(e.d && e.d.one); };
+		/* a loss while the line was full (d.load, the busiest second of that
+		 * ping reading): the own traffic, not the ISP */
+		var loadFull = function(e) { return !!(e.d && e.d.load && e.d.load.full && e.d.loss > 0); };
+		var isLoss = function(e) { return e.area === 'wan' && (e.type === 'target_degraded' || e.type === 'target_fail') && !isJitter(e) && !bloatLag(e) && !isV6(e) && !(e.d && e.d.one) && !loadFull(e); };
+		var fullLoss = by(function(e) { return e.area === 'wan' && (e.type === 'target_degraded' || e.type === 'target_fail') && !isV6(e) && !(e.d && e.d.one) && loadFull(e); });
+		/* the router's own queue dropped packets then (tc qdisc) */
+		var qDrops = by(function(e) { return e.type === 'qdisc_drops'; });
 		var gwJitter = by(function(e) { return e.area === 'wan' && e.src === 'gateway' && isJitter(e) && !bloatLag(e); });
 
 		/* (not a port without link yet while the router starts) */
@@ -360,7 +366,13 @@ return baseclass.extend({
 
 		var gwOnly = gwLoss.filter(function(e) { return !near(wanDown, e.ts) && !near(wanLinkDown, e.ts); });
 		var gwLat  = gwOnly.filter(function(e) { return e.d && !(e.d.loss > 0); });
-		add('isp', 2, 'gw_loss', gwOnly.filter(function(e) { return e.d && e.d.loss > 0; }));
+		var gwLost = gwOnly.filter(function(e) { return e.d && e.d.loss > 0; });
+		add('isp', 2, 'gw_loss', gwLost);
+		/* loss while the line was idle: nothing at home filled it */
+		var idleLost = gwLost.concat(farLoss).filter(function(e) { return e.d && e.d.load && e.d.load.idle; });
+		add('info', 0, 'loss_idle', idleLost);
+		add('home', 1, 'loss_full', fullLoss, { max: Math.max.apply(null, fullLoss.map(function(e) { return e.d.load.max || 0; }).concat([ 0 ])),
+			qdisc: fullLoss.filter(function(e) { return near(qDrops, e.ts, 300); }).length });
 		add('isp', 0.5, 'gw_latency', gwLat);
 		add('isp', 0.5, 'gw_jitter', gwJitter.filter(function(e) { return !near(wanDown, e.ts) && !near(wanLinkDown, e.ts); }));
 
@@ -729,6 +741,9 @@ return baseclass.extend({
 		case 'stall_with_port': return _('%d of %d IPTV freezes coincided with port problems (%s) – cable or switch at home.').format(f.n, a.total, a.devs);
 		case 'stall_with_pause': return _('%d of %d IPTV freezes came with pause frames or drops for lack of room in the switch on a home port (%s) – that port, its cable or the home network (a device that cannot keep up, or a port flooded with traffic), not the ISP.').format(f.n, a.total, a.devs);
 		case 'port_duplex':     return _('Half duplex or a duplex mismatch on %s (%d×) – frames are lost under load: cable, plug or the settings of the device on that port.').format(a.devs, f.n);
+		case 'loss_idle':       return _('%d× the pings were lost while the Internet line was almost idle – nothing at home filled it, the loss is on the line or at the ISP.').format(f.n);
+		case 'loss_full':       return _('%d× the pings were lost while the Internet line was full (up to %d%% of its speed) – the own traffic filled a buffer (bufferbloat / the home line), not an ISP fault. SQM on the router helps.').format(f.n, a.max) +
+			(a.qdisc ? ' ' + _('The router\'s own queue dropped packets at %d of those times.').format(a.qdisc) : '');
 		case 'stall_port_full': return _('%d of %d IPTV freezes came while a home port was used to its limit (%s) – too little room on that link for TV and the rest (a 100 Mbit/s port, a download at the same time): home network, not the ISP.').format(f.n, a.total, a.devs);
 		case 'port_pause':      return _('Pause frames on %s (%d×, not at a freeze) – a device there could not keep up for a moment.').format(a.devs, f.n);
 		case 'stall_with_dev':  return _('%d of %d IPTV freezes came with errors on the IPTV device – cable/port on the IPTV path.').format(f.n, a.total);

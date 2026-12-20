@@ -3721,3 +3721,24 @@ msgstr "Łącze portu znika na kilka sekund w czasie testu (TV i Internet przez 
 
 msgid "Cable test…"
 msgstr "Test kabla…"
+
+msgid "line ↓ %s ↑ %s Mbit/s at most"
+msgstr "łącze ↓ %s ↑ %s Mbit/s maksymalnie"
+
+msgid "the line was full (%d%%): the own traffic, not the ISP"
+msgstr "łącze było pełne (%d%%): własny ruch, nie operator"
+
+msgid "the line was almost idle (%d%%): not the own traffic"
+msgstr "łącze było prawie bezczynne (%d%%): to nie własny ruch"
+
+msgid "line load up to %d%%"
+msgstr "obciążenie łącza do %d%%"
+
+msgid "%d× the pings were lost while the Internet line was almost idle – nothing at home filled it, the loss is on the line or at the ISP."
+msgstr "%d× pingi ginęły, gdy łącze internetowe było prawie bezczynne – nic w domu go nie zapełniało, strata jest na linii lub u operatora."
+
+msgid "%d× the pings were lost while the Internet line was full (up to %d%% of its speed) – the own traffic filled a buffer (bufferbloat / the home line), not an ISP fault. SQM on the router helps."
+msgstr "%d× pingi ginęły, gdy łącze internetowe było pełne (do %d%% jego prędkości) – własny ruch zapełnił bufor (bufferbloat / łącze domowe), nie awaria operatora. Pomaga SQM na routerze."
+
+msgid "The router's own queue dropped packets at %d of those times."
+msgstr "Własna kolejka routera odrzucała pakiety w %d z tych chwil."

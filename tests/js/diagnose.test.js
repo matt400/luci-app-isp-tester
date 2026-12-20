@@ -318,3 +318,22 @@ test('a duplex mismatch on a home port at a freeze is the home side', () => {
 	assert.ok(codes(r).includes('port_duplex') && codes(r).includes('stall_with_port'), codes(r).join());
 	assert.ok(!codes(r).some((c) => /^stall_upstream/.test(c)), codes(r).join());
 });
+
+test('loss while the line was full is the own traffic, not the ISP', () => {
+	const e = [];
+	for (let i = 0; i < 4; i++)
+		e.push(ev(i * 600, 'wan', 'target_degraded', { src: 'gateway', d: { loss: 10, load: { max: 97, full: true, idle: false, rx_mbit: 96, tx_mbit: 2 } } }));
+	const r = diagnose.analyze(e, T0, T0 + H, { wan_device: 'wan' });
+	assert.ok(codes(r).includes('loss_full'), codes(r).join());
+	assert.ok(!codes(r).includes('gw_loss'), codes(r).join());
+	assert.notEqual(r.verdict, 'isp');
+});
+
+test('loss on an idle line stays the ISP', () => {
+	const e = [];
+	for (let i = 0; i < 4; i++)
+		e.push(ev(i * 600, 'wan', 'target_degraded', { src: 'gateway', d: { loss: 10, load: { max: 4, full: false, idle: true, rx_mbit: 3, tx_mbit: 1 } } }));
+	const r = diagnose.analyze(e, T0, T0 + H, { wan_device: 'wan' });
+	assert.ok(codes(r).includes('gw_loss') && codes(r).includes('loss_idle'), codes(r).join());
+	assert.equal(r.verdict, 'isp');
+});

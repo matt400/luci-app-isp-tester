@@ -555,7 +555,17 @@ function eventText(e) {
 	if (d.peer) t += ' · ' + _('router %s was restarting – not a fault').format(d.peer);
 	/* (the stream events say it in their own text) */
 	if (d.main === 'reboot' && e.type !== 'stream_stall' && e.type !== 'stream_lost') t += mainNote(d.main);
+	/* the Internet line's load in the seconds of a ping loss */
+	if (d.load && (e.type === 'target_degraded' || e.type === 'target_fail')) t += ' · ' + loadNote(d.load);
 	return t;
+}
+
+function loadNote(l) {
+	var v = _('line ↓ %s ↑ %s Mbit/s at most').format(l.rx_mbit, l.tx_mbit);
+	if (l.max == null) return v;
+	return l.full ? _('the line was full (%d%%): the own traffic, not the ISP').format(l.max) + ' – ' + v
+		: l.idle ? _('the line was almost idle (%d%%): not the own traffic').format(l.max) + ' – ' + v
+		: _('line load up to %d%%').format(l.max) + ' – ' + v;
 }
 
 function eventText0(e) {

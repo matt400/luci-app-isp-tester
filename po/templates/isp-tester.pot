@@ -3718,3 +3718,24 @@ msgstr ""
 
 msgid "Cable test…"
 msgstr ""
+
+msgid "line ↓ %s ↑ %s Mbit/s at most"
+msgstr ""
+
+msgid "the line was full (%d%%): the own traffic, not the ISP"
+msgstr ""
+
+msgid "the line was almost idle (%d%%): not the own traffic"
+msgstr ""
+
+msgid "line load up to %d%%"
+msgstr ""
+
+msgid "%d× the pings were lost while the Internet line was almost idle – nothing at home filled it, the loss is on the line or at the ISP."
+msgstr ""
+
+msgid "%d× the pings were lost while the Internet line was full (up to %d%% of its speed) – the own traffic filled a buffer (bufferbloat / the home line), not an ISP fault. SQM on the router helps."
+msgstr ""
+
+msgid "The router's own queue dropped packets at %d of those times."
+msgstr ""

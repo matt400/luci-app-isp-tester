@@ -48,7 +48,7 @@ import { lm, lm_watch, lm_start, lm_take } from './lib/linkmon.uc';
 import { load_config } from './lib/config.uc';
 import { tstamp_off } from './lib/messages.uc';
 import { link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
-import { wan_init, wan_shift, targets, source, wansess, wanst, trace, bloat, sfp, target_why, target_level, bloat_load_peak, bloat_tick, bloat_out, sample_sfp, sfp_out, gateway_ip, sample_pings, ping_coarse, v6_out, dns_log_line, dns_judge_servers, sample_dns, refresh_wan6, refresh_wan_device } from './lib/wan.uc';
+import { wl_tick, wan_init, wan_shift, targets, source, wansess, wanst, trace, bloat, sfp, target_why, target_level, bloat_load_peak, bloat_tick, bloat_out, sample_sfp, sfp_out, gateway_ip, sample_pings, ping_coarse, v6_out, dns_log_line, dns_judge_servers, sample_dns, refresh_wan6, refresh_wan_device } from './lib/wan.uc';
 import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
 import { peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift } from './lib/peer.uc';
 import { querier_init, querier_tick, querier_out, querier_shift, querier_none, querier_query, querier_router } from './lib/querier.uc';
@@ -1392,16 +1392,23 @@ function wan_qdisc() {
 
 /* -------------------------------------------------------- use of ports */
 
-/* the 1 s sampler of the busiest second (portu.uc): runs only while a port
- * needs it (a slow link whose kernel counters see all of its traffic) */
-let peak_t = null;
+/* the 1 s sampler: the busiest second of slow ports (portu.uc) and the WAN
+ * load at a ping loss (wan.uc). Two sysfs files per port a second; runs
+ * only while something needs it */
+let peak_t = null, peak_on = false;
+function sec_need() {
+	return peak_on || (cfg.wan.enabled && !!cfg.wan.device);
+}
 function peak_timer(on) {
-	if (on && !peak_t && loop_up)
+	peak_on = on;
+	let need = sec_need();
+	if (need && !peak_t && loop_up)
 		peak_t = uloop.timer(1000, () => {
 			peak_t.set(1000);
-			try { peak_tick(); } catch (e) {}
+			try { if (peak_on) peak_tick(); } catch (e) {}
+			try { if (cfg.wan.enabled) wl_tick(cfg.wan.device); } catch (e) {}
 		});
-	else if (!on && peak_t) { peak_t.cancel(); peak_t = null; }
+	else if (!need && peak_t) { peak_t.cancel(); peak_t = null; }
 }
 
 /* a port used to its limit for two readings in a row: information (a
