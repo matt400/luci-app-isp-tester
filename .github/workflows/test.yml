@@ -19,6 +19,9 @@ env:
   # ucode as in OpenWrt; pinned so a change upstream does not break CI
   UCODE_REPO: https://github.com/jow-/ucode
   UCODE_REF: a2c42eac6369a0bba0315007c7dc7b7130275340
+  # libubox for ucode's uloop module (the collector test runs the collector)
+  UBOX_REPO: https://github.com/openwrt/libubox
+  UBOX_REF: 859f7dc923ed3bc9c4f33f8acbd4487fcf1d0bf7
 
 jobs:
   test:
@@ -38,17 +41,24 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/ucode
-          key: ucode-${{ env.UCODE_REF }}-${{ runner.os }}
+          key: ucode-${{ env.UCODE_REF }}-ubox-${{ env.UBOX_REF }}-${{ runner.os }}
 
       - name: Build ucode
         if: steps.ucode-cache.outputs.cache-hit != 'true'
         run: |
+          git init -q /tmp/ubox-src && cd /tmp/ubox-src
+          git fetch -q --depth 1 "$UBOX_REPO" "$UBOX_REF" && git checkout -q FETCH_HEAD
+          cmake -S . -B b -DCMAKE_INSTALL_PREFIX="$HOME/ucode" -DBUILD_LUA=OFF -DBUILD_EXAMPLES=OFF -DUNIT_TESTING=OFF
+          cmake --build b -j"$(nproc)"
+          cmake --install b
           git init -q /tmp/ucode-src && cd /tmp/ucode-src
           git fetch -q --depth 1 "$UCODE_REPO" "$UCODE_REF" && git checkout -q FETCH_HEAD
-          cmake -S . -B b -DCMAKE_INSTALL_PREFIX="$HOME/ucode" \
-            -DUBUS_SUPPORT=OFF -DUCI_SUPPORT=OFF -DULOOP_SUPPORT=OFF -DRTNL_SUPPORT=OFF \
+          cmake -S . -B b -DCMAKE_INSTALL_PREFIX="$HOME/ucode" -DCMAKE_PREFIX_PATH="$HOME/ucode" \
+            -DCMAKE_C_FLAGS="-I$HOME/ucode/include" -DCMAKE_EXE_LINKER_FLAGS="-L$HOME/ucode/lib" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-L$HOME/ucode/lib" \
+            -DUBUS_SUPPORT=OFF -DUCI_SUPPORT=OFF -DULOOP_SUPPORT=ON -DRTNL_SUPPORT=OFF \
             -DNL80211_SUPPORT=OFF -DDIGEST_SUPPORT=OFF -DZLIB_SUPPORT=OFF -DDEBUG_SUPPORT=OFF \
-            -DSOCKET_SUPPORT=OFF
+            -DSOCKET_SUPPORT=ON
           cmake --build b -j"$(nproc)"
           cmake --install b
 

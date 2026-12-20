@@ -87,20 +87,23 @@ function std_read(dev) {
 function probe(dev) {
 	let s = { t: mono(), id: null, src: 'sysfs', sysfs: true, std: false, std_keys: [], unknown: false, info: null };
 	if (!pq.phys(dev)) return s;
-	if (!ETHTOOL && pq.run === ethtool) {
-		/* no ethtool at all: a switch port whose sysfs is only the DSA
-		 * software counters shows no errors at all, not 0 */
+	/* no ethtool at all (or one that answers nothing): a switch port whose
+	 * sysfs is only the DSA software counters shows no errors, not 0 */
+	let none = () => {
 		s.need = 'ethtool';
 		if (pq.dsa(dev)) {
 			s.id = driver_id('dsa', pq.swdrv(dev), null);
 			s.sysfs = s.id ? sysfs_hw(s.id, pq.kv) : false;
 		}
 		return s;
-	}
-	let info = match(pq.run(`-i ${dev}`) ?? '', /(^|\n)driver:\s*([^\n]+)/);
+	};
+	if (!ETHTOOL && pq.run === ethtool) return none();
+	let iout = pq.run(`-i ${dev}`);
+	let info = match(iout ?? '', /(^|\n)driver:\s*([^\n]+)/);
 	s.info = info ? trim(info[2]) : null;
 	let dsa = s.info == 'dsa' || pq.dsa(dev);
 	let raw = parse_stats(pq.run(`-S ${dev}`));
+	if (!length(iout ?? '') && raw == null) return none();
 	s.id = driver_id(s.info, dsa ? pq.swdrv(dev) : null, raw);
 	let st = std_read(dev);
 	if (st.full) pq.full = true;

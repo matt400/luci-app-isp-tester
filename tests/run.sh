@@ -5,7 +5,8 @@
 #   sh tests/run.sh lint       only the linters
 #   sh tests/run.sh test       only the tests
 #
-# Needs: ucode (with the fs module), shellcheck, gcc, python3, node + npm.
+# Needs: ucode (with the fs module; uloop for the collector test, which is
+# skipped without it), shellcheck, gcc, python3, node + npm.
 # UCODE may carry options, e.g. UCODE="ucode -L /path/to/ucode/build".
 
 set -u
@@ -78,6 +79,9 @@ if [ "$WHAT" = all ] || [ "$WHAT" = test ]; then
 
 	step "translations and event types"
 	python3 tests/consistency/test_consistency.py || bad consistency
+
+	step "the collector on a simulated router (needs ucode with uloop)"
+	UCODE="$UCODE" python3 tests/collector/test_collector.py || bad collector
 fi
 
 echo
