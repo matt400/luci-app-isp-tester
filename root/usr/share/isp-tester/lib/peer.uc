@@ -6,7 +6,7 @@
 
 import * as uloop from 'uloop';
 import * as fs from 'fs';
-import { VARDIR, LEVEL, now, write_atomic, worst } from './common.uc';
+import { VARDIR, LEVEL, now, write_atomic, worst, absf } from './common.uc';
 
 let C = null;
 
@@ -275,6 +275,24 @@ function reboot_explain(e) {
 	return true;
 }
 
+/*
+ * A freeze of the second router that this router saw too (its own stall in
+ * the same seconds, not a channel change): the second router cannot tell
+ * whose it was ("czy operator przestał nadawać: nieustalone" - its uplink
+ * is this router); this one judged it at the ISP's port. Its verdict is
+ * copied over (d.mw = who, d.mup = uplink), the event stays a fault.
+ */
+function same_stall(e, x) {
+	return x.type == 'stream_stall' && !x.host && !x.d?.zap && absf(x.ts - e.ts) <= 5 &&
+		(e.d?.grp == null || x.d?.grp == null || e.d.grp == x.d.grp);
+}
+
+function peer_verdict(e, x) {
+	if (e.d?.mw != null || e.d?.mup != null) return false;
+	e.d = { ...e.d, ...(x.d?.who ? { mw: x.d.who } : {}), ...(x.d?.up ? { mup: x.d.up } : {}) };
+	return true;
+}
+
 /* an event just received: explained by what this router logged already? */
 function peer_explain(e) {
 	if (reboot_explain(e)) return true;
@@ -286,6 +304,12 @@ function peer_explain(e) {
 		let why = local_end(ts, x);
 		if (why) { peer_mark(e, why); return true; }
 	}
+	if (e.type == 'stream_stall' && !e.d?.zap)
+		for (let i = length(evs) - 1; i >= 0; i--) {
+			let x = evs[i];
+			if (x.ts < e.ts - 15) break;
+			if (same_stall(e, x)) { peer_verdict(e, x); break; }
+		}
 	return false;
 }
 
@@ -293,7 +317,19 @@ function peer_explain(e) {
  * router received before it (the end of a standby fetch is logged when it
  * is over, minutes after the stop)? */
 function peer_local(e) {
-	if (C.cfg.peer?.role != 'receive' || e.host || e.type != 'stream_off' || !C.events) return;
+	if (C.cfg.peer?.role != 'receive' || e.host || !C.events) return;
+	/* this router's freeze judged after the second router's came in */
+	if (e.type == 'stream_stall' && !e.d?.zap) {
+		let evs = C.events(), n = 0;
+		for (let i = length(evs) - 1; i >= 0; i--) {
+			let x = evs[i];
+			if (x.ts < e.ts - 15) break;
+			if (x.host && x.type == 'stream_stall' && !x.d?.zap && !x.d?.main && same_stall(x, e) && peer_verdict(x, e)) n++;
+		}
+		if (n) C.save_events();
+		return;
+	}
+	if (e.type != 'stream_off') return;
 	let from = e.d?.svc ? e.ts - int(e.d.dur ?? 0) - 15 : e.ts - 10, evs = C.events(), n = 0;
 	for (let i = length(evs) - 1; i >= 0; i--) {
 		let x = evs[i];
