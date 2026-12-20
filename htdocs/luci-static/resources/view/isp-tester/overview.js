@@ -554,7 +554,7 @@ function eventText0(e) {
 		(d.zap && d.to_ch ? ' · ' + _('switched to %s').format(d.to_ch) : '') + (d.main ? '' : (d.nohome != null && d.up !== 'flowing'
 			/* no home port had the channel any more: nothing reported it to the ISP */
 			? ' · ' + _('no decoder here had the channel in this router\'s table for %s before – no report went to the ISP, so it stopped sending (router side, not the ISP)').format(fmtDur(d.nohome))
-			: uplinkNote(d.up))) + mainNote(d.main) +
+			: uplinkNote(d.up))) + mainNote(d.main) + whoNote(d.who, false) + whoNote(d.mw, true) + evNote(d.ev) +
 		/* the ISP had heard nothing about this channel for longer than it keeps one */
 		/* (not beyond about twice that: the channel kept coming, so the reports
 		 * went where this router does not see them - older entries said "5 d") */
@@ -597,6 +597,7 @@ function eventText0(e) {
 	case 'igmp_noquery':    return _('No IGMP query from the operator for %s (usually every %s)').format(fmtDur(d.silent), fmtDur(d.expected)) +
 		(d.router ? ' – ' + _('the router asks the decoders itself, the channels are not affected') : '');
 	case 'igmp_noquery_ok': return _('IGMP queries from the operator again after %s').format(fmtDur(d.dur));
+	case 'join_slow':       return _('The ISP started %s only %s after a decoder asked for it – slow channel start on the operator side').format(d.ch || d.grp || '?', fmtMs(d.ms));
 	case 'igmp_noanswer':   return _('No answer to the operator\'s IGMP query about %s: no report from here reached the ISP while the channel was playing').format(d.ch || d.grp || '?') +
 		(d.n > 1 ? ' (' + _('%d×').format(d.n) + ')' : '');
 	case 'igmp_querier':    return _('IGMP querier of VLAN %s: %s → %s').format(d.vlan || '?', querierName(d.from, d.prev_addr, d.prev_port), querierName(d.to, d.addr, d.port)) +
@@ -941,6 +942,35 @@ function suppressHint(events, w, st, closed) {
 }
 
 /* whether the channel stopped arriving from the ISP (older events: nothing) */
+/* whose freeze it was, judged by the order of the IGMP messages on the
+ * ISP's port (collector: stall_ev); main: the main router's verdict on a
+ * freeze of the second router */
+function whoNote(who, main) {
+	var t;
+	switch (who) {
+	case 'left':    t = _('a decoder at home left the channel just then (channel change or standby) – not the ISP'); break;
+	case 'q_noans': t = _('the ISP asked about this channel just before and no decoder here answered – home side (IGMP)'); break;
+	case 'norep':   t = _('no IGMP report about the channel reached the ISP for longer than it keeps one – home side'); break;
+	case 'isp_all': t = _('every channel from the ISP stopped at the same moment – ISP side or the line to it'); break;
+	case 'isp':     t = _('reports went out, no decoder left the channel, the ISP stopped it anyway – ISP side'); break;
+	case 'blind':   t = _('the decoders\' IGMP messages are not visible on the ISP port – cannot be told'); break;
+	default:        return '';
+	}
+	return ' · ' + (main ? _('the main router judged: %s').format(t) : t);
+}
+
+/* the IGMP evidence of a freeze (s relative to the stop) */
+function evNote(ev) {
+	if (!ev) return '';
+	var p = [];
+	if (ev.rep != null) p.push(_('last report %s before').format(fmtDur(Math.round(ev.rep))));
+	if (ev.q != null) p.push(_('ISP query about the channel %s s').format((ev.q > 0 ? '+' : '') + ev.q));
+	if (ev.lv != null) p.push(_('leave %s s').format((ev.lv > 0 ? '+' : '') + ev.lv));
+	if (ev.on) p.push(_('%d other channel(s) kept coming').format(ev.on));
+	if (ev.off) p.push(_('%d other channel(s) stopped too').format(ev.off));
+	return p.length ? ' · IGMP: ' + p.join(', ') : '';
+}
+
 function uplinkNote(up) {
 	switch (up) {
 	case 'gone':    return ' · ' + _('the ISP stopped sending (the channel was gone on the uplink)');

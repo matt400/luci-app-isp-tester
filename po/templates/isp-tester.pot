@@ -3415,3 +3415,48 @@ msgstr ""
 
 msgid "watched already"
 msgstr ""
+
+msgid "%d of %d IPTV freezes: the IGMP messages on the ISP's port show the decoder kept reporting the channel, nobody left it, and the ISP stopped sending it anyway (%d of them: every channel at once) – ISP multicast side, with evidence."
+msgstr ""
+
+msgid "The ISP took over 3 s to start a channel a decoder asked for (%d×) – slow multicast start on the operator side."
+msgstr ""
+
+msgid "The ISP started %s only %s after a decoder asked for it – slow channel start on the operator side"
+msgstr ""
+
+msgid "a decoder at home left the channel just then (channel change or standby) – not the ISP"
+msgstr ""
+
+msgid "the ISP asked about this channel just before and no decoder here answered – home side (IGMP)"
+msgstr ""
+
+msgid "no IGMP report about the channel reached the ISP for longer than it keeps one – home side"
+msgstr ""
+
+msgid "every channel from the ISP stopped at the same moment – ISP side or the line to it"
+msgstr ""
+
+msgid "reports went out, no decoder left the channel, the ISP stopped it anyway – ISP side"
+msgstr ""
+
+msgid "the decoders' IGMP messages are not visible on the ISP port – cannot be told"
+msgstr ""
+
+msgid "the main router judged: %s"
+msgstr ""
+
+msgid "last report %s before"
+msgstr ""
+
+msgid "ISP query about the channel %s s"
+msgstr ""
+
+msgid "leave %s s"
+msgstr ""
+
+msgid "%d other channel(s) kept coming"
+msgstr ""
+
+msgid "%d other channel(s) stopped too"
+msgstr ""

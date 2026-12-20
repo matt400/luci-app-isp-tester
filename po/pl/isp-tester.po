@@ -3418,3 +3418,48 @@ msgstr "nie znaleziono portu do operatora – ustaw go w IPTV (opcje zaawansowan
 
 msgid "watched already"
 msgstr "już obserwowany"
+
+msgid "%d of %d IPTV freezes: the IGMP messages on the ISP's port show the decoder kept reporting the channel, nobody left it, and the ISP stopped sending it anyway (%d of them: every channel at once) – ISP multicast side, with evidence."
+msgstr "%d z %d zamrożeń IPTV: komunikaty IGMP na porcie operatora pokazują, że dekoder zgłaszał kanał, nikt go nie opuścił, a operator i tak przestał go nadawać (z tego %d: wszystkie kanały naraz) – strona multicast operatora, z dowodem."
+
+msgid "The ISP took over 3 s to start a channel a decoder asked for (%d×) – slow multicast start on the operator side."
+msgstr "Operator potrzebował ponad 3 s na uruchomienie kanału zamówionego przez dekoder (%d×) – wolny start multicastu po stronie operatora."
+
+msgid "The ISP started %s only %s after a decoder asked for it – slow channel start on the operator side"
+msgstr "Operator uruchomił %s dopiero %s po zamówieniu przez dekoder – wolny start kanału po stronie operatora"
+
+msgid "a decoder at home left the channel just then (channel change or standby) – not the ISP"
+msgstr "dekoder w domu opuścił wtedy kanał (zmiana kanału lub czuwanie) – nie operator"
+
+msgid "the ISP asked about this channel just before and no decoder here answered – home side (IGMP)"
+msgstr "operator chwilę wcześniej pytał o ten kanał i żaden dekoder stąd nie odpowiedział – strona domowa (IGMP)"
+
+msgid "no IGMP report about the channel reached the ISP for longer than it keeps one – home side"
+msgstr "żaden raport IGMP o kanale nie dotarł do operatora dłużej, niż ten go trzyma – strona domowa"
+
+msgid "every channel from the ISP stopped at the same moment – ISP side or the line to it"
+msgstr "wszystkie kanały od operatora stanęły w tej samej chwili – strona operatora lub łącze do niego"
+
+msgid "reports went out, no decoder left the channel, the ISP stopped it anyway – ISP side"
+msgstr "raporty wychodziły, żaden dekoder nie opuścił kanału, a operator i tak go zatrzymał – strona operatora"
+
+msgid "the decoders' IGMP messages are not visible on the ISP port – cannot be told"
+msgstr "komunikaty IGMP dekoderów nie są widoczne na porcie operatora – nie da się ustalić"
+
+msgid "the main router judged: %s"
+msgstr "router główny ocenił: %s"
+
+msgid "last report %s before"
+msgstr "ostatni raport %s przed"
+
+msgid "ISP query about the channel %s s"
+msgstr "zapytanie operatora o kanał %s s"
+
+msgid "leave %s s"
+msgstr "opuszczenie kanału %s s"
+
+msgid "%d other channel(s) kept coming"
+msgstr "inne kanały dalej płynęły: %d"
+
+msgid "%d other channel(s) stopped too"
+msgstr "inne kanały też stanęły: %d"
