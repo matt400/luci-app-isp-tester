@@ -3466,3 +3466,396 @@ msgstr ""
 
 msgid "the port towards the ISP (%s) had errors or dropped its link – cable or plug"
 msgstr ""
+
+msgid "CRC errors"
+msgstr ""
+
+msgid "pause received"
+msgstr ""
+
+msgid "pause sent"
+msgstr ""
+
+msgid "drops in the switch"
+msgstr ""
+
+msgid "collisions"
+msgstr ""
+
+msgid "switch / network chip counters (ethtool -S, driver %s)"
+msgstr ""
+
+msgid "standard kernel statistics (ethtool-full)"
+msgstr ""
+
+msgid "kernel interface counters (/sys)"
+msgstr ""
+
+msgid "Counters: %s"
+msgstr ""
+
+msgid "The kernel interface counters of this switch port count only what passes the router's CPU – errors and drops are read from the chip."
+msgstr ""
+
+msgid "No data: %s"
+msgstr ""
+
+msgid "This driver's counters have not been checked: its errors, pause and drops are not judged, only shown as raw counters."
+msgstr ""
+
+msgid "unknown driver"
+msgstr ""
+
+msgid "Install %s to see: %s"
+msgstr ""
+
+msgid "all counters"
+msgstr ""
+
+msgid "install %s"
+msgstr ""
+
+msgid "Port counters"
+msgstr ""
+
+msgid "Errors, pause frames and drops of every watched port are read from the switch or network chip itself (ethtool), because the kernel's interface counters of many switch ports see only what passes the router's CPU."
+msgstr ""
+
+msgid "Read the chip counters every"
+msgstr ""
+
+msgid "Seconds between two reads of a port's chip counters (one ethtool call per port). Empty or 0 = every sampling interval. A longer time loads the router less; errors are still all counted, only later."
+msgstr ""
+
+msgid "ethtool is not installed – the switch ports' errors, pause frames and the bitrate of hardware-forwarded traffic cannot be read:"
+msgstr ""
+
+msgid "%s: %d dropped packets, %d of them for lack of room in the switch"
+msgstr ""
+
+msgid "port towards the ISP"
+msgstr ""
+
+msgid "%s: pause frames – %d received, %d sent"
+msgstr ""
+
+msgid "the device on this port asked the router to stop sending for a moment (it cannot keep up)"
+msgstr ""
+
+msgid "the switch asked the device on this port to wait (the switch's buffer was full)"
+msgstr ""
+
+msgid "Pause frames received and sent since boot (flow control); – = the port has no such counter"
+msgstr ""
+
+msgid "Pause"
+msgstr ""
+
+msgid "%d of %d IPTV freezes came with pause frames or drops for lack of room in the switch on a home port (%s) – that port, its cable or the home network (a device that cannot keep up, or a port flooded with traffic), not the ISP."
+msgstr ""
+
+msgid "Pause frames on %s (%d×, not at a freeze) – a device there could not keep up for a moment."
+msgstr ""
+
+msgid "Pause frames for a warning"
+msgstr ""
+
+msgid "Pause frames (flow control) of a port are logged as information, and the analysis looks for them at the moment of an IPTV freeze. This many in one interval make a warning. 0 = never a warning."
+msgstr ""
+
+msgid "Average: %s%% of %s"
+msgstr ""
+
+msgid "Busiest second: %s%%"
+msgstr ""
+
+msgid "The busiest second is not measured on this port (its counters are read from the switch chip once per interval)."
+msgstr ""
+
+msgid "Multicast (TV) is %s%% of what the port sent"
+msgstr ""
+
+msgid "%s: link full – %s%% of %s%s"
+msgstr ""
+
+msgid "in its busiest second"
+msgstr ""
+
+msgid "multicast %s%% of what it sent"
+msgstr ""
+
+msgid "How full the link is: average of the last interval in % of the link speed; the busiest second in brackets where it is measured (links of 100 Mbit/s or slower whose kernel counters see all traffic)"
+msgstr ""
+
+msgid "Use"
+msgstr ""
+
+msgid "%d of %d IPTV freezes came while a home port was used to its limit (%s) – too little room on that link for TV and the rest (a 100 Mbit/s port, a download at the same time): home network, not the ISP."
+msgstr ""
+
+msgid "Expected speed"
+msgstr ""
+
+msgid "A link that comes up slower is logged as a warning (a damaged pair in the cable often gives 100 Mbit/s instead of 1 Gbit/s)."
+msgstr ""
+
+msgid "any"
+msgstr ""
+
+msgid "%s: the link runs in HALF duplex at %s – slow and losing frames under load; check the cable and the settings of the device on it"
+msgstr ""
+
+msgid "autonegotiation is off on the router's port"
+msgstr ""
+
+msgid "%s: autonegotiation is off (fixed %s, %s duplex) – if the other side negotiates, it falls back to half duplex"
+msgstr ""
+
+msgid "the other side does not negotiate either"
+msgstr ""
+
+msgid "%s: link at %s, expected %s – a damaged pair in the cable, a bad plug, or the device switched to a lower speed"
+msgstr ""
+
+msgid "%s: %d collisions / deferred frames on a link that reports full duplex – the other side runs half duplex (duplex mismatch): frames are lost under load"
+msgstr ""
+
+msgid "the other side does not negotiate"
+msgstr ""
+
+msgid "Half duplex or a duplex mismatch on %s (%d×) – frames are lost under load: cable, plug or the settings of the device on that port."
+msgstr ""
+
+msgid "No link and no traffic since the router started: not counted until something is plugged in."
+msgstr ""
+
+msgid "not used"
+msgstr ""
+
+msgid "%s: the router's own queue (%s) dropped %d packets – a shaper (SQM) does this on purpose under load; together with ping loss it is the router or the home line, not the ISP"
+msgstr ""
+
+msgid "up to %d packets waiting"
+msgstr ""
+
+msgid "down %s s in all, first at %s"
+msgstr ""
+
+msgid "%s: link down for the cable test"
+msgstr ""
+
+msgid "after the cable test"
+msgstr ""
+
+msgid "%s: cable test – %s"
+msgstr ""
+
+msgid "%s m"
+msgstr ""
+
+msgid "Test the cable now"
+msgstr ""
+
+msgid "open (cut or not connected)"
+msgstr ""
+
+msgid "short within the pair"
+msgstr ""
+
+msgid "short to another pair"
+msgstr ""
+
+msgid "Testing %s…"
+msgstr ""
+
+msgid "The test did not give a result."
+msgstr ""
+
+msgid "The port cannot test its cable: %s"
+msgstr ""
+
+msgid "Pair"
+msgstr ""
+
+msgid "Result"
+msgstr ""
+
+msgid "Fault at"
+msgstr ""
+
+msgid "All pairs OK."
+msgstr ""
+
+msgid "A pair that is open or shorted at a few metres is usually the plug or the wall socket; near the far end, the device's plug. A 100 Mbit/s link uses only pairs A and B."
+msgstr ""
+
+msgid "Starting…"
+msgstr ""
+
+msgid "ethtool is not installed."
+msgstr ""
+
+msgid "The cable test needs the ethtool-full package."
+msgstr ""
+
+msgid "Not a physical port."
+msgstr ""
+
+msgid "A test is already running."
+msgstr ""
+
+msgid "Could not start the test."
+msgstr ""
+
+msgid "Cable test"
+msgstr ""
+
+msgid "The port measures its cable pair by pair and finds a cut or a short, and how far away it is. Only ports whose chip can do it, and only with the ethtool-full package."
+msgstr ""
+
+msgid "The link of the port goes down for a few seconds during the test (TV and Internet over it stop for that time). It is logged as the test, not as a fault."
+msgstr ""
+
+msgid "Cable test…"
+msgstr ""
+
+msgid "line ↓ %s ↑ %s Mbit/s at most"
+msgstr ""
+
+msgid "the line was full (%d%%): the own traffic, not the ISP"
+msgstr ""
+
+msgid "the line was almost idle (%d%%): not the own traffic"
+msgstr ""
+
+msgid "line load up to %d%%"
+msgstr ""
+
+msgid "%d× the pings were lost while the Internet line was almost idle – nothing at home filled it, the loss is on the line or at the ISP."
+msgstr ""
+
+msgid "%d× the pings were lost while the Internet line was full (up to %d%% of its speed) – the own traffic filled a buffer (bufferbloat / the home line), not an ISP fault. SQM on the router helps."
+msgstr ""
+
+msgid "The router's own queue dropped packets at %d of those times."
+msgstr ""
+
+msgid "the router's port towards the ISP (%s) could not keep up – the router, not the ISP"
+msgstr ""
+
+msgid "the router's port towards the ISP could not take the data in at that moment (receive buffer overflow) – the router, not the ISP"
+msgstr ""
+
+msgid "the router asked the ISP's device to pause (its port's buffer was full) at that moment – the router, not the ISP"
+msgstr ""
+
+msgid "Delivery jitter from (ms)"
+msgstr ""
+
+msgid "Delay Factor (MDI, RFC 4445): how late and bunched the IPTV packets arrive against the stream's own rate. This many milliseconds in at least two seconds of an interval, with no packet lost, is logged as delivery jitter. 0 = not judged."
+msgstr ""
+
+msgid "%s: delivery jitter – the IPTV packets came up to %d ms late and bunched (in %d of %d seconds), none was lost (Delay Factor, MDI)"
+msgstr ""
+
+msgid "the network between the operator's source and the router delivers unevenly; the decoder's buffer may not cover it"
+msgstr ""
+
+msgid "%s: stream structure error (TR 101 290, priority %d): PAT missing %d×, PMT missing %d×, PCR more than 100 ms apart %d×"
+msgstr ""
+
+msgid "made where the stream is made – the operator's side"
+msgstr ""
+
+msgid "High delivery jitter without lost packets (%d×, %d of them near a freeze): the IPTV packets reached the router late and bunched – the operator's network delivers unevenly (Delay Factor, MDI)."
+msgstr ""
+
+msgid "Errors in the structure of the IPTV stream itself (%d×: PAT/PMT missing or PCR gaps, TR 101 290) – made where the stream is made, the operator's side."
+msgstr ""
+
+msgid "MDI %d:%d (delay factor ms : lost packets/s)"
+msgstr ""
+
+msgid "PAT missing %d×"
+msgstr ""
+
+msgid "PMT missing %d×"
+msgstr ""
+
+msgid "PCR gap %d×"
+msgstr ""
+
+msgid "PCR inaccurate %d×"
+msgstr ""
+
+msgid "Lost packets in the stream (picture errors)"
+msgstr ""
+
+msgid "Delivery jitter (MDI delay factor)"
+msgstr ""
+
+msgid "Stream structure errors (TR 101 290)"
+msgstr ""
+
+msgid "PAT missing %d×, PMT missing %d×, PCR gap %d×"
+msgstr ""
+
+msgid "Channel change time (median, 95th percentile)"
+msgstr ""
+
+msgid "%s to the first packet, %s to the picture, %d changes"
+msgstr ""
+
+msgid "Channel started slowly at the ISP (over 3 s)"
+msgstr ""
+
+msgid "not measured (needs the isp-tester-tsmon package and the option)"
+msgstr ""
+
+msgid "TV stream quality"
+msgstr ""
+
+msgid "link drops %d×"
+msgstr ""
+
+msgid "errors %d× (CRC since start: %s)"
+msgstr ""
+
+msgid "drops %d×"
+msgstr ""
+
+msgid "pause %d×"
+msgstr ""
+
+msgid "full %d×"
+msgstr ""
+
+msgid "duplex problems %d×"
+msgstr ""
+
+msgid "%s (95%%: %s)"
+msgstr ""
+
+msgid "Channel change time"
+msgstr ""
+
+msgid "From a decoder asking for a channel (IGMP join) to its first packet from the ISP, and to the first PMT (the picture can start then): median and 95th percentile of the channel changes since the monitor started."
+msgstr ""
+
+msgid "%s to the first packet, %s to the picture"
+msgstr ""
+
+msgid "%d channel changes"
+msgstr ""
+
+msgid "Use of the ports (% of the link speed) – shown when a port was at least half full"
+msgstr ""
+
+msgid "Delay factor (ms)"
+msgstr ""
+
+msgid "Lost packets/s"
+msgstr ""
+
+msgid "IPTV delivery (MDI): delay factor and media loss rate – the worst second of each point"
+msgstr ""

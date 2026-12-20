@@ -1,0 +1,10 @@
+driver: mtk_soc_eth
+version: 
+firmware-version: 
+expansion-rom-version: 
+bus-info: 15100000.ethernet
+supports-statistics: yes
+supports-test: no
+supports-eeprom-access: no
+supports-register-dump: no
+supports-priv-flags: no

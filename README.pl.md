@@ -58,12 +58,33 @@ Oś czasu:
 | Jakość obrazu *(opcja)* | `isp-tester-tsmon` | błędy ciągłości MPEG-TS (zgubione pakiety) |
 | Nazwy kanałów | DVB SDT/PAT lub ręcznie | nazwa kanału w zdarzeniach i raportach |
 | Dekodery | tablica MAC mostka, link portu, raporty IGMP | dekoder zrestartowany / wyłączony / wrócił |
-| Porty | `/sys/class/net` | utrata/miganie linku, zmiana prędkości, błędy CRC, dropy |
+| Porty | własne liczniki układu przełącznika / karty sieciowej (`ethtool -S`, tabela sterowników niżej), `/sys/class/net`, komunikaty jądra o łączu (`ucode-mod-rtnl`) | utrata / miganie linku (co do sekundy), zmiana prędkości lub prędkość niższa niż oczekiwana, half duplex, niedopasowanie duplexu (kolizje na łączu full duplex), wyłączona autonegocjacja, błędy CRC i inne, odrzucenia z braku miejsca w przełączniku, ramki pause, wykorzystanie w % prędkości łącza (najbardziej obciążona sekunda na łączach do 100 Mbit/s), udział multicastu |
+| Kabel *(na żądanie)* | `ethtool --cable-test` (`ethtool-full`) | przerwana / zwarta para i odległość do usterki |
+| Kolejki routera | `tc -s qdisc` urządzenia WAN (i jego `ifb` z SQM) | pakiety odrzucone przez własną kolejkę routera |
+| Obciążenie łącza przy stratach | liczniki WAN czytane co sekundę | strata przy pustym łączu (operator) vs. przy pełnym (własny ruch) |
+| Strumień TV *(opcja)* | `isp-tester-tsmon` | MDI (RFC 4445: delay factor, media loss rate), TR 101 290 (brak PAT / PMT, przerwy PCR), czas zmiany kanału (do pierwszego pakietu i do pierwszej PMT) |
 | Router | `/proc` | przeciążenie CPU/RAM, pełna tablica conntrack |
 | Trasa | `mtr` lub `traceroute` przy stratach | skok, od którego zaczynają się straty |
 | Bufferbloat | ping vs. obciążenie WAN | ping rośnie tylko przy pełnym łączu |
 | Luki | boot id, `alive.json`, watchdog procd | restart routera, brak pomiaru od X do Y |
 | Drugi router *(opcja)* | zdarzenia przez UDP z innego routera | jego zdarzenia na tej samej osi czasu |
+
+### Liczniki portów według sterownika
+
+W wielu układach przełączników liczniki interfejsów w jądrze (`/sys/class/net/<port>/statistics`) liczą tylko to, co przechodzi przez procesor routera: sterownik bez `get_stats64` zostawia tam programowe liczniki DSA, więc `rx_crc_errors` stoi na 0 bez względu na kabel, a ruchu przełączanego sprzętowo (multicast TV) w nich brak. Tester czyta własne liczniki układu przez `ethtool -S` i tłumaczy nazwy sterownika; licznik, którego sterownik nie ma, jest pokazany jako „brak danych”, nigdy 0. Karta portów mówi, skąd pochodzą liczniki portu i czego brakuje.
+
+| Sterownik (plik jądra) | Przykłady | `/sys` ma liczniki układu | CRC | Pause rx / tx | Odrzucenia | Objawy half duplex | Bajty |
+|---|---|---|---|---|---|---|---|
+| mt7530 / mt7531 DSA (`dsa/mt7530.c`) | MT7621, Filogic: ASUS TUF-AX6000, Xiaomi AX3000T | nie przed 6.16 (24.10 = 6.6, 25.12 = 6.12), tak od 6.16 | `RxCrcErr` | `RxPause` / `TxPause`; od 6.16 tylko standardowa grupa eth-ctrl (`ethtool-full`) | `TxDrop` (brak miejsca), `RxDrop`, `RxCtrlDrop`; `RxIngressDrop`, `RxArlDrop`, `RxFiltering` to reguły, nie usterki | `TxDeferred`, `TxCollision`, `TxLateCollision` | `RxBytes` / `TxBytes` |
+| qca8k DSA (`dsa/qca/qca8k-common.c`) | IPQ806x / QCA9563 + QCA8337 | nie | `RxFcsErr` | `RxPause` / `TxPause` | `RxOverFlow` | `TxDefer`, `TxCollision`, `TxLateCol`... | `RxGoodByte` / `TxByte` |
+| b53 DSA (`dsa/b53/b53_common.c`) | Broadcom BCM53xx, Northstar | nie | `RxFCSErrors` | `RxPausePkts` / `TxPausePkts` | `TxDropPkts`, `RxDropPkts`, `RxDiscard` | `TxCollisions`, `TxLateCollision`... | `RxOctets` / `TxOctets` |
+| mv88e6xxx DSA (`dsa/mv88e6xxx/chip.c`) | Turris Omnia, Espressobin, WRT3200ACM | nie | `in_fcs_error` | `in_pause` / `out_pause` | `in_discards` | `deferred`, `collisions`, `late` | `in_good_octets` / `out_octets` |
+| rtl8365mb DSA (`dsa/realtek/rtl8365mb.c`) | RTL8365MB / RTL8367S | tak | `dot3StatsFCSErrors` | `dot3InPauseFrames` / `dot3OutPauseFrames` | `ifOutDiscards`, `etherStatsDropEvents` | `dot3StatsDeferredTransmissions`... | `ifInOctets` / `ifOutOctets` |
+| rtl83xx DSA (target OpenWrt realtek, `files-6.12`) | przełączniki RTL838x/839x/930x/931x | tak | z `/sys` | tylko `ethtool -I -a` (`ethtool-full`) | `DropEvents`, `ifOutDiscards`... | – | z `/sys` |
+| mtk_eth_soc (`ethernet/mediatek/mtk_eth_soc.c`) | port SoC w stronę operatora (np. `eth1`) | tak | `rx_fcs_errors` | `rx_flow_control_packets` / – | `rx_overflow`, `tx_skip` | `tx_collisions` | z `/sys` |
+| stmmac, mvneta, mvpp2, bgmac | różne | tak | tak | tak | tak | tak | z `/sys` |
+
+Z **ethtool-full** (netlink) standardowe statystyki jądra (`ethtool -S <dev> --all-groups`, `ethtool -I -a <dev>`) uzupełniają to, czego brakuje w nazwach sterownika; jest potrzebny do ramek pause na mt7530 od jądra 6.16 i na rtl83xx oraz do testu kabla. Jeszcze niesprawdzone (pokazywane jako „nieznany sterownik”, tylko surowe liczniki, bez zdarzeń): ar8216/ar8327 (swconfig), qca-nss-dp / qca-ssdk (IPQ807x/IPQ60xx), ipqess / qca8k-ipq4019, rtl83xx na 24.10. Jedno `ethtool -S` na port na interwał (*Ustawienia → Porty → Czytaj liczniki układu co*, opcje zaawansowane).
 
 ## Instalacja
 
@@ -138,7 +159,9 @@ Dostrajanie heurystyk nie jest na stronie ustawień; wartości domyślne pasują
 |---|---|
 | `general` | `max_samples` (wiersze, używane gdy nie ma `keep_h`), `max_events`, `history` (punkty wykresu; brak = jedna godzina), `warn_window`, `err_cooldown`, `drop_warn` |
 | `wan` | `device`, `jitter_warn`, `ra_after`, `trace_cooldown`, `bloat_ms`, `bloat_load`, `sfp_device`, `sfp_interval`, `sfp_drop_db`, `sfp_rx_min` |
-| `iptv` | `sample_interval`, `idle_after`, `off_after`, `dip_pct`, `svc_kbps`, `q_gap`, `dec_silence` |
+| `iptv` | `sample_interval`, `idle_after`, `off_after`, `dip_pct`, `svc_kbps`, `q_gap`, `df_warn` (delay factor MDI dla nierównego dostarczania), `dec_silence` |
+| `portq` | `interval` (s między odczytami liczników układu), `pause_warn` (ramki pause na interwał dla ostrzeżenia) |
+| `port` | `expect_speed` (Mbit/s; wolniej = ostrzeżenie) |
 | `dns` | `min_queries`, `dump` |
 
 Co robi każda z nich, opisują komentarze w `/etc/config/isp_tester`.
@@ -169,7 +192,7 @@ Powtarzające się ustalenia liczą się maksymalnie 5×. Werdykt to *operator* 
 | `/var/run/isp-tester/state.json` | bieżący stan + ostatnia godzina próbek co 10 s (RAM) |
 | `/tmp/isp-tester/history.json` | 24 h agregatów minutowych |
 | `/tmp/isp-tester/events.json` | oś czasu (bufor cykliczny, domyślnie 1000 wpisów) |
-| `/tmp/isp-tester/samples.csv` | jeden wiersz na interwał (*Przechowuj pomiary przez*, domyślnie 24 h) |
+| `/tmp/isp-tester/samples.csv` | jeden wiersz na interwał (*Przechowuj pomiary przez*, domyślnie 24 h); pełny staje się `samples.prev.csv` i zaczyna się nowy – eksport łączy oba |
 | `/tmp/isp-tester/channels.json` | poznane nazwy kanałów |
 
 Domyślnie wszystko jest w RAM – pamięć flash nie jest zapisywana. Przed restartem pobierz pliki CSV albo ustaw *Zapisuj dane w* na folder na pendrivie.
@@ -203,7 +226,7 @@ Pakiety lądują w `bin/packages/*/base/`. Wydanie powstaje po wypchnięciu taga
 
 ```sh
 ROUTER=root@192.168.1.1
-ssh $ROUTER 'opkg update && opkg install ucode-mod-fs ucode-mod-uloop ucode-mod-uci ucode-mod-ubus ucode-mod-socket ucode-mod-digest rpcd-mod-ucode ip-bridge'
+ssh $ROUTER 'opkg update && opkg install ucode-mod-fs ucode-mod-uloop ucode-mod-uci ucode-mod-ubus ucode-mod-socket ucode-mod-digest ucode-mod-rtnl rpcd-mod-ucode ip-bridge'
 scp -O -r root/* $ROUTER:/
 scp -O -r htdocs/luci-static/resources/* $ROUTER:/www/luci-static/resources/
 ssh $ROUTER 'chmod +x /etc/init.d/isp_tester && sh /etc/uci-defaults/80_luci-isp-tester'

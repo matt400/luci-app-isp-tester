@@ -92,6 +92,8 @@ function default_config() {
 			/* the operator's IGMP queries on the IPTV VLAN (needs isp-tester-tsmon) */
 			igmp_query: true,
 			quality: false, q_warn: 1, q_fail: 30, q_gap: 500,
+			/* Delay Factor (MDI, ms) that makes delivery jitter, 0 = not judged */
+			df_warn: 100,
 			names: true, channels: {},
 			/* decoder restarts: bridge MAC table (bridged VLAN) + port link; decoders = { mac: label } */
 			decoders: true, dec_silence: 40, dec_off: 600, dec_labels: {},
@@ -125,6 +127,12 @@ function default_config() {
 		/* second router: 'send' its events to the one that 'receive's them */
 		peer: { role: 'off', host: '', port: 51477, key: '' },
 		ports: [],
+		/* port quality (portq.uc): interval = s between two reads of the
+		 * switch / network chip counters of a port (ethtool -S, one call per
+		 * port), 0 = every sampling interval */
+		/* pause_warn = pause frames per interval that make a warning (0 = the
+		 * pause event is information only) */
+		portq: { interval: 0, pause_warn: 0 },
 		err_cooldown: 60,
 		drop_warn: 50
 	};
@@ -156,6 +164,10 @@ function load_config() {
 		let dn = cur.get_all('isp_tester', 'dns') || {};
 		let qr = cur.get_all('isp_tester', 'querier') || {};
 		let tp = cur.get_all('isp_tester', 'tvport') || {};
+		let pqs = cur.get_all('isp_tester', 'portq') || {};
+
+		c.portq.interval = num(pqs.interval, c.portq.interval);
+		c.portq.pause_warn = num(pqs.pause_warn, c.portq.pause_warn);
 
 		c.tvport.ports = aslist(tp.ports);
 
@@ -276,6 +288,7 @@ function load_config() {
 		c.iptv.q_warn     = num(t.q_warn, c.iptv.q_warn);
 		c.iptv.q_fail     = num(t.q_fail, c.iptv.q_fail);
 		c.iptv.q_gap      = num(t.q_gap, c.iptv.q_gap);
+		c.iptv.df_warn    = num(t.df_warn, c.iptv.df_warn);
 		c.iptv.names      = bool(t.names, true);
 
 		/* channel names set by hand (they win over the names in the stream) */
@@ -285,7 +298,8 @@ function load_config() {
 
 		cur.foreach('isp_tester', 'port', (s) => {
 			if (bool(s.enabled, true) && s.device)
-				push(c.ports, { device: s.device, label: s.label ?? '', expect_up: bool(s.expect_up, true) });
+				push(c.ports, { device: s.device, label: s.label ?? '', expect_up: bool(s.expect_up, true),
+					expect_speed: num(s.expect_speed, 0) });
 		});
 
 	}
@@ -303,7 +317,8 @@ function load_config() {
 	if (c.history_auto) c.history = min(2000, int(3600 / c.interval + 0.5));
 	let at_least = (k, lo, dflt) => { let v = int(c[k]); c[k] = (v != v) ? dflt : max(v, lo); };
 	at_least('max_events', 50, 1000);
-	at_least('max_samples', 60, 8640);
+	/* (a JSON test config may keep a few rows, to see the file rotate) */
+	at_least('max_samples', getenv('ISP_TESTER_CONFIG') ? 2 : 60, 8640);
 	at_least('history', 30, 360);
 	at_least('long_history', 60, 1440);
 	at_least('warn_window', 60, 900);
@@ -352,6 +367,9 @@ function load_config() {
 	if (c.iptv.q_warn < 1) c.iptv.q_warn = 1;
 	if (c.iptv.q_fail < c.iptv.q_warn) c.iptv.q_fail = c.iptv.q_warn;
 	if (c.iptv.q_gap < 0) c.iptv.q_gap = 0;
+	c.iptv.df_warn = int(c.iptv.df_warn);
+	if (!(c.iptv.df_warn >= 0)) c.iptv.df_warn = 100;
+	if (c.iptv.df_warn > 0 && c.iptv.df_warn < 20) c.iptv.df_warn = 20;
 	if (c.iptv.igmp_device && !valid_dev(c.iptv.igmp_device)) c.iptv.igmp_device = '';
 	let chs = {};
 	for (let g, n in (type(c.iptv.channels) == 'object' ? c.iptv.channels : {})) {
@@ -397,6 +415,13 @@ function load_config() {
 	if (index([ 'unmanaged', 'off', 'backup', 'router' ], c.querier.mode) < 0) c.querier.mode = 'unmanaged';
 	/* names go into bridge commands and a shell script: only plain device names */
 	c.tvport.ports = uniq(filter(aslist(c.tvport.ports), valid_dev));
+
+	/* not more often than the sampling interval, not less than once in 5 min */
+	c.portq.interval = int(c.portq.interval);
+	if (!(c.portq.interval > 0)) c.portq.interval = 0;
+	else c.portq.interval = min(300, max(c.interval, c.portq.interval));
+	c.portq.pause_warn = int(c.portq.pause_warn);
+	if (!(c.portq.pause_warn > 0)) c.portq.pause_warn = 0;
 
 	c.peer.port = int(c.peer.port);
 	if (c.peer.port < 1 || c.peer.port > 65535) c.peer.port = 51477;

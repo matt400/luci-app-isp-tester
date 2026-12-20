@@ -19,6 +19,8 @@ uci -q get isp_tester.querier >/dev/null || {
 	uci -q set isp_tester.querier.others_off=1
 }
 uci -q get isp_tester.tvport >/dev/null || uci -q set isp_tester.tvport=tvport
+# port quality (switch / network chip counters): its own section since round 16
+uci -q get isp_tester.portq >/dev/null || uci -q set isp_tester.portq=portq
 # "do not forward IGMP reports between the decoder ports" (igmpfix) is gone:
 # the switch chip passes the reports in hardware, the bridge filter never saw
 # them. Its option, nft table, hotplug script and sysupgrade.conf line go

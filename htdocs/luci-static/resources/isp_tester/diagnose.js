@@ -191,7 +191,13 @@ return baseclass.extend({
 		var isV6 = function(e) { return !!(e.d && e.d.fam === 6); };
 		/* (not one lost ping of a collectd reading with one ping: 1 of 1 lost is
 		 * "100 %", no outage) */
-		var isLoss = function(e) { return e.area === 'wan' && (e.type === 'target_degraded' || e.type === 'target_fail') && !isJitter(e) && !bloatLag(e) && !isV6(e) && !(e.d && e.d.one); };
+		/* a loss while the line was full (d.load, the busiest second of that
+		 * ping reading): the own traffic, not the ISP */
+		var loadFull = function(e) { return !!(e.d && e.d.load && e.d.load.full && e.d.loss > 0); };
+		var isLoss = function(e) { return e.area === 'wan' && (e.type === 'target_degraded' || e.type === 'target_fail') && !isJitter(e) && !bloatLag(e) && !isV6(e) && !(e.d && e.d.one) && !loadFull(e); };
+		var fullLoss = by(function(e) { return e.area === 'wan' && (e.type === 'target_degraded' || e.type === 'target_fail') && !isV6(e) && !(e.d && e.d.one) && loadFull(e); });
+		/* the router's own queue dropped packets then (tc qdisc) */
+		var qDrops = by(function(e) { return e.type === 'qdisc_drops'; });
 		var gwJitter = by(function(e) { return e.area === 'wan' && e.src === 'gateway' && isJitter(e) && !bloatLag(e); });
 
 		/* (not a port without link yet while the router starts) */
@@ -218,16 +224,28 @@ return baseclass.extend({
 		/* ports of both routers (a port of the second router is never the WAN of this one) */
 		/* a port that may be unplugged (decoder, PC switched off) logs its link changes as info: not a fault */
 		var portLink    = byAll(function(e) { return e.area === 'ports' && e.lvl !== 'info' && (e.type === 'link_down' || e.type === 'link_flap'); });
-		var portSpeed   = byAll(function(e) { return e.area === 'ports' && e.type === 'speed_change' && e.d && e.d.to < e.d.from; });
+		var portSpeed   = byAll(function(e) { return (e.area === 'ports' && e.type === 'speed_change' && e.d && e.d.to < e.d.from) ||
+			e.type === 'speed_low'; });
+		/* a link in half duplex, or a duplex mismatch: frames lost under load */
+		var portDuplex  = byAll(function(e) { return e.type === 'duplex_half' || e.type === 'duplex_mismatch'; });
 		var portErr     = byAll(function(e) { return e.area === 'ports' && (e.type === 'errors' || e.type === 'drops'); });
 		var portMissing = byAll(function(e) { return e.type === 'dev_missing' && (e.host || (e.area !== 'wan' && e.src !== wanDev)); });
 		var wanErr      = by(function(e) { return e.area === 'wan' && e.type === 'errors'; });
 		var iptvDevErr  = by(function(e) { return e.area === 'iptv' && (e.type === 'errors' || e.type === 'drops' || (e.type === 'link_down' && e.lvl !== 'info')); });
-		var anyPort     = portLink.concat(portSpeed, portErr);
+		var anyPort     = portLink.concat(portSpeed, portErr, portDuplex);
+		/* flow control and drops in the switch on a home port (not the one
+		 * towards the ISP, d.up): that port, its cable or the home network */
+		var homePause   = byAll(function(e) { return e.type === 'port_pause' && !(e.d && e.d.up); });
+		var homeRoom    = byAll(function(e) { return e.type === 'drops' && e.d && e.d.room > 0 && !e.d.up; });
+		/* a home port used to its limit (a 100 Mbit/s decoder port with several channels and a download) */
+		var homeFull    = byAll(function(e) { return e.type === 'port_full' && !(e.d && e.d.up); });
 
 		var allStalls   = by(function(e) { return e.type === 'stream_stall'; });
 		var dips        = by(function(e) { return e.type === 'stream_dip'; });
 		var tsErr       = by(function(e) { return e.type === 'ts_errors'; });
+		/* MDI: delivery jitter without loss; TR 101 290: the stream itself */
+		var jitter      = by(function(e) { return e.type === 'stream_jitter'; });
+		var tr290       = by(function(e) { return e.type === 'tr290'; });
 		var proxyBad    = by(function(e) { return e.type === 'proxy_down' || e.type === 'proxy_restart' ||
 			(e.type === 'log' && e.d && e.d.kind === 'proxy_log'); });
 		var marks       = byAll(function(e) { return e.type === 'user_mark'; });
@@ -351,7 +369,13 @@ return baseclass.extend({
 
 		var gwOnly = gwLoss.filter(function(e) { return !near(wanDown, e.ts) && !near(wanLinkDown, e.ts); });
 		var gwLat  = gwOnly.filter(function(e) { return e.d && !(e.d.loss > 0); });
-		add('isp', 2, 'gw_loss', gwOnly.filter(function(e) { return e.d && e.d.loss > 0; }));
+		var gwLost = gwOnly.filter(function(e) { return e.d && e.d.loss > 0; });
+		add('isp', 2, 'gw_loss', gwLost);
+		/* loss while the line was idle: nothing at home filled it */
+		var idleLost = gwLost.concat(farLoss).filter(function(e) { return e.d && e.d.load && e.d.load.idle; });
+		add('info', 0, 'loss_idle', idleLost);
+		add('home', 1, 'loss_full', fullLoss, { max: Math.max.apply(null, fullLoss.map(function(e) { return e.d.load.max || 0; }).concat([ 0 ])),
+			qdisc: fullLoss.filter(function(e) { return near(qDrops, e.ts, 300); }).length });
 		add('isp', 0.5, 'gw_latency', gwLat);
 		add('isp', 0.5, 'gw_jitter', gwJitter.filter(function(e) { return !near(wanDown, e.ts) && !near(wanLinkDown, e.ts); }));
 
@@ -426,7 +450,7 @@ return baseclass.extend({
 			if (e.type === 'target_degraded' && e.d && !(e.d.loss > 0)) return false;
 			return !(oneHost != null && e.src === oneHost && farOnly.indexOf(e) >= 0);
 		});
-		var withWan = [], withPort = [], withDev = [], withProxy = [], withNoQuery = [], withQSwitch = [], withNoQuerier = [], withNoReport = [], withIspProof = [], lonely = [];
+		var withWan = [], withPort = [], withPause = [], withFull = [], withDev = [], withProxy = [], withNoQuery = [], withQSwitch = [], withNoQuerier = [], withNoReport = [], withIspProof = [], lonely = [];
 		/* the ISP had no report for the channel for longer than it keeps one
 		 * (d.rep_ago, d.limit: stream_stall), or a query about it went
 		 * unanswered shortly before: the answer did not get from here to the ISP */
@@ -448,6 +472,8 @@ return baseclass.extend({
 		stalls.forEach(function(s) {
 			if (near(proxyBad, s.ts, 60)) withProxy.push(s);
 			else if (near(wanHard, s.ts)) withWan.push(s);
+			else if (near(homePause.concat(homeRoom), s.ts)) withPause.push(s);
+			else if (near(homeFull, s.ts)) withFull.push(s);
 			else if (near(anyPort, s.ts) || (s.d && (s.d.who === 'link' || s.d.mw === 'link'))) withPort.push(s);
 			else if (near(iptvDevErr, s.ts)) withDev.push(s);
 			/* the ISP lets the membership expire about when the router takes over: just before or after it */
@@ -486,6 +512,12 @@ return baseclass.extend({
 		add('home', 2, 'stall_with_port', withPort, { total: stalls.length,
 			devs: uniq(anyPort.filter(function(p) { return near(withPort, p.ts); }), 'src').join(', ') });
 		add('edge', 1.5, 'stall_with_dev', withDev, { total: stalls.length });
+		add('home', 2, 'stall_with_pause', withPause, { total: stalls.length,
+			devs: uniq(homePause.concat(homeRoom).filter(function(p) { return near(withPause, p.ts); }), 'src').join(', ') });
+		add('home', 1.5, 'stall_port_full', withFull, { total: stalls.length,
+			devs: uniq(homeFull.filter(function(p) { return near(withFull, p.ts); }), 'src').join(', ') });
+		/* pause frames at other times: context */
+		add('info', 0, 'port_pause', homePause.filter(function(p) { return !near(withPause, p.ts); }), { devs: uniq(homePause, 'src').join(', ') });
 		/* the memberships expired because the operator's queries stopped: not the router's timers */
 		add('isp', 3, 'stall_no_query', withNoQuery, { total: stalls.length });
 		add('info', 0, 'igmp_noquery', by(function(e) { return e.type === 'igmp_noquery' && !qRouter(e); }).filter(function(e) { return withNoQuery.length === 0; }));
@@ -601,6 +633,9 @@ return baseclass.extend({
 		add(ctx.iptv_direction === 'tx' ? 'info' : 'isp', 0.5, 'stream_dip', dips);
 		/* counted on the stream as it arrives, before the router: lost packets are upstream */
 		add(ctx.iptv_direction === 'tx' ? 'info' : 'isp', 1.5, 'ts_errors', tsErr);
+		/* measured on the port towards the ISP: what the operator's network delivered */
+		add(ctx.iptv_direction === 'tx' ? 'info' : 'isp', 1, 'stream_jitter', jitter, { stalls: jitter.filter(function(e) { return near(allStalls, e.ts, 60); }).length });
+		add('isp', 1.5, 'tr290', tr290);
 
 		/* ---- the user's own reports: was anything measured at that moment? */
 		var measured = evAll.filter(function(e) { return e.lvl !== 'info' && e.area !== 'user' && e.area !== 'system'; });
@@ -616,6 +651,7 @@ return baseclass.extend({
 
 		/* ---- home network */
 		add('home', 2, 'port_speed', portSpeed, { devs: uniq(portSpeed, 'src').join(', ') });
+		add('home', 2, 'port_duplex', portDuplex, { devs: uniq(portDuplex, 'src').join(', ') });
 		add('home', 1.5, 'port_link', portLink, { devs: uniq(portLink, 'src').join(', ') });
 		add('home', 1, 'port_errors', portErr, { devs: uniq(portErr, 'src').join(', ') });
 		add('home', 2, 'dev_missing', portMissing, { devs: uniq(portMissing, 'src').join(', ') });
@@ -709,6 +745,15 @@ return baseclass.extend({
 
 		case 'stall_with_wan':  return _('%d of %d IPTV freezes happened together with Internet problems – shared cause on the ISP line.').format(f.n, a.total);
 		case 'stall_with_port': return _('%d of %d IPTV freezes coincided with port problems (%s) – cable or switch at home.').format(f.n, a.total, a.devs);
+		case 'stall_with_pause': return _('%d of %d IPTV freezes came with pause frames or drops for lack of room in the switch on a home port (%s) – that port, its cable or the home network (a device that cannot keep up, or a port flooded with traffic), not the ISP.').format(f.n, a.total, a.devs);
+		case 'port_duplex':     return _('Half duplex or a duplex mismatch on %s (%d×) – frames are lost under load: cable, plug or the settings of the device on that port.').format(a.devs, f.n);
+		case 'loss_idle':       return _('%d× the pings were lost while the Internet line was almost idle – nothing at home filled it, the loss is on the line or at the ISP.').format(f.n);
+		case 'loss_full':       return _('%d× the pings were lost while the Internet line was full (up to %d%% of its speed) – the own traffic filled a buffer (bufferbloat / the home line), not an ISP fault. SQM on the router helps.').format(f.n, a.max) +
+			(a.qdisc ? ' ' + _('The router\'s own queue dropped packets at %d of those times.').format(a.qdisc) : '');
+		case 'stream_jitter':   return _('High delivery jitter without lost packets (%d×, %d of them near a freeze): the IPTV packets reached the router late and bunched – the operator\'s network delivers unevenly (Delay Factor, MDI).').format(f.n, a.stalls);
+		case 'tr290':           return _('Errors in the structure of the IPTV stream itself (%d×: PAT/PMT missing or PCR gaps, TR 101 290) – made where the stream is made, the operator\'s side.').format(f.n);
+		case 'stall_port_full': return _('%d of %d IPTV freezes came while a home port was used to its limit (%s) – too little room on that link for TV and the rest (a 100 Mbit/s port, a download at the same time): home network, not the ISP.').format(f.n, a.total, a.devs);
+		case 'port_pause':      return _('Pause frames on %s (%d×, not at a freeze) – a device there could not keep up for a moment.').format(a.devs, f.n);
 		case 'stall_with_dev':  return _('%d of %d IPTV freezes came with errors on the IPTV device – cable/port on the IPTV path.').format(f.n, a.total);
 		case 'stall_periodic':  return a.timer
 			? _('IPTV freezes repeat every ~%d s – the same as the bridge\'s IGMP %s interval (%d s): the membership times out. Enable the IGMP querier on the bridge or fix the proxy.').format(a.period, a.timer === 'membership' ? _('membership') : _('query'), a.timer_s)

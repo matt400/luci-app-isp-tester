@@ -1,0 +1,11 @@
+qdisc mq 0: root 
+ Sent 99887766 bytes 77665 pkt (dropped 12, overlimits 0 requeues 3) 
+ backlog 0b 0p requeues 3
+qdisc fq_codel 0: parent :1 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms memory_limit 4Mb ecn drop_batch 64 
+ Sent 49943883 bytes 38832 pkt (dropped 6, overlimits 0 requeues 1) 
+ backlog 0b 0p requeues 1
+  maxpacket 1514 drop_overlimit 0 new_flow_count 120 ecn_mark 0
+  new_flows_len 0 old_flows_len 0
+qdisc fq_codel 0: parent :2 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms memory_limit 4Mb ecn drop_batch 64 
+ Sent 49943883 bytes 38833 pkt (dropped 6, overlimits 0 requeues 2) 
+ backlog 0b 0p requeues 2

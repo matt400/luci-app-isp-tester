@@ -31,19 +31,25 @@
  *   ISP_TESTER_RUNDIR, ISP_TESTER_VARDIR, ISP_TESTER_SYSNET, ISP_TESTER_CONFIG
  *   (JSON file instead of UCI), ISP_TESTER_ROUTE (/proc/net/route path),
  *   ISP_TESTER_PROC (/proc), ISP_TESTER_WANSTATUS, ISP_TESTER_LOGREAD,
- *   ISP_TESTER_FETCH, ISP_TESTER_BRIDGE, ISP_TESTER_RRDTOOL
+ *   ISP_TESTER_FETCH, ISP_TESTER_BRIDGE, ISP_TESTER_RRDTOOL, ISP_TESTER_ETHTOOL,
+ *   ISP_TESTER_OSRELEASE (kernel version for the port counter drivers)
  */
 'use strict';
 
 import * as fs from 'fs';
 import * as uloop from 'uloop';
 import { RUNDIR, NO_UBUS, VARDIR, PROC, LOGREAD, MTR, TRACEROUTE, LEVEL, now, mono, num, write_atomic, round, absf, worst, kill_pids, is_collector } from './lib/common.uc';
-import { parse_log_line } from './lib/parsers.uc';
+import { parse_log_line, cable_parse } from './lib/parsers.uc';
 import { read_dev, pid_usage, read_cpus, meminfo } from './lib/sysinfo.uc';
+import { pq_init, pq_read, pq_delta, pq_sum, pq_forget, pq_link } from './lib/portq.uc';
+import { pu, peak_set, peak_tick, peak_take, peak_wanted, port_use } from './lib/portu.uc';
+import { TC, qdisc_devs, qdisc_tick } from './lib/qdisc.uc';
+import { lm, lm_watch, lm_start, lm_take } from './lib/linkmon.uc';
+import { ls, ls_start, ls_tick, ls_take, ls_stop } from './lib/logstream.uc';
 import { load_config } from './lib/config.uc';
 import { tstamp_off } from './lib/messages.uc';
-import { link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
-import { wan_init, wan_shift, targets, source, wansess, wanst, trace, bloat, sfp, target_why, target_level, bloat_load_peak, bloat_tick, bloat_out, sample_sfp, sfp_out, gateway_ip, sample_pings, ping_coarse, v6_out, dns_log_line, dns_judge_servers, sample_dns, refresh_wan6, refresh_wan_device } from './lib/wan.uc';
+import { zap_stats, link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
+import { wl_tick, wan_init, wan_shift, targets, source, wansess, wanst, trace, bloat, sfp, target_why, target_level, bloat_load_peak, bloat_tick, bloat_out, sample_sfp, sfp_out, gateway_ip, sample_pings, ping_coarse, v6_out, dns_log_line, dns_judge_servers, sample_dns, refresh_wan6, refresh_wan_device } from './lib/wan.uc';
 import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
 import { peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift } from './lib/peer.uc';
 import { querier_init, querier_tick, querier_out, querier_shift, querier_none, querier_query, querier_router } from './lib/querier.uc';
@@ -152,12 +158,16 @@ let events_timer = null, loop_up = false;
  * The newest ones are written aside too, to RAM (VARDIR: no flash wear) */
 const RECENT_N = 200;
 
+/* a number that changes with every write of the timeline: the overview
+ * asks with the one it has and gets the events only when it changed */
+let events_ver = time() * 1000;
+
 function flush_events() {
 	if (events_timer) { events_timer.cancel(); events_timer = null; }
 	write_atomic(`${RUNDIR}/events.json`, sprintf('%J', events));
 	let n = length(events);
 	write_atomic(`${VARDIR}/events.recent.json`, sprintf('%J',
-		{ total: n, events: (n > RECENT_N) ? slice(events, n - RECENT_N) : events }));
+		{ total: n, ver: ++events_ver, events: (n > RECENT_N) ? slice(events, n - RECENT_N) : events }));
 }
 
 function save_events() {
@@ -483,8 +493,8 @@ function hist_add(h, t, vals, max) {
 
 /* 1-minute aggregates for the long (24 h) history */
 const AGG_MODE = { rtt: 'avg', rttmax: 'max', loss: 'max', jit: 'max',
-	'iptv:kbps': 'avg', 'iptv:min': 'min', 'iptv:cc': 'sum', err: 'sum', drop: 'sum', lvl: 'max', maint: 'max', 'self:cpu': 'max',
-	'sfp:rx': 'min', 'sfp:tx': 'min', 'sfp:temp': 'max' };
+	'iptv:kbps': 'avg', 'iptv:min': 'min', 'iptv:cc': 'sum', 'iptv:df': 'max', 'iptv:mlr': 'max', err: 'sum', drop: 'sum', lvl: 'max', maint: 'max', 'self:cpu': 'max',
+	'sfp:rx': 'min', 'sfp:tx': 'min', 'sfp:temp': 'max', use: 'max', qdrop: 'sum' };
 
 let agg = null;
 
@@ -545,8 +555,10 @@ function monitored_devices() {
 		push(list, { dev, area, label: label ?? '', expect_up: expect });
 	};
 
-	for (let p in cfg.ports)
+	for (let p in cfg.ports) {
 		add(p.device, 'ports', p.label, p.expect_up);
+		if (p.expect_speed > 0) list[length(list) - 1].expect_speed = p.expect_speed;
+	}
 	if (cfg.wan.enabled)
 		add(cfg.wan.device, 'wan', 'WAN', true);
 	if (cfg.iptv.enabled)
@@ -587,6 +599,92 @@ function uplink_lost(dev) {
 	}
 }
 
+/* --------------------------------------------------------- cable test */
+
+/*
+ * A cable test started from the web UI (rpcd runs `ethtool --cable-test` in
+ * the background): the port loses its link for a few seconds. Its link
+ * events meanwhile are information marked as the test (d.ctest), not a
+ * fault; the result is logged once (cable_test, a warning when a pair is
+ * not OK) and written for the web UI.
+ */
+const CT = `${VARDIR}/cable_test`;
+let ctest = { dev: null, until: 0 };
+function ctest_tick() {
+	if (!fs.stat(`${CT}.json`)) { ctest.dev = null; return; }
+	let j;
+	try { j = json(fs.readfile(`${CT}.json`) || 'null'); } catch (e) { j = null; }
+	if (type(j?.ts) != 'int' || !j.dev) return;
+	/* the link comes back some seconds after the test ends */
+	ctest = { dev: j.dev, until: j.ts + 60 };
+	if (j.logged || fs.readfile(`${CT}.rc`) == null) return;
+	let r = cable_parse(fs.readfile(`${CT}.out`));
+	let bad = filter(r.pairs, (x) => x.code != 'OK');
+	emit(length(bad) ? 'warn' : 'info', 'ports', j.dev, 'cable_test', { dev: j.dev, pairs: r.pairs, ok: r.ok,
+		...(r.err ? { err: r.err } : {}) });
+	write_atomic(`${CT}.res`, sprintf('%J', r));
+	j.logged = true;
+	write_atomic(`${CT}.json`, sprintf('%J', j));
+}
+
+/* a link event of a port under a cable test */
+function ctest_on(dev) {
+	return ctest.dev == dev && now() <= ctest.until;
+}
+
+/*
+ * A port without link since the collector started, through which nothing
+ * ever went since the router started (all its byte counters 0, the chip's
+ * where it has them): an empty socket. It makes no events (no "link down"
+ * at every start) and no row in the report until it gets a link. Decided
+ * at its first reading only.
+ */
+function unused(ds, q, cur) {
+	if (ds.unused == null) {
+		let rx = q?.c?.rx_bytes ?? cur.rx_bytes, tx = q?.c?.tx_bytes ?? cur.tx_bytes;
+		ds.unused = !cur.up && !rx && !tx;
+	}
+	return ds.unused;
+}
+
+/*
+ * Duplex and autonegotiation of a port whose link is up:
+ *   half duplex           - warn: a modern device should never need it
+ *   autonegotiation off   - info, once per link: a port set to a fixed
+ *                           speed while the other side negotiates falls
+ *                           back to half duplex on that side
+ *   speed below expect_speed (per port, Mbit/s) - warn: a 1 Gbit/s device
+ *                           at 100 Mbit/s is a damaged pair in the cable
+ *   collisions / deferred frames while full duplex - warn: they exist only
+ *                           in half duplex, so the other side runs half:
+ *                           a duplex mismatch (late collisions, lost frames)
+ */
+const MISMATCH_EVERY = 600;
+function link_mode(m, ds, cur, p, d) {
+	let lk = pq_link(m.dev, ds.link_n == null);
+	ds.link_n = 1;
+	let key = `${cur.speed}|${cur.duplex}|${lk?.autoneg}`;
+	if (key != ds.mode_key) {
+		ds.mode_key = key;
+		if (cur.duplex == 'half')
+			emit('warn', m.area, m.dev, 'duplex_half', { dev: m.dev, speed: cur.speed, ...(lk?.autoneg === false ? { an: 0 } : {}) });
+		else if (lk?.autoneg === false)
+			emit('info', m.area, m.dev, 'autoneg_off', { dev: m.dev, speed: cur.speed, duplex: cur.duplex,
+				...(lk.lp_autoneg != null ? { lp: lk.lp_autoneg ? 1 : 0 } : {}) });
+		if (m.expect_speed > 0 && cur.speed > 0 && cur.speed < m.expect_speed)
+			emit('warn', m.area, m.dev, 'speed_low', { dev: m.dev, speed: cur.speed, expect: m.expect_speed });
+	}
+	if (d && d.coll > 0 && cur.duplex == 'full') {
+		ds.coll_acc = (ds.coll_acc ?? 0) + d.coll;
+		if (due(now(), ds.last_mm_ev ?? 0, MISMATCH_EVERY)) {
+			emit('warn', m.area, m.dev, 'duplex_mismatch', { dev: m.dev, n: ds.coll_acc, speed: cur.speed,
+				...(lk?.autoneg === false ? { an: 0 } : {}), ...(lk?.lp_autoneg === false ? { lp: 0 } : {}) });
+			ds.coll_acc = 0;
+			ds.last_mm_ev = now();
+		}
+	}
+}
+
 function sample_device(m, dt) {
 	let ds = devstate[m.dev] ??= { prev: null, link: null, since: now(), err_acc: null, drop_acc: null, last_err_ev: 0, last_drop_ev: 0, missing: false };
 	let cur = read_dev(m.dev);
@@ -610,11 +708,33 @@ function sample_device(m, dt) {
 
 	if (ds.missing) {
 		ds.missing = false;
+		/* it may be another device under the same name now: its counters
+		 * are probed again */
+		pq_forget(m.dev);
+		ds.q = null;
 		emit('info', m.area, m.dev, 'dev_present', { dev: m.dev });
 	}
 
+	/* the port's own counters (portq.uc): on a switch port whose sysfs holds
+	 * only the DSA software counters (mt7530 before 6.16, qca8k, b53,
+	 * mv88e6xxx) the errors, CRC and drops come from the chip - sysfs had
+	 * rx_crc_errors 0 there whatever the cable did. Without them: no data */
+	/* one reading per portq.interval, shared with the bitrate (port_hw); a
+	 * port without link counts nothing: not read until it comes up */
+	let qp = ds.q, q = (cur.up || !qp) ? pq_read(m.dev) : qp;
+	ds.q = q;
+	/* same: no new reading since the last tick - nothing new counted */
+	let same = q != null && q === qp;
+	let qd = (q && qp && !same) ? pq_delta(q, qp) : null;
+	let chip = q != null && !q.sysfs;
+	unused(ds, q, cur);
+
+	/* what the kernel announced since the last reading (linkmon.uc) */
+	let lk = lm_take(m.dev);
 	let p = ds.prev;
 	let d = { err: 0, drop: 0, crc: 0, rx_bps: 0, tx_bps: 0 };
+	/* the port towards the ISP (the IPTV VLAN's uplink, the WAN device) */
+	let up = m.dev == vl.upstream || m.area == 'wan';
 
 	if (p && dt > 0) {
 		let delta = (k) => { let v = cur[k] - p[k]; return v < 0 ? 0 : v; };   /* counter reset */
@@ -626,36 +746,73 @@ function sample_device(m, dt) {
 		d.rx_pps = delta('rx_packets') / dt;
 		d.tx_pps = delta('tx_packets') / dt;
 		d.mcast_pps = delta('multicast') / dt;
+		if (chip) {
+			let z = (k) => same ? ((q.c[k] != null) ? 0 : null) : qd ? qd[k] : null;
+			let zs = (ks) => { let v = null; for (let k in ks) { let x = z(k); if (x != null) v = (v ?? 0) + x; } return v; };
+			d.crc = z('crc_rx');
+			d.err = zs([ 'crc_rx', 'err_rx', 'err_tx' ]);
+			/* no room in the switch / FIFO overflow; a VLAN or ingress rule
+			 * dropping frames (RxIngressDrop, RxArlDrop, RxFiltering) is no fault */
+			d.drop = zs([ 'dropb_tx', 'dropb_rx' ]);
+			d.drop_room = z('dropb_tx');
+			d.drop_buf = z('dropb_rx');
+		}
+		/* pause and half-duplex symptoms from the chip (any port the driver
+		 * table knows) */
+		if (q && !q.unknown) {
+			let z = (k) => same ? ((q.c[k] != null) ? 0 : null) : qd ? qd[k] : null;
+			d.pause_rx = z('pause_rx');
+			d.pause_tx = z('pause_tx');
+			d.coll = z('coll');
+		}
 
 		/* link state transitions. While the router starts (netifd and the
 		 * switch bring the ports up, often more than once) a port without
 		 * link is no fault: every reboot logged "link DOWN" (err) on all
 		 * ports and "back after 10 s" right after. A port that comes up
 		 * without its loss logged (down at the start) did not "come back" */
-		let boot = booting();
+		/* a cable test of this port (web UI) takes its link down for a
+		 * moment: counted like the router's start - information only */
+		let ct = ctest_on(m.dev), boot = booting() || ct;
+		let bootf = ct ? { ctest: 1 } : boot ? { boot: 1 } : {};
 		if (ds.link != null && cur.up != ds.link) {
 			/* a port that may be unplugged (decoder switched on) coming up is not a problem */
 			if (cur.up) {
 				let first = !ds.down_ev;
 				emit((m.expect_up && !first) ? 'warn' : 'info', m.area, m.dev, 'link_up', { dev: m.dev, speed: cur.speed, dur: now() - ds.since,
-					...(first ? { first: 1 } : {}), ...(boot ? { boot: 1 } : {}) });
+					...(first ? { first: 1 } : {}), ...bootf });
 				ds.down_ev = false;
+				ds.link_n = null;
 			}
 			else {
-				emit((m.expect_up && !boot) ? 'err' : 'info', m.area, m.dev, 'link_down', { dev: m.dev, ...(boot ? { boot: 1 } : {}) });
+				/* the second the kernel announced it, not the reading's (up
+				 * to an interval later): matched against a freeze */
+				let at = (lk?.first_down != null && lk.first_down <= now()) ? lk.first_down : null;
+				emit((m.expect_up && !boot) ? 'err' : 'info', m.area, m.dev, 'link_down', { dev: m.dev, ...bootf,
+					...(at != null ? { nl: 1 } : {}) }, at);
 				ds.down_ev = !boot;
 				if (m.expect_up && !boot) uplink_lost(m.dev);
 			}
-			ds.since = now();
+			ds.since = (!cur.up && lk?.first_down != null && lk.first_down <= now()) ? lk.first_down : now();
 		}
 		else if (cur.carrier_changes - p.carrier_changes >= 2) {
-			/* went down and up again between two samples */
+			/* went down and up again between two samples; with the kernel's
+			 * announcements: when, and for how long (a 300 ms blink) */
+			let fl = filter(lk?.downs ?? [], (x) => !x.cont && x.dur != null);
+			let sum = 0;
+			for (let x in fl) sum += x.dur;
 			emit((m.expect_up && !boot) ? 'warn' : 'info', m.area, m.dev, 'link_flap', { dev: m.dev, n: int((cur.carrier_changes - p.carrier_changes) / 2),
-				...(boot ? { boot: 1 } : {}) });
+				...bootf,
+				...(length(fl) ? { at: map(slice(fl, 0, 10), (x) => x.t), down_s: int(sum * 1000 + 0.5) / 1000.0 } : {}) },
+				length(fl) ? fl[0].t : null);
 		}
 
 		if (cur.up && p.up && p.speed > 0 && cur.speed > 0 && cur.speed != p.speed)
 			emit('warn', m.area, m.dev, 'speed_change', { dev: m.dev, from: p.speed, to: cur.speed });
+
+		/* duplex and autonegotiation, judged on a link up for two readings
+		 * (they settle while the link comes up) */
+		if (cur.up && p.up && !boot) link_mode(m, ds, cur, p, chip || (q && !q.unknown) ? d : null);
 
 		/* errors: aggregated, at most one event per cooldown */
 		let t = now();
@@ -671,24 +828,64 @@ function sample_device(m, dt) {
 		}
 
 		if (d.drop >= cfg.drop_warn) {
-			ds.drop_acc ??= { n: 0, from: t };
+			ds.drop_acc ??= { n: 0, from: t, room: null, buf: null };
 			ds.drop_acc.n += d.drop;
+			/* where the chip dropped them: no room in the switch (egress, e.g.
+			 * TxDrop) or on receive (buffer / FIFO overflow) */
+			if (chip && d.drop_room != null) ds.drop_acc.room = (ds.drop_acc.room ?? 0) + d.drop_room;
+			if (chip && d.drop_buf != null) ds.drop_acc.buf = (ds.drop_acc.buf ?? 0) + d.drop_buf;
 		}
 		if (ds.drop_acc && due(t, ds.last_drop_ev, cfg.err_cooldown)) {
-			emit('warn', m.area, m.dev, 'drops', { dev: m.dev, n: ds.drop_acc.n, from: ds.drop_acc.from });
+			let a = ds.drop_acc;
+			emit('warn', m.area, m.dev, 'drops', { dev: m.dev, n: a.n, from: a.from,
+				...(a.room != null ? { room: a.room } : {}), ...(a.buf != null ? { buf: a.buf } : {}), ...(up ? { up: 1 } : {}) });
 			ds.drop_acc = null;
 			ds.last_drop_ev = t;
 		}
+
+		/* pause frames (flow control): the other side asked this port to wait
+		 * (rx) or the port asked it to (tx). Info unless above portq.pause_warn
+		 * per interval: a slow device may send them all day; the analysis
+		 * looks for them at the moment of a freeze */
+		if (d.pause_rx > 0 || d.pause_tx > 0) {
+			ds.pause_acc ??= { rx: 0, tx: 0, from: t, max: 0 };
+			ds.pause_acc.rx += d.pause_rx ?? 0;
+			ds.pause_acc.tx += d.pause_tx ?? 0;
+			ds.pause_acc.max = max(ds.pause_acc.max, (d.pause_rx ?? 0) + (d.pause_tx ?? 0));
+		}
+		if (ds.pause_acc && due(t, ds.last_pause_ev ?? 0, cfg.err_cooldown)) {
+			let a = ds.pause_acc, pw = cfg.portq.pause_warn;
+			emit((pw > 0 && a.max >= pw && !boot) ? 'warn' : 'info', m.area, m.dev, 'port_pause',
+				{ dev: m.dev, rx: a.rx, tx: a.tx, from: a.from, ...(up ? { up: 1 } : {}) });
+			ds.pause_acc = null;
+			ds.last_pause_ev = t;
+		}
 	}
-	else if (ds.link == null && !cur.up && m.expect_up) {
+	else if (ds.link == null && !cur.up && m.expect_up && !ds.unused) {
 		emit('err', m.area, m.dev, 'link_down', { dev: m.dev });
 	}
 
 	if (ds.link != cur.up && ds.link == null) ds.since = now();
 	ds.link = cur.up;
 	ds.prev = cur;
+	/* in use from the first link on */
+	if (cur.up) ds.unused = false;
 
 	let level = 'ok', reasons = [];
+	if (ds.unused) {
+		/* no link and no traffic since the router started: an empty socket,
+		 * not a fault - no events, no row in the report */
+		out.level = 'ok';
+		out.reasons = [];
+		out.unused = true;
+		out.up = false;
+		out.speed = cur.speed;
+		out.since = ds.since;
+		out.delta = null;
+		out.totals = {};
+		out.cur = cur;
+		return out;
+	}
 	if (!cur.up && m.expect_up) {
 		level = 'fail';
 		push(reasons, { c: 'link_down', dev: m.dev, since: ds.since });
@@ -705,11 +902,23 @@ function sample_device(m, dt) {
 	out.operstate = cur.operstate;
 	out.since = ds.since;
 	out.delta = (p && dt > 0) ? d : null;
-	out.totals = {
+	out.totals = chip ? {
+		rx_errors: pq_sum(q.c, [ 'crc_rx', 'err_rx' ]), tx_errors: q.c.err_tx,
+		rx_dropped: q.c.dropb_rx, tx_dropped: q.c.dropb_tx,
+		rx_crc_errors: q.c.crc_rx, carrier_changes: cur.carrier_changes
+	} : {
 		rx_errors: cur.rx_errors, tx_errors: cur.tx_errors,
 		rx_dropped: cur.rx_dropped, tx_dropped: cur.tx_dropped,
 		rx_crc_errors: cur.rx_crc_errors, carrier_changes: cur.carrier_changes
 	};
+	if (q && !q.unknown) { out.totals.pause_rx = q.c.pause_rx; out.totals.pause_tx = q.c.pause_tx; }
+	/* for the use of the port (portu.uc): its rate comes from the chip */
+	out.chip = chip;
+	out.qd = same ? null : qd;
+	/* where the counters come from, and what the port cannot show */
+	if (q && (q.src != 'sysfs' || !q.sysfs || q.unknown || q.need))
+		out.counters = { src: q.src, drv: q.id, sysfs: q.sysfs, std: q.std || null, need: q.need, unknown: q.unknown || null,
+			missing: length(q.missing) ? q.missing : null, ...(q.raw ? { raw: q.raw } : {}) };
 	out.cur = cur;
 	return out;
 }
@@ -951,20 +1160,44 @@ function log_new_lines(lines) {
 	return lines;
 }
 
-function read_log() {
-	if (!cfg.logread || !LOGREAD) return;
+/* the log lines since the last tick: from the running `logread -f`
+ * (logstream.uc), else one `logread -l 300` read as before */
+function log_lines() {
+	if (ls.on || ls.starts > 0) {
+		ls_tick();
+		let t = ls_take();
+		/* what a (re)started logread repeats: only after what was seen */
+		let fresh = [];
+		if (length(t.replay)) {
+			/* the first start: all of it is history */
+			if (length(logst.tail ?? [])) fresh = log_new_lines(t.replay);
+			logst.tail = slice(t.replay, -LOG_TAIL);
+		}
+		for (let l in t.lines) push(fresh, l);
+		if (length(t.lines)) logst.tail = slice(t.lines, -LOG_TAIL);
+		if (logst.tail == null) { logst.tail = []; logst.min_ts = now(); }
+		else if (length(fresh)) logst.min_ts = null;
+		return fresh;
+	}
 	let f = fs.popen(`${LOGREAD} -l 300 2>/dev/null`, 'r');
-	if (!f) return;
+	if (!f) return [];
 	let data = f.read('all') ?? '';
 	f.close();
 
 	let lines = filter(split(data, '\n'), (l) => l != '');
 	let first = (logst.tail == null);
-	let fresh = first ? [] : log_new_lines(lines), min_ts = logst.min_ts;
+	let fresh = first ? [] : log_new_lines(lines);
 	/* on start only remember where the log ends; old lines are history.
 	 * Nothing readable then (logd not up yet): later only lines from now on */
 	if (length(lines)) { logst.tail = slice(lines, -LOG_TAIL); logst.min_ts = null; }
 	else if (first) { logst.tail = []; logst.min_ts = now(); }
+	return fresh;
+}
+
+function read_log() {
+	if (!cfg.logread || !LOGREAD) return;
+	let min_ts = logst.min_ts;
+	let fresh = log_lines();
 
 	/* only the new lines are parsed (the regex and timelocal were the
 	 * costly part, done for all 300 lines every tick) */
@@ -1061,8 +1294,8 @@ function csv_targets() {
 function csv_columns(dlist, tlist) {
 	let cols = [ 'time', 'overall', 'overall_why' ];
 	for (let t in tlist) push(cols, `ping_${t.label}_loss`, `ping_${t.label}_rtt`, `ping_${t.label}_jitter`);
-	if (iptv_on()) push(cols, 'iptv_state', 'iptv_kbps', 'iptv_min_kbps', 'iptv_stall_s', 'iptv_pps', 'iptv_channel');
-	for (let d in dlist) push(cols, `${d}_link`, `${d}_speed`, `${d}_err`, `${d}_crc`, `${d}_drop`, `${d}_rx_kbps`, `${d}_tx_kbps`);
+	if (iptv_on()) push(cols, 'iptv_state', 'iptv_kbps', 'iptv_min_kbps', 'iptv_stall_s', 'iptv_pps', 'iptv_channel', 'iptv_df_ms', 'iptv_mlr');
+	for (let d in dlist) push(cols, `${d}_link`, `${d}_speed`, `${d}_err`, `${d}_crc`, `${d}_drop`, `${d}_rx_kbps`, `${d}_tx_kbps`, `${d}_use_pct`);
 	return cols;
 }
 
@@ -1113,19 +1346,16 @@ function csv_append(row) {
 	f.close();
 	csv_rows++;
 
-	/* trim with 10% slack to avoid rewriting the file on every tick */
-	if (csv_rows > cfg.max_samples + int(cfg.max_samples / 10) + 1) {
-		let data = fs.readfile(path);
-		/* deleted or unreadable meanwhile (stick pulled): start it again */
-		if (data == null) { csv_header = null; return; }
-		let lines = split(trim(data), '\n');
-		let keep = slice(lines, max(1, length(lines) - cfg.max_samples));
-		write_atomic(path, csv_header + '\n' + join('\n', keep) + '\n');
-		csv_rows = length(keep);
-		/* the rows from before the last header change are older than every
-		 * row just dropped: kept, they were exported for days as "-previous"
-		 * (two rows from a boot three days before, the days between gone) */
-		fs.unlink(`${RUNDIR}/samples.prev.csv`);
+	/* full (keep_h of rows): the file becomes samples.prev.csv and a new
+	 * one starts - a rename, not a rewrite. Before, every 10 % over the limit
+	 * the whole file (2 MB for 24 h) was read and written again, on a USB
+	 * stick too. The two files together always hold at least keep_h; the
+	 * export joins them and cuts them to keep_h */
+	if (csv_rows >= cfg.max_samples) {
+		if (!fs.stat(path)) { csv_header = null; return; }
+		fs.rename(path, `${RUNDIR}/samples.prev.csv`);
+		fs.writefile(path, csv_header + '\n');
+		csv_rows = 0;
 	}
 }
 
@@ -1158,6 +1388,80 @@ function push_tick() {
 	system(`/bin/sh ${PUSH_SH} send >/dev/null 2>&1 &`);
 }
 
+/* ------------------------------------------------- the router's queues */
+
+/* drops of the WAN device's own queues (qdisc.uc), summed over QDISC_EVERY:
+ * one information event when they reach drop_warn - a shaper (SQM) drops
+ * by design; the analysis takes them when a loss comes at the same time */
+const QDISC_EVERY = 300;
+let qdst = { acc: null, last: 0 };
+function wan_qdisc() {
+	if (!TC || !cfg.wan.device) return null;
+	let list = qdisc_tick(qdisc_devs(cfg.wan.device));
+	if (!length(list)) return null;
+	let t = now(), n = 0, ol = 0, back = 0;
+	for (let x in list) { n += x.dropped ?? 0; ol += x.overlimits ?? 0; back = max(back, x.backlog_p ?? 0); }
+	if (n > 0) {
+		qdst.acc ??= { n: 0, ol: 0, back: 0, from: t, devs: {} };
+		qdst.acc.n += n; qdst.acc.ol += ol; qdst.acc.back = max(qdst.acc.back, back);
+		for (let x in list) if (x.dropped > 0) qdst.acc.devs[x.dev] = x.kind;
+	}
+	if (qdst.acc && qdst.acc.n >= cfg.drop_warn && due(t, qdst.last, QDISC_EVERY)) {
+		let a = qdst.acc;
+		emit('info', 'wan', cfg.wan.device, 'qdisc_drops', { dev: join(', ', keys(a.devs)), n: a.n, ol: a.ol, backlog: a.back,
+			kind: join(', ', uniq(values(a.devs))), from: a.from });
+		qdst.acc = null;
+		qdst.last = t;
+	}
+	return { list: map(list, (x) => ({ dev: x.dev, kind: x.kind, dropped: x.dropped, total: x.total, backlog: x.backlog_p })), n };
+}
+
+/* -------------------------------------------------------- use of ports */
+
+/* the 1 s sampler: the busiest second of slow ports (portu.uc) and the WAN
+ * load at a ping loss (wan.uc). Two sysfs files per port a second; runs
+ * only while something needs it */
+let peak_t = null, peak_on = false;
+function sec_need() {
+	return peak_on || (cfg.wan.enabled && !!cfg.wan.device);
+}
+function sec_work() {
+	try { if (peak_on) peak_tick(); } catch (e) {}
+	try { if (cfg.wan.enabled) wl_tick(cfg.wan.device); } catch (e) {}
+}
+
+/* the IPTV sampler already wakes the collector every second: the 1 s work
+ * rides on it then, one wake-up a second instead of two */
+let sec_shared = false;
+
+function peak_timer(on) {
+	peak_on = on;
+	let need = sec_need() && !sec_shared;
+	if (need && !peak_t && loop_up)
+		peak_t = uloop.timer(1000, () => {
+			peak_t.set(1000);
+			sec_work();
+		});
+	else if (!need && peak_t) { peak_t.cancel(); peak_t = null; }
+}
+
+/* a port used to its limit for two readings in a row: information (a
+ * decoder's night download may fill a 100 Mbit/s link and is no fault); the
+ * analysis takes it when a freeze comes at the same time */
+const FULL_EVERY = 600;
+function port_full(m, r) {
+	let ds = devstate[m.dev];
+	if (!ds) return;
+	if (r.use?.full) ds.full_n = (ds.full_n ?? 0) + 1;
+	else ds.full_n = 0;
+	if (ds.full_n == 2 && due(now(), ds.last_full_ev ?? 0, FULL_EVERY)) {
+		ds.last_full_ev = now();
+		emit('info', m.area, m.dev, 'port_full', { dev: m.dev, speed: r.speed, pct: r.use.peak ?? r.use.avg,
+			...(r.use.peak != null ? { peak: 1 } : {}), ...(r.use.mc != null ? { mc: r.use.mc } : {}),
+			...((m.dev == vl.upstream || m.area == 'wan') ? { up: 1 } : {}) });
+	}
+}
+
 /* ------------------------------------------------------------------ tick */
 
 function handle_clear_request() {
@@ -1188,6 +1492,7 @@ function tick() {
 	 * data gap from the old time */
 	if (due(now(), alive_ts, 60)) alive_save(now());
 	handle_clear_request();
+	ctest_tick();
 	push_tick();
 	handle_marks();
 	handle_maint();
@@ -1213,6 +1518,7 @@ function tick() {
 		emit('info', 'system', 'collector', 'data_gap', { from: int(now() - dt), to: now(), len: int(dt), why: 'stall' }, int(now() - dt));
 
 	let devs = monitored_devices();
+	lm_watch(map(devs, (x) => x.dev));
 	let res = {};
 	for (let d in devs)
 		res[d.dev] = sample_device(d, dt);
@@ -1255,6 +1561,7 @@ function tick() {
 			push(reasons, { c: 'no_ping_source', error: source.error, plugin: source.ping_plugin });
 
 		let wdev = cfg.wan.device ? res[cfg.wan.device] : null;
+		let qres = wan_qdisc();
 		/* also without counters (WAN device gone): a bufferbloat in progress must be able to end */
 		bloat_tick(now(), wdev?.delta?.rx_bps, wdev?.delta?.tx_bps);
 		sample_sfp();
@@ -1293,6 +1600,7 @@ function tick() {
 			trace: cfg.wan.trace ? { tool: MTR ? 'mtr' : (TRACEROUTE ? 'traceroute' : null), running: !!trace.proc, last: trace.last || null,
 				n: trace.n, cooldown: cfg.wan.trace_cooldown } : null,
 			bloat: bloat_out(),
+			qdisc: qres,
 			sfp: sfp_res,
 			v6,
 			dns: dns_res,
@@ -1306,6 +1614,8 @@ function tick() {
 	let iptv_dev = cfg.iptv.vlan ? vl.upstream : cfg.iptv.device;
 	let iptv_res = sample_iptv(iptv_dev ? res[iptv_dev] : null);
 	tsm_poll();
+	/* channel change times (join -> first packet -> first PMT) */
+	if (iptv_res) { let z = zap_stats(null); if (z) iptv_res.zap = z; }
 	let dhcp_res = dhcp_tick();
 	if (iptv_res && dhcp_res != null) iptv_res.dhcp = dhcp_res;
 	let decs = dec_poll();
@@ -1368,12 +1678,30 @@ function tick() {
 		push(ports, {
 			dev: r.dev, label: r.label, level: r.level, reasons: r.reasons, present: r.present,
 			up: r.up, speed: r.speed, duplex: r.duplex, since: r.since, expect_up: r.expect_up,
-			err: r.delta?.err, crc: r.delta?.crc, drop: r.delta?.drop,
+			err: r.delta?.err, crc: r.delta?.crc, drop: r.delta?.drop, counters: r.counters,
 			rx_kbps: (r.delta && !r.nodata) ? round(r.delta.rx_bps / 1000, 0) : null,
 			tx_kbps: (r.delta && !r.nodata) ? round(r.delta.tx_bps / 1000, 0) : null,
-			...(r.nodata ? { nodata: true } : {}), ...(hw ? { hw: true } : {}),
+			...(r.nodata ? { nodata: true } : {}), ...(hw ? { hw: true } : {}), ...(r.unused ? { unused: true } : {}),
 			totals: r.totals
 		});
+	}
+
+	/* ---- how full each port is: average of the interval, the busiest
+	 * second where it is sampled, the multicast share (portu.uc) */
+	{
+		let want = [];
+		for (let d in devs) {
+			let r = res[d.dev];
+			if (!r.present) continue;
+			let hw = r.chip ? port_hw(r.dev) : null;
+			let rx = r.chip ? hw?.rx_bps : r.delta?.rx_bps, tx = r.chip ? hw?.tx_bps : r.delta?.tx_bps;
+			r.use = r.up ? port_use(r.speed, rx, tx, peak_take(r.dev), r.qd) : null;
+			if (peak_wanted(!r.chip, r.up, r.speed)) push(want, r.dev);
+			port_full(d, r);
+		}
+		peak_set(want);
+		peak_timer(length(want) > 0);
+		for (let p in ports) if (res[p.dev]?.use) p.use = res[p.dev].use;
 	}
 
 	let overall = 'ok';
@@ -1405,6 +1733,7 @@ function tick() {
 	/* ---- history (skip the baseline tick without deltas) */
 	let t = now();
 	let me = sample_self();
+	let mdi_row = null;
 	if (dt > 0) {
 		let hv = { lvl: LEVEL[overall] };
 		if (maint_on()) hv.maint = 1;
@@ -1414,6 +1743,7 @@ function tick() {
 			if (wan.sfp.tx != null) hv['sfp:tx'] = wan.sfp.tx;
 			if (wan.sfp.temp != null) hv['sfp:temp'] = wan.sfp.temp;
 		}
+		if (wan?.qdisc) hv['qdrop'] = wan.qdisc.n;
 		if (wan?.rx_kbps != null) {
 			hv['wan:rx'] = wan.rx_kbps;
 			hv['wan:tx'] = wan.tx_kbps;
@@ -1431,13 +1761,18 @@ function tick() {
 			if (cfg.iptv.quality) {
 				hv['iptv:cc'] = tsq.cc_acc;
 				tsq.cc_acc = null;
+				/* the worst Delay Factor / Media Loss Rate of the interval (MDI) */
+				if (tsq.df_acc != null) { hv['iptv:df'] = tsq.df_acc; hv['iptv:mlr'] = tsq.mlr_acc; }
+				mdi_row = { df: tsq.df_acc, mlr: tsq.mlr_acc };
+				tsq.df_acc = tsq.mlr_acc = null;
 			}
 		}
 		for (let d in devs) {
 			let r = res[d.dev];
 			/* rx_errors already includes the CRC / frame errors: the larger of the two, not the sum */
-			hv[`err:${d.dev}`] = r.delta ? max(r.delta.err, r.delta.crc) : null;
+			hv[`err:${d.dev}`] = (r.delta && (r.delta.err != null || r.delta.crc != null)) ? max(r.delta.err ?? 0, r.delta.crc ?? 0) : null;
 			hv[`drop:${d.dev}`] = r.delta ? r.delta.drop : null;
+			if (r.use) hv[`use:${d.dev}`] = r.use.peak ?? r.use.avg;
 		}
 		hist_add(history, t, hv, cfg.history);
 		if (clk.on) clk.run_hist++;
@@ -1464,15 +1799,16 @@ function tick() {
 			 * the range + .. @ - every group address got the apostrophe) */
 			if (ch && match(ch, /^[-=+@\t]/)) ch = `'${ch}`;
 			push(row, iptv_res?.state, iptv_res?.kbps, iptv_res?.min, iptv_res?.stall_s, iptv_res?.pps,
-				ch ? replace(replace(ch, ', ', ' | '), /[,"\r\n]/g, ' ') : null);
+				ch ? replace(replace(ch, ', ', ' | '), /[,"\r\n]/g, ' ') : null, mdi_row?.df, mdi_row?.mlr);
 		}
 		for (let d in dlist) {
 			let r = res[d];
-			if (!r) { push(row, null, null, null, null, null, null, null); continue; }
+			if (!r) { push(row, null, null, null, null, null, null, null, null); continue; }
 			push(row, r.present ? (r.up ? 'up' : 'down') : 'missing', r.speed,
 				r.delta?.err, r.delta?.crc, r.delta?.drop,
 				r.nodata ? 'no data' : r.delta ? round(r.delta.rx_bps / 1000, 0) : null,
-				r.nodata ? 'no data' : r.delta ? round(r.delta.tx_bps / 1000, 0) : null);
+				r.nodata ? 'no data' : r.delta ? round(r.delta.tx_bps / 1000, 0) : null,
+				r.use ? (r.use.peak ?? r.use.avg) : null);
 		}
 		csv_append(row);
 	}
@@ -1485,16 +1821,19 @@ function tick() {
 		overall,
 		wan,
 		iptv: iptv_res,
-		ports: { level: ports_level, list: ports },
+		ports: { level: ports_level, list: ports, nl: lm.on || null },
 		own,
 		peer: peer_out(),
 		peers: peers ? peers : null,
 		counts: { h1: count_events(t - 3600), h24: count_events24(t) },
 		history,
 		csv_rows,
+		csv_keep_s: cfg.max_samples * cfg.interval,
 		data: { dir: RUNDIR, link: (fs.lstat(RUNDIR)?.type == 'link') ? fs.readlink(RUNDIR) : null },
 		ntp: ntp_out(),
-		self: me,
+		self: { ...me, log_stream: ls.on ? { restarts: ls.starts - 1, port: ls.port } : null,
+			/* timers waking the collector every second (A6) */
+			sec_timers: (iptv_fast() ? 1 : 0) + (peak_t ? 1 : 0) },
 		watchdog: { timeout: WATCHDOG, mode: wd.mode, last: wd.last || null, err: wd.err },
 		maint: maint.until != null ? { until: maint.until, since: maint.since, note: maint.note, active: maint_on() } : null,
 		notify: notify_status()
@@ -1550,6 +1889,8 @@ let load_hist = (name, max) => {
 	}
 	return h;
 };
+/* the chip counters of the ports: one ethtool call per port per this many s */
+pq_init({ iv: cfg.portq.interval || cfg.interval });
 iptv_init({ cfg, emit, recent_level, events: () => events, save_events, querier_none, querier_query, querier_router });
 querier_init({ cfg, emit });
 tvport_init({ cfg });
@@ -1586,6 +1927,10 @@ gap_check();
 
 uloop.init();
 loop_up = true;
+/* link changes as the kernel announces them, when ucode-mod-rtnl is there */
+try { lm_start(); } catch (e) {}
+/* the system log as a stream: one logread -f instead of one logread a tick */
+if (cfg.logread) try { ls_start(); } catch (e) {}
 /* one of these failing at the router's start (an interface not up yet)
  * ended the whole run, and procd started it again: two runs and two
  * monitor_start in the first 20 s. Each one on its own, the run goes on */
@@ -1606,6 +1951,7 @@ timer = uloop.timer(1000, () => {
 });
 
 let iptv_timer;
+sec_shared = iptv_fast() && cfg.iptv.sample_interval == 1;
 if (iptv_fast()) {
 	try { iptv_fast_sample(); }
 	catch (e) { warn(`isp-tester: iptv sample failed: ${e}\n`); }
@@ -1619,6 +1965,7 @@ if (iptv_fast()) {
 			 * joined "an hour from now" kept a switch-off from being seen */
 			clk_check();
 			iptv_fast_sample();
+			if (sec_shared) sec_work();
 		}
 		catch (e) {
 			warn(`isp-tester: iptv sample failed: ${e}\n${e.stacktrace?.[0]?.context ?? ''}\n`);
@@ -1632,3 +1979,4 @@ uloop.run();
  * settings): what is still waiting is written, so the last half second of
  * events is not lost */
 try { flush_events(); } catch (e) {}
+try { ls_stop(); } catch (e) {}

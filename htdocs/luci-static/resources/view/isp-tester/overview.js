@@ -37,23 +37,41 @@ function rnow() {
 var callStatusRpc = rpc.declare({
 	object: 'luci.isp_tester',
 	method: 'status',
+	params: [ 'mt' ],
 	expect: { '': {} }
 });
 
+/* the last state and newest events read: asked again with their marker,
+ * the router sends them only when they changed */
+var LAST_ST = null, LAST_MT = 0, LAST_EV = null;
+
 function callStatus() {
-	return callStatusRpc().then(function(r) {
+	return callStatusRpc(LAST_ST ? LAST_MT : 0).then(function(r) {
 		if (r && typeof r.now === 'number') SKEW = r.now - Date.now() / 1000;
 		if (r) setZone(r.tz);
+		if (r && r.same && LAST_ST) r.state = LAST_ST;
+		else if (r && r.state) { LAST_ST = r.state; LAST_MT = r.mt || 0; }
 		return r;
 	});
 }
 
-var callEvents = rpc.declare({
+var callEventsRpc = rpc.declare({
 	object: 'luci.isp_tester',
 	method: 'events',
-	params: [ 'limit', 'area' ],
+	params: [ 'limit', 'area', 'ver' ],
 	expect: { '': {} }
 });
+
+/* the newest events (limit <= 200, no area): only when the timeline changed */
+function callEvents(limit, area) {
+	var recent = !area && limit > 0 && limit <= 200;
+	return callEventsRpc(limit, area, recent && LAST_EV ? LAST_EV.ver : 0).then(function(r) {
+		if (!recent) return r;
+		if (r && r.same && LAST_EV) return LAST_EV;
+		if (r && r.ver != null) LAST_EV = r;
+		return r;
+	});
+}
 
 var callClear = rpc.declare({
 	object: 'luci.isp_tester',
@@ -79,6 +97,19 @@ var callHintClose = rpc.declare({
 	object: 'luci.isp_tester',
 	method: 'hint_close',
 	params: [ 'hint' ],
+	expect: { '': {} }
+});
+
+var callCableTest = rpc.declare({
+	object: 'luci.isp_tester',
+	method: 'cable_test',
+	params: [ 'device' ],
+	expect: { '': {} }
+});
+
+var callCableTestStatus = rpc.declare({
+	object: 'luci.isp_tester',
+	method: 'cable_test_status',
 	expect: { '': {} }
 });
 
@@ -322,6 +353,26 @@ function samplesCsv(data) {
 	}).replace(/,no data(?=,|$)/gm, ',' + _('no data'));
 }
 
+/* samples.csv and the file before it (samples.prev.csv): the collector
+ * starts a new file when one holds keep_s of rows (a rename, not a rewrite).
+ * With the same columns they are one table, cut to the last keep_s; a file
+ * with other columns (from before a ping target or a port was added) is
+ * given apart: { csv, other } */
+function joinSamples(prev, cur, keep, now) {
+	var lines = function(t) { return (t || '').split('\n').filter(function(l) { return l !== ''; }); };
+	var p = lines(prev), c = lines(cur);
+	if (!c.length) return { csv: prev || '', other: null };
+	if (p.length < 2) return { csv: cur, other: null };
+	if (p[0] !== c[0]) return { csv: cur, other: prev };
+	var from = now - keep;
+	var rows = p.slice(1).concat(c.slice(1)).filter(function(l) {
+		var m = l.match(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)([+-]\d\d:\d\d)?,/);
+		if (!m || !m[3]) return true;
+		return Date.parse(m[1] + 'T' + m[2] + m[3]) / 1000 >= from;
+	});
+	return { csv: [ c[0] ].concat(rows).join('\n') + '\n', other: null };
+}
+
 /* in the router's time (see RTZ) */
 function isoTime(ts) {
 	var p = rparts(ts);
@@ -376,6 +427,120 @@ function kpi(label, value, unit, level, title) {
 		E('div', { 'class': 'l' }, label),
 		E('div', { 'class': 'v' }, [ value, unit ? E('span', { 'class': 'u' }, unit) : '' ])
 	]);
+}
+
+/* the names of the port counters a driver lacks */
+function counterName(k) {
+	switch (k) {
+	case 'crc_rx':   return _('CRC errors');
+	case 'pause_rx': return _('pause received');
+	case 'pause_tx': return _('pause sent');
+	case 'dropb_tx': return _('drops in the switch');
+	case 'coll':     return _('collisions');
+	default:         return k;
+	}
+}
+
+/* where a port's counters come from (tooltip lines) */
+function countersTitle(c) {
+	if (!c) return [];
+	var src = c.src === 'ethtool' ? _('switch / network chip counters (ethtool -S, driver %s)').format(c.drv || '?')
+		: c.src === 'std' ? _('standard kernel statistics (ethtool-full)')
+		: _('kernel interface counters (/sys)');
+	var out = [ _('Counters: %s').format(src) + (c.std && c.src === 'ethtool' ? ' + ' + _('standard kernel statistics (ethtool-full)') : '') ];
+	if (!c.sysfs) out.push(_('The kernel interface counters of this switch port count only what passes the router\'s CPU – errors and drops are read from the chip.'));
+	if (c.missing) out.push(_('No data: %s').format(c.missing.map(counterName).join(', ')));
+	if (c.raw) Object.keys(c.raw).forEach(function(k) { out.push('  ' + k + ': ' + c.raw[k]); });
+	return out;
+}
+
+/* a short note beside the link when the port cannot show everything */
+function countersNote(c) {
+	if (!c) return null;
+	if (c.unknown)
+		return E('span', { 'class': 'ispt-warn-text', 'title': _('This driver\'s counters have not been checked: its errors, pause and drops are not judged, only shown as raw counters.') }, _('unknown driver'));
+	if (c.need)
+		return E('span', { 'class': 'ispt-muted', 'title': _('Install %s to see: %s').format(c.need, (c.missing || []).map(counterName).join(', ') || _('all counters')) },
+			_('install %s').format(c.need));
+	return null;
+}
+
+/* MDI (RFC 4445) of a stream: Delay Factor : Media Loss Rate */
+function mdiText(g) {
+	return _('MDI %d:%d (delay factor ms : lost packets/s)').format(g.df, g.mlr || 0);
+}
+
+/* TR 101 290 counts of a stream since it began; '' when all are 0 */
+function trText(tr) {
+	if (!tr) return '';
+	var p = [];
+	if (tr.pat) p.push(_('PAT missing %d×').format(tr.pat));
+	if (tr.pmt) p.push(_('PMT missing %d×').format(tr.pmt));
+	if (tr.pcr_gap) p.push(_('PCR gap %d×').format(tr.pcr_gap));
+	if (tr.pcr_ac) p.push(_('PCR inaccurate %d×').format(tr.pcr_ac));
+	return p.length ? 'TR 101 290: ' + p.join(', ') : '';
+}
+
+/* report: what the stream itself looked like (needs the picture quality) */
+function reportTv(st, evs, count, x, row) {
+	var t = st.iptv;
+	if (!t) return '';
+	var q = t.quality, rows = '';
+	var n = function(type) { return count(function(e) { return e.type === type; }); };
+	rows += row(_('Lost packets in the stream (picture errors)'), _('%d×').format(n('ts_errors')));
+	rows += row(_('Delivery jitter (MDI delay factor)'), _('%d×').format(n('stream_jitter')) +
+		((q && q.last && q.last.groups || []).filter(function(g) { return g.df != null; }).map(function(g) { return ' · ' + (g.ch || g.grp) + ': ' + mdiText(g); }).join('')));
+	var tr = evs.filter(function(e) { return e.type === 'tr290'; });
+	rows += row(_('Stream structure errors (TR 101 290)'), _('%d×').format(tr.length) + (tr.length ? ' · ' + _('PAT missing %d×, PMT missing %d×, PCR gap %d×').format(
+		tr.reduce(function(a, e) { return a + (e.d.pat || 0); }, 0), tr.reduce(function(a, e) { return a + (e.d.pmt || 0); }, 0),
+		tr.reduce(function(a, e) { return a + (e.d.pcr_gap || 0); }, 0)) : ''));
+	if (t.zap && t.zap.n)
+		rows += row(_('Channel change time (median, 95th percentile)'), _('%s to the first packet, %s to the picture, %d changes').format(
+			msPair(t.zap.med, t.zap.p95), t.zap.pmt_n ? msPair(t.zap.pmt_med, t.zap.pmt_p95) : '–', t.zap.n));
+	rows += row(_('Channel started slowly at the ISP (over 3 s)'), _('%d×').format(n('join_slow')));
+	if (!q) rows += row(_('Picture quality'), _('not measured (needs the isp-tester-tsmon package and the option)'));
+	return '<h2>' + x(_('TV stream quality')) + '</h2><table>' + rows + '</table>';
+}
+
+/* report: every watched port that was in use - link, errors, pause, use */
+function reportPorts(st, evs, count, x, row) {
+	var list = ((st.ports && st.ports.list) || []).filter(function(p) { return !p.unused; });
+	if (!list.length) return '';
+	var by = function(dev, types) { return evs.filter(function(e) { return !e.host && types.indexOf(e.type) >= 0 && (e.d && e.d.dev || e.src) === dev; }).length; };
+	var rows = list.map(function(p) {
+		var tot = p.totals || {}, c = p.counters;
+		var v = [
+			p.up ? fmtSpeed(p.speed) + (p.duplex && p.duplex !== 'full' ? ' ' + p.duplex : '') : _('down'),
+			_('link drops %d×').format(by(p.dev, [ 'link_down', 'link_flap' ])),
+			_('errors %d× (CRC since start: %s)').format(by(p.dev, [ 'errors' ]), tot.rx_crc_errors == null ? _('no data') : tot.rx_crc_errors),
+			_('drops %d×').format(by(p.dev, [ 'drops' ])),
+			_('pause %d×').format(by(p.dev, [ 'port_pause' ])),
+			_('full %d×').format(by(p.dev, [ 'port_full' ])),
+			_('duplex problems %d×').format(by(p.dev, [ 'duplex_half', 'duplex_mismatch' ]))
+		];
+		if (p.use && p.use.mc != null) v.push(_('multicast %s%% of what it sent').format(p.use.mc));
+		if (c && (c.unknown || c.missing)) v.push(c.unknown ? _('unknown driver') : _('No data: %s').format(c.missing.map(counterName).join(', ')));
+		return row((p.label ? p.label + ' (' + p.dev + ')' : p.dev), v.join(' · '));
+	}).join('');
+	return '<h2>' + x(_('Ports')) + '</h2><table>' + rows + '</table>';
+}
+
+/* "median / 95th percentile" of milliseconds */
+function msPair(med, p95) {
+	var f = function(v) { return v == null ? '?' : (v >= 1000 ? (v / 1000).toFixed(1) + ' s' : v + ' ms'); };
+	return _('%s (95%%: %s)').format(f(med), f(p95));
+}
+
+/* use of a port in % of its speed: the interval's average, the busiest
+ * second in brackets; the multicast share in the tooltip */
+function useCell(u, speed) {
+	if (!u || (u.avg == null && u.peak == null)) return E('td', { 'class': 'n zero' }, '–');
+	var t = [ _('Average: %s%% of %s').format(u.avg != null ? u.avg : '?', fmtSpeed(speed)) ];
+	if (u.peak != null) t.push(_('Busiest second: %s%%').format(u.peak));
+	else t.push(_('The busiest second is not measured on this port (its counters are read from the switch chip once per interval).'));
+	if (u.mc != null) t.push(_('Multicast (TV) is %s%% of what the port sent').format(u.mc));
+	return E('td', { 'class': 'n' + (u.full ? ' bad' : ''), 'title': t.join('\n') },
+		(u.avg != null ? Math.round(u.avg) + ' %' : '–') + (u.peak != null ? ' (' + Math.round(u.peak) + ')' : ''));
 }
 
 /* a numeric table cell: right-aligned, a zero is greyed, a non-zero problem count is red */
@@ -494,7 +659,17 @@ function eventText(e) {
 	if (d.peer) t += ' · ' + _('router %s was restarting – not a fault').format(d.peer);
 	/* (the stream events say it in their own text) */
 	if (d.main === 'reboot' && e.type !== 'stream_stall' && e.type !== 'stream_lost') t += mainNote(d.main);
+	/* the Internet line's load in the seconds of a ping loss */
+	if (d.load && (e.type === 'target_degraded' || e.type === 'target_fail')) t += ' · ' + loadNote(d.load);
 	return t;
+}
+
+function loadNote(l) {
+	var v = _('line ↓ %s ↑ %s Mbit/s at most').format(l.rx_mbit, l.tx_mbit);
+	if (l.max == null) return v;
+	return l.full ? _('the line was full (%d%%): the own traffic, not the ISP').format(l.max) + ' – ' + v
+		: l.idle ? _('the line was almost idle (%d%%): not the own traffic').format(l.max) + ' – ' + v
+		: _('line load up to %d%%').format(l.max) + ' – ' + v;
 }
 
 function eventText0(e) {
@@ -507,7 +682,7 @@ function eventText0(e) {
 	case 'dev_missing':     return _('Device %s disappeared').format(d.dev);
 	case 'dev_present':     return _('Device %s is back').format(d.dev);
 	/* (info: a port that may be unplugged - a TV, a decoder - not a fault) */
-	case 'link_down':       return d.boot
+	case 'link_down':       return d.ctest ? _('%s: link down for the cable test').format(d.dev) : d.boot
 		? _('%s: no link yet – the router is starting').format(d.dev)
 		: e.lvl === 'info'
 		? _('%s: no link (device off or cable unplugged)').format(d.dev)
@@ -515,14 +690,36 @@ function eventText0(e) {
 	/* first: it had no link when monitoring started (or the router was
 	 * starting) - it did not "come back" */
 	case 'link_up':         return d.first
-		? _('%s: link up (%s)').format(d.dev, fmtSpeed(d.speed)) + (d.boot ? ' · ' + _('router start') : '')
+		? _('%s: link up (%s)').format(d.dev, fmtSpeed(d.speed)) + (d.boot ? ' · ' + _('router start') : '') + (d.ctest ? ' · ' + _('after the cable test') : '')
 		: _('%s: link back after %s (%s)').format(d.dev, fmtDur(d.dur), fmtSpeed(d.speed));
 	case 'link_flap':       return _('%s: link dropped and came back %d× between samples').format(d.dev, d.n) +
+		(d.down_s != null ? ' · ' + _('down %s s in all, first at %s').format(d.down_s, fmtTime((d.at || [ e.ts ])[0])) : '') +
 		(d.boot ? ' · ' + _('router start') : '');
+	case 'cable_test':      return _('%s: cable test – %s').format(d.dev, d.err && !(d.pairs || []).length ? d.err
+		: (d.pairs || []).map(function(p) { return p.pair + ': ' + p.code + (p.len != null ? ' (' + _('%s m').format(p.len) + ')' : ''); }).join(', ') || '?');
 	case 'speed_change':    return _('%s: link speed changed %s → %s').format(d.dev, fmtSpeed(d.from), fmtSpeed(d.to));
 	case 'errors':          return _('%s: %d port errors, of them CRC/frame: %d').format(d.dev, d.err, d.crc) +
 		(d.crc > 0 ? ' · ' + _('cable or connector') : '');
-	case 'drops':           return _('%s: %d dropped packets').format(d.dev, d.n);
+	case 'drops':           return (d.room ? _('%s: %d dropped packets, %d of them for lack of room in the switch').format(d.dev, d.n, d.room) : _('%s: %d dropped packets').format(d.dev, d.n)) +
+		(d.up ? ' · ' + _('port towards the ISP') : '');
+	case 'port_full':       return _('%s: link full – %s%% of %s%s').format(d.dev, d.pct, fmtSpeed(d.speed), d.peak ? ' ' + _('in its busiest second') : '') +
+		(d.mc != null ? ' · ' + _('multicast %s%% of what it sent').format(d.mc) : '') + (d.up ? ' · ' + _('port towards the ISP') : '');
+	case 'stream_jitter':   return _('%s: delivery jitter – the IPTV packets came up to %d ms late and bunched (in %d of %d seconds), none was lost (Delay Factor, MDI)').format(d.ch || d.grp || '?', d.df, d.secs, d.of) +
+		' · ' + _('the network between the operator\'s source and the router delivers unevenly; the decoder\'s buffer may not cover it');
+	case 'tr290':           return _('%s: stream structure error (TR 101 290, priority %d): PAT missing %d×, PMT missing %d×, PCR more than 100 ms apart %d×').format(d.ch || d.grp || '?', d.prio, d.pat || 0, d.pmt || 0, d.pcr_gap || 0) +
+		' · ' + _('made where the stream is made – the operator\'s side');
+	case 'qdisc_drops':     return _('%s: the router\'s own queue (%s) dropped %d packets – a shaper (SQM) does this on purpose under load; together with ping loss it is the router or the home line, not the ISP').format(d.dev || e.src, d.kind || '?', d.n || 0) +
+		(d.backlog ? ' · ' + _('up to %d packets waiting').format(d.backlog) : '');
+	case 'duplex_half':     return _('%s: the link runs in HALF duplex at %s – slow and losing frames under load; check the cable and the settings of the device on it').format(d.dev, fmtSpeed(d.speed)) +
+		(d.an === 0 ? ' · ' + _('autonegotiation is off on the router\'s port') : '');
+	case 'autoneg_off':     return _('%s: autonegotiation is off (fixed %s, %s duplex) – if the other side negotiates, it falls back to half duplex').format(d.dev, fmtSpeed(d.speed), d.duplex || '?') +
+		(d.lp === 0 ? ' · ' + _('the other side does not negotiate either') : '');
+	case 'speed_low':       return _('%s: link at %s, expected %s – a damaged pair in the cable, a bad plug, or the device switched to a lower speed').format(d.dev, fmtSpeed(d.speed), fmtSpeed(d.expect));
+	case 'duplex_mismatch': return _('%s: %d collisions / deferred frames on a link that reports full duplex – the other side runs half duplex (duplex mismatch): frames are lost under load').format(d.dev, d.n || 0) +
+		(d.an === 0 ? ' · ' + _('autonegotiation is off on the router\'s port') : d.lp === 0 ? ' · ' + _('the other side does not negotiate') : '');
+	case 'port_pause':      return _('%s: pause frames – %d received, %d sent').format(d.dev, d.rx || 0, d.tx || 0) + ' · ' +
+		(d.rx ? _('the device on this port asked the router to stop sending for a moment (it cannot keep up)') : _('the switch asked the device on this port to wait (the switch\'s buffer was full)')) +
+		(d.up ? ' · ' + _('port towards the ISP') : '');
 	/* one ping per collectd reading (as luci-app-statistics ships it: ping every
 	 * 30 s): one lost ping is 100 % of that reading - no outage of 30 s */
 	case 'target_degraded': return d.one
@@ -554,7 +751,7 @@ function eventText0(e) {
 		(d.zap && d.to_ch ? ' · ' + _('switched to %s').format(d.to_ch) : '') + (d.main ? '' : (d.nohome != null && d.up !== 'flowing'
 			/* no home port had the channel any more: nothing reported it to the ISP */
 			? ' · ' + _('no decoder here had the channel in this router\'s table for %s before – no report went to the ISP, so it stopped sending (router side, not the ISP)').format(fmtDur(d.nohome))
-			: (d.who === 'link' ? '' : uplinkNote(d.up)))) + mainNote(d.main) + whoNote(d.who, false) + whoNote(d.mw, true) + evNote(d.ev) +
+			: (d.who === 'link' ? '' : uplinkNote(d.up)))) + mainNote(d.main) + whoNote(d.who, false, d.link_why) + whoNote(d.mw, true, d.mlink_why) + evNote(d.ev) +
 		/* the ISP had heard nothing about this channel for longer than it keeps one */
 		/* (not beyond about twice that: the channel kept coming, so the reports
 		 * went where this router does not see them - older entries said "5 d") */
@@ -564,7 +761,9 @@ function eventText0(e) {
 	/* to_ch: it came back on another channel - the viewer switched away from
 	 * the frozen one (ch is the channel that stopped) */
 	case 'stream_resume':   return _('IPTV stream resumed after %s').format(fmtDur(d.dur)) +
-		(d.link ? ' · ' + _('the port towards the ISP (%s) had errors or dropped its link – cable or plug').format(d.link) : igmpNote(d.igmp)) + chNote(d.ch) +
+		(d.link ? ' · ' + (d.link_why === 'overflow' || d.link_why === 'pause'
+			? _('the router\'s port towards the ISP (%s) could not keep up – the router, not the ISP').format(d.link)
+			: _('the port towards the ISP (%s) had errors or dropped its link – cable or plug').format(d.link)) : igmpNote(d.igmp)) + chNote(d.ch) +
 		(d.to_ch ? ' · ' + _('then switched to %s').format(d.to_ch) : '');
 	case 'stream_off':      return d.svc
 		/* avg is the highest rate of its pieces, dur from the first piece to
@@ -946,7 +1145,7 @@ function suppressHint(events, w, st, closed) {
 /* whose freeze it was, judged by the order of the IGMP messages on the
  * ISP's port (collector: stall_ev); main: the main router's verdict on a
  * freeze of the second router */
-function whoNote(who, main) {
+function whoNote(who, main, why) {
 	var t;
 	switch (who) {
 	case 'left':    t = _('a decoder at home left the channel just then (channel change or standby) – not the ISP'); break;
@@ -954,7 +1153,9 @@ function whoNote(who, main) {
 	case 'norep':   t = _('no IGMP report about the channel reached the ISP for longer than it keeps one – home side'); break;
 	case 'isp_all': t = _('every channel from the ISP stopped at the same moment – ISP side or the line to it'); break;
 	case 'isp':     t = _('reports went out, no decoder left the channel, the ISP stopped it anyway – ISP side'); break;
-	case 'link':    t = _('CRC errors or a dropped link on the port towards the ISP at that moment – cable or plug (crimp), not the ISP'); break;
+	case 'link':    t = why === 'overflow' ? _('the router\'s port towards the ISP could not take the data in at that moment (receive buffer overflow) – the router, not the ISP')
+			: why === 'pause' ? _('the router asked the ISP\'s device to pause (its port\'s buffer was full) at that moment – the router, not the ISP')
+			: _('CRC errors or a dropped link on the port towards the ISP at that moment – cable or plug (crimp), not the ISP'); break;
 	case 'blind':   t = _('the decoders\' IGMP messages are not visible on the ISP port – cannot be told'); break;
 	default:        return '';
 	}
@@ -1667,6 +1868,60 @@ return view.extend({
 		]);
 	},
 
+	/* ---- cable test of a port (ethtool-full, a PHY that can do it): on
+	 * request only, it takes the link down for a few seconds */
+	cableTestDialog: function(st) {
+		var ports = ((st.ports && st.ports.list) || []).map(function(p) { return p.dev; });
+		var sel = E('select', { 'class': 'cbi-input-select' }, ports.map(function(d) { return E('option', { 'value': d }, d); }));
+		var out = E('div', { 'style': 'margin-top:.8em' });
+		var start = E('button', { 'class': 'cbi-button cbi-button-negative' }, _('Test the cable now'));
+		var codeText = function(c) {
+			return c === 'OK' ? _('OK') : c === 'Open Circuit' ? _('open (cut or not connected)') : c === 'Short within Pair' ? _('short within the pair')
+				: c === 'Short to another pair' ? _('short to another pair') : (c || '?');
+		};
+		var show = function(r) {
+			if (r.state === 'running' || r.state === 'reading') { out.textContent = _('Testing %s…').format(r.dev); return false; }
+			if (r.state !== 'done' || !r.res) { out.textContent = _('The test did not give a result.') + (r.out ? ' ' + r.out : ''); return true; }
+			var x = r.res;
+			if (x.err && !(x.pairs || []).length) { out.textContent = _('The port cannot test its cable: %s').format(x.err); return true; }
+			out.innerHTML = '';
+			out.appendChild(E('table', { 'class': 'ispt-mini' }, [ E('tr', {}, [ E('th', {}, _('Pair')), E('th', {}, _('Result')), E('th', { 'class': 'n' }, _('Fault at')) ]) ].concat(
+				x.pairs.map(function(p) {
+					return E('tr', {}, [ E('td', {}, p.pair), E('td', { 'class': p.code === 'OK' ? '' : 'ispt-warn-text' }, codeText(p.code)),
+						E('td', { 'class': 'n' }, p.len != null ? _('%s m').format(p.len) : '–') ]);
+				}))));
+			out.appendChild(E('p', { 'class': 'ispt-muted' }, x.ok ? _('All pairs OK.') : _('A pair that is open or shorted at a few metres is usually the plug or the wall socket; near the far end, the device\'s plug. A 100 Mbit/s link uses only pairs A and B.')));
+			return true;
+		};
+		start.addEventListener('click', function() {
+			start.disabled = true;
+			out.textContent = _('Starting…');
+			callCableTest(sel.value).then(function(r) {
+				if (!r || !r.result) {
+					start.disabled = false;
+					out.textContent = ({ no_ethtool: _('ethtool is not installed.'), no_ethtool_full: _('The cable test needs the ethtool-full package.'),
+						no_device: _('Not a physical port.'), busy: _('A test is already running.') })[r && r.error] || _('Could not start the test.');
+					return;
+				}
+				var tries = 0;
+				var poll = function() {
+					callCableTestStatus().then(function(x) {
+						if (show(x) || ++tries > 30) start.disabled = false;
+						else setTimeout(poll, 3000);
+					});
+				};
+				setTimeout(poll, 3000);
+			});
+		});
+		ui.showModal(_('Cable test'), [
+			E('p', _('The port measures its cable pair by pair and finds a cut or a short, and how far away it is. Only ports whose chip can do it, and only with the ethtool-full package.')),
+			E('p', { 'class': 'ispt-warn-text' }, _('The link of the port goes down for a few seconds during the test (TV and Internet over it stop for that time). It is logged as the test, not as a fault.')),
+			E('div', { 'style': 'display:flex;gap:.6em;align-items:center' }, [ E('label', {}, _('Port')), sel, start ]),
+			out,
+			E('div', { 'class': 'right', 'style': 'margin-top:.8em' }, E('button', { 'class': 'cbi-button', 'click': ui.hideModal }, _('Close')))
+		]);
+	},
+
 	renderMaint: function(st) {
 		var m = st.maint, self = this;
 		if (!m || !m.active) return '';
@@ -1951,7 +2206,9 @@ return view.extend({
 					return E('div', {}, [ dot(g.lvl === 'err' ? 'fail' : g.lvl), chTag(t, g.grp), ' ',
 						vv(bad ? _('%d lost-packet gaps (~%d packets) in the last minute').format(bad, g.lost) : _('no errors in the last minute'), [
 							g.gap >= 100 ? _('longest pause %d ms').format(g.gap) : '',
-							g.total ? _('%d since the channel started').format(g.total) : '' ]) ]);
+							g.total ? _('%d since the channel started').format(g.total) : '',
+							g.df != null ? mdiText(g) : '',
+							trText(g.tr) ]) ]);
 				});
 
 			head.push(E('span', { 'class': 'k' }, _('Picture quality')), E('span', {}, qv));
@@ -1960,6 +2217,10 @@ return view.extend({
 			if (q.drop_ts && rnow() - q.drop_ts < 600)
 				kv.push(E('span', { 'class': 'k' }, _('Not counted')),
 					E('span', {}, [ dot('warn'), ' ', _('%d packets the router was too busy to count (last %s ago) – errors at that time are not logged').format(q.dropped, fmtDur(rnow() - q.drop_ts)) ]));
+			if (t.zap && t.zap.n)
+				kv.push(kk(_('Channel change time'), _('From a decoder asking for a channel (IGMP join) to its first packet from the ISP, and to the first PMT (the picture can start then): median and 95th percentile of the channel changes since the monitor started.')),
+					vv(_('%s to the first packet, %s to the picture').format(msPair(t.zap.med, t.zap.p95), t.zap.pmt_n ? msPair(t.zap.pmt_med, t.zap.pmt_p95) : '–'),
+						[ _('%d channel changes').format(t.zap.n) ]));
 			if (q.zap_skip)
 				kv.push(E('span', { 'class': 'k' }, _('Channel changes')),
 					E('span', {}, _('%d errors right after a channel change not counted (zapping away and back restarts the stream at the operator)').format(q.zap_skip)));
@@ -2068,23 +2329,31 @@ return view.extend({
 		if (!p || !p.list || !p.list.length)
 			return this.disabledCard(_('Ports'), _('Add ports to watch in Settings.'));
 
-		var up = 0, errs = 0, drops = 0, flaps = 0;
+		var up = 0, errs = 0, drops = 0, flaps = 0, noErr = 0;
 		var rows = p.list.map(function(x) {
-			var link = !x.present ? E('span', { 'class': 'ispt-warn-text' }, _('missing'))
+			var link = x.unused ? E('span', { 'class': 'ispt-muted', 'title': _('No link and no traffic since the router started: not counted until something is plugged in.') }, _('not used'))
+				: !x.present ? E('span', { 'class': 'ispt-warn-text' }, _('missing'))
 				: x.up ? fmtSpeed(x.speed) + (x.duplex && x.duplex !== 'full' ? ' ' + x.duplex : '')
 				: E('span', { 'class': x.level === 'fail' ? 'ispt-warn-text' : 'ispt-muted' }, _('down'));
 			if (x.nodata && x.up)
 				link = E('span', {}, [ link, ' ', E('span', { 'class': 'ispt-muted', 'title': _('The switch chip forwards this port\'s traffic by itself, so the router\'s counters do not see it: the bitrate cannot be measured.') }, _('bitrate: no data')) ]);
 			var tot = x.totals || {};
-			var e = (tot.rx_errors || 0) + (tot.tx_errors || 0), d = (tot.rx_dropped || 0) + (tot.tx_dropped || 0);
+			/* null = the port has no such counter ("no data"), not 0 */
+			var sum2 = function(a, b) { return (a == null && b == null) ? null : (a || 0) + (b || 0); };
+			var e = sum2(tot.rx_errors, tot.tx_errors), d = sum2(tot.rx_dropped, tot.tx_dropped);
 			if (x.up) up++;
-			errs += e; drops += d; flaps += tot.carrier_changes || 0;
-			return E('tr', { 'title': (x.reasons || []).map(reasonText).join('\n') }, [
+			if (e == null) noErr++;
+			errs += e || 0; drops += d || 0; flaps += tot.carrier_changes || 0;
+			var cn = countersNote(x.counters);
+			if (cn) link = E('span', {}, [ link, ' ', cn ]);
+			return E('tr', { 'title': (x.reasons || []).map(reasonText).concat(countersTitle(x.counters)).join('\n') }, [
 				E('td', {}, [ dot(x.level), x.label ? E('span', {}, [ x.label, ' ', E('span', { 'class': 'ispt-muted' }, x.dev) ]) : x.dev ]),
 				E('td', { 'style': 'white-space:nowrap' }, link),
 				E('td', { 'class': 'n' }, x.up ? fmtDur(rnow() - x.since) : '–'),
 				numCell(e, true),
 				numCell(d, false),
+				useCell(x.use, x.speed),
+				numCell(sum2(tot.pause_rx, tot.pause_tx), false),
 				numCell(tot.carrier_changes, false)
 			]);
 		});
@@ -2092,10 +2361,10 @@ return view.extend({
 		var reasons = [];
 		p.list.forEach(function(x) { (x.reasons || []).forEach(function(r) { reasons.push(r); }); });
 
-		var n = p.list.length;
+		var n = p.list.length, unusedN = p.list.filter(function(x) { return x.unused; }).length;
 		var kpis = E('div', { 'class': 'ispt-kpis' }, [
-			kpi(_('Links up'), num(up) + ' / ' + num(n), '', up < n ? lvl(p.level) : 'ok'),
-			kpi(_('Errors'), num(errs), '', errs ? 'warn' : 'ok', _('Total errors since boot')),
+			kpi(_('Links up'), num(up) + ' / ' + num(n - unusedN), '', up < n - unusedN ? lvl(p.level) : 'ok'),
+			kpi(_('Errors'), noErr === n ? '–' : num(errs), '', errs ? 'warn' : 'ok', _('Total errors since boot')),
 			kpi(_('Dropped'), num(drops), '', 'ok', _('Total dropped packets since boot')),
 			kpi(_('Flaps'), num(flaps), '', 'ok', _('Link state changes since boot'))
 		]);
@@ -2108,9 +2377,14 @@ return view.extend({
 				E('tr', {}, [ E('th', {}, _('Port')), E('th', {}, _('Link')), E('th', { 'class': 'n' }, _('Up for')),
 					E('th', { 'class': 'n', 'title': _('Total errors since boot') }, _('Err')),
 					E('th', { 'class': 'n', 'title': _('Total dropped packets since boot') }, _('Drop')),
+					E('th', { 'class': 'n', 'title': _('How full the link is: average of the last interval in % of the link speed; the busiest second in brackets where it is measured (links of 100 Mbit/s or slower whose kernel counters see all traffic)') }, _('Use')),
+					E('th', { 'class': 'n', 'title': _('Pause frames received and sent since boot (flow control); – = the port has no such counter') }, _('Pause')),
 					E('th', { 'class': 'n', 'title': _('Link state changes since boot') }, _('Flaps')) ])
 			].concat(rows)),
-			E('div', { 'class': 'ispt-muted', 'style': 'font-size:.8em;margin-top:.4em' }, _('Counters since the router started.'))
+			E('div', { 'class': 'ispt-muted', 'style': 'font-size:.8em;margin-top:.4em;display:flex;justify-content:space-between;gap:1em' }, [
+				_('Counters since the router started.'),
+				E('a', { 'href': '#', 'click': L.bind(function(ev) { ev.preventDefault(); this.cableTestDialog(st); }, this) }, _('Cable test…'))
+			])
 		]);
 	},
 
@@ -2315,6 +2589,24 @@ return view.extend({
 		});
 		if (errSeries.length)
 			out.push(lineChart(t, errSeries, { from: w.from, to: w.to, title: cd.fine ? _('Interface errors per interval') : _('Interface errors per minute'), min_max: 1, legend: true }));
+
+		/* use of the ports (% of the link speed), where it was measured */
+		var useSeries = [], ui2 = 0;
+		Object.keys(s).forEach(function(k) {
+			if (k.indexOf('use:') !== 0) return;
+			var data = s[k];
+			if (!data.some(function(v, i) { return v >= 50 && t[i] >= w.from && t[i] <= w.to; })) return;
+			useSeries.push({ name: k.substr(4), color: COLORS[ui2++ % COLORS.length], data: data, fmt: function(v) { return Math.round(v) + ' %'; } });
+		});
+		if (useSeries.length)
+			out.push(lineChart(t, useSeries, { from: w.from, to: w.to, title: _('Use of the ports (% of the link speed) – shown when a port was at least half full'), min_max: 100, legend: true }));
+
+		/* MDI of the IPTV stream: delay factor (ms) and lost packets per second */
+		if (s['iptv:df'] && s['iptv:df'].some(function(v, i) { return v != null && t[i] >= w.from && t[i] <= w.to; }))
+			out.push(lineChart(t, [
+				{ name: _('Delay factor (ms)'), color: '#7a59c0', data: s['iptv:df'] },
+				{ name: _('Lost packets/s'), color: '#d64541', data: s['iptv:mlr'] || [] }
+			], { from: w.from, to: w.to, title: _('IPTV delivery (MDI): delay factor and media loss rate – the worst second of each point'), min_max: 20, legend: true }));
 
 		var hasData = t.some(function(ts) { return ts >= w.from && ts <= w.to; });
 
@@ -2596,7 +2888,8 @@ return view.extend({
 			(st.wan && st.wan.sfp && st.wan.sfp.ok ? row(_('Optical signal (SFP)'), _('weaker %d×, no light %d×').format(count(function(e) { return e.type === 'sfp_rx_drop'; }), count(function(e) { return e.type === 'sfp_los'; })) +
 				(st.wan.sfp.rx != null ? ' · ' + _('now RX %s dBm, usually %s dBm, weakest %s dBm since start').format(st.wan.sfp.rx, st.wan.sfp.base != null ? st.wan.sfp.base : '?', st.wan.sfp.min_rx != null ? st.wan.sfp.min_rx : '?') : '')) : '') +
 			row(_('Problems reported by the user'), _('%d×').format(count(function(e) { return e.type === 'user_mark'; }))) +
-			'</table><h2>' + x(_('Assessment')) + '</h2><p><b>' + x(diagnose.verdictText(r.verdict)) + '</b> (' + x(diagnose.confidenceText(r.confidence)) + ')</p><ul>' +
+			'</table>' + reportTv(st, evs, count, x, row) + reportPorts(st, evs, count, x, row) +
+			'<h2>' + x(_('Assessment')) + '</h2><p><b>' + x(diagnose.verdictText(r.verdict)) + '</b> (' + x(diagnose.confidenceText(r.confidence)) + ')</p><ul>' +
 			r.findings.slice().sort(function(a, b) { return (b.last || 0) - (a.last || 0); }).map(function(f) {
 				return '<li>[' + x(diagnose.sideText(f.side)) + '] ' + x(diagnose.findingText(f)) + (f.last ? ' <span class="muted">(' + x(_('last %s').format(fmtShort(f.last))) + ')</span>' : '') + '</li>';
 			}).join('') +
@@ -2759,15 +3052,17 @@ return view.extend({
 	},
 
 	exportSamples: function() {
+		var st = this.last && this.last[0] && this.last[0].state;
+		var keep = (st && st.csv_keep_s) || 86400;
 		return fs.read_direct('/tmp/isp-tester/samples.csv').then(function(data) {
-			download('isp-tester-samples-' + stamp() + '.csv', samplesCsv(data));
-			/* the measurements from before the columns last changed (a ping target
-			 * or a port added) are kept in their own file: offered too, it was
-			 * readable by nobody but the data push */
-			return fs.read_direct('/tmp/isp-tester/samples.prev.csv').then(function(prev) {
-				if (prev && prev.indexOf('\n') > 0 && prev.indexOf('\n') < prev.length - 1)
-					download('isp-tester-samples-' + stamp() + '-previous.csv', samplesCsv(prev));
-			}).catch(function() {});
+			return fs.read_direct('/tmp/isp-tester/samples.prev.csv').catch(function() { return ''; }).then(function(prev) {
+				var j = joinSamples(prev, data, keep, rnow());
+				download('isp-tester-samples-' + stamp() + '.csv', samplesCsv(j.csv));
+				/* the measurements from before the columns last changed (a ping
+				 * target or a port added): their own file */
+				if (j.other)
+					download('isp-tester-samples-' + stamp() + '-previous.csv', samplesCsv(j.other));
+			});
 		}).catch(function(e) {
 			ui.addNotification(null, E('p', _('Unable to read measurements: %s').format(e.message)), 'error');
 		});
@@ -2851,6 +3146,7 @@ return view.extend({
 
 	render: function(data) {
 		var self = this, ticks = 0;
+		this.hiddenTicks = 0;
 		this.last = [ data[0], data[1] ];
 		if (Array.isArray(data[2])) this.allEvents = data[2];
 		if (data[3] && data[3].t) this.minHist = data[3];
@@ -2859,6 +3155,8 @@ return view.extend({
 		this.redraw();
 
 		poll.add(function() {
+			/* a page in a background tab: every 30 s instead of every 5 */
+			if (document.hidden && ++self.hiddenTicks % 6 !== 0) return Promise.resolve();
 			var slow = (++ticks % 6 === 0) ? self.refreshSlow() : Promise.resolve();
 			return Promise.all([ callStatus(), callEvents(200, ''), slow ]).then(function(d) {
 				self.last = [ d[0], d[1] ];

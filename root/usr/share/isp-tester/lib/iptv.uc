@@ -8,7 +8,8 @@ import * as fs from 'fs';
 import * as uloop from 'uloop';
 import { RUNDIR, VARDIR, PROC, SYSNET, BRIDGE, PROXIES, TSMON, LEVEL, now, mono, num, round, valid_dev, valid_group, mc_ignored, write_atomic, kill_pids, worst, absf } from './common.uc';
 import { median } from './parsers.uc';
-import { rd, base, is_uplink, bridge_json, bridge_mdb, is_switch_port, hw_bytes } from './sysinfo.uc';
+import { rd, base, is_uplink, bridge_json, bridge_mdb, is_switch_port } from './sysinfo.uc';
+import { pq_read } from './portq.uc';
 import { have_of } from './tvport.uc';
 
 let C = null;
@@ -497,6 +498,59 @@ function dhcp_tick() {
 /* ------------------------------------------------------------ IPTV VLAN */
 
 /*
+ * The bridge's multicast table without a `bridge mdb show` every second
+ * (A1b). With ucode-mod-rtnl a listener on RTNLGRP_MDB is told of every
+ * entry added or removed (RTM_NEWMDB / RTM_DELMDB; ucode does not parse
+ * their contents, the notice is enough): the table is read again at the
+ * next sample after a change, and for the entries' timers (port_timers:
+ * left or ran out) every MDB_TIMERS s while a channel is listed, every
+ * MDB_RESYNC s otherwise. A change found by a read without a notice before
+ * it means the notices do not come (an older ucode): then every second, as
+ * before. `bridge monitor mdb` was not used: its output comes through a
+ * pipe that ucode can only read with stdio, which may keep lines back.
+ */
+const MDB_TIMERS = 5, MDB_RESYNC = 60;
+let mdbw = { on: false, tried: false, dirty: true, m: null, list: null, sig: null, miss: 0, n: 0, l: null, rt: null, read: bridge_mdb };
+
+function mdb_listen() {
+	if (mdbw.tried) return mdbw.on;
+	mdbw.tried = true;
+	let rt;
+	try { rt = mdbw.rt ?? require('rtnl'); } catch (e) { return false; }
+	if (type(rt?.listener) != 'function' || rt.const?.RTNLGRP_MDB == null) return false;
+	try {
+		mdbw.l = rt.listener(() => { mdbw.dirty = true; }, [ rt.const.RTM_NEWMDB, rt.const.RTM_DELMDB ], [ rt.const.RTNLGRP_MDB ]);
+	} catch (e) { mdbw.l = null; }
+	mdbw.on = mdbw.l != null;
+	return mdbw.on;
+}
+
+/* the entries without their timers: what a notice is about */
+function mdb_sig(list) {
+	return join(',', sort(map(list ?? [], (e) => `${e.grp}|${e.port}|${e.vid}|${e.state}`)));
+}
+
+function mdb_read(br, vid) {
+	let m = mono();
+	mdb_listen();
+	let every = !mdbw.on ? 0 : length(mdbw.list ?? []) ? MDB_TIMERS : MDB_RESYNC;
+	if (mdbw.list != null && !mdbw.dirty && m - mdbw.m < every - 0.2)
+		return filter(mdbw.list, (e) => e.vid == null || e.vid == vid);
+	let noticed = mdbw.dirty;
+	mdbw.dirty = false;
+	let l = mdbw.read(br);
+	if (l == null) { mdbw.dirty = true; return null; }
+	let sig = mdb_sig(l);
+	/* changed with no notice: the notices do not come here */
+	if (mdbw.on && mdbw.sig != null && sig != mdbw.sig && !noticed && ++mdbw.miss >= 2) mdbw.on = false;
+	mdbw.sig = sig;
+	mdbw.list = l;
+	mdbw.m = m;
+	mdbw.n++;
+	return filter(l, (e) => e.vid == null || e.vid == vid);
+}
+
+/*
  * IPTV VLAN that is only bridged (eth1 -> br -> lan ports, the decoders get
  * their address from the ISP): there is no network device carrying only IPTV,
  * so the bitrate comes from the bridge's per-VLAN counters. The kernel keeps
@@ -506,11 +560,33 @@ function dhcp_tick() {
  * counter: its RX is what entered the VLAN, i.e. the stream from the ISP.
  */
 
+/* the helper's per-VLAN counters (tsmon -B) in the shape of `bridge -j -s
+ * vlan show vid N`; null = not there or older than 3 s */
+const TSQ_VLAN = `${VARDIR}/tsmon.vlan`;
+let vsr = { n: 0, path: TSQ_VLAN };
+function vs_read(vid) {
+	if (!tsq.proc || tsq.no_b || !C.cfg.iptv.vlan) return null;
+	let data = fs.readfile(vsr.path);
+	if (data == null) return null;
+	let lines = split(data, '\n');
+	let t = match(lines[0] ?? '', /^ts ([0-9]+)$/);
+	if (!t || absf(now() - +t[1]) > 3) return null;
+	let out = [];
+	for (let i = 1; i < length(lines); i++) {
+		let f = split(lines[i], ' ');
+		if (length(f) != 5 || !valid_dev(f[0])) continue;
+		push(out, { ifname: f[0], vlans: [ { vid, rx_bytes: +f[1], rx_packets: +f[2], tx_bytes: +f[3], tx_packets: +f[4] } ] });
+	}
+	vsr.n++;
+	return out;
+}
+
 function vlan_sample() {
 	let vid = C.cfg.iptv.vlan;
 	if (!BRIDGE) { vl.error = 'no_bridge_tool'; vl.cnt = null; return; }
 
-	let j = bridge_json(`-s vlan show vid ${vid}`);
+	/* from the helper when it writes them (no process), else `bridge` */
+	let j = vs_read(vid) ?? bridge_json(`-s vlan show vid ${vid}`);
 	if (j == null) { vl.error = 'bridge_failed'; vl.cnt = null; return; }
 
 	let ports = [], st = {};
@@ -592,9 +668,7 @@ function vlan_sample() {
 		vl.cnt.d = d;
 	}
 
-	vl.mdb = (br && C.cfg.iptv.igmp)
-		? filter(bridge_mdb(br) ?? [], (e) => e.vid == null || e.vid == vid)
-		: null;
+	vl.mdb = (br && C.cfg.iptv.igmp) ? mdb_read(br, vid) : null;
 }
 
 /* ------------------------------------------------------------- decoders */
@@ -621,18 +695,60 @@ const DEC_LINK_OFF = 120;
 /* does the bridge tool take "vlan" in fdb show: null = not known yet */
 let fdb_vlan = null;
 
+/*
+ * The bridge's MAC table without a process (A1a): one RTM_GETNEIGH dump
+ * (family AF_BRIDGE, filtered by the kernel to this bridge: NDA_MASTER)
+ * through ucode-mod-rtnl, shared by everything that asks in the same
+ * second (the decoders, the MACs of the other VLANs, one port's devices).
+ * The entries in the shape of `bridge -j -s fdb show`: state permanent /
+ * static, flags self, updated in seconds (the kernel gives clock ticks,
+ * USER_HZ = 100, as iproute2 divides them). null = no ucode-mod-rtnl or the
+ * dump failed: `bridge` is run as before. The VLAN is filtered here (the
+ * kernel's dump has no VLAN filter, iproute2 filters it the same way).
+ * A listener on the neighbour group was not used: it would wake the
+ * collector for every MAC learned anywhere in the LAN.
+ */
+let fdbr = { rt: null, m: null, br: null, list: null };
+const NUD_NOARP = 0x40, NUD_PERMANENT = 0x80, NTF_SELF = 0x02;
+
+function fdb_rtnl(br) {
+	if (fdbr.rt === false) return null;
+	if (fdbr.rt == null) {
+		try { fdbr.rt = require('rtnl'); } catch (e) { fdbr.rt = false; return null; }
+		if (type(fdbr.rt?.request) != 'function' || !fdbr.rt.const) { fdbr.rt = false; return null; }
+	}
+	let m = mono();
+	if (fdbr.list && fdbr.br == br && m - fdbr.m < 1) return fdbr.list;
+	let c = fdbr.rt.const, r;
+	try { r = fdbr.rt.request(c.RTM_GETNEIGH, c.NLM_F_DUMP, { family: c.AF_BRIDGE, master: br }); } catch (e) { r = null; }
+	if (type(r) != 'array') return null;
+	let out = [];
+	for (let x in r) {
+		if (x?.master != null && x.master != br) continue;
+		push(out, { mac: x?.lladdr, ifname: x?.dev, master: x?.master, vlan: x?.vlan,
+			state: (x?.state & NUD_PERMANENT) ? 'permanent' : (x?.state & NUD_NOARP) ? 'static' : '',
+			flags: (x?.flags & NTF_SELF) ? [ 'self' ] : [],
+			updated: (type(x?.cacheinfo?.updated) == 'int') ? int(x.cacheinfo.updated / 100) : null });
+	}
+	fdbr.m = m; fdbr.br = br; fdbr.list = out;
+	return out;
+}
+
 /* MAC -> { port, age } of the decoders in the IPTV VLAN */
 function dec_fdb() {
 	/* only the IPTV VLAN: when it is part of the LAN bridge (br-lan / br-all)
 	 * the whole table is every phone and PC at home, read and parsed every
 	 * interval for the few decoders in it */
-	let j = (fdb_vlan !== false) ? bridge_json(`-s fdb show br ${vl.bridge} vlan ${int(C.cfg.iptv.vlan)}`) : null;
-	if (j == null && fdb_vlan !== true) {
-		j = bridge_json(`-s fdb show br ${vl.bridge}`);
-		/* the whole table answers, the filtered one did not: no filter from now on */
-		if (j != null && fdb_vlan == null) fdb_vlan = false;
+	let j = fdb_rtnl(vl.bridge);
+	if (j == null) {
+		j = (fdb_vlan !== false) ? bridge_json(`-s fdb show br ${vl.bridge} vlan ${int(C.cfg.iptv.vlan)}`) : null;
+		if (j == null && fdb_vlan !== true) {
+			j = bridge_json(`-s fdb show br ${vl.bridge}`);
+			/* the whole table answers, the filtered one did not: no filter from now on */
+			if (j != null && fdb_vlan == null) fdb_vlan = false;
+		}
+		else if (j != null) fdb_vlan = true;
 	}
-	else if (j != null) fdb_vlan = true;
 	if (j == null) return null;
 	let out = {};
 	for (let e in j) {
@@ -662,7 +778,7 @@ let dec_other = { t: 0, seen: {} };
 function dec_other_vlans(t) {
 	if (t - dec_other.t >= 300) {
 		dec_other.t = t;
-		let j = bridge_json(`-s fdb show br ${vl.bridge}`);
+		let j = fdb_rtnl(vl.bridge) ?? bridge_json(`-s fdb show br ${vl.bridge}`);
 		for (let e in (j ?? [])) {
 			let mac = lc(`${e?.mac ?? ''}`);
 			if (e?.vlan != null && e.vlan != C.cfg.iptv.vlan && e.ifname != vl.upstream && index(vl.ports, e.ifname) >= 0)
@@ -748,7 +864,8 @@ function dec_port_shared(port) {
 	let p = dec.shared[port] ??= { m: null, v: false };
 	if (p.m != null && mono() - p.m < (p.v ? 600 : 60)) return p.v;
 	p.m = mono();
-	let j = bridge_json(`fdb show br ${vl.bridge} brport ${port}`);
+	let j = fdb_rtnl(vl.bridge);
+	j = (j != null) ? filter(j, (e) => e.ifname == port) : bridge_json(`fdb show br ${vl.bridge} brport ${port}`);
 	/* the table could not be read: keep what was known (a switch turned
 	 * into a decoder on the port for a minute) */
 	if (j == null) return p.v;
@@ -1296,6 +1413,21 @@ const JRN_KEEP = 180;
 /* a join answered later than this (ms): the operator is slow to start a channel */
 const JOIN_SLOW_MS = 3000;
 
+/* the channel changes seen (join -> data -> PMT), the last ZAPS_KEEP:
+ * { n, med, p95 (first packet, ms), pmt_med, pmt_p95 (first PMT, ms) } */
+const ZAPS_KEEP = 200;
+function pct(a, q) {
+	if (!length(a)) return null;
+	let s = sort([ ...a ], (x, y) => x - y);
+	return s[min(length(s) - 1, int(q * (length(s) - 1) + 0.5))];
+}
+function zap_stats(since) {
+	let z = filter(tsq.zaps ?? [], (x) => since == null || x.ts >= since);
+	if (!length(z)) return null;
+	let ms = map(z, (x) => x.ms), pm = map(filter(z, (x) => x.pmt != null), (x) => x.pmt);
+	return { n: length(z), med: pct(ms, 0.5), p95: pct(ms, 0.95), pmt_n: length(pm), pmt_med: pct(pm, 0.5), pmt_p95: pct(pm, 0.95) };
+}
+
 function jrn_ingest(r) {
 	let t = now();
 	if (type(r?.jrn) != 'array') { tsq.jrn_on = false; return; }
@@ -1326,15 +1458,21 @@ function jrn_ingest(r) {
 		if (s <= tsq.join_s) continue;
 		tsq.join_s = s;
 		if (!valid_group(j.grp) || mc_ignored(j.grp) || !(+j.w > 0)) continue;
-		push(tsq.join_q, { ts: int(+j.w + 0.5), grp: j.grp, ms: int(j.ms ?? -1), due: t + 20 });
+		push(tsq.join_q, { ts: int(+j.w + 0.5), grp: j.grp, ms: int(j.ms ?? -1), pmt: (j.pmt_ms != null) ? int(j.pmt_ms) : null, due: t + 20 });
 	}
 	while (length(tsq.join_q) > 16) shift(tsq.join_q);
 	let keep = [];
 	for (let j in tsq.join_q) {
 		if (t < j.due) { push(keep, j); continue; }
+		let chan = !is_data(j.grp) && (is_av(j.grp) || chn_name(j.grp) != null);
+		/* the channel change times (B3): join -> first packet -> first PMT */
+		if (chan && j.ms >= 0) {
+			push(tsq.zaps ??= [], { ts: j.ts, ms: j.ms, pmt: (j.pmt != null && j.pmt >= 0) ? j.pmt : null });
+			if (length(tsq.zaps) > ZAPS_KEEP) tsq.zaps = slice(tsq.zaps, -ZAPS_KEEP);
+		}
 		/* only a channel (picture or sound, or a name) that came late; one that
 		 * never came is the "channel did not start" of a channel change */
-		if (j.ms < JOIN_SLOW_MS || is_data(j.grp) || !(is_av(j.grp) || chn_name(j.grp) != null)) continue;
+		if (j.ms < JOIN_SLOW_MS || !chan) continue;
 		let f = ch_fields(j.grp);
 		C.emit('warn', 'iptv', 'igmp', 'join_slow', { ms: j.ms, ch: f.ch, grp: f.grp }, j.ts);
 	}
@@ -1642,23 +1780,38 @@ function port_blind(dev, up, delta, io) {
 }
 
 /* the switch chip's own byte counters of a port: { rx_bps, tx_bps } since the
- * last reading, null = none (not a switch port, the driver has none, the first
- * reading). A port without them is asked again after HW_RETRY s */
+ * last reading, null = none (not a switch port, sysfs already holds them, the
+ * first reading). The reading is portq's, shared with the error counters of
+ * the same interval (one ethtool call per port). A port without them is
+ * asked again after HW_RETRY s */
 const HW_RETRY = 600;
-let hwp = { ports: {}, read: hw_bytes, sw: is_switch_port };
+
+/* the chip's bytes of a port whose sysfs misses what the chip forwards; maxage:
+ * how old the shared reading may be (s, see pq_read) */
+function chip_bytes(dev, maxage) {
+	let r = pq_read(dev, maxage);
+	return (r && !r.sysfs && r.c.rx_bytes != null && r.c.tx_bytes != null) ? { rx: r.c.rx_bytes, tx: r.c.tx_bytes, m: r.m } : null;
+}
+
+let hwp = { ports: {}, read: chip_bytes, sw: is_switch_port };
 
 function port_hw(dev) {
-	let s = hwp.ports[dev] ??= { ok: null, prev: null, m: null, tried: null };
+	let s = hwp.ports[dev] ??= { ok: null, prev: null, m: null, tried: null, rate: null };
 	let m = mono();
 	if (s.ok === false && s.tried != null && m - s.tried < HW_RETRY) return null;
 	let c = hwp.sw(dev) ? hwp.read(dev) : null;
-	if (!c) { s.ok = false; s.tried = m; s.prev = null; return null; }
+	if (!c) { s.ok = false; s.tried = m; s.prev = null; s.rate = null; return null; }
 	s.ok = true;
+	let cm = c.m ?? m;
+	/* the same shared reading as last time (read less often than asked):
+	 * the same rate */
+	if (s.prev && s.m == cm) return s.rate;
 	let p = s.prev, pm = s.m;
-	s.prev = c; s.m = m;
+	s.prev = c; s.m = cm;
 	/* first reading, or the counters started again */
-	if (!p || !(m - pm > 0.5) || c.rx < p.rx || c.tx < p.tx) return null;
-	return { rx_bps: (c.rx - p.rx) * 8 / (m - pm), tx_bps: (c.tx - p.tx) * 8 / (m - pm) };
+	s.rate = (!p || !(cm - pm > 0.5) || c.rx < p.rx || c.tx < p.tx) ? null
+		: { rx_bps: (c.rx - p.rx) * 8 / (cm - pm), tx_bps: (c.tx - p.tx) * 8 / (cm - pm) };
+	return s.rate;
 }
 
 function iptv_out(devres) {
@@ -2145,16 +2298,28 @@ function stall_ev(grp, ts, up, rep, nohome) {
  * port event comes after it.
  */
 const LINK_WIN = 15;
-const LINK_TYPES = { link_down: true, link_flap: true, errors: true };
+const LINK_TYPES = { link_down: true, link_flap: true, errors: true, drops: true, port_pause: true };
 
 function uplink_dev() {
 	return (C.cfg.peer?.role == 'send') ? null : (vl.upstream ?? C.cfg.iptv.upstream ?? null);
 }
 
-/* a port event that is trouble of the line: link lost, or errors with CRC */
+/* a port event that is trouble of the line or of the router's port, not of
+ * the operator: link lost, errors with CRC; and from the chip's counters
+ * (portq.uc): the port's receive buffer overflowing (drops d.buf: the
+ * router could not take the data in) and pause frames the router sent the
+ * ISP's device (d.tx: its receive buffer was full). Pause frames the ISP's
+ * device sent (d.rx) only hold back the router's upload: not counted */
 function link_bad(e, dev) {
-	if (e.host || !LINK_TYPES[e.type] || dev == null || (e.d?.dev ?? e.src) != dev || e.d?.boot || e.d?.main || e.d?.peer) return false;
+	if (e.host || !LINK_TYPES[e.type] || dev == null || (e.d?.dev ?? e.src) != dev || e.d?.boot || e.d?.main || e.d?.peer || e.d?.ctest) return false;
+	if (e.type == 'drops') return (e.d?.buf ?? 0) > 0;
+	if (e.type == 'port_pause') return (e.d?.tx ?? 0) > 0;
 	return e.type != 'errors' || (e.d?.crc ?? 0) > 0 || (e.d?.err ?? 0) > 0;
+}
+
+/* what the trouble was: crc (errors), link (down / flapping), overflow, pause */
+function link_why(e) {
+	return { errors: 'crc', drops: 'overflow', port_pause: 'pause' }[e.type] ?? 'link';
 }
 
 /* the time span the event covers: errors are counted since d.from */
@@ -2162,7 +2327,8 @@ function link_span(e) {
 	return [ (e.type == 'errors' && type(e.d?.from) == 'int') ? min(e.d.from, e.ts) : e.ts, e.ts ];
 }
 
-function uplink_trouble(ts) {
+/* the event on the port towards the ISP around ts that explains a freeze, or null */
+function uplink_event(ts) {
 	let dev = uplink_dev();
 	if (dev == null || ts == null || !C.events) return null;
 	let evs = C.events();
@@ -2170,9 +2336,19 @@ function uplink_trouble(ts) {
 		let x = evs[i];
 		if (x.ts < ts - 2 * LINK_WIN) break;
 		let sp = link_span(x);
-		if (link_bad(x, dev) && sp[1] >= ts - LINK_WIN && sp[0] <= ts + LINK_WIN) return dev;
+		if (link_bad(x, dev) && sp[1] >= ts - LINK_WIN && sp[0] <= ts + LINK_WIN) return x;
 	}
 	return null;
+}
+
+function uplink_trouble(ts) {
+	return uplink_event(ts) ? uplink_dev() : null;
+}
+
+/* the fields a freeze gets when the port towards the ISP explains it */
+function uplink_fields(ts) {
+	let x = uplink_event(ts);
+	return x ? { link: uplink_dev(), link_why: link_why(x) } : null;
 }
 
 /* a port event just logged: the freezes of the last seconds around it
@@ -2187,8 +2363,8 @@ function link_mark(e) {
 		if (x.area != 'iptv' || x.d?.zap || x.d?.main) continue;
 		let near = x.ts >= sp[0] - LINK_WIN && x.ts <= sp[1] + LINK_WIN;
 		if (x.type == 'stream_stall' && near && x.d?.who != 'left') {
-			if (x.host) { if (x.d.mw != 'link') { x.d.mw = 'link'; x.d.mlink = dev; n++; } }
-			else if (x.d.who != 'link') { x.d.who = 'link'; x.d.link = dev; n++; }
+			if (x.host) { if (x.d.mw != 'link') { x.d.mw = 'link'; x.d.mlink = dev; x.d.mlink_why = link_why(e); n++; } }
+			else if (x.d.who != 'link') { x.d.who = 'link'; x.d.link = dev; x.d.link_why = link_why(e); n++; }
 			stalled[x.host ?? ''] = x.ts;
 		}
 	}
@@ -2213,7 +2389,7 @@ function iptv_flag_stall(kbps, zap) {
 		...(zap ? {} : { up }),
 		...(nh != null ? { nohome: nh } : {}),
 		...rep,
-		...(zap ? {} : ((ev, ln) => ln ? { ...ev, who: 'link', link: ln } : ev)(stall_ev(f.grp, iptv.low_w, up, rep, nh), uplink_trouble(iptv.low_w))) }, iptv.low_w);
+		...(zap ? {} : ((ev, ln) => ln ? { ...ev, who: 'link', ...ln } : ev)(stall_ev(f.grp, iptv.low_w, up, rep, nh), uplink_fields(iptv.low_w))) }, iptv.low_w);
 	iptv.state = 'stalled';
 	iptv.stall_zap = !!zap;
 	iptv.stall_since = iptv.low_w;
@@ -2557,8 +2733,8 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 			let stopped = iptv.watch;
 			let f = ch_fields(chn_playing());
 			let other = stopped != null && f.grp != null && f.grp != stopped;
-			let ln = iptv.stall_zap ? null : uplink_trouble(iptv.stall_since);
-			C.emit('warn', 'iptv', 'stream', 'stream_resume', { dur: dur < 1 ? 1 : dur, kbps, ...(ln ? { link: ln } : {}),
+			let ln = iptv.stall_zap ? null : uplink_fields(iptv.stall_since);
+			C.emit('warn', 'iptv', 'stream', 'stream_resume', { dur: dur < 1 ? 1 : dur, kbps, ...(ln ?? {}),
 				igmp: igmp_classify(iptv.stall_since), ch: other ? chn_label(stopped) : f.ch, grp: other ? stopped : f.grp,
 				...(other ? { to_ch: f.ch, to_grp: f.grp } : {}) });
 			iptv.state = 'playing';
@@ -2657,9 +2833,12 @@ let pw = { prev: null, first: {}, cand: {}, tm: {},
  * { b, m }, null = none. A switch port's sysfs counters miss what the chip
  * forwards by itself: only its own counters (ethtool -S) then */
 function port_tx(dev) {
-	let b = null;
-	if (hwp.sw(dev)) b = hwp.read(dev)?.tx;
-	else b = num(rd(dev, 'statistics/tx_bytes'), null);
+	if (hwp.sw(dev)) {
+		/* the evidence needs readings a few seconds apart: one at most 2 s old */
+		let c = hwp.read(dev, 2);
+		if (c) return { b: c.tx, m: c.m ?? mono() };
+	}
+	let b = num(rd(dev, 'statistics/tx_bytes'), null);
 	return (b == null) ? null : { b, m: mono() };
 }
 
@@ -3003,8 +3182,14 @@ function mem_want() {
 	return C.cfg.iptv.decoders && C.cfg.iptv.vlan && !mem.off && tsq_target()?.dir == 'in';
 }
 
+/* the bridge's per-VLAN counters through the helper (-B): no bridge
+ * process a second for the bitrate (vlan_sample) */
+function vs_want() {
+	return !!C.cfg.iptv.vlan && !tsq.no_b && tsq_target() != null;
+}
+
 function tsm_want() {
-	return iptv_on() && (tsm_stream() || igq_want() || mem_want());
+	return iptv_on() && (tsm_stream() || igq_want() || mem_want() || (vs_want() && !!TSMON));
 }
 
 function tsm_args(tg) {
@@ -3015,6 +3200,7 @@ function tsm_args(tg) {
 	if (C.cfg.iptv.dhcp && tsm_stream()) push(a, '-D');
 	if (igq_want()) push(a, '-Q');
 	if (mem_want()) push(a, '-M');
+	if (vs_want()) push(a, '-B', TSQ_VLAN);
 	if (!tsm_stream()) push(a, '-I');
 	return join(' ', a);
 }
@@ -3051,8 +3237,12 @@ function tsm_start(tg) {
 		 * (exit 2): started again without the newest of them, the rest keeps
 		 * working */
 		let al = split(args, ' ');
-		if (code == 2 && now() - tsq.started < 10 && (index(al, '-u') >= 0 || index(al, '-M') >= 0)) {
-			if (index(al, '-u') >= 0) {
+		if (code == 2 && now() - tsq.started < 10 && (index(al, '-u') >= 0 || index(al, '-M') >= 0 || index(al, '-B') >= 0)) {
+			if (index(al, '-B') >= 0) {
+				tsq.no_b = true;
+				warn(`isp-tester: ${TSMON} has no -B (bridge VLAN counters): update isp-tester-tsmon\n`);
+			}
+			else if (index(al, '-u') >= 0) {
 				tsq.no_u = true;
 				warn(`isp-tester: ${TSMON} has no -u (untagged IPTV VLAN): update isp-tester-tsmon\n`);
 			}
@@ -3087,6 +3277,39 @@ function tsq_level(s) {
 	if (bad >= C.cfg.iptv.q_fail) return 'err';
 	if (bad >= C.cfg.iptv.q_warn || (C.cfg.iptv.q_gap > 0 && s.gaps > 0)) return 'warn';
 	return 'ok';
+}
+
+/*
+ * The delivery and structure of a channel that plays (tsmon B1 / B2):
+ *   stream_jitter - the Delay Factor (RFC 4445: how far the stream's
+ *     arrival swung against its own rate, in ms) at df_warn or more in at
+ *     least two seconds of the interval, with no packet lost (MLR 0): the
+ *     packets came late and bunched - delivery jitter. The decoder's buffer
+ *     hides a little of it, a lot freezes the picture without any loss
+ *   tr290 - TR 101 290: PAT / PMT missing for more than 0.5 s while the
+ *     stream flowed (priority 1: the decoder cannot start or keep the
+ *     channel), PCR more than 100 ms apart (priority 2: the decoder's clock
+ *     drifts). Both made where the stream is made: the operator's side.
+ * At most one of each per channel every 10 min.
+ */
+const QM_EVERY = 600;
+function quality_more(g, d, t) {
+	let dfs = (type(g.df) == 'array') ? g.df : [], mlrs = (type(g.mlr) == 'array') ? g.mlr : [];
+	let w = C.cfg.iptv.df_warn;
+	let hi = filter(dfs, (x) => x >= w), lost = length(filter(mlrs, (x) => x > 0));
+	let last = tsq.qm_last ??= {};
+	if (w > 0 && length(hi) >= 2 && !lost && iptv.state == 'playing' && t - (last[`j${g.grp}`] ?? 0) >= QM_EVERY) {
+		last[`j${g.grp}`] = t;
+		let f = ch_fields(g.grp);
+		C.emit('warn', 'iptv', 'quality', 'stream_jitter', { ch: f.ch, grp: f.grp, df: max(...dfs), secs: length(hi), of: length(dfs), kbps: g.kbps }, t);
+	}
+	let p1 = d.pat + d.pmt;
+	if ((p1 > 0 || d.pcr_gap > 0) && t - (last[`t${g.grp}`] ?? 0) >= QM_EVERY) {
+		last[`t${g.grp}`] = t;
+		let f = ch_fields(g.grp);
+		C.emit('warn', 'iptv', 'quality', 'tr290', { ch: f.ch, grp: f.grp, pat: d.pat, pmt: d.pmt, pcr_gap: d.pcr_gap,
+			prio: p1 > 0 ? 1 : 2 }, t);
+	}
 }
 
 function tsm_read() {
@@ -3169,11 +3392,16 @@ function tsm_read() {
 	for (let g in r.groups) {
 		if (!valid_group(g?.grp)) continue;
 		let key = `${r.pid}:${g.id}`;
-		let p = tsq.seen[key] ?? { cc: 0, lost: 0, tei: 0, gaps: 0, rtp_lost: 0 };
+		let p = tsq.seen[key] ?? { cc: 0, lost: 0, tei: 0, gaps: 0, rtp_lost: 0, pat: 0, pmt: 0, pcr_gap: 0, pcr_ac: 0 };
 		let d = {}, c = {};
 		for (let k in [ 'cc', 'lost', 'tei', 'gaps', 'rtp_lost' ]) {
 			c[k] = g[k] ?? 0;
 			d[k] = max(0, c[k] - p[k]);
+		}
+		/* TR 101 290 counters (a helper from before them: none) */
+		for (let k in [ 'pat', 'pmt', 'pcr_gap', 'pcr_ac' ]) {
+			c[k] = g.tr?.[k] ?? 0;
+			d[k] = max(0, c[k] - (p[k] ?? 0));
 		}
 		seen[key] = c;
 
@@ -3185,6 +3413,13 @@ function tsm_read() {
 		if (!C.cfg.iptv.quality) continue;
 
 		push(list, g);
+		/* the stream's delivery (MDI) and structure (TR 101 290): only for
+		 * a channel (picture or sound, or a name) that played on, not in its
+		 * first seconds or while a channel was just joined, and not for a
+		 * decoder's data fetch */
+		let tv = !is_data(g.grp) && (is_av(g.grp) || chn_name(g.grp) != null);
+		let settled = tsq.seen[key] != null && (g.age ?? 0) >= C.cfg.interval + 5 && !length(filter(keys(zj), (x) => x != g.grp));
+		if (tv && settled && ddrop == 0) quality_more(g, d, t);
 		let bad = d.cc + d.tei + (C.cfg.iptv.q_gap > 0 ? d.gaps : 0);
 		/* the first read of a group that just began to flow: the start of a
 		 * channel just switched to comes in bursts and pauses for a few
@@ -3221,9 +3456,17 @@ function tsm_read() {
 		let s = sum[g.grp] ?? { cc: 0, tei: 0, lost: 0, gaps: 0, gap: 0 };
 		/* streams that stopped (zapped away) are only kept while they have errors */
 		if ((g.idle ?? 0) > 5 && !(s.cc + s.tei + s.gaps)) continue;
+		let dfs = (type(g.df) == 'array') ? g.df : [], mlrs = (type(g.mlr) == 'array') ? g.mlr : [];
 		push(out, { grp: g.grp, ch: chn_name(g.grp), kbps: g.kbps, pps: g.pps, cc: s.cc, tei: s.tei, lost: s.lost,
 			gap: s.gap, gap_max: g.gap_max_ms, rtp_lost: g.rtp ? g.rtp_lost : null, total: (g.cc ?? 0) + (g.tei ?? 0),
-			age: g.age, lvl: tsq_level(s) });
+			age: g.age, lvl: tsq_level(s),
+			/* MDI of the last seconds (DF ms : MLR packets/s), TR 101 290 counts since the stream began */
+			...(length(dfs) ? { df: max(...dfs), mlr: length(mlrs) ? max(...mlrs) : 0 } : {}),
+			...(g.tr ? { tr: { pat: g.tr.pat, pmt: g.tr.pmt, pcr_gap: g.tr.pcr_gap, pcr_ac: g.tr.pcr_ac, pcr_n: g.tr.pcr_n } } : {}) });
+		if (length(dfs)) {
+			tsq.df_acc = max(tsq.df_acc ?? 0, max(...dfs));
+			tsq.mlr_acc = max(tsq.mlr_acc ?? 0, length(mlrs) ? max(...mlrs) : 0);
+		}
 	}
 	tsq.last = { ts: t, up: r.up, groups: out };
 
@@ -3330,4 +3573,4 @@ function iptv_shift(by) {
 	if (tsq.flow) mv(tsq.flow, [ 'ts' ]);
 }
 
-export { link_mark, uplink_trouble, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { quality_more, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };

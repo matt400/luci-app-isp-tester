@@ -6,7 +6,7 @@
 
 import * as fs from 'fs';
 import * as uloop from 'uloop';
-import { RUNDIR, VARDIR, NO_UBUS, LOGREAD, MTR, TRACEROUTE, TRACEROUTE6, ETHTOOL, now, mono, round, valid_dev, valid_host, write_atomic, kill_pids } from './common.uc';
+import { RUNDIR, VARDIR, SYSNET, NO_UBUS, LOGREAD, MTR, TRACEROUTE, TRACEROUTE6, ETHTOOL, now, mono, num, round, valid_dev, valid_host, write_atomic, kill_pids } from './common.uc';
 import { trace_parse_mtr, trace_parse_tr, trace_judge, median, sfp_median, uniq_list } from './parsers.uc';
 import { default_gateway, sfp_read, cd_unixsock, cd_rrd, dnsmasq_pids } from './sysinfo.uc';
 import { dnsmasq_logqueries, wan_dns_set } from './config.uc';
@@ -253,6 +253,62 @@ function bloat_out() {
 		learned: !(C.cfg.wan.down_mbit > 0 && C.cfg.wan.up_mbit > 0),
 		last: bloat.last, ms: C.cfg.wan.bloat_ms, load_pct: C.cfg.wan.bloat_load
 	};
+}
+
+/* --------------------------------------------- WAN load at a ping loss */
+
+/*
+ * "Was the line busy when the pings got lost?" (D1). The WAN device's
+ * counters are read once a second (two sysfs files) into a ring of the last
+ * minutes; when a reading of collectd's ping lost packets, the load in the
+ * seconds of that reading is put into the event: loss on an idle line is the
+ * operator, loss on a full one is the own traffic (bufferbloat, the home
+ * line), not the operator. In % of the line speed (down_mbit / up_mbit, or
+ * the speed learned for the bufferbloat check).
+ */
+const WL_KEEP = 180;
+let wl = { ring: [], prev: null, dev: null,
+	rd: (dev, k) => num(trim(fs.readfile(`${SYSNET}/${dev}/statistics/${k}`) ?? ''), null) };
+
+/* one reading a second of the WAN device */
+function wl_tick(dev) {
+	if (!valid_dev(dev)) { wl.prev = null; return; }
+	let rx = wl.rd(dev, 'rx_bytes'), tx = wl.rd(dev, 'tx_bytes'), m = mono(), t = now();
+	if (rx == null || tx == null) { wl.prev = null; return; }
+	let p = wl.prev;
+	if (p && p.dev == dev && m - p.m > 0.5 && rx >= p.rx && tx >= p.tx) {
+		push(wl.ring, [ t, (rx - p.rx) * 8 / (m - p.m), (tx - p.tx) * 8 / (m - p.m) ]);
+		if (length(wl.ring) > WL_KEEP) wl.ring = slice(wl.ring, -WL_KEEP);
+	}
+	wl.prev = { dev, rx, tx, m };
+}
+
+/* the load from t0 to t1 (wall time): { avg, max (% of the line, null when
+ * its speed is not known), dir, rx_mbit, tx_mbit (the busiest second), n,
+ * idle, full } or null without readings */
+function wan_load_at(t0, t1) {
+	let n = 0, sr = 0, st = 0, mr = 0, mt = 0, mx = 0, sum = 0;
+	let cap_rx = C.cfg.wan.down_mbit > 0 ? C.cfg.wan.down_mbit * 1e6 : bloat.peak_rx;
+	let cap_tx = C.cfg.wan.up_mbit > 0 ? C.cfg.wan.up_mbit * 1e6 : bloat.peak_tx;
+	let known = cap_rx >= 1e6 && cap_tx >= 1e6;
+	let dir = 'down';
+	for (let x in wl.ring) {
+		if (x[0] < t0 || x[0] > t1) continue;
+		n++; sr += x[1]; st += x[2];
+		if (x[1] > mr) mr = x[1];
+		if (x[2] > mt) mt = x[2];
+		if (known) {
+			let l = max(x[1] / cap_rx, x[2] / cap_tx);
+			sum += l;
+			if (l > mx) { mx = l; dir = (x[2] / cap_tx > x[1] / cap_rx) ? 'up' : 'down'; }
+		}
+	}
+	if (!n) return null;
+	let r = { n, rx_mbit: round(mr / 1e6, 1), tx_mbit: round(mt / 1e6, 1), dir,
+		avg: known ? round(min(sum / n, 1) * 100, 0) : null, max: known ? round(min(mx, 1) * 100, 0) : null };
+	r.idle = r.max != null && r.max < BLOAT_IDLE * 100;
+	r.full = r.max != null && r.max >= C.cfg.wan.bloat_load;
+	return r;
 }
 
 /* ----------------------------------------------- optical signal (SFP / ONT) */
@@ -548,10 +604,13 @@ function ping_judge(hosts) {
 				for (let k, y in targets)
 					if (y != t && y.active && !y.own && y.fam == t.fam && y.res && (y.new_lvl ?? y.state) == 'ok') others++;
 				let lone = lvl == 'fail' && others > 0;
+				/* the line's load in the seconds of this reading (D1) */
+				let ld = (res.loss > 0) ? wan_load_at(v.ts - (C.cfg.wan.ping_read_s ?? 30), v.ts + 1) : null;
 				C.emit((lvl == 'fail' && !lone) ? 'err' : 'warn', 'wan', t.label, lvl == 'fail' ? 'target_fail' : 'target_degraded',
 					{ host: t.host, loss: res.loss, rtt: res.rtt, jitter: res.jitter, why: target_why(res), fam,
 						...(lone ? { others_ok: others } : {}),
-						...(res.one ? { one: true, read_s: C.cfg.wan.ping_read_s ?? 30 } : {}) }, v.ts);
+						...(res.one ? { one: true, read_s: C.cfg.wan.ping_read_s ?? 30 } : {}),
+						...(ld ? { load: ld } : {}) }, v.ts);
 			}
 			/* a loss started: one snapshot of the path (not for one lost ping) */
 			if (lvl != 'ok' && target_why(res) == 'loss' && !res.one) {
@@ -1046,4 +1105,4 @@ function wan_shift(by) {
 	for (let k, x in dns.raw_prev) mv(x, [ 'ts' ]);
 }
 
-export { dns_norm, dns_allowed, dns_wanted, wan_init, wan_shift, targets, source, wansess, v6s, wanst, trace, bloat, sfp, dns, target_why, target_level, trace_file, trace_request, trace_target, ping_coarse, bloat_load_peak, bloat_target, bloat_tick, bloat_out, sfp_device, sample_sfp, sfp_out, fam_count, check_wan_down, collectd_ping, gateway_ip, sample_pings, ping_judge, wan_session, v6_prefixes, v6_session, v6_out, dnsmasq_metrics, dns_log_line, dns_judge_servers, sample_dns, iface_status, wan_status, refresh_wan6, refresh_wan_device };
+export { wl, wl_tick, wan_load_at, dns_norm, dns_allowed, dns_wanted, wan_init, wan_shift, targets, source, wansess, v6s, wanst, trace, bloat, sfp, dns, target_why, target_level, trace_file, trace_request, trace_target, ping_coarse, bloat_load_peak, bloat_target, bloat_tick, bloat_out, sfp_device, sample_sfp, sfp_out, fam_count, check_wan_down, collectd_ping, gateway_ip, sample_pings, ping_judge, wan_session, v6_prefixes, v6_session, v6_out, dnsmasq_metrics, dns_log_line, dns_judge_servers, sample_dns, iface_status, wan_status, refresh_wan6, refresh_wan_device };

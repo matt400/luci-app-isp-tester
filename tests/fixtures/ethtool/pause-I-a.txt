@@ -1,0 +1,7 @@
+Pause parameters for lan1:
+Autonegotiate:	on
+RX:		on
+TX:		on
+Statistics:
+  tx_pause_frames: 21
+  rx_pause_frames: 4

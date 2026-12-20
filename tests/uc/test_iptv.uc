@@ -4,7 +4,7 @@
 
 import { eq, ok, done } from './t.uc';
 import { round } from '../../root/usr/share/isp-tester/lib/common.uc';
-import { hwp, port_hw, iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, vl, dec, home_held, igmpq_out, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, link_mark, uplink_trouble } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { link_bad, uplink_fields, hwp, port_hw, iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, vl, dec, home_held, igmpq_out, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, link_mark, uplink_trouble } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
 let log = [], evs = [];
 const CFG = { interval: 10, iptv: { dhcp: true, dec_labels: {}, channels: {}, min_kbps: 500, stall_after: 2, idle_after: 60,
@@ -698,6 +698,15 @@ let hr = port_hw(P2);
 ok('hw counters: the stream the chip forwards is seen (~11 Mbit/s out)', hr && hr.tx_bps > 10000000 && hr.tx_bps < 12000000);
 eq('hw counters: none for a port without them', port_hw(P1), null);
 ok('hw counters: not asked again at once', hwp.ports[P1].ok === false);
+/* the reading is shared (portq): asked again before a new one is taken, the
+ * same rate, not "no rate" and not a rate over 0 s */
+let HWR = { rx: 5000, tx: 9000, m: 100.0 };
+hwp.ports = {}; hwp.read = () => ({ ...HWR });
+port_hw(P2);
+HWR = { rx: 6000, tx: 9000 + 1250000, m: 110.0 };
+let r1 = port_hw(P2);
+eq('shared reading: rate over the readings\' own times', r1?.tx_bps, 1000000);
+eq('the same reading asked again: the same rate', port_hw(P2), r1);
 blind.dsa = () => false;
 
 /* ---- "no IGMP report for it went to the ISP in X": X counts from when the
@@ -784,6 +793,17 @@ let LT = time();
 evs = [ { ts: LT - 3, lvl: 'warn', area: 'iptv', src: 'eth1', type: 'errors', d: { dev: 'eth1', err: 0, crc: 7, from: LT - 12 } } ];
 eq('CRC on the uplink just before the freeze: the cable', uplink_trouble(LT), 'eth1');
 eq('nothing on the uplink an hour before: not the cable', uplink_trouble(LT + 3600), null);
+eq('why: CRC', uplink_fields(LT), { link: 'eth1', link_why: 'crc' });
+/* the chip's counters of the uplink (portq): overflow and pause the router sent */
+evs = [ { ts: LT - 2, lvl: 'warn', area: 'iptv', src: 'eth1', type: 'drops', d: { dev: 'eth1', n: 60, buf: 60, up: 1 } } ];
+eq('receive overflow on the uplink: the router, not the ISP', uplink_fields(LT), { link: 'eth1', link_why: 'overflow' });
+evs = [ { ts: LT - 2, lvl: 'warn', area: 'iptv', src: 'eth1', type: 'drops', d: { dev: 'eth1', n: 60, room: 60, up: 1 } } ];
+eq('drops for lack of room going out: not this heuristic', uplink_fields(LT), null);
+evs = [ { ts: LT - 2, lvl: 'info', area: 'iptv', src: 'eth1', type: 'port_pause', d: { dev: 'eth1', rx: 0, tx: 12, up: 1 } } ];
+eq('pause frames the router sent the ISP: the router', uplink_fields(LT), { link: 'eth1', link_why: 'pause' });
+evs = [ { ts: LT - 2, lvl: 'info', area: 'iptv', src: 'eth1', type: 'port_pause', d: { dev: 'eth1', rx: 12, tx: 0, up: 1 } } ];
+eq('pause frames from the ISP (upload held back): not counted', uplink_fields(LT), null);
+ok('a cable test is no trouble', !link_bad({ type: 'link_down', d: { dev: 'eth1', ctest: 1 } }, 'eth1'));
 /* (in the order they are stored: by time) */
 evs = [
 	{ ts: LT - 600, lvl: 'err', area: 'iptv', src: 'stream', type: 'stream_stall', d: { up: 'gone', who: 'isp' } },

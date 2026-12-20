@@ -4,8 +4,9 @@
 import { readfile, writefile, stat, mkdir, open, popen, rename, readlink, lsdir, unlink } from 'fs';
 import { cursor } from 'uci';
 
-const RUNDIR = '/tmp/isp-tester';           /* timeline, history, CSV (may link to USB) */
-const VARDIR = '/var/run/isp-tester';       /* current state and requests to the collector */
+/* (global.ISPT_TEST: other folders for the unit test, tests/uc/test_rpcd.uc) */
+const RUNDIR = global.ISPT_TEST?.rundir ?? '/tmp/isp-tester';      /* timeline, history, CSV (may link to USB) */
+const VARDIR = global.ISPT_TEST?.vardir ?? '/var/run/isp-tester';  /* current state and requests to the collector */
 const RECENT_N = 200;                       /* newest events the collector keeps in events.recent.json */
 
 function read_json(name, dflt, dir) {
@@ -73,6 +74,12 @@ function phys_ports() {
 	return sort(out);
 }
 
+/* a cable test of a port (ethtool-full, a PHY that can do it): run in the
+ * background like the VLAN scan; the collector reads the result, logs it
+ * and treats the port's link drop meanwhile as the test, not a fault */
+const CT = `${VARDIR}/cable_test`;
+const ETHTOOL_BIN = [ '/usr/sbin/ethtool', '/sbin/ethtool', '/usr/bin/ethtool' ];
+
 /* the port towards the ISP as set under IPTV -> Advanced, else eth1 when it exists */
 function default_port() {
 	let c = cursor();
@@ -114,6 +121,8 @@ function deps() {
 		bridge: have_bin([ '/usr/sbin/bridge', '/sbin/bridge' ]),
 		ip_full: stat('/usr/libexec/ip-full') != null,
 		ethtool: have_bin([ '/usr/sbin/ethtool', '/sbin/ethtool', '/usr/bin/ethtool' ]),
+		/* netlink: standard statistics (pause on mt7530 from 6.16), cable test */
+		ethtool_full: pkg_installed('ethtool-full'),
 		mtr: have_bin([ '/usr/sbin/mtr', '/usr/bin/mtr' ]),
 		traceroute: have_bin([ '/usr/bin/traceroute', '/bin/traceroute', '/usr/sbin/traceroute' ]),
 		nft_bridge: index(mods, 'nft_meta_bridge ') >= 0 || pkg_installed('kmod-nft-bridge'),
@@ -154,8 +163,14 @@ return {
 	'luci.isp_tester': {
 		/* current health + chart history */
 		status: {
-			call: function() {
-				let st = read_json('state.json', null, VARDIR);
+			/* mt: the time of the state file the page has; the same one is
+			 * neither read nor sent again (the collector writes it once an
+			 * interval - at least 2 s apart - the page asks every 5 s) */
+			args: { mt: 0 },
+			call: function(req) {
+				let mt = stat(`${VARDIR}/state.json`)?.mtime;
+				let same = mt != null && mt == req.args.mt;
+				let st = same ? null : read_json('state.json', null, VARDIR);
 				return {
 					enabled: is_enabled(),
 					running: service_running(),
@@ -163,6 +178,8 @@ return {
 					 * against it, not against the browser's own clock */
 					now: time(),
 					state: st,
+					...(same ? { same: true } : {}),
+					...(mt != null ? { mt } : {}),
 					hints: read_hints(),
 					tz: router_tz()
 				};
@@ -192,18 +209,21 @@ return {
 
 		/* event timeline, newest first */
 		events: {
-			args: { limit: 200, area: '' },
+			/* ver: the version of the newest events the page has; when it is
+			 * still the collector's, nothing is sent (same: true) */
+			args: { limit: 200, area: '', ver: 0 },
 			call: function(req) {
 				let limit = int(+(req.args.limit ?? 200));
 				/* "abc" would compare false with everything and return nothing */
 				if (limit != limit) limit = 200;
 				let area = req.args.area ?? '';
-				let ev = null, total = null;
+				let ev = null, total = null, ver = null;
 				/* the newest ones (the overview's 5 s poll): the small copy the
 				 * collector keeps in RAM, not the whole timeline parsed each time */
 				if (area == '' && limit > 0 && limit <= RECENT_N) {
 					let r = read_json('events.recent.json', null, VARDIR);
-					if (type(r?.events) == 'array' && type(r?.total) == 'int') { ev = r.events; total = r.total; }
+					if (type(r?.ver) == 'int' && r.ver == req.args.ver) return { same: true, ver: r.ver, total: r.total };
+					if (type(r?.events) == 'array' && type(r?.total) == 'int') { ev = r.events; total = r.total; ver = r.ver; }
 				}
 				if (ev == null) ev = read_json('events.json', []);
 				/* valid JSON but no list (a damaged file): ev[i].area threw */
@@ -215,7 +235,7 @@ return {
 					if (type(ev[i]) == 'object' && (area == '' || ev[i].area == area))
 						push(out, ev[i]);
 
-				return { events: out, total };
+				return { events: out, total, ...(ver != null ? { ver } : {}) };
 			}
 		},
 
@@ -342,6 +362,40 @@ return {
 				writefile(`${VS}.json`, sprintf('%J', { state: 'running', ts, dev, seconds: secs }));
 				system(`(${TSMON_BIN} -i ${dev} -S ${secs} >${VS}.out 2>${VS}.err; echo $? >${VS}.rc) </dev/null >/dev/null 2>&1 &`);
 				return { result: true, ts, dev, seconds: secs };
+			}
+		},
+
+		/* test the cable of a port: the link drops for a few seconds */
+		cable_test: {
+			args: { device: '' },
+			call: function(req) {
+				let bin = filter(ETHTOOL_BIN, (p) => stat(p)?.type == 'file')[0];
+				if (!bin) return { result: false, error: 'no_ethtool' };
+				if (!pkg_installed('ethtool-full')) return { result: false, error: 'no_ethtool_full' };
+				let dev = `${req.args.device ?? ''}`;
+				if (!valid_dev(dev) || index(phys_ports(), dev) < 0) return { result: false, error: 'no_device' };
+				let meta = read_json('cable_test.json', null, VARDIR);
+				if (meta?.state == 'running' && stat(`${CT}.rc`) == null && time() - meta.ts < 60)
+					return { result: false, error: 'busy' };
+				mkdir(VARDIR);
+				for (let x in [ 'out', 'rc', 'res' ]) unlink(`${CT}.${x}`);
+				let ts = time();
+				writefile(`${CT}.json`, sprintf('%J', { state: 'running', ts, dev }));
+				system(`(timeout 45 ${bin} --cable-test ${dev} >${CT}.out 2>&1; echo $? >${CT}.rc) </dev/null >/dev/null 2>&1 &`);
+				return { result: true, ts, dev };
+			}
+		},
+
+		/* the last cable test: running / done (result as the collector read it) */
+		cable_test_status: {
+			call: function() {
+				let meta = read_json('cable_test.json', null, VARDIR);
+				if (type(meta) != 'object') return { ports: phys_ports() };
+				let res = read_json('cable_test.res', null, VARDIR);
+				let rc = readfile(`${CT}.rc`);
+				return { ports: phys_ports(), ts: meta.ts, dev: meta.dev,
+					state: res ? 'done' : (rc == null && time() - meta.ts < 60) ? 'running' : (rc == null ? 'failed' : 'reading'),
+					res, out: (res || rc == null) ? null : substr(readfile(`${CT}.out`) ?? '', 0, 300) };
 			}
 		},
 

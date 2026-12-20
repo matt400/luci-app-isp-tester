@@ -12,7 +12,17 @@ function tstamp(t) {
 const MSG = {
 	en: {
 		link_down: '%s: link DOWN', link_up: '%s: link up again after %s', link_up_first: '%s: link up', link_down_boot: '%s: no link yet (router starting)', link_flap: '%s: link dropped for a moment',
-		speed_change: '%s: link speed %s -> %s Mbit/s', errors: '%s: %d port errors (%d CRC)', drops: '%s: %d dropped packets',
+		speed_change: '%s: link speed %s -> %s Mbit/s', errors: '%s: %d port errors (%d CRC)', drops: '%s: %d dropped packets', drops_room: '%s: %d dropped packets (%d for lack of room in the switch)',
+		port_pause: '%s: pause frames %d received, %d sent (flow control: one side cannot keep up)',
+		port_full: '%s: link full - %s%% of %s Mbit/s',
+		duplex_half: '%s: link in HALF duplex at %s Mbit/s - check the cable and the device settings',
+		qdisc_drops: '%s: the router\'s own queue (%s) dropped %d packets',
+		cable_test: '%s: cable test - %s',
+		stream_jitter: '%s: IPTV delivery jitter - packets came up to %s ms late and bunched, none lost (MDI)',
+		tr290: '%s: IPTV stream structure error (TR 101 290 priority %s) - PAT missing %dx, PMT missing %dx, PCR gap %dx',
+		autoneg_off: '%s: autonegotiation off (%s Mbit/s, %s duplex)',
+		speed_low: '%s: link at %s Mbit/s, expected %s Mbit/s - damaged cable pair or a bad plug',
+		duplex_mismatch: '%s: %d collisions on a full-duplex link - the other side runs half duplex (duplex mismatch)',
 		dev_missing: 'Device %s disappeared', dev_present: 'Device %s is back',
 		target_degraded: '%s: degraded (loss %d%%, ping %s ms, jitter %s ms)', target_fail: '%s: not responding (%d%% loss)', target_loss: '%s: heavy packet loss (%d%%)', target_ok: '%s: OK again after %s', target_one: '%s: 1 ping lost (collectd sends one ping per reading)',
 		wan_down: 'INTERNET DOWN - no target responds', wan_up: 'Internet back after %s',
@@ -60,7 +70,17 @@ const MSG = {
 	},
 	pl: {
 		link_down: '%s: BRAK ŁĄCZA', link_up: '%s: łącze wróciło po %s', link_up_first: '%s: łącze działa', link_down_boot: '%s: łącze jeszcze nie wstało (start routera)', link_flap: '%s: łącze na chwilę zanikło',
-		speed_change: '%s: prędkość łącza %s -> %s Mbit/s', errors: '%s: błędy portu: %d (CRC: %d)', drops: '%s: %d odrzuconych pakietów',
+		speed_change: '%s: prędkość łącza %s -> %s Mbit/s', errors: '%s: błędy portu: %d (CRC: %d)', drops: '%s: %d odrzuconych pakietów', drops_room: '%s: %d odrzuconych pakietów (%d z braku miejsca w przełączniku)',
+		port_pause: '%s: ramki pause %d odebrane, %d wysłane (sterowanie przepływem: jedna strona nie nadąża)',
+		port_full: '%s: łącze pełne - %s%% z %s Mbit/s',
+		duplex_half: '%s: łącze w trybie HALF duplex przy %s Mbit/s - sprawdź kabel i ustawienia urządzenia',
+		qdisc_drops: '%s: własna kolejka routera (%s) odrzuciła %d pakietów',
+		cable_test: '%s: test kabla - %s',
+		stream_jitter: '%s: nierówne dostarczanie IPTV - pakiety do %s ms opóźnione i w zbitkach, bez strat (MDI)',
+		tr290: '%s: błąd struktury strumienia IPTV (TR 101 290 priorytet %s) - brak PAT %dx, brak PMT %dx, przerwa PCR %dx',
+		autoneg_off: '%s: autonegocjacja wyłączona (%s Mbit/s, %s duplex)',
+		speed_low: '%s: łącze %s Mbit/s, oczekiwane %s Mbit/s - uszkodzona para w kablu lub wtyk',
+		duplex_mismatch: '%s: %d kolizji na łączu full duplex - druga strona działa w half duplex (niedopasowanie duplexu)',
 		dev_missing: 'Urządzenie %s zniknęło', dev_present: 'Urządzenie %s wróciło',
 		target_degraded: '%s: problemy (straty %d%%, ping %s ms, jitter %s ms)', target_fail: '%s: nie odpowiada (%d%% strat)', target_loss: '%s: duże straty pakietów (%d%%)', target_ok: '%s: znów OK po %s', target_one: '%s: zgubiony 1 ping (collectd wysyła 1 ping na odczyt)',
 		wan_down: 'BRAK INTERNETU - żaden cel nie odpowiada', wan_up: 'Internet wrócił po %s',
@@ -171,7 +191,17 @@ function event_text(e, lang) {
 	case 'link_up': return sprintf(f, d.dev, dur_txt(d.dur));
 	case 'speed_change': return sprintf(f, d.dev, d.from, d.to);
 	case 'errors': return sprintf(f, d.dev, d.err, d.crc);
-	case 'drops': return sprintf(f, d.dev, d.n);
+	case 'drops': return d.room ? sprintf(m.drops_room, d.dev, d.n, d.room) : sprintf(f, d.dev, d.n);
+	case 'port_pause': return sprintf(f, d.dev, d.rx ?? 0, d.tx ?? 0);
+	case 'port_full': return sprintf(f, d.dev, d.pct ?? '?', d.speed ?? '?');
+	case 'duplex_half': return sprintf(f, d.dev, d.speed ?? '?');
+	case 'stream_jitter': return sprintf(f, d.ch ?? d.grp ?? '?', d.df ?? '?');
+	case 'tr290': return sprintf(f, d.ch ?? d.grp ?? '?', d.prio ?? '?', d.pat ?? 0, d.pmt ?? 0, d.pcr_gap ?? 0);
+	case 'cable_test': return sprintf(f, d.dev, join(', ', map(d.pairs ?? [], (x) => `${x.pair}: ${x.code}${x.len != null ? ` (${x.len} m)` : ''}`)) || d.err || '?');
+	case 'qdisc_drops': return sprintf(f, d.dev ?? e.src, d.kind ?? '?', d.n ?? 0);
+	case 'autoneg_off': return sprintf(f, d.dev, d.speed ?? '?', d.duplex ?? '?');
+	case 'speed_low': return sprintf(f, d.dev, d.speed ?? '?', d.expect ?? '?');
+	case 'duplex_mismatch': return sprintf(f, d.dev, d.n ?? 0);
 	case 'dev_missing': case 'dev_present': return sprintf(f, d.dev);
 	case 'target_degraded': return d.one ? sprintf(f, e.src) : sprintf(f, e.src, d.loss, d.rtt ?? '-', d.jitter ?? '-');
 	case 'target_fail': case 'target_loss': return sprintf(f, e.src, d.loss ?? 100);

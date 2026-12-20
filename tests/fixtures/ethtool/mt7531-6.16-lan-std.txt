@@ -1,0 +1,24 @@
+Standard stats for lan2:
+eth-mac-FramesTransmittedOK: 73537446
+eth-mac-SingleCollisionFrames: 0
+eth-mac-MultipleCollisionFrames: 0
+eth-mac-FramesReceivedOK: 89935
+eth-mac-FrameCheckSequenceErrors: 4
+eth-mac-AlignmentErrors: 0
+eth-mac-OctetsTransmittedOK: 100734221946
+eth-mac-FramesWithDeferredXmissions: 0
+eth-mac-LateCollisions: 0
+eth-mac-FramesAbortedDueToXSColls: 0
+eth-mac-OctetsReceivedOK: 29811004
+eth-mac-MulticastFramesXmittedOK: 73411902
+eth-mac-BroadcastFramesXmittedOK: 5210
+eth-mac-MulticastFramesReceivedOK: 1502
+eth-mac-BroadcastFramesReceivedOK: 310
+eth-ctrl-MACControlFramesTransmitted: 11
+eth-ctrl-MACControlFramesReceived: 6
+rmon-etherStatsUndersizePkts: 0
+rmon-etherStatsOversizePkts: 0
+rmon-etherStatsFragments: 0
+rmon-etherStatsJabbers: 0
+rmon-rx-etherStatsPkts64Octets: 1211
+rmon-tx-etherStatsPkts64Octets: 330

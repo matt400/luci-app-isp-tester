@@ -5,7 +5,8 @@
 #   sh tests/run.sh lint       only the linters
 #   sh tests/run.sh test       only the tests
 #
-# Needs: ucode (with the fs module), shellcheck, gcc, python3, node + npm.
+# Needs: ucode (with the fs module; uloop for the collector test, which is
+# skipped without it), shellcheck, gcc, python3, node + npm.
 # UCODE may carry options, e.g. UCODE="ucode -L /path/to/ucode/build".
 
 set -u
@@ -50,6 +51,16 @@ if [ "$WHAT" = all ] || [ "$WHAT" = lint ]; then
 
 	step "tsmon: gcc -Werror"
 	gcc -std=gnu99 -O2 -Wall -Wextra -Wformat=2 -Wshadow -Werror -fsyntax-only tsmon/src/tsmon.c || bad "tsmon warnings"
+	# OpenWrt builds against musl, which does not pull in what glibc does
+	# (struct timeval without <sys/time.h>); the kernel headers come from the host
+	if command -v musl-gcc >/dev/null 2>&1; then
+		step "tsmon: musl-gcc -Werror"
+		MH=$(mktemp -d)
+		for h in linux asm-generic; do ln -s "/usr/include/$h" "$MH/$h"; done
+		ln -s "/usr/include/$(gcc -print-multiarch)/asm" "$MH/asm"
+		musl-gcc -std=gnu99 -Os -I"$MH" -Wall -Wextra -Werror -D_FORTIFY_SOURCE=1 -fsyntax-only tsmon/src/tsmon.c || bad "tsmon on musl"
+		rm -rf "$MH"
+	fi
 fi
 
 if [ "$WHAT" = all ] || [ "$WHAT" = test ]; then
@@ -78,6 +89,9 @@ if [ "$WHAT" = all ] || [ "$WHAT" = test ]; then
 
 	step "translations and event types"
 	python3 tests/consistency/test_consistency.py || bad consistency
+
+	step "the collector on a simulated router (needs ucode with uloop)"
+	UCODE="$UCODE" python3 tests/collector/test_collector.py || bad collector
 fi
 
 echo

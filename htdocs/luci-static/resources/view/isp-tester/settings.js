@@ -408,8 +408,11 @@ var RESET = {
 	iptv: [
 		{ sid: 'iptv', set: { decoders: '1', dec_silence: '40', dec_off: '600', dhcp: '1', min_kbps: '500', sample_interval: '1',
 			stall_after: '2', idle_after: '60', off_after: '15', dip_pct: '40', svc_kbps: '3000', igmp: '1', igmp_query: '1',
-			q_warn: '1', q_fail: '30', q_gap: '500', names: '1' },
+			q_warn: '1', q_fail: '30', q_gap: '500', df_warn: '100', names: '1' },
 		  keep: [ 'enabled', 'vlan', 'upstream', 'device', 'direction', 'bridge', 'igmp_device', 'quality' ] }
+	],
+	ports: [
+		{ sid: 'portq', set: { interval: '0', pause_warn: '0' }, keep: [] }
 	],
 	notify: [
 		{ sid: 'notify', set: { min_level: 'err', cooldown: '300', lang: 'auto' },
@@ -792,6 +795,13 @@ return view.extend({
 		o.depends({ quality: '1' });
 		adv(o);
 
+		o = s.option(form.Value, 'df_warn', _('Delivery jitter from (ms)'),
+			_('Delay Factor (MDI, RFC 4445): how late and bunched the IPTV packets arrive against the stream\'s own rate. This many milliseconds in at least two seconds of an interval, with no packet lost, is logged as delivery jitter. 0 = not judged.'));
+		o.datatype = 'or(\'0\',range(20,5000))';
+		o.placeholder = '100';
+		o.depends({ quality: '1' });
+		adv(o);
+
 		o = s.option(form.Flag, 'igmp', _('Watch IGMP'),
 			_('Tracks which multicast groups (channels) are joined and whether the multicast proxy (igmpproxy, mcproxy) is running. This tells a channel change from a freeze, and an IGMP timeout from the ISP not sending.'));
 		o.default = '1';
@@ -1036,6 +1046,38 @@ return view.extend({
 		o.default = '1';
 		o.editable = true;
 		o.rmempty = false;
+
+		o = s.option(form.ListValue, 'expect_speed', _('Expected speed'),
+			_('A link that comes up slower is logged as a warning (a damaged pair in the cable often gives 100 Mbit/s instead of 1 Gbit/s).'));
+		o.value('', _('any'));
+		o.value('100', '100 Mbit/s');
+		o.value('1000', '1 Gbit/s');
+		o.value('2500', '2.5 Gbit/s');
+		o.value('10000', '10 Gbit/s');
+		o.optional = true;
+		o.modalonly = true;
+		adv(o);
+
+		/* ---- port quality: the chip's own counters (all advanced) */
+		s = m.section(form.NamedSection, 'portq', 'portq', _('Port counters'),
+			_('Errors, pause frames and drops of every watched port are read from the switch or network chip itself (ethtool), because the kernel\'s interface counters of many switch ports see only what passes the router\'s CPU.'));
+		place(s, 'ports', true);
+		s.addremove = false;
+
+		o = s.option(form.Value, 'interval', _('Read the chip counters every'),
+			_('Seconds between two reads of a port\'s chip counters (one ethtool call per port). Empty or 0 = every sampling interval. A longer time loads the router less; errors are still all counted, only later.'));
+		o.datatype = 'or(\'0\',and(uinteger,range(2,300)))';
+		o.placeholder = '0';
+		o.optional = true;
+		need(o, DEPS && DEPS.ethtool !== false, [ 'ethtool' ], _('ethtool is not installed – the switch ports\' errors, pause frames and the bitrate of hardware-forwarded traffic cannot be read:'));
+		adv(o);
+
+		o = s.option(form.Value, 'pause_warn', _('Pause frames for a warning'),
+			_('Pause frames (flow control) of a port are logged as information, and the analysis looks for them at the moment of an IPTV freeze. This many in one interval make a warning. 0 = never a warning.'));
+		o.datatype = 'uinteger';
+		o.placeholder = '0';
+		o.optional = true;
+		adv(o);
 
 		/* ---- notifications */
 		s = m.section(form.NamedSection, 'notify', 'notify', _('Notifications'),
