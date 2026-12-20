@@ -315,5 +315,101 @@ echo " backlog 3028b 2p requeues 0"
 		self.assertEqual(q['list'][0]['kind'], 'cake')
 
 
+LOGREAD_FAKE = r'''#!/usr/bin/env python3
+import socket, sys, time
+a = sys.argv[1:]
+open('@CALLS@', 'a').write(' '.join(a) + '\n')
+n = int(a[a.index('-l') + 1]) if '-l' in a else 300
+lines = open('@LOG@').read().splitlines()
+if '-f' not in a:
+	print('\n'.join(lines[-n:]))
+	sys.exit(0)
+host, port = a[a.index('-r') + 1], int(a[a.index('-r') + 2])
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+def send(l):
+	# "Sun Nov 23 09:05:07 2025 daemon.err kernel: msg" -> "<27>Nov 23 09:05:07 [t.000] kernel: msg"
+	w = l.split(' ')
+	when = time.mktime(time.strptime(' '.join(l.split()[1:5]), '%b %d %H:%M:%S %Y'))
+	msg = l.split(' ', 6)[6] if len(l.split()) > 6 else ''
+	s.sendto(('<27>%s [%d.000] %s' % (time.strftime('%b %d %H:%M:%S', time.localtime(when)), when, msg)).encode(), (host, port))
+done = len(lines)
+for l in lines[-n:]:
+	send(l)
+while True:
+	time.sleep(0.2)
+	lines = open('@LOG@').read().splitlines()
+	for l in lines[done:]:
+		send(l)
+	done = len(lines)
+'''
+
+
+@unittest.skipUnless(have_uloop(), 'ucode without the uloop module')
+class TestLog(unittest.TestCase):
+	"""the system log read by one logread -f that keeps running"""
+
+	LINE = '%s daemon.err kernel: NETDEV WATCHDOG: eth1 (mtk_soc_eth): transmit queue 0 timed out\n'
+
+	def setUp(self):
+		self.s = Sim()
+		self.log = os.path.join(self.s.dir, 'syslog')
+		with open(self.log, 'w') as f:
+			f.write(self.LINE % time.strftime('%a %b %d %H:%M:%S %Y', time.localtime(time.time() - 3600)))
+		# a logread: -l N alone prints the last N lines; -f -l N -t -u -r host
+		# port sends the last N and then every new one as a UDP datagram, in
+		# logread's remote format
+		path = os.path.join(self.s.dir, 'bin/logread')
+		with open(path, 'w') as f:
+			f.write(LOGREAD_FAKE.replace('@LOG@', self.log).replace('@CALLS@', os.path.join(self.s.dir, 'bin/logread.calls')))
+		os.chmod(path, 0o755)
+
+	def tearDown(self):
+		if getattr(self.s, 'proc', None) and self.s.proc.poll() is None:
+			self.s.stop()
+		self.s.close()
+
+	def add(self, n=1):
+		with open(self.log, 'a') as f:
+			for _ in range(n):
+				f.write(self.LINE % time.strftime('%a %b %d %H:%M:%S %Y'))
+
+	def test_one_logread_new_lines_only(self):
+		s = self.s
+		s.cfg['logread'] = True
+		s.start(env={'ISP_TESTER_LOGREAD': os.path.join(s.dir, 'bin/logread')})
+		s.wait(3)
+		self.add()
+		s.wait(4)
+		log = s.stop()
+		ev = [e for e in s.events() if e['type'] == 'log']
+		# the old line (an hour ago) is history; the new one once
+		self.assertEqual([(e['d']['kind'], e['d']['n']) for e in ev], [('nic_timeout', 1)], log)
+		with open(os.path.join(s.dir, 'bin/logread.calls')) as f:
+			calls = f.read().splitlines()
+		self.assertEqual(len([c for c in calls if '-f' in c]), 1, calls)
+		self.assertEqual([c for c in calls if '-f' not in c], [], calls)
+
+	def test_restarted_logread_no_duplicates(self):
+		"""logd restarted: logread -f is started again, its replay is not logged twice"""
+		s = self.s
+		s.cfg['logread'] = True
+		s.cfg['err_cooldown'] = 10
+		s.start(env={'ISP_TESTER_LOGREAD': os.path.join(s.dir, 'bin/logread')})
+		s.wait(2.5)
+		self.add()
+		s.wait(2.5)
+		subprocess.run(['pkill', '-f', os.path.join(s.dir, 'bin/logread')])
+		s.wait(9)
+		self.add()
+		s.wait(4)
+		log = s.stop()
+		with open(os.path.join(s.dir, 'bin/logread.calls')) as f:
+			calls = f.read().splitlines()
+		self.assertEqual(len(calls), 2, calls)
+		ev = [e for e in s.events() if e['type'] == 'log']
+		# two new lines: one event each (the cooldown is 10 s), the replayed one not again
+		self.assertEqual(sum(e['d']['n'] for e in ev), 2, (ev, log))
+
+
 if __name__ == '__main__':
 	unittest.main(verbosity=2)

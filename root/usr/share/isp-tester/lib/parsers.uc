@@ -125,6 +125,35 @@ function parse_log_line(line) {
 	return { ts, prio: m[8], prog, pid: pm ? int(pm[1]) : null, msg: replace(m[10], /^\[ *[0-9.]+\] /, '') };
 }
 
+/*
+ * One message of `logread -f -t -u -r <host> <port>` (a UDP datagram):
+ *   <30>Nov 23 09:05:07 [1763884107.123] pppd[123]: No response to 4 echo-requests
+ *   <4>Nov 23 09:05:07 [1763884107.123] kernel: [12345.678901] NETDEV WATCHDOG: ...
+ * (priority, the date without the year, the exact time with -t, the
+ * message with its tag), turned into the line logread prints:
+ *   Sun Nov 23 09:05:07 2025 daemon.info pppd[123]: No response ...
+ * so it is parsed (parse_log_line) and compared as before. null = not one.
+ * Names as logread's getcodetext() gives them: the first of syslog.h's
+ * tables for the code ("warn" for 4, "err" for 3, "auth" for 4 << 3).
+ */
+const LOG_FAC = [ 'kern', 'user', 'mail', 'daemon', 'auth', 'syslog', 'lpr', 'news', 'uucp', 'cron', 'authpriv', 'ftp',
+	'', '', '', '', 'local0', 'local1', 'local2', 'local3', 'local4', 'local5', 'local6', 'local7' ];
+const LOG_PRI = [ 'emerg', 'alert', 'crit', 'err', 'warn', 'notice', 'info', 'debug' ];
+const WDAY = [ 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat' ];
+const MONTH = [ '', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec' ];
+
+function log_udp_line(d) {
+	let m = match(rtrim(d ?? '', '\n\0'), /^<([0-9]+)>[A-Z][a-z][a-z] [ 0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9] \[([0-9]+)\.[0-9]+\] (.*)$/);
+	if (!m) return null;
+	let p = +m[1], t = localtime(+m[2]);
+	let fac = LOG_FAC[p >> 3] || 'user', pri = LOG_PRI[p & 7];
+	let msg = m[3];
+	/* a kernel message: logread prints "kernel:" in the same place */
+	/* ucode's wday: 1 = Monday ... 7 = Sunday */
+	return sprintf('%s %s %2d %02d:%02d:%02d %d %s.%s %s', WDAY[t.wday % 7], MONTH[t.mon], t.mday, t.hour, t.min, t.sec, t.year,
+		fac, pri, msg);
+}
+
 function uniq_list(a) {
 	let out = [];
 	for (let x in a) if (x != null && index(out, x) < 0) push(out, x);
@@ -156,4 +185,4 @@ function cable_parse(txt) {
 	return out;
 }
 
-export { cable_parse, urlenc, trace_parse_mtr, trace_parse_tr, trace_judge, median, sfp_dbm, sfp_num, sfp_parse, sfp_median, cd_parse_val, MONTHS, parse_log_line, uniq_list };
+export { log_udp_line, cable_parse, urlenc, trace_parse_mtr, trace_parse_tr, trace_judge, median, sfp_dbm, sfp_num, sfp_parse, sfp_median, cd_parse_val, MONTHS, parse_log_line, uniq_list };

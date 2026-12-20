@@ -45,6 +45,7 @@ import { pq_init, pq_read, pq_delta, pq_sum, pq_forget, pq_link } from './lib/po
 import { pu, peak_set, peak_tick, peak_take, peak_wanted, port_use } from './lib/portu.uc';
 import { TC, qdisc_devs, qdisc_tick } from './lib/qdisc.uc';
 import { lm, lm_watch, lm_start, lm_take } from './lib/linkmon.uc';
+import { ls, ls_start, ls_tick, ls_take, ls_stop } from './lib/logstream.uc';
 import { load_config } from './lib/config.uc';
 import { tstamp_off } from './lib/messages.uc';
 import { link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
@@ -1155,20 +1156,44 @@ function log_new_lines(lines) {
 	return lines;
 }
 
-function read_log() {
-	if (!cfg.logread || !LOGREAD) return;
+/* the log lines since the last tick: from the running `logread -f`
+ * (logstream.uc), else one `logread -l 300` read as before */
+function log_lines() {
+	if (ls.on || ls.starts > 0) {
+		ls_tick();
+		let t = ls_take();
+		/* what a (re)started logread repeats: only after what was seen */
+		let fresh = [];
+		if (length(t.replay)) {
+			/* the first start: all of it is history */
+			if (length(logst.tail ?? [])) fresh = log_new_lines(t.replay);
+			logst.tail = slice(t.replay, -LOG_TAIL);
+		}
+		for (let l in t.lines) push(fresh, l);
+		if (length(t.lines)) logst.tail = slice(t.lines, -LOG_TAIL);
+		if (logst.tail == null) { logst.tail = []; logst.min_ts = now(); }
+		else if (length(fresh)) logst.min_ts = null;
+		return fresh;
+	}
 	let f = fs.popen(`${LOGREAD} -l 300 2>/dev/null`, 'r');
-	if (!f) return;
+	if (!f) return [];
 	let data = f.read('all') ?? '';
 	f.close();
 
 	let lines = filter(split(data, '\n'), (l) => l != '');
 	let first = (logst.tail == null);
-	let fresh = first ? [] : log_new_lines(lines), min_ts = logst.min_ts;
+	let fresh = first ? [] : log_new_lines(lines);
 	/* on start only remember where the log ends; old lines are history.
 	 * Nothing readable then (logd not up yet): later only lines from now on */
 	if (length(lines)) { logst.tail = slice(lines, -LOG_TAIL); logst.min_ts = null; }
 	else if (first) { logst.tail = []; logst.min_ts = now(); }
+	return fresh;
+}
+
+function read_log() {
+	if (!cfg.logread || !LOGREAD) return;
+	let min_ts = logst.min_ts;
+	let fresh = log_lines();
 
 	/* only the new lines are parsed (the regex and timelocal were the
 	 * costly part, done for all 300 lines every tick) */
@@ -1789,7 +1814,7 @@ function tick() {
 		csv_rows,
 		data: { dir: RUNDIR, link: (fs.lstat(RUNDIR)?.type == 'link') ? fs.readlink(RUNDIR) : null },
 		ntp: ntp_out(),
-		self: me,
+		self: { ...me, log_stream: ls.on ? { restarts: ls.starts - 1, port: ls.port } : null },
 		watchdog: { timeout: WATCHDOG, mode: wd.mode, last: wd.last || null, err: wd.err },
 		maint: maint.until != null ? { until: maint.until, since: maint.since, note: maint.note, active: maint_on() } : null,
 		notify: notify_status()
@@ -1885,6 +1910,8 @@ uloop.init();
 loop_up = true;
 /* link changes as the kernel announces them, when ucode-mod-rtnl is there */
 try { lm_start(); } catch (e) {}
+/* the system log as a stream: one logread -f instead of one logread a tick */
+if (cfg.logread) try { ls_start(); } catch (e) {}
 /* one of these failing at the router's start (an interface not up yet)
  * ended the whole run, and procd started it again: two runs and two
  * monitor_start in the first 20 s. Each one on its own, the run goes on */
@@ -1931,3 +1958,4 @@ uloop.run();
  * settings): what is still waiting is written, so the last half second of
  * events is not lost */
 try { flush_events(); } catch (e) {}
+try { ls_stop(); } catch (e) {}

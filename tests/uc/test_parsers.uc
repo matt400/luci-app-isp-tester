@@ -5,7 +5,7 @@
 import { eq, ok, done } from './t.uc';
 import { urlenc, trace_parse_mtr, trace_parse_tr, trace_judge, median, sfp_dbm, sfp_parse, sfp_median,
 	cd_parse_val, parse_log_line, uniq_list } from '../../root/usr/share/isp-tester/lib/parsers.uc';
-import { cable_parse } from '../../root/usr/share/isp-tester/lib/parsers.uc';
+import { log_udp_line, cable_parse } from '../../root/usr/share/isp-tester/lib/parsers.uc';
 import { parse_stats, counters } from '../../root/usr/share/isp-tester/lib/portdrv.uc';
 
 /* ---- urlenc */
@@ -113,6 +113,16 @@ eq('qca8k', hw('qca8k', '     RxGoodByte: 55\n     TxByte: 66\n'), { rx: 55, tx:
 eq('mv88e6xxx', hw('mv88e6xxx', '     in_good_octets: 7\n     out_octets: 8\n'), { rx: 7, tx: 8 });
 eq('only the software counters: none', hw('mt7530', '     tx_bytes: 1\n     rx_bytes: 2\n'), { rx: null, tx: null });
 eq('nothing', parse_stats(null), null);
+
+/* ---- logread -f -t -u -r: a datagram turned into logread's printed line */
+let ul = log_udp_line('<30>Nov 23 09:05:07 [1763885107.123] pppd[123]: No response to 4 echo-requests');
+let pl = parse_log_line(ul);
+eq('UDP log line: program, pid, message', [ pl.prog, pl.pid, pl.msg, pl.prio ], [ 'pppd', 123, 'No response to 4 echo-requests', 'info' ]);
+eq('UDP log line: the exact time', pl.ts, 1763885107);
+let kl = parse_log_line(log_udp_line('<3>Nov 23 09:05:07 [1763885107.000] kernel: [12345.678901] NETDEV WATCHDOG: eth1 timed out\n'));
+eq('UDP kernel line', [ kl.prog, kl.msg ], [ 'kernel', 'NETDEV WATCHDOG: eth1 timed out' ]);
+eq('not a log datagram', log_udp_line('hello'), null);
+ok('a Sunday is a weekday name too', match(log_udp_line('<30>Dec 20 14:05:07 [1797771907.000] x: y'), /^Sun Dec 20 /));
 
 /* ---- ethtool --cable-test */
 let ct = cable_parse('Cable test started for device lan1.\nCable test completed for device lan1.\nPair A code OK\nPair B code OK\nPair C code Open Circuit\nPair C, fault length: 2.40m\nPair D code Short within Pair\nPair D, fault length: 15.20m\n');
