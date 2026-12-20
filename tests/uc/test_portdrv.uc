@@ -66,6 +66,9 @@ let ce = counters('mtk_eth', e1, null);
 eq('eth1: old FCS errors are there (counted since boot)', ce.crc_rx, 7);
 eq('eth1: pause only received', [ ce.pause_rx, ce.pause_tx ], [ 0, null ]);
 eq('eth1: overflow', ce.dropb_rx, 0);
+let e1c = { ...e1, rx_checksum_errors: 7 };
+let cc = counters('mtk_eth', e1c, null);
+eq('eth1: bad IP/UDP checksums (sysfs rx_errors) are no line error', [ cc.err_rx, cc.csum_rx ], [ 0, 7 ]);
 
 /* ---- other switches */
 let q = counters('qca8k', parse_stats(fx('qca8k.txt')), null);
@@ -132,6 +135,7 @@ eq('delta over a failed read: no data', pq_delta(r4, r3).crc_rx, null);
 
 let e = pq_read('eth1');
 eq('eth1: mtk_eth_soc, sysfs right', [ e.src, e.id, e.sysfs ], [ 'ethtool', 'mtk_eth', true ]);
+eq('eth1: errors from the driver, not sysfs rx_errors', e.lerr, true);
 eq('eth1: bytes from sysfs (the driver has no own)', e.c.rx_bytes, 412339980112);
 
 /* a virtual device (pppoe-wan): sysfs, no probe */
