@@ -44,14 +44,14 @@ import { read_dev, pid_usage, read_cpus, meminfo } from './lib/sysinfo.uc';
 import { pq_init, pq_read, pq_delta, pq_sum, pq_forget, pq_link } from './lib/portq.uc';
 import { pu, peak_set, peak_tick, peak_take, peak_wanted, port_use } from './lib/portu.uc';
 import { TC, qdisc_devs, qdisc_tick } from './lib/qdisc.uc';
-import { lm, lm_watch, lm_start, lm_take } from './lib/linkmon.uc';
+import { lm, lm_watch, lm_start, lm_take, lm_shift } from './lib/linkmon.uc';
 import { ls, ls_start, ls_tick, ls_take, ls_stop } from './lib/logstream.uc';
 import { load_config } from './lib/config.uc';
 import { tstamp_off } from './lib/messages.uc';
 import { iptv, zap_stats, link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
 import { wl_tick, wan_init, wan_shift, targets, source, wansess, wanst, trace, bloat, sfp, target_why, target_level, bloat_load_peak, bloat_tick, bloat_out, sample_sfp, sfp_out, gateway_ip, sample_pings, ping_coarse, v6_out, dns_log_line, dns_judge_servers, sample_dns, refresh_wan6, refresh_wan_device } from './lib/wan.uc';
 import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
-import { peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift } from './lib/peer.uc';
+import { peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift, peer_zap } from './lib/peer.uc';
 import { querier_init, querier_tick, querier_out, querier_shift, querier_none, querier_query, querier_router } from './lib/querier.uc';
 import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, restated, prev_step, start_event, boot_shift, STARTUP_MAX } from './lib/boot.uc';
 import { tvport_init, tvport_tick, tvport_out } from './lib/tvport.uc';
@@ -792,7 +792,7 @@ function sample_device(m, dt) {
 		 * error (mtk_eth_soc: the offload's bad IP / UDP checksums) */
 		if (!chip && q?.lerr) {
 			d.crc = z('crc_rx') ?? d.crc;
-			d.err = zs([ 'crc_rx', 'err_rx', 'err_tx' ]) ?? d.err;
+			d.err = zs([ 'crc_rx', 'err_rx', 'err_tx' ]) ?? d.crc;
 		}
 		if (chip) {
 			d.crc = z('crc_rx');
@@ -908,6 +908,9 @@ function sample_device(m, dt) {
 	}
 	else if (ds.link == null && !cur.up && m.expect_up && !ds.unused) {
 		emit('err', m.area, m.dev, 'link_down', { dev: m.dev });
+		/* its loss is in the log: when it is back it came back (a recovery),
+		 * not "link up" for the first time */
+		ds.down_ev = !booting();
 	}
 
 	if (ds.link != cur.up && ds.link == null) ds.since = now();
@@ -1904,7 +1907,14 @@ function tick() {
 function shift_run(by) {
 	csv_shift(started, by);
 	started += by;
-	for (let d, ds in devstate) if (type(ds.since) == 'int') ds.since += by;
+	for (let d, ds in devstate) {
+		if (type(ds.since) == 'int') ds.since += by;
+		/* since when errors, drops and pause frames are being added up */
+		for (let k in [ 'err_acc', 'drop_acc', 'pause_acc' ]) if (ds[k]?.from != null) ds[k].from += by;
+	}
+	if (qdst.acc) qdst.acc.from += by;
+	/* the link changes the kernel announced since the last reading */
+	lm_shift(by);
 	for (let k in [ 'cpu_since', 'mem_since', 'ct_since' ]) if (sys[k]) sys[k] += by;
 	if (logst.min_ts != null) logst.min_ts += by;
 	/* a maintenance started before the step would end at once (step forward)
@@ -1943,7 +1953,8 @@ let load_hist = (name, max) => {
 };
 /* the chip counters of the ports: one ethtool call per port per this many s */
 pq_init({ iv: cfg.portq.interval || cfg.interval });
-iptv_init({ cfg, emit, recent_level, events: () => events, save_events, querier_none, querier_query, querier_router });
+iptv_init({ cfg, emit, recent_level, events: () => events, save_events, querier_none, querier_query, querier_router,
+	chan_noted: peer_zap });
 querier_init({ cfg, emit });
 tvport_init({ cfg });
 wan_init({ cfg, emit, ubus: () => (ubus_conn ??= require('ubus').connect()), ubus_drop: () => { ubus_conn = null; }, ubus_objects });

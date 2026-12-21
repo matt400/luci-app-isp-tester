@@ -25,6 +25,9 @@ fs.writefile(f, `ts ${time()}\nbr-lan 4113220019 3001234 88123 1102\nwan 4113220
 let j = vs_read(20);
 eq('in the shape of bridge -j -s vlan show', j[1], { ifname: 'wan', vlans: [ { vid: 20, rx_bytes: 4113220019, rx_packets: 3001234, tx_bytes: 0, tx_packets: 0 } ] });
 eq('every device that carries the VLAN', map(j, (x) => x.ifname), [ 'br-lan', 'wan', 'lan2' ]);
+let same1 = vsr.same;
+vs_read(20);
+eq('the same writing read again is told', [ same1, vsr.same ], [ false, true ]);
 fs.writefile(f, `ts ${time() - 10}\nwan 1 1 1 1\n`);
 eq('older than 3 s: not used (bridge runs instead)', vs_read(20), null);
 tsq.proc = null;

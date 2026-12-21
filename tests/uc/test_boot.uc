@@ -7,7 +7,7 @@
 import { eq, ok, done } from './t.uc';
 import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, restated, prev_step, start_event, STARTUP_MAX } from '../../root/usr/share/isp-tester/lib/boot.uc';
 import { clock_init, clk_fix_events, clk_fields } from '../../root/usr/share/isp-tester/lib/clock.uc';
-import { peer_init, peer_ingest } from '../../root/usr/share/isp-tester/lib/peer.uc';
+import { peer_init, peer_ingest, peer_zap } from '../../root/usr/share/isp-tester/lib/peer.uc';
 import { mono } from '../../root/usr/share/isp-tester/lib/common.uc';
 
 let UP = 40, NTP = { state: 'unknown' }, TG = {}, WS = { up: null }, evs = [];
@@ -139,6 +139,23 @@ send([ { q: 2, e: { ts: NW, lvl: 'warn', area: 'iptv', src: 'stream', type: 'str
 	{ q: 3, e: { ts: NW + 600, lvl: 'warn', area: 'iptv', src: 'stream', type: 'stream_dip', d: { kbps: 3600, avg: 10800 } } } ], 4);
 eq('B: a dip right after a channel change is information', [ PE[0].lvl, PE[0].d.main ], [ 'info', 'zap' ]);
 eq('B: a dip at another time stays a warning', [ PE[1].lvl, PE[1].d.main ], [ 'warn', null ]);
+
+/* ---- the dip came first, A's tick that notices the change after it */
+evs = []; PE = []; CHAN = NW - 4000;
+send([ { q: 4, e: { ts: NW, lvl: 'warn', area: 'iptv', src: 'stream', type: 'stream_dip', d: { kbps: 3600, avg: 10800 } } } ], 4);
+eq('B: the change is not known yet', PE[0].lvl, 'warn');
+CFG.peer = { role: 'receive' };
+peer_zap(NW + 6);
+eq('B: known a few seconds later', [ PE[0].lvl, PE[0].d.main ], [ 'info', 'zap' ]);
+
+/* ---- times inside an entry move with the clock too */
+evs = [ { ts: 100, type: 'link_flap', d: { at: [ 100, 103 ] }, _fix: clk_fields('link_flap', {}) },
+	{ ts: 110, type: 'errors', d: { from: 105 }, _fix: clk_fields('errors', {}) },
+	{ ts: 120, type: 'speed_change', d: { from: 1000, to: 100 }, _fix: clk_fields('speed_change', {}) } ];
+clk_fix_events(5000);
+eq('clock step: when the link blinked', evs[0].d.at, [ 5100, 5103 ]);
+eq('clock step: errors counted since', [ evs[1].ts, evs[1].d.from ], [ 5110, 5105 ]);
+eq('clock step: a link speed is no time', [ evs[2].ts, evs[2].d.from ], [ 5120, 1000 ]);
 
 /* ---- received while this router's clock is not set yet: moved with it */
 evs = []; PE = [];

@@ -142,7 +142,8 @@ function bloat_load_peak() {
 function bloat_target() {
 	let best = null;
 	for (let k, t in targets) {
-		if (!t.active || !t.res) continue;
+		/* (not the router's own address: 0.1 ms whatever the line does) */
+		if (!t.active || !t.res || t.own) continue;
 		if (t.label == 'gateway') return t;
 		if (best == null || (best.fam == 6 && t.fam == 4)) best = t;
 	}
@@ -1097,6 +1098,8 @@ function wan_shift(by) {
 	/* the traffic ring and the DNS minute are kept by wall time too: a
 	 * step forward would empty them, a step back keep them "in the future" */
 	for (let x in bloat.ring) x[0] += by;
+	for (let x in wl.ring) x[0] += by;
+	if (bloat.first) bloat.first.ts += by;
 	for (let x in dns.win) x.ts += by;
 	/* the per-server statistics carry the time of their log line: after a
 	 * step forward the servers were dropped as "no statistics any more", and

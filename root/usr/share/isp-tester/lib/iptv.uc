@@ -578,10 +578,12 @@ function mdb_read(br, vid) {
 /* the helper's per-VLAN counters (tsmon -B) in the shape of `bridge -j -s
  * vlan show vid N`; null = not there or older than 3 s */
 const TSQ_VLAN = `${VARDIR}/tsmon.vlan`;
-let vsr = { n: 0, path: TSQ_VLAN };
+let vsr = { n: 0, path: TSQ_VLAN, last: null, same: false };
 function vs_read(vid) {
 	if (!tsq.proc || tsq.no_b || !C.cfg.iptv.vlan) return null;
 	let data = fs.readfile(vsr.path);
+	vsr.same = data != null && data == vsr.last;
+	vsr.last = data;
 	if (data == null) return null;
 	let lines = split(data, '\n');
 	let t = match(lines[0] ?? '', /^ts ([0-9]+)$/);
@@ -601,7 +603,9 @@ function vlan_sample() {
 	if (!BRIDGE) { vl.error = 'no_bridge_tool'; vl.cnt = null; return; }
 
 	/* from the helper when it writes them (no process), else `bridge` */
-	let j = vs_read(vid) ?? bridge_json(`-s vlan show vid ${vid}`);
+	let j = vs_read(vid);
+	vl.same = j != null && vsr.same;
+	j ??= bridge_json(`-s vlan show vid ${vid}`);
 	if (j == null) { vl.error = 'bridge_failed'; vl.cnt = null; return; }
 
 	let ports = [], st = {};
@@ -3028,6 +3032,11 @@ function iptv_fast_sample() {
 	igmp_poll();
 	tsm_peek();
 	port_watch(now());
+	/* The helper writes the counters once a second, on its own timer: when the
+	 * two timers meet, this one may read the same writing twice. That is no
+	 * second without data (0 kbit/s, a second of stall in the CSV and on the
+	 * chart while the channel played) - the next reading covers both */
+	if (C.cfg.iptv.vlan && vl.same && iptv.prev && vl.cnt) return;
 	let c = iptv_counters(), m = mono(), w = now();
 	if (!c) {
 		iptv.prev = null;
@@ -3168,6 +3177,8 @@ function sample_iptv(devres) {
 			iptv.avg = kbps;
 			iptv.dip = false;
 			iptv.chan_t = now();
+			/* the second router's dip of this change may be here already */
+			if (C.chan_noted) C.chan_noted(iptv.chan_t);
 			iptv.chan_m = mono();
 		}
 		iptv.avg_ch = chans;
@@ -3658,6 +3669,13 @@ function iptv_shift(by) {
 	for (let g, l in tsq.reps) tsq.reps[g] = map(l, (x) => x + by);
 	for (let g, p in tsq.pend) mv(p, [ 'since' ]);
 	if (tsq.flow) mv(tsq.flow, [ 'ts' ]);
+	/* the quality events shown as the reason and their 10 min pause; the IGMP
+	 * journal, by which a freeze is judged */
+	for (let k in [ 'q_recent', 'qm_last' ]) for (let x, ts in (tsq[k] ?? {})) tsq[k][x] = ts + by;
+	mv(tsq, [ 'jrn_t', 'jrn_out' ]);
+	for (let e in tsq.jrn) e.ts += by;
+	for (let j in tsq.join_q) mv(j, [ 'ts', 'due' ]);
+	for (let z in (tsq.zaps ?? [])) z.ts += by;
 }
 
 export { dec_quiet_proof, from_isp, quality_more, tsq_recent_reason, JIT_SETTLE, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };

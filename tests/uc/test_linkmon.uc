@@ -3,10 +3,17 @@
 /* link changes announced by the kernel between two readings (lib/linkmon.uc) */
 
 import { eq, ok, done } from './t.uc';
-import { lm, lm_note, lm_watch, lm_start, lm_take } from '../../root/usr/share/isp-tester/lib/linkmon.uc';
+import { lm, lm_note, lm_watch, lm_start, lm_take, lm_shift } from '../../root/usr/share/isp-tester/lib/linkmon.uc';
 
 lm_watch([ 'lan1', 'wan' ]);
 eq('nothing announced', lm_take('lan1'), null);
+
+/* down just before the first NTP sync, read after it */
+lm_note('lan1', false, 1000, 10.0);
+lm_shift(7200);
+eq('the clock was set meanwhile: the time moves with it', lm_take('lan1').first_down, 8200);
+lm_note('lan1', true, 8210, 20.0);
+lm_take('lan1');
 
 /* a 300 ms blink between two readings */
 lm_note('lan1', false, 1000, 50.0);

@@ -269,6 +269,37 @@ class TestPorts(unittest.TestCase):
 		s.stop()
 		self.assertEqual(self.types(), ['link_down'])
 
+	def test_port_down_at_start_comes_back(self):
+		"""its loss was logged at the start: coming up is "back", a recovery"""
+		s = self.s
+		s.port('eth1', up=False, rx_bytes=1000)
+		s.start()
+		s.wait(3)
+		s.link('eth1', True)
+		s.wait(3)
+		s.stop()
+		up = [e for e in s.events() if e['type'] == 'link_up']
+		self.assertEqual([(e['lvl'], e['d'].get('first')) for e in up], [('warn', None)], s.events())
+
+	def test_ethtool_gives_nothing_once_is_no_error(self):
+		"""mtk_eth_soc: sysfs rx_errors counts bad checksums, no line errors -
+		also in an interval in which ethtool did not answer"""
+		s = self.s
+		s.port('eth1', speed=1000, rx_crc_errors=7)   # as in the fixture
+		s.answer('-i eth1', fixture='ethtool-i-mtk.txt')
+		s.answer('-S eth1', fixture='mtk-eth1.txt')
+		s.start()
+		s.wait(3)
+		a = os.path.join(s.dir, 'bin/answers/-S_eth1')
+		os.rename(a, a + '.off')
+		s.write('eth1/statistics/rx_errors', 40)
+		s.wait(3)
+		os.rename(a + '.off', a)
+		s.write('eth1/statistics/rx_errors', 80)
+		s.wait(3)
+		s.stop()
+		self.assertEqual([e for e in s.events() if e['type'] == 'errors'], [])
+
 	def test_duplex_mismatch(self):
 		s = self.s
 		s.port('lan3', dsa=True)
@@ -519,6 +550,43 @@ class TestVlan(unittest.TestCase):
 	def test_channel_is_a_stream(self):
 		t, st = self.run_vlan(True)
 		self.assertEqual((t, st), (['stream_start'], 'playing'))
+
+
+	def test_counters_read_twice_are_no_stall(self):
+		"""the helper's counters (tsmon -B) read twice between two writings: the
+		channel plays on, no second with 0 kbit/s. Here every writing is read
+		twice (one every 2 s, sampled every second)"""
+		s = Sim()
+		try:
+			s.port('eth1')
+			s.port('lan2', dsa=True)
+			os.makedirs(os.path.join(s.sys, 'br0/bridge'))
+			s.write('br0/bridge/vlan_stats_enabled', 1)
+			for p in ('eth1', 'lan2'):
+				os.symlink('../br0', os.path.join(s.sys, p, 'master'))
+			br = s.tool('bridge', '''case "$*" in *"vlan show vid"*) echo '[{"ifname":"eth1","vlans":[{"vlan":20,"rx_bytes":1,"rx_packets":1}]},{"ifname":"lan2","vlans":[{"vlan":20,"rx_bytes":1,"rx_packets":1}]}]';; *) echo "[]";; esac\n''')
+			ts = s.tool('tsmon', f'U={s.sys}/eth1/statistics/rx_bytes\n' + '''while [ $# -gt 0 ]; do [ "$1" = -B ] && F=$2; shift; done
+exec >/dev/null 2>&1 </dev/null
+b=1000000; n=0
+while [ $((n += 1)) -lt 15 ]; do
+	b=$((b + 2800000))
+	printf 'ts %s\\neth1 %s %s 0 0\\nlan2 0 0 1 1\\n' "$(date +%s)" $b $((b / 1000)) > "$F.n" && echo $b > "$U" && mv "$F.n" "$F"
+	sleep 2
+done
+''')
+			s.cfg['interval'] = 4
+			s.cfg['iptv'] = {'enabled': True, 'vlan': 20, 'upstream': 'eth1', 'sample_interval': 1, 'min_kbps': 500,
+				'quality': False, 'names': False, 'decoders': False, 'dhcp': False, 'igmp': False}
+			s.start(env={'ISP_TESTER_BRIDGE': br, 'ISP_TESTER_TSMON': ts})
+			s.wait(16)
+			st = s.state()['iptv']
+			log = s.stop()
+			self.assertEqual(st['state'], 'playing', log)
+			self.assertGreater(st['min'], 5000, st)
+			self.assertEqual(st['stall_s'], 0, st)
+		finally:
+			s.stop() if s.proc.poll() is None else None
+			s.close()
 
 
 class TestLog(unittest.TestCase):
