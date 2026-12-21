@@ -3,9 +3,9 @@
 /* validators and helpers (lib/common.uc) and the messages (lib/messages.uc) */
 
 import { eq, ok, done } from './t.uc';
-import { num, bool, aslist, valid_host, valid_dev, valid_group, valid_ip, mc_ignored, round, worst, is_collector }
+import { num, bool, aslist, valid_host, valid_dev, valid_group, valid_ip, mc_ignored, round, worst, is_collector, write_atomic }
 	from '../../root/usr/share/isp-tester/lib/common.uc';
-import { MSG, GAP_WHY_EN, GAP_WHY_PL, MARK_EN, MARK_PL, dur_txt, event_text, tstamp_off }
+import { MSG, GAP_WHY_EN, GAP_WHY_PL, MARK_EN, MARK_PL, dur_txt, event_text, event_msg, tstamp_off }
 	from '../../root/usr/share/isp-tester/lib/messages.uc';
 
 /* ---- the time of a samples.csv row carries its UTC offset */
@@ -104,5 +104,27 @@ eq('a shell naming it', is_collector('/bin/sh\0-c\0ucode /usr/share/isp-tester/c
 eq('ucode running something else', is_collector('/usr/bin/ucode\0/usr/share/isp-tester/querier-gen.uc\0'), false);
 eq('no command line (kernel thread)', is_collector(''), false);
 eq('process gone', is_collector(null), false);
+
+/* ---- write_atomic: a write that fails leaves no part of it behind */
+{
+	let fs = require('fs'), d = fs.realpath('/tmp') + `/ispt-wa-${time()}`;
+	fs.mkdir(d);
+	/* /dev/full: every write says "no space left" */
+	fs.symlink('/dev/full', `${d}/x.json.tmp`);
+	fs.writefile(`${d}/x.json`, 'old');
+	eq('no room: said so, the old file stays', [ !!write_atomic(`${d}/x.json`, 'new'), fs.readfile(`${d}/x.json`) ], [ false, 'old' ]);
+	eq('no room: nothing left behind', fs.lstat(`${d}/x.json.tmp`), null);
+	ok('room again: written', write_atomic(`${d}/x.json`, 'new') && fs.readfile(`${d}/x.json`) == 'new');
+	fs.unlink(`${d}/x.json`);
+	fs.rmdir(d);
+}
+
+/* ---- a freeze explained by the router's own port: no cable in the message */
+{
+	let m = (d) => event_msg({ type: 'stream_stall', area: 'iptv', src: 'stream', d }, 'en');
+	ok('CRC errors: the cable', index(m({ who: 'link', link_why: 'crc' }), 'cable') >= 0);
+	ok('receive buffer full: the router, not the cable', index(m({ who: 'link', link_why: 'overflow' }), 'cable') < 0 && index(m({ who: 'link', link_why: 'overflow' }), 'the router') >= 0);
+	ok('the main router\'s verdict the same', index(m({ mw: 'link', mlink_why: 'pause' }), 'cable') < 0);
+}
 
 done('test_common');

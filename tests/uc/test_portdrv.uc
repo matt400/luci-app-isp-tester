@@ -5,7 +5,7 @@
 import * as fs from 'fs';
 import { eq, ok, done } from './t.uc';
 import { parse_stats, std_counters, driver_id, kver, sysfs_hw, counters, missing, raw_interesting } from '../../root/usr/share/isp-tester/lib/portdrv.uc';
-import { pq, pq_init, pq_read, pq_delta, pq_sum, pq_forget, link_parse } from '../../root/usr/share/isp-tester/lib/portq.uc';
+import { pq, pq_init, pq_read, pq_delta, pq_sum, pq_forget, link_news, link_parse } from '../../root/usr/share/isp-tester/lib/portq.uc';
 
 const FX = 'tests/fixtures/ethtool';
 function fx(n) { return fs.readfile(`${FX}/${n}`); }
@@ -181,5 +181,18 @@ let lk = `Settings for lan3:
 eq('autonegotiation off on both sides', link_parse(lk), { autoneg: false, lp_autoneg: false });
 eq('no ethtool output', link_parse(null), null);
 eq('only autoneg', link_parse('Settings for x:\n\tAuto-negotiation: on\n'), { autoneg: true, lp_autoneg: null });
+
+/* ---- the mode of a link is news once, also when its autonegotiation could
+ * be read only later (ethtool timed out at first) */
+{
+	let st = {};
+	eq('new link', link_news(st, 100, 'full', null), { mode: true, an: false });
+	eq('autonegotiation read later: the speed is no news', link_news(st, 100, 'full', true), { mode: false, an: false });
+	eq('one failed read in between', [ link_news(st, 100, 'full', null), link_news(st, 100, 'full', true) ],
+		[ { mode: false, an: false }, { mode: false, an: false } ]);
+	eq('another speed is', link_news(st, 1000, 'full', true), { mode: true, an: false });
+	eq('autonegotiation found off, once', [ link_news(st, 1000, 'full', false), link_news(st, 1000, 'full', false) ],
+		[ { mode: false, an: true }, { mode: false, an: false } ]);
+}
 
 done('test_portdrv.uc');

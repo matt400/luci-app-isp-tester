@@ -389,3 +389,12 @@ test('the freezes counted are given to the report', () => {
 	const r = diagnose.analyze(e, T0, T0 + H, {});
 	assert.deepEqual(r.counted, [ e[0] ]);
 });
+
+test('a freeze of the second router explained by this one is not "lost between the routers"', () => {
+	const run = (d) => codes(diagnose.analyze([
+		ev(600, 'iptv', 'stream_stall', { host: 'B', lvl: 'err', src: 'stream', d }),
+		ev(700, 'iptv', 'stream_resume', { host: 'B', src: 'stream', d: { dur: 100 } })
+	], T0, T0 + H, { iptv_on: true }));
+	assert.ok(run({}).includes('stall_remote_only'), 'not explained: counted');
+	assert.ok(!run({ main: 'reboot' }).includes('stall_remote_only'), 'this router was restarting');
+});

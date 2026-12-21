@@ -1411,14 +1411,17 @@ function lineChart(t, series, opts) {
 	if (n < 2)
 		return E('div', { 'class': 'ispt-muted' }, _('Collecting data…'));
 
+	var t0 = (opts.from != null) ? opts.from : t[0];
+	var t1 = (opts.to != null) ? opts.to : t[n - 1];
+
+	/* the scale of what is shown: the data holds up to 24 h, and one peak
+	 * hours outside the window made the curve in it a flat line */
 	var max = opts.min_max || 1;
-	series.forEach(function(s) { s.data.forEach(function(v) { if (v != null && v > max) max = v; }); });
+	series.forEach(function(s) { s.data.forEach(function(v, i) { if (v != null && v > max && t[i] >= t0 && t[i] <= t1) max = v; }); });
 	var lead = max / Math.pow(10, Math.floor(Math.log10(max)));
 	max = niceMax(max);
 	var divs = (Math.round(max / Math.pow(10, Math.floor(Math.log10(max)))) === 5 || lead > 5) ? 5 : 4;
 
-	var t0 = (opts.from != null) ? opts.from : t[0];
-	var t1 = (opts.to != null) ? opts.to : t[n - 1];
 	var span = Math.max(1, t1 - t0);
 	var step = medianStep(t);
 	var x = function(ts) { return L + (ts - t0) / span * (W - L - R); };
@@ -1428,7 +1431,10 @@ function lineChart(t, series, opts) {
 
 	/* highlighted bands (e.g. loss / stall) */
 	(opts.bands || []).forEach(function(b) {
-		svg += '<rect x="' + x(b.from) + '" y="' + T + '" width="' + Math.max(2, x(b.to) - x(b.from)) +
+		/* cut to the window: one that began before it covered the axis labels */
+		if (b.to < t0 || b.from > t1) return;
+		var x0 = Math.min(Math.max(L, x(b.from)), W - R - 2), x1 = Math.min(W - R, x(b.to));
+		svg += '<rect x="' + x0 + '" y="' + T + '" width="' + Math.max(2, x1 - x0) +
 			'" height="' + (H - T - B) + '" fill="' + b.color + '" opacity="0.25"><title>' + esc(b.title || '') + '</title></rect>';
 	});
 
@@ -1579,25 +1585,38 @@ function evKey(e) {
 	return e.ts + '|' + e.type + '|' + e.src + '|' + (e.host || '') + '|' + JSON.stringify(e.d || null);
 }
 
-/* recent: the newest events (rpcd, every 5 s), base: the whole timeline
- * file. They overlap only from the oldest recent event on, so only that part
- * is compared: every event of the file was turned into a JSON key on every
- * poll (thousands of them, every 5 s) */
-/* Newest first. Events of the same second keep the order they happened in
+/* recent: the newest events (rpcd, every 5 s), base: the whole timeline file
+ * (every 30 s). The recent list is the end of the timeline without holes, so
+ * between its first and its last second it is the timeline: the file's copies
+ * there are left out. They were compared by their content, and an entry the
+ * collector completed later (the channel's name, whose freeze it was, "that
+ * router was restarting") was shown and counted twice until the file was read
+ * again. At its first and last second the file may hold others too: matched
+ * there by what does not change (evId).
+ * Newest first. Events of the same second keep the order they happened in
  * (the file is oldest first, rpcd's recent list newest first): a stable sort
  * of that mix by time alone turned them around in the exported CSV
  * (read oldest first) - "stalled" after "resumed", "link up" before "down" */
+function evId(e) {
+	return e.ts + '|' + e.type + '|' + e.src + '|' + (e.host || '') + '|' + ((e.d && e.d.grp) || '');
+}
+
 function mergeEvents(recent, base) {
-	var lo = Infinity, seen = {}, out = [];
-	recent.forEach(function(e) { if (e.ts < lo) lo = e.ts; });
+	var lo = Infinity, hi = -Infinity, edge = {}, out = [], late = [];
+	recent.forEach(function(e) { if (e.ts < lo) lo = e.ts; if (e.ts > hi) hi = e.ts; });
+	recent.forEach(function(e) {
+		if (e.ts === lo || e.ts === hi) { var k = evId(e); edge[k] = (edge[k] || 0) + 1; }
+	});
 	base.forEach(function(e) {
-		if (e.ts >= lo) seen[evKey(e)] = true;
-		out.push(e);
+		if (e.ts > lo && e.ts < hi) return;
+		if (e.ts === lo || e.ts === hi) {
+			var k = evId(e);
+			if (edge[k] > 0) { edge[k]--; return; }
+		}
+		/* the file was read after the recent list: what is new in it is later */
+		(e.ts >= hi && lo !== hi ? late : out).push(e);
 	});
-	recent.slice().reverse().forEach(function(e) {
-		var k = evKey(e);
-		if (!seen[k]) { seen[k] = true; out.push(e); }
-	});
+	out = out.concat(recent.slice().reverse(), late);
 	var pos = new Map();
 	out.forEach(function(e, i) { pos.set(e, i); });
 	return out.sort(function(x, y) { return (y.ts - x.ts) || (pos.get(y) - pos.get(x)); });
@@ -2206,7 +2225,10 @@ return view.extend({
 				dsub.push(E('span', { 'title': _('dnsmasq logs every query, so it is not asked for its per-server statistics (it would also write its whole cache to the log).') },
 					_('no per-server statistics')));
 			if (dsub.length)
-				dnskv.push(kk(_('Servers')), E('span', { 'class': 'ispt-muted' }, dsub.map(function(x, i) { return i ? [ ' · ', x ] : x; })));
+				dnskv.push(kk(_('Servers')), E('span', { 'class': 'ispt-muted' }, dsub.reduce(function(a, x, i) {
+					/* (one flat list: LuCI's E() prints a nested one as text) */
+					return a.concat(i ? [ ' · ' ] : [], [ x ]);
+				}, [])));
 		}
 		if (w.bloat) {
 			var b = w.bloat;
@@ -2649,7 +2671,7 @@ return view.extend({
 		var cd = this.chartData(st, w);
 		var h = cd.h, t = h.t || [], s = h.s || {};
 		var out = [];
-		var lossMax = function(data) { return data.some(function(v) { return v >= 100; }); };
+		var lossMax = function(data) { return data.some(function(v, i) { return v >= 100 && t[i] >= w.from && t[i] <= w.to; }); };
 
 		if (s.lvl)
 			out.push(statusRibbon(t, s.lvl, w.from, w.to, gapsIn(this.events(), w.from, w.to), maintIn(this.events(), w.from, w.to, this.now())));
@@ -3250,7 +3272,9 @@ return view.extend({
 	 * message may be, and the download failed without a word */
 	exportEvents: function() {
 		var self = this;
-		return this.refreshSlow().then(function() {
+		/* the newest ones read again too: they win over the file (mergeEvents) */
+		return Promise.all([ this.refreshSlow(), callEvents(200, '') ]).then(function(d) {
+			self.last = [ self.last[0], d[1] ];
 			var lines = [ 'time,level,router,area,source,event,message' ], me = self.hostName();
 			self.events().slice().reverse().forEach(function(e) {
 				lines.push([ isoTime(e.ts), e.lvl, e.host || me, e.area, e.src, e.type, eventText(e) ].map(csvCell).join(','));

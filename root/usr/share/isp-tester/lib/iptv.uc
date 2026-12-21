@@ -301,7 +301,18 @@ function sample_proxy() {
  *   dhcp_late       renewed after the lease had run out (warn)
  *   dhcp_expired    lease ran out, no renewal seen, decoder still there (warn)
  */
-let dhl = { pid: null, seq: 0, mac: {} };
+let dhl = { pid: null, seq: 0, mac: {},
+	from: null, read_t: null };   /* since when this helper listens, its last report read */
+
+/* was the decoder's lease watched without a break since its last ACK? The
+ * helper sees the renewals only while it runs: one that came while it was
+ * restarting made the lease "run out" (dhcp_expired, dhcp_late - warnings that
+ * count against the operator). dnsmasq's log has no such gap */
+function dhcp_watched(s, t) {
+	if (s.via != 'vlan') return true;
+	return !(dhl.from != null && s.last_ack != null && dhl.from > s.last_ack) &&
+		!(dhl.read_t != null && t - dhl.read_t > 30);
+}
 /* decoders seen in the IPTV VLAN (see dec_poll) */
 let dec = { list: {}, err: null, t: 0, shared: {}, t0: null };
 /* the decoders' own IGMP messages, seen by tsmon -M on the port towards the
@@ -447,7 +458,7 @@ function dhcp_seen(x, via) {
 	 * seen by ciaddr, else by it being switched off meanwhile or on again
 	 * only shortly ago (without membership data "on" comes with its first
 	 * frame, before the ACK) */
-	else if (s.lease && s.last_ack != null && t - s.last_ack > s.lease + 5 && start !== true &&
+	else if (s.lease && s.last_ack != null && t - s.last_ack > s.lease + 5 && start !== true && dhcp_watched(s, t) &&
 	         !dec.list[mac]?.off && !(dec.list[mac]?.on_t != null && t - dec.list[mac].on_t <= 120)) {
 		s.renew++;
 		/* not known to have been on the whole time (no decoder data: routed
@@ -471,7 +482,8 @@ function dhcp_seen(x, via) {
 /* new entries of tsmon's DHCP ring (numbered per helper process) */
 function dhcp_ingest(r) {
 	if (!C.cfg.iptv.dhcp || type(r?.dhcp) != 'array') return;
-	if (r.pid != dhl.pid) { dhl.pid = r.pid; dhl.seq = 0; }
+	if (r.pid != dhl.pid) { dhl.pid = r.pid; dhl.seq = 0; dhl.from = tsq.started || now(); }
+	dhl.read_t = now();
 	for (let x in r.dhcp) {
 		if (type(x?.seq) != 'int' || x.seq <= dhl.seq) continue;
 		dhl.seq = x.seq;
@@ -497,7 +509,8 @@ function dhcp_tick() {
 		/* not for a decoder switched off: in standby (still in the MAC table
 		 * by its stray frames) it may well not renew - that is no fault of the
 		 * operator's DHCP (it was a dhcp_bad against the operator) */
-		if (s.lease && s.last_ack != null && !s.expired && t - s.last_ack > s.lease + 30 && d?.present !== false && !d?.off) {
+		if (s.lease && s.last_ack != null && !s.expired && t - s.last_ack > s.lease + 30 && dhcp_watched(s, t) &&
+		    d?.present !== false && !d?.off) {
 			s.expired = true;
 			/* without decoder data it cannot be told from a decoder switched
 			 * off for the night: noted only (unk), not counted against the operator */
@@ -1379,9 +1392,15 @@ function chn_name_events(fresh, t) {
 	for (let i = length(evs ?? []) - 1; i >= 0; i--) {
 		let e = evs[i];
 		if (e.ts < t - 120) break;
-		if (e.host || e.area != 'iptv' || e.d?.grp == null || !fresh[e.d.grp]) continue;
-		let lbl = chn_label(e.d.grp);
-		if (e.d.ch != lbl && (e.d.ch == null || e.d.ch == e.d.grp)) { e.d.ch = lbl; n++; }
+		if (e.host || e.area != 'iptv') continue;
+		/* the channel it is about, and the one switched to ("then switched to
+		 * 239.x" stayed without a name: it is new just then) */
+		for (let k in [ [ 'grp', 'ch' ], [ 'to_grp', 'to_ch' ] ]) {
+			let g = e.d?.[k[0]];
+			if (g == null || !fresh[g]) continue;
+			let lbl = chn_label(g);
+			if (e.d[k[1]] != lbl && (e.d[k[1]] == null || e.d[k[1]] == g)) { e.d[k[1]] = lbl; n++; }
+		}
 	}
 	if (n && C.save_events) C.save_events();
 }
@@ -2955,10 +2974,14 @@ function port_how(port, grp, m) {
 	return (x.timer <= (m - x.m) + 3 || x.timer <= 3) ? 'expired' : 'left';
 }
 
-/* a decoder on the port is gone (switched off, unplugged): no leave needed */
-function port_dec_gone(port) {
+/* a decoder on the port went away around then (switched off, unplugged): no
+ * leave needed. Its last frame may be a membership time and an ageing time
+ * before the entry ran out. One gone for longer says nothing: it is listed for
+ * a day, and the port's other decoder losing its channel was never reported */
+const PORT_DEC_GONE = 600;
+function port_dec_gone(port, t0) {
 	for (let mac, d in dec.list)
-		if (d?.port == port && d.present === false) return true;
+		if (d?.port == port && d.present === false && (d.gone_at == null || d.gone_at >= t0 - PORT_DEC_GONE)) return true;
 	return false;
 }
 
@@ -3004,7 +3027,7 @@ function port_watch(t) {
 		let zapped = false;
 		for (let g in keys(cur[c.port] ?? {}))
 			if (!is_data(g) && (is_av(g) || chn_name(g) != null) && (first[`${c.port}|${g}`] ?? 0) >= c.t0 - 10) zapped = true;
-		if (zapped || c.how == 'left' || port_left_it(c) || port_dec_gone(c.port) || t - c.t0 > PORT_GIVEUP) { delete pw.cand[k]; continue; }
+		if (zapped || c.how == 'left' || port_left_it(c) || port_dec_gone(c.port, c.t0) || t - c.t0 > PORT_GIVEUP) { delete pw.cand[k]; continue; }
 
 		let f = tsq.flow;
 		if (!f || t - f.ts > 3) { tsq.peek_until = mono() + PEEK_S; continue; }
@@ -3306,8 +3329,11 @@ function tsm_args(tg) {
 	return join(' ', a);
 }
 
-function tsm_stop() {
-	let p = tsq.proc;
+/* the helper is not running (stopped here, or it ended by itself): nothing it
+ * reported goes on. igq.on stayed set when it ended by itself: after 4 min of
+ * failed restarts "no query for longer than the memberships last" was taken for
+ * the operator's silence, and a decoder switched off then was a freeze */
+function tsm_gone() {
 	tsq.proc = null;
 	tsq.args = null;
 	tsq.seen = {};
@@ -3316,6 +3342,11 @@ function tsm_stop() {
 	igq.on = false;
 	igq.pid = null;
 	mem.hosts = null;
+}
+
+function tsm_stop() {
+	let p = tsq.proc;
+	tsm_gone();
 	if (p) kill_pids('TERM', [ p.pid() ]);
 	fs.unlink(TSQ_STATE);
 }
@@ -3329,11 +3360,7 @@ function tsm_start(tg) {
 	let p;
 	p = uloop.process('/bin/sh', [ '-c', cmd ], null, (code) => {
 		if (tsq.proc != p) return;
-		tsq.proc = null;
-		tsq.args = null;
-		tsq.seen = {};
-		tsq.drops = null;
-		mem.hosts = null;
+		tsm_gone();
 		/* an older helper without -u / -M ends at once with its usage text
 		 * (exit 2): started again without the newest of them, the rest keeps
 		 * working */
@@ -3682,6 +3709,7 @@ function iptv_shift(by) {
 	/* the operator's queries: a step forward would look like a long silence
 	 * (a false igmp_noquery), the decoders' leases like expired ones */
 	mv(igq, [ 'last_ts', 'since', 'silent_ref' ]);
+	mv(dhl, [ 'from', 'read_t' ]);
 	for (let mac, s in dhl.mac) mv(s, [ 'offer_t', 'last_ack', 'boot_t' ]);
 	for (let e in tsq.win) e.ts += by;
 	mv(tsq, [ 'read_t' ]);
@@ -3698,4 +3726,4 @@ function iptv_shift(by) {
 	for (let z in (tsq.zaps ?? [])) z.ts += by;
 }
 
-export { dec_quiet_proof, from_isp, quality_more, tsq_recent_reason, JIT_SETTLE, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { dec_quiet_proof, from_isp, quality_more, tsq_recent_reason, JIT_SETTLE, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_gone, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };

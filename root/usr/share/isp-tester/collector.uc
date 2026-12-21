@@ -41,7 +41,7 @@ import * as uloop from 'uloop';
 import { RUNDIR, NO_UBUS, VARDIR, PROC, LOGREAD, MTR, TRACEROUTE, LEVEL, now, mono, num, write_atomic, round, absf, worst, kill_pids, is_collector } from './lib/common.uc';
 import { parse_log_line, cable_parse } from './lib/parsers.uc';
 import { read_dev, pid_usage, read_cpus, meminfo } from './lib/sysinfo.uc';
-import { pq_init, pq_read, pq_delta, pq_sum, pq_forget, pq_link } from './lib/portq.uc';
+import { pq_init, pq_read, pq_delta, pq_sum, pq_forget, pq_link, link_news } from './lib/portq.uc';
 import { pu, peak_set, peak_tick, peak_take, peak_wanted, port_use } from './lib/portu.uc';
 import { TC, qdisc_devs, qdisc_tick } from './lib/qdisc.uc';
 import { lm, lm_watch, lm_start, lm_take, lm_shift } from './lib/linkmon.uc';
@@ -720,17 +720,14 @@ const MISMATCH_SETTLE = 60;
 function link_mode(m, ds, cur, p, d) {
 	let lk = pq_link(m.dev, ds.link_n == null);
 	ds.link_n = 1;
-	let key = `${cur.speed}|${cur.duplex}|${lk?.autoneg}`;
-	if (key != ds.mode_key) {
-		ds.mode_key = key;
-		if (cur.duplex == 'half')
-			emit('warn', m.area, m.dev, 'duplex_half', { dev: m.dev, speed: cur.speed, ...(lk?.autoneg === false ? { an: 0 } : {}) });
-		else if (lk?.autoneg === false)
-			emit('info', m.area, m.dev, 'autoneg_off', { dev: m.dev, speed: cur.speed, duplex: cur.duplex,
-				...(lk.lp_autoneg != null ? { lp: lk.lp_autoneg ? 1 : 0 } : {}) });
-		if (m.expect_speed > 0 && cur.speed > 0 && cur.speed < m.expect_speed)
-			emit('warn', m.area, m.dev, 'speed_low', { dev: m.dev, speed: cur.speed, expect: m.expect_speed });
-	}
+	let nw = link_news(ds, cur.speed, cur.duplex, lk?.autoneg);
+	if (nw.mode && cur.duplex == 'half')
+		emit('warn', m.area, m.dev, 'duplex_half', { dev: m.dev, speed: cur.speed, ...(lk?.autoneg === false ? { an: 0 } : {}) });
+	else if (nw.an && cur.duplex != 'half')
+		emit('info', m.area, m.dev, 'autoneg_off', { dev: m.dev, speed: cur.speed, duplex: cur.duplex,
+			...(lk.lp_autoneg != null ? { lp: lk.lp_autoneg ? 1 : 0 } : {}) });
+	if (nw.mode && m.expect_speed > 0 && cur.speed > 0 && cur.speed < m.expect_speed)
+		emit('warn', m.area, m.dev, 'speed_low', { dev: m.dev, speed: cur.speed, expect: m.expect_speed });
 	if (cur.carrier_changes != ds.mm_cc) {
 		if (ds.mm_cc != null) { ds.mm_m = mono(); ds.coll_acc = 0; }
 		ds.mm_cc = cur.carrier_changes;
@@ -1939,6 +1936,8 @@ function shift_run(by) {
 	lm_shift(by);
 	for (let k in [ 'cpu_since', 'mem_since', 'ct_since' ]) if (sys[k]) sys[k] += by;
 	if (logst.min_ts != null) logst.min_ts += by;
+	/* messages waiting for their cooldown keep the time of the first one */
+	for (let k, st in logst.kinds) if (st.n > 0) st.ts += by;
 	/* a maintenance started before the step would end at once (step forward)
 	 * or last for as long as the step (step back) */
 	if (maint.until != null) { maint.until += by; maint.since += by; maint_save(); }

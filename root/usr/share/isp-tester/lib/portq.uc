@@ -227,8 +227,23 @@ function pq_link(dev, force) {
 	let m = mono();
 	if (!force && s.link_m != null && m - s.link_m < LINK_EVERY) return s.link;
 	s.link_m = m;
-	s.link = link_parse(pq.run(dev));
+	/* no answer (ethtool timed out on a busy router): what was read of this
+	 * link before still holds; a new link starts unknown */
+	s.link = link_parse(pq.run(dev)) ?? (force ? null : s.link);
 	return s.link;
 }
 
-export { link_parse, pq_link, LINK_EVERY, pq, pq_init, pq_read, pq_prev, pq_forget, pq_delta, pq_sum, probe, STD_EVERY };
+/* what is new about the mode of a link since the last look: mode = its speed
+ * or duplex, an = its autonegotiation is found off. Kept apart: autonegotiation
+ * is read by ethtool and may be known only later (its first read failed), and
+ * then a known "half duplex" or "slower than expected" was logged a second
+ * time. st = the port's own state, kept by the caller */
+function link_news(st, speed, duplex, an) {
+	let key = `${speed}|${duplex}`, mode = key != st.mode_key;
+	let off = an === false && (mode || st.mode_an !== false);
+	st.mode_key = key;
+	if (mode || an != null) st.mode_an = an;
+	return { mode, an: off };
+}
+
+export { link_parse, link_news, pq_link, LINK_EVERY, pq, pq_init, pq_read, pq_prev, pq_forget, pq_delta, pq_sum, probe, STD_EVERY };

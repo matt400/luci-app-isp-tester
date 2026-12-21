@@ -4,7 +4,7 @@
 
 import { eq, ok, done } from './t.uc';
 import { round } from '../../root/usr/share/isp-tester/lib/common.uc';
-import { iptv_shift, from_isp, sample_iptv, dec_quiet_proof, link_bad, uplink_fields, hwp, port_hw, iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, vl, dec, home_held, igmpq_out, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, link_mark, uplink_trouble } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { tsm_gone, dhcp_ingest, dhcp_tick, nobody_subscribed, iptv_shift, from_isp, sample_iptv, dec_quiet_proof, link_bad, uplink_fields, hwp, port_hw, iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, vl, dec, home_held, igmpq_out, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, link_mark, uplink_trouble } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
 let log = [], evs = [];
 const CFG = { interval: 10, iptv: { dhcp: true, dec_labels: {}, channels: {}, min_kbps: 500, stall_after: 2, idle_after: 60,
@@ -901,6 +901,65 @@ iptv.lv = 1000; iptv_shift(50); eq('clock step: the time of the leave', iptv.lv,
 	good = true;
 	port_hw(P1);
 	ok('hw counters: back with the next ones', port_hw(P1) != null);
+}
+
+/* ---- one port losing its channel while ANOTHER decoder on it is off since long ago */
+{
+	const D3 = 'aa:bb:cc:dd:ee:33';
+	let run = (gone) => {
+		CFG.iptv.vlan = 20;
+		ports_reset();
+		dec.list[D3] = { port: P2, present: false, off: true, gone_at: gone };
+		pstep(PT, BOTH);
+		for (let i = 1; i <= 15; i++) pstep(PT + i, ONLY1);
+		CFG.iptv.vlan = null;
+		return log;
+	};
+	eq('a decoder of the port off since yesterday: the loss is reported', run(PT - 40000), [ 'port_stall' ]);
+	eq('one that went away just now: explained by it', run(PT - 200), []);
+	dec.list = {};
+}
+
+/* ---- the helper ended by itself: its silence is not the operator's */
+{
+	let t = time();
+	CFG.iptv.igmp = CFG.iptv.igmp_query = true;
+	igmpq_ingest({ gen: 1, gen_age: 0, ver: 2, max_resp: 100 }, t - 400, 71);
+	igmp.seen = true; igmp.groups = [];
+	ok('no query for 400 s, the helper listening: not known who left', !nobody_subscribed());
+	tsm_gone();
+	ok('no helper for 400 s: a decoder switched off is switched off', nobody_subscribed());
+	CFG.iptv.igmp = CFG.iptv.igmp_query = false;
+}
+
+/* ---- a renewal the helper missed while it restarted: the lease did not run out */
+{
+	let t = time(), M2 = 'aa:bb:cc:dd:ee:02';
+	let ackr = (s, ts) => ({ pid: 0, dhcp: [ { seq: s, t: ts, type: 5, mac: M2, ip: '10.0.0.6', lease: 600, renew: true } ] });
+	let run = (pid2) => {
+		for (let k in keys(dhl.mac)) delete dhl.mac[k];
+		dhl.pid = null;
+		dec.list = { [M2]: { port: 'lan9', present: true } };
+		tsq.started = t - 5000;
+		dhcp_ingest({ ...ackr(1, t - 700), pid: 1 });
+		if (pid2) { tsq.started = t - 300; dhcp_ingest({ pid: 2, dhcp: [] }); }
+		log = [];
+		dhcp_tick();
+		return log;
+	};
+	eq('watched all the time: expired', run(false), [ 'dhcp_expired' ]);
+	eq('the helper restarted meanwhile: nothing is claimed', run(true), []);
+	dhcp_ingest({ pid: 2, dhcp: [ { seq: 1, t, type: 5, mac: M2, ip: '10.0.0.6', lease: 600, renew: true } ] });
+	eq('nor "renewed too late"', log, []);
+	dec.list = {};
+}
+
+/* ---- the channel switched to gets its name in the event too */
+{
+	let G1 = '239.7.0.1', G2 = '239.7.0.2';
+	evs = [ { ts: time() - 2, area: 'iptv', type: 'stream_resume', d: { grp: G1, ch: 'One (239.7.0.1)', to_grp: G2, to_ch: G2 } } ];
+	chn_learn([ { grp: G2, svc: { name: 'Two', sid: 1 } } ]);
+	eq('to_ch named', evs[0].d.to_ch, `Two (${G2})`);
 }
 
 done('test_iptv');
