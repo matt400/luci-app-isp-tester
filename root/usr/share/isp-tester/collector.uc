@@ -48,7 +48,7 @@ import { lm, lm_watch, lm_start, lm_take } from './lib/linkmon.uc';
 import { ls, ls_start, ls_tick, ls_take, ls_stop } from './lib/logstream.uc';
 import { load_config } from './lib/config.uc';
 import { tstamp_off } from './lib/messages.uc';
-import { zap_stats, link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
+import { iptv, zap_stats, link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
 import { wl_tick, wan_init, wan_shift, targets, source, wansess, wanst, trace, bloat, sfp, target_why, target_level, bloat_load_peak, bloat_tick, bloat_out, sample_sfp, sfp_out, gateway_ip, sample_pings, ping_coarse, v6_out, dns_log_line, dns_judge_servers, sample_dns, refresh_wan6, refresh_wan_device } from './lib/wan.uc';
 import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
 import { peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift } from './lib/peer.uc';
@@ -1938,7 +1938,7 @@ clock_init({ events: () => events, history: () => history, history_min: () => hi
 	reset_alive: () => { alive_ts = 0; }, emit, save_events, uptime_s });
 peer_init({ cfg, hostname: HOSTNAME, started: () => started, maint_on, maint_until: () => maint.until,
 	store_event, save_events, emit, clock_check: clk_check, events: () => events,
-	own_restart, untrusted: () => clk.on, STARTUP_MAX });
+	own_restart, untrusted: () => clk.on, chan_changed: () => iptv.chan_t, STARTUP_MAX });
 boot_init({ cfg, events: () => events, uptime_s, ntp: () => ntp, targets: () => targets, wansess: () => wansess });
 maint_load();
 history = load_hist('state.json', cfg.history);

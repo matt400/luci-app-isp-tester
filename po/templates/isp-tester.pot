@@ -3165,6 +3165,9 @@ msgstr ""
 msgid "restarted %d× right after (%s)"
 msgstr ""
 
+msgid "the channel was changed at that moment (seen by the main router) – not an outage"
+msgstr ""
+
 msgid "the main router was restarting – not an outage"
 msgstr ""
 

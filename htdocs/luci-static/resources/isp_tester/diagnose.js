@@ -241,7 +241,7 @@ return baseclass.extend({
 		var homeFull    = byAll(function(e) { return e.type === 'port_full' && !(e.d && e.d.up); });
 
 		var allStalls   = by(function(e) { return e.type === 'stream_stall'; });
-		var dips        = by(function(e) { return e.type === 'stream_dip'; });
+		var dips        = by(function(e) { return e.type === 'stream_dip' && !(e.d && e.d.main); });
 		var tsErr       = by(function(e) { return e.type === 'ts_errors'; });
 		/* MDI: delivery jitter without loss; TR 101 290: the stream itself */
 		var jitter      = by(function(e) { return e.type === 'stream_jitter'; });

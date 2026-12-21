@@ -34,6 +34,7 @@ let iptv = {
 	 * bitrate (learned), sess_avg = highest average of this stream, svc = this
 	 * stream is one, svc_q = a quiet one (not logged), svc_until = until when
 	 * a new low stream continues the data fetch just ended */
+	chan_t: null, chan_m: null,             /* when the channel was last changed (dip detection) */
 	typ: null, sess_avg: null, svc: false, svc_q: false, unid: false, svc_until: 0,
 	svc_t1: null,                           /* start of the data fetch whose entry is not written yet */
 	sess_named: false,                      /* a named channel played in this stream: no data fetch */
@@ -3043,6 +3044,9 @@ function iptv_fast_sample() {
 	iptv.prev_w = w;
 }
 
+/* s after a channel change in which its usual bitrate is not known yet */
+const CH_SETTLE = 30;
+
 /* called once per main tick: summary of the fast samples, dip detection */
 function sample_iptv(devres) {
 	if (!iptv_on()) return null;
@@ -3147,8 +3151,15 @@ function sample_iptv(devres) {
 		if (iptv.avg_ch != null && chans != iptv.avg_ch) {
 			iptv.avg = kbps;
 			iptv.dip = false;
+			iptv.chan_t = now();
+			iptv.chan_m = mono();
 		}
 		iptv.avg_ch = chans;
+		/* the tick of the change holds both channels, and the new one starts
+		 * with a burst: the average is each tick's own rate until it settles
+		 * (from TVN HD, 11 Mbit/s, to Polsat HD: a tick of 10.1, then "dropped
+		 * to 3.8, usual 10.1") */
+		if (iptv.chan_m != null && mono() - iptv.chan_m < CH_SETTLE) iptv.avg = kbps;
 		if (C.cfg.iptv.dip_pct > 0 && iptv.avg > 0) {
 			let ratio = kbps * 100 / iptv.avg;
 			/* (a data fetch of the decoders swings on and off: no dip) */

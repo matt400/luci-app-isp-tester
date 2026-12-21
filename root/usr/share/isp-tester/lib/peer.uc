@@ -296,6 +296,14 @@ function peer_verdict(e, x) {
 /* an event just received: explained by what this router logged already? */
 function peer_explain(e) {
 	if (reboot_explain(e)) return true;
+	/* the channel was changed: the second router often sees no IGMP and does
+	 * not know, its bitrate dropped to that of the new channel */
+	if (e.type == 'stream_dip' && e.area == 'iptv' && !e.d?.main) {
+		let z = C.chan_changed ? C.chan_changed() : null;
+		if (z == null || e.ts < z - 15 || e.ts > z + 45) return false;
+		peer_mark(e, 'zap');
+		return true;
+	}
 	if (!PEER_EXPLAIN[e.type] || e.area != 'iptv' || e.d?.main || !C.events) return false;
 	let ts = peer_stop_ts(e), evs = C.events();
 	for (let i = length(evs) - 1; i >= 0; i--) {
