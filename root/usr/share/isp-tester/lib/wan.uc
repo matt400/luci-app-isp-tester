@@ -564,6 +564,10 @@ function ping_judge(hosts) {
 			continue;
 		}
 		t.last_ts = v.ts;
+		/* the first reading of this run may be the last one of a collectd
+		 * that stopped hours ago (its RRD files stay): judged, a loss in it was
+		 * "not responding" and "Internet down", dated back to then */
+		if (t_now - v.ts > 300) { t.res = null; continue; }
 		let loss = (v.ping_droprate != null) ? round(v.ping_droprate * 100, 0) : null;
 		if (loss == null && v.ping == null) continue;
 		/* one ping per reading (see ping_coarse): its stddev is always 0 - no

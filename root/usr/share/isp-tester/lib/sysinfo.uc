@@ -156,7 +156,10 @@ let rrd_cache = {};
 
 function cd_rrd(dir) {
 	if (!RRDTOOL) return { error: 'no_rrdtool' };
-	let out = {}, cache = {};
+	/* seen: when each value of `out` was written. A router that was renamed
+	 * has a folder under each name: whichever came last in the listing won,
+	 * and with the old one the ping stood still at its last value for good */
+	let out = {}, cache = {}, seen = {};
 	for (let host in (fs.lsdir(dir) ?? [])) {
 		if (!valid_host(host)) continue;     /* the path goes into a shell command */
 		let pdir = `${dir}/${host}/ping`;
@@ -167,6 +170,8 @@ function cd_rrd(dir) {
 			let r = (c && mt != null && c.mtime == mt) ? c.r : rrd_last(file);
 			if (!r) continue;
 			cache[file] = { mtime: mt, r };
+			if (seen[f] != null && seen[f] >= r.ts) continue;
+			seen[f] = r.ts;
 			let h = out[m[2]] ??= { ts: 0 };
 			h[m[1]] = r.v;
 			if (r.ts > h.ts) h.ts = r.ts;

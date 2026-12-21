@@ -35,7 +35,7 @@ eq('only the WAN server has statistics', sort(keys(dns.srv)), [ '1.1.1.1' ]);
 eq('the other one\'s failures are no warning', filter(evs, (e) => e.type == 'dns_server_bad'), []);
 
 /* ---- ping judging */
-let ts = 1000;
+let ts = time() - 280;
 let rd = (a, b) => { ts += 30; ping_judge({ '1.1.1.1': { ts, ping: a == null ? null : a, ping_droprate: a == null ? 1 : 0, ping_stddev: 0.3 },
 	'8.8.8.8': { ts, ping: b == null ? null : b, ping_droprate: b == null ? 1 : 0, ping_stddev: 0.3 } }); };
 let types = () => map(evs, (e) => `${e.src}:${e.type}${e.d?.others_ok ? '+others' : ''}${e.d?.one ? '+one' : ''}`);
@@ -64,5 +64,15 @@ evs = [];
 rd(null, 7);
 rd(8, 7);
 ok('one lost ping of one host: back "at the next reading"', evs[1]?.type == 'target_ok' && evs[1]?.d?.read_s == 30);
+
+/* collectd stopped long ago, its RRD files stay: the last reading says nothing about now */
+evs = [];
+for (let k in keys(targets)) delete targets[k];
+wanst.down = null;
+let old = time() - 7200;
+ping_judge({ '1.1.1.1': { ts: old, ping: null, ping_droprate: 1 }, '8.8.8.8': { ts: old, ping: null, ping_droprate: 1 } });
+eq('a reading from two hours ago at the start: no outage', [ types(), wanst.down ], [ [], null ]);
+ping_judge({ '1.1.1.1': { ts: time(), ping: null, ping_droprate: 1 }, '8.8.8.8': { ts: time(), ping: 7, ping_droprate: 0 } });
+eq('the first fresh one is judged', length(evs) > 0, true);
 
 done('test_wan');
