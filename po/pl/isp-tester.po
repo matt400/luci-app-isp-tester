@@ -2841,6 +2841,30 @@ msgstr "ARP (%d)"
 msgid "other (%d)"
 msgstr "inne (%d)"
 
+msgid "%s B"
+msgstr "%s B"
+
+msgid "loop detection"
+msgstr "wykrywanie pętli"
+
+msgid "pause frames"
+msgstr "ramki pause"
+
+msgid "other IPv4 (%d)"
+msgstr "inne IPv4 (%d)"
+
+msgid "unknown type %s (%d)"
+msgstr "nieznany typ %s (%d)"
+
+msgid "not a VLAN: devices on the line talking to each other, can be ignored"
+msgstr "to nie VLAN: urządzenia na łączu rozmawiają ze sobą, można pominąć"
+
+msgid "link control only"
+msgstr "tylko obsługa łącza"
+
+msgid "Hardware flow offloading is on: the router's chip passes most Internet traffic without the CPU, so the Internet VLAN shows far less here than really flows."
+msgstr "Włączony jest sprzętowy offload: układ routera przepuszcza większość ruchu internetowego z pominięciem CPU, więc VLAN Internetu pokazuje tu dużo mniej, niż naprawdę płynie."
+
 msgid "Internet (PPPoE)"
 msgstr "Internet (PPPoE)"
 
@@ -3672,8 +3696,23 @@ msgstr "Testowanie %s…"
 msgid "The test did not give a result."
 msgstr "Test nie dał wyniku."
 
-msgid "The port cannot test its cable: %s"
-msgstr "Port nie potrafi testować kabla: %s"
+msgid "The test could not run: %s"
+msgstr "Testu nie udało się wykonać: %s"
+
+msgid "not supported by this port"
+msgstr "ten port go nie obsługuje"
+
+msgid "None of these ports supports the cable test."
+msgstr "Żaden z tych portów nie obsługuje testu kabla."
+
+msgid "%s does not support the cable test."
+msgstr "%s nie obsługuje testu kabla."
+
+msgid "The port's chip or its driver in this OpenWrt version cannot do it. This says nothing about the cable, and the link was not interrupted. To check the cable, watch the port's errors (CRC) and link speed in the Ports card, or try another cable."
+msgstr "Układ portu albo jego sterownik w tej wersji OpenWrt tego nie potrafi. Nie mówi to nic o kablu, a łącze nie zostało przerwane. Żeby sprawdzić kabel, obserwuj błędy portu (CRC) i prędkość łącza w karcie Porty albo podłącz inny kabel."
+
+msgid "%s (not supported)"
+msgstr "%s (nieobsługiwany)"
 
 msgid "Pair"
 msgstr "Para"

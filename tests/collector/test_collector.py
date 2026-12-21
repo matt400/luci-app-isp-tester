@@ -315,6 +315,31 @@ class TestPorts(unittest.TestCase):
 		with open(os.path.join(var, 'cable_test.res')) as f:
 			self.assertFalse(json.load(f)['ok'])
 
+	def test_cable_test_not_supported(self):
+		"""refused by the port: said so, and a link drop right after is a real one"""
+		s = self.s
+		s.port('lan2', dsa=True)
+		s.answer('-i lan2', fixture='ethtool-i-dsa.txt')
+		s.answer('-S lan2', fixture='mt7531-6.12-lan-decoder.txt')
+		s.start()
+		s.wait(3)
+		var = os.path.join(s.dir, 'var')
+		with open(os.path.join(var, 'cable_test.out'), 'w') as f:
+			f.write('netlink error: PHY driver does not support cable testing\nnetlink error: Operation not supported\n')
+		with open(os.path.join(var, 'cable_test.rc'), 'w') as f:
+			f.write('1\n')
+		with open(os.path.join(var, 'cable_test.json'), 'w') as f:
+			json.dump({'state': 'running', 'ts': int(time.time()), 'dev': 'lan2'}, f)
+		s.wait(3)
+		s.link('lan2', False)
+		s.wait(3)
+		s.stop()
+		ev = s.events()
+		ct = [e for e in ev if e['type'] == 'cable_test']
+		self.assertEqual([(e['lvl'], e['d'].get('unsup'), e['d'].get('err')) for e in ct], [('info', 1, None)], ev)
+		down = [e for e in ev if e['type'] == 'link_down']
+		self.assertEqual([e['d'].get('ctest') for e in down], [None], ev)
+
 	def test_csv_rotates_without_rewriting(self):
 		"""a full samples.csv becomes samples.prev.csv; the rows are not rewritten"""
 		s = self.s

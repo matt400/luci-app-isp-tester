@@ -53,11 +53,15 @@ function fmtTime(ts) {
 function fmtRate(kbps) {
 	if (kbps == null) return '–';
 	if (kbps >= 1000) return num(kbps / 1000, 1) + ' Mbit/s';
+	if (kbps > 0 && kbps < 1) return '< 1 kbit/s';
 	return num(kbps) + ' kbit/s';
 }
 
-function fmtKB(kb) {
-	return kb == null ? '–' : (kb >= 1024 ? _('%s MB').format(num(kb / 1024, 1)) : _('%s kB').format(num(kb)));
+function fmtBytes(b) {
+	if (b == null) return '–';
+	if (b < 1024) return _('%s B').format(num(b));
+	var kb = b / 1024;
+	return (kb >= 1024 ? _('%s MB').format(num(kb / 1024, 1)) : _('%s kB').format(num(kb)));
 }
 
 var CSS = [
@@ -76,21 +80,35 @@ function vlanName(v) {
 	return v.inner != null ? _('%s, inner %d (QinQ)').format(n, v.inner) : n;
 }
 
-/* what the VLAN carries, and what it probably is for */
+/* protocols that keep the link itself (isp-tester-tsmon: "ctl") */
+var CTL = { stp: 'STP', lldp: 'LLDP', cdp: 'CDP/UDLD', lacp: 'LACP', oam: 'OAM', cfm: 'CFM', loop: _('loop detection'),
+	eapol: '802.1X', pause: _('pause frames'), ptp: 'PTP' };
+
+/* what the VLAN carries, each frame named once: "IPv4" and "other" are
+ * what is left after the kinds listed on their own */
 function vlanKinds(v) {
 	var k = [];
 	if (v.iptv) k.push(_('multicast streams (%d)').format(v.iptv));
 	if (v.igmp) k.push(_('IGMP (%d)').format(v.igmp));
 	if (v.dhcp) k.push(_('DHCP (%d)').format(v.dhcp));
 	if (v.pppoe) k.push(_('PPPoE (%d)').format(v.pppoe));
-	if (v.ipv4) k.push(_('IPv4 (%d)').format(v.ipv4));
+	var ip4 = v.ipv4 - (v.iptv || 0) - (v.igmp || 0) - (v.dhcp || 0), rest = v.other || 0;
+	if (ip4 > 0) k.push((ip4 < v.ipv4 ? _('other IPv4 (%d)') : _('IPv4 (%d)')).format(ip4));
 	if (v.ipv6) k.push(_('IPv6 (%d)').format(v.ipv6));
 	if (v.arp) k.push(_('ARP (%d)').format(v.arp));
-	if (v.other) k.push(_('other (%d)').format(v.other));
+	Object.keys(v.ctl || {}).forEach(function(c) { rest -= v.ctl[c]; k.push((CTL[c] || c) + ' (' + v.ctl[c] + ')'); });
+	Object.keys(v.types || {}).forEach(function(t) { rest -= v.types[t]; k.push(_('unknown type %s (%d)').format(t, v.types[t])); });
+	if (rest > 0) k.push(_('other (%d)').format(rest));
 	return k.join(', ');
 }
 
+/* only frames of the devices on the line to each other, no user traffic */
+function vlanLinkOnly(v) {
+	return v.other > 0 && v.other === v.frames;
+}
+
 function vlanGuess(v) {
+	if (vlanLinkOnly(v)) return v.vid == null ? _('not a VLAN: devices on the line talking to each other, can be ignored') : _('link control only');
 	if (v.iptv >= 50 || (v.iptv && v.igmp)) return _('IPTV');
 	if (v.pppoe) return _('Internet (PPPoE)');
 	if (v.ipv4 + v.ipv6 > v.bcast + v.mcast + 20) return _('Internet or other unicast traffic');
@@ -109,11 +127,14 @@ function vlanTable(r) {
 		E('th', { 'class': 'th' }, _('Carries (frames)')),
 		E('th', { 'class': 'th' }, _('Probably'))
 	]));
-	(sc.vlans || []).forEach(function(v) {
-		rows.push(E('tr', { 'class': 'tr' }, [
+	/* the VLANs first, frames without a tag last */
+	var list = (sc.vlans || []).filter(function(v) { return v.vid != null; })
+		.concat((sc.vlans || []).filter(function(v) { return v.vid == null; }));
+	list.forEach(function(v) {
+		rows.push(E('tr', { 'class': vlanLinkOnly(v) ? 'tr ispt-muted' : 'tr' }, [
 			E('td', { 'class': 'td', 'style': 'font-weight:bold' }, vlanName(v)),
 			E('td', { 'class': 'td' }, num(v.frames)),
-			E('td', { 'class': 'td' }, fmtKB(v.bytes / 1024)),
+			E('td', { 'class': 'td' }, fmtBytes(v.bytes)),
 			E('td', { 'class': 'td' }, fmtRate(v.bytes * 8 / 1000 / secs)),
 			E('td', { 'class': 'td' }, vlanKinds(v)),
 			E('td', { 'class': 'td' }, vlanGuess(v))
@@ -124,6 +145,7 @@ function vlanTable(r) {
 	if (!sc.promisc) notes.push(_('The port could not be put in promiscuous mode: VLANs not set up on the router may be missing.'));
 	if (sc.over) notes.push(_('%d frames of further VLANs were not listed.').format(sc.over));
 	if (sc.drops) notes.push(_('%d frames were missed (router busy): the counts are a little low.').format(sc.drops));
+	if (r.hw_offload) notes.push(_('Hardware flow offloading is on: the router\'s chip passes most Internet traffic without the CPU, so the Internet VLAN shows far less here than really flows.'));
 	notes.push(_('Some switch chips drop VLANs that are not set up on the router before they can be seen; a VLAN missing here may still be sent by the ISP.'));
 	return E('div', {}, [
 		E('div', { 'style': 'max-width:100%;overflow-x:auto' }, E('table', { 'class': 'table' }, rows)),

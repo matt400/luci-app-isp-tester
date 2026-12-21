@@ -1672,14 +1672,23 @@ static uint32_t rd32(const uint8_t *p, int le)
  * IPTV multicast, IGMP, DHCP, PPPoE, ARP. Prints one JSON object and ends.
  * The tag comes from the kernel (PACKET_AUXDATA) when the driver removed it,
  * otherwise from the frame itself; a second tag (QinQ) is noted as "inner".
+ * Frames that carry no user traffic but keep the link itself (LLDP, STP,
+ * LACP, loop detection...) are named ("ctl"), an EtherType not known here
+ * is listed by its number ("types"); both are counted in "other" too.
  * Only headers are read (no payload kept), outgoing frames are skipped.
  */
 #define VS_MAX 64
+#define VS_TYPES 4
+enum { CTL_STP, CTL_LLDP, CTL_CDP, CTL_LACP, CTL_OAM, CTL_CFM, CTL_LOOP, CTL_EAPOL, CTL_PAUSE, CTL_PTP, CTL_N };
+static const char *const ctl_name[CTL_N] = { "stp", "lldp", "cdp", "lacp", "oam", "cfm", "loop", "eapol", "pause", "ptp" };
 struct vscan {
 	int vid;                 /* -1 = untagged, 0 = priority tag only */
 	int inner;               /* QinQ inner VID, -1 = none */
 	uint64_t frames, bytes, bcast, mcast, ipv4, ipv6, arp, pppoe, dhcp, igmp, iptv, other;
+	uint64_t ctl[CTL_N];
+	struct { unsigned et; uint64_t n; } types[VS_TYPES];   /* et: EtherType, or VS_LLC | DSAP */
 };
+#define VS_LLC 0x10000
 static struct vscan vs[VS_MAX];
 static int vs_n;
 static uint64_t vs_over;     /* frames of VLANs beyond VS_MAX */
@@ -1697,6 +1706,38 @@ static struct vscan *vs_get(int vid, int inner)
 	return v;
 }
 
+/* link control protocol of a frame that is no IP / ARP / PPPoE, -1 = none
+ * known (*id: what it is by number). p = after the EtherType, n bytes */
+static int vs_ctl(unsigned et, const uint8_t *p, int n, unsigned *id)
+{
+	*id = et;
+	if (et < 0x600) {        /* a length: 802.3 with an LLC header */
+		*id = VS_LLC | (n > 0 ? p[0] : 0);
+		if (n >= 3 && p[0] == 0x42 && p[1] == 0x42) return CTL_STP;
+		if (n >= 8 && p[0] == 0xaa && p[1] == 0xaa && p[3] == 0 && p[4] == 0 && p[5] == 0x0c) {
+			unsigned pid = be16(p + 6);
+			if (pid == 0x010b) return CTL_STP;       /* PVST+ */
+			if (pid == 0x2000 || pid == 0x2003 || pid == 0x2004 || pid == 0x0111) return CTL_CDP;   /* CDP, VTP, DTP, UDLD */
+		}
+		return -1;
+	}
+	switch (et) {
+	case 0x88cc: return CTL_LLDP;
+	case 0x8809: return n > 0 && p[0] == 3 ? CTL_OAM : n > 0 && p[0] <= 2 ? CTL_LACP : -1;
+	case 0x8902: return CTL_CFM;
+	case 0x9000: case 0x8899: return CTL_LOOP;   /* loopback test; Realtek's (cheap switches) */
+	case 0x888e: return CTL_EAPOL;
+	case 0x8808: return CTL_PAUSE;
+	case 0x88f7: return CTL_PTP;
+	}
+	return -1;
+}
+
+static int is_vlan_type(unsigned et)
+{
+	return et == 0x8100 || et == 0x88a8 || et == 0x9100;
+}
+
 /* f = frame as read, len = bytes read, wire = its length on the wire,
  * tag = VID the kernel took out of the frame, -1 = none */
 static void vscan_frame(const uint8_t *f, int len, int wire, int tag)
@@ -1704,12 +1745,12 @@ static void vscan_frame(const uint8_t *f, int len, int wire, int tag)
 	if (len < 14) return;
 	int off = 12, vid = tag, inner = -1;
 	unsigned et = be16(f + off);
-	if ((et == 0x8100 || et == 0x88a8) && len >= off + 6) {
+	if (is_vlan_type(et) && len >= off + 6) {
 		int v = be16(f + off + 2) & 0xfff;
 		if (vid < 0) vid = v; else inner = v;
 		off += 4;
 		et = be16(f + off);
-		if (inner < 0 && et == 0x8100 && len >= off + 6) {
+		if (inner < 0 && is_vlan_type(et) && len >= off + 6) {
 			inner = be16(f + off + 2) & 0xfff;
 			off += 4;
 			et = be16(f + off);
@@ -1732,16 +1773,33 @@ static void vscan_frame(const uint8_t *f, int len, int wire, int tag)
 		int ihl = (p[0] & 15) * 4;
 		if (p[9] == 2) { v->igmp++; break; }
 		if (p[9] != 17 || n < ihl + 8) break;
+		/* UDP to a multicast group outside 224.0.0.x: a stream (SSDP, the
+		 * devices' search for each other, is none) */
+		if (p[16] >= 224 && p[16] <= 239 && !(p[16] == 224 && p[17] == 0 && p[18] == 0)) {
+			static const uint8_t ssdp[4] = { 239, 255, 255, 250 };
+			if (memcmp(p + 16, ssdp, 4)) v->iptv++;
+			break;
+		}
+		if (be16(p + 6) & 0x1fff) break;     /* a later fragment has no ports */
 		unsigned sp = be16(p + ihl), dp = be16(p + ihl + 2);
 		if ((sp == 67 && dp == 68) || (sp == 68 && dp == 67)) v->dhcp++;
-		/* UDP to a multicast group outside 224.0.0.x: a stream */
-		if (p[16] >= 224 && p[16] <= 239 && !(p[16] == 224 && p[17] == 0 && p[18] == 0)) v->iptv++;
 		break;
 	}
 	case 0x86dd: v->ipv6++; break;
 	case 0x0806: v->arp++; break;
 	case 0x8863: case 0x8864: v->pppoe++; break;
-	default: v->other++;
+	default: {
+		v->other++;
+		unsigned id;
+		int c = vs_ctl(et, p, n, &id);
+		if (c >= 0) { v->ctl[c]++; break; }
+		for (int i = 0; i < VS_TYPES; i++) {
+			if (v->types[i].n && v->types[i].et != id) continue;
+			v->types[i].et = id;
+			v->types[i].n++;
+			break;
+		}
+	}
 	}
 }
 
@@ -1765,24 +1823,43 @@ static void vscan_json(FILE *o, const char *dev, double secs, uint64_t drops, in
 		if (v->vid < 0) fputs("null", o); else fprintf(o, "%d", v->vid);
 		if (v->inner >= 0) fprintf(o, ",\"inner\":%d", v->inner);
 		fprintf(o, ",\"frames\":%llu,\"bytes\":%llu,\"bcast\":%llu,\"mcast\":%llu,\"ipv4\":%llu,"
-			"\"ipv6\":%llu,\"arp\":%llu,\"pppoe\":%llu,\"dhcp\":%llu,\"igmp\":%llu,\"iptv\":%llu,\"other\":%llu}",
+			"\"ipv6\":%llu,\"arp\":%llu,\"pppoe\":%llu,\"dhcp\":%llu,\"igmp\":%llu,\"iptv\":%llu,\"other\":%llu",
 			(unsigned long long)v->frames, (unsigned long long)v->bytes, (unsigned long long)v->bcast,
 			(unsigned long long)v->mcast, (unsigned long long)v->ipv4, (unsigned long long)v->ipv6,
 			(unsigned long long)v->arp, (unsigned long long)v->pppoe, (unsigned long long)v->dhcp,
 			(unsigned long long)v->igmp, (unsigned long long)v->iptv, (unsigned long long)v->other);
+		int k = 0;
+		for (int c = 0; c < CTL_N; c++)
+			if (v->ctl[c]) fprintf(o, "%s\"%s\":%llu", k++ ? "," : ",\"ctl\":{", ctl_name[c], (unsigned long long)v->ctl[c]);
+		if (k) fputc('}', o);
+		k = 0;
+		for (int c = 0; c < VS_TYPES && v->types[c].n; c++)
+			fprintf(o, "%s\"%s0x%0*x\":%llu", k++ ? "," : ",\"types\":{", v->types[c].et & VS_LLC ? "LLC " : "",
+				v->types[c].et & VS_LLC ? 2 : 4, v->types[c].et & 0xffff, (unsigned long long)v->types[c].n);
+		if (k) fputc('}', o);
+		fputc('}', o);
 	}
 	fputs("]}\n", o);
 }
 
+#define VS_BATCH 32
 static int run_vscan(const char *dev, int secs)
 {
 	unsigned ifindex = if_nametoindex(dev);
 	if (!ifindex) die(3, "no such device: %s", dev);
-	int fd = socket(AF_PACKET, SOCK_RAW, htons(ETH_P_ALL));
+	/* protocol 0: nothing is received until bind(). With ETH_P_ALL here the
+	 * socket took frames of every interface until then, and those (a few,
+	 * from the LAN ports or the switch's CPU port) were listed as arriving
+	 * on DEV, mostly as "no tag" */
+	int fd = socket(AF_PACKET, SOCK_RAW, 0);
 	if (fd < 0) die(4, "packet socket: %s", strerror(errno));
 	int one = 1;
 	if (setsockopt(fd, SOL_PACKET, PACKET_AUXDATA, &one, sizeof(one)) < 0)
 		die(4, "auxdata: %s", strerror(errno));
+#ifdef PACKET_IGNORE_OUTGOING
+	/* what the router sends is not wanted: the kernel need not queue it (4.20+) */
+	setsockopt(fd, SOL_PACKET, PACKET_IGNORE_OUTGOING, &one, sizeof(one));
+#endif
 	int rcv = 2 * 1024 * 1024;
 	if (setsockopt(fd, SOL_SOCKET, SO_RCVBUFFORCE, &rcv, sizeof(rcv)) < 0)
 		setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &rcv, sizeof(rcv));
@@ -1799,8 +1876,12 @@ static int run_vscan(const char *dev, int secs)
 		getsockopt(fd, SOL_PACKET, PACKET_STATISTICS, &ps, &pl);
 	}
 
-	uint8_t buf[256];        /* headers only: MSG_TRUNC gives the real length */
-	union { struct cmsghdr h; char b[CMSG_SPACE(sizeof(struct tpacket_auxdata))]; } cbuf;
+	/* headers only: MSG_TRUNC gives the real length */
+	static uint8_t buf[VS_BATCH][128];
+	static union { struct cmsghdr h; char b[CMSG_SPACE(sizeof(struct tpacket_auxdata))]; } cbuf[VS_BATCH];
+	static struct sockaddr_ll from[VS_BATCH];
+	static struct iovec iov[VS_BATCH];
+	static struct mmsghdr mm[VS_BATCH];
 	double t0 = mono_now(), end = t0 + secs;
 	uint64_t drops = 0;
 	while (!stop) {
@@ -1811,30 +1892,40 @@ static int run_vscan(const char *dev, int secs)
 		if (r < 0) { if (errno == EINTR) continue; die(5, "poll: %s", strerror(errno)); }
 		if (r == 0) continue;
 		if (pfd.revents & (POLLHUP | POLLNVAL)) die(6, "%s: device went away", dev);
-		for (int burst = 0; burst < 4096; burst++) {
-			struct sockaddr_ll from;
-			struct iovec iov = { buf, sizeof(buf) };
-			struct msghdr mh = { .msg_name = &from, .msg_namelen = sizeof(from),
-				.msg_iov = &iov, .msg_iovlen = 1, .msg_control = &cbuf, .msg_controllen = sizeof(cbuf) };
-			ssize_t n = recvmsg(fd, &mh, MSG_DONTWAIT | MSG_TRUNC);
-			if (n < 0) {
+		int got = 0;
+		for (int burst = 0; burst < 4096 / VS_BATCH; burst++) {
+			for (int i = 0; i < VS_BATCH; i++) {
+				iov[i] = (struct iovec){ buf[i], sizeof(buf[i]) };
+				mm[i].msg_hdr = (struct msghdr){ .msg_name = &from[i], .msg_namelen = sizeof(from[i]),
+					.msg_iov = &iov[i], .msg_iovlen = 1, .msg_control = &cbuf[i], .msg_controllen = sizeof(cbuf[i]) };
+				mm[i].msg_len = 0;
+			}
+			got = recvmmsg(fd, mm, VS_BATCH, MSG_DONTWAIT | MSG_TRUNC, NULL);
+			if (got < 0) {
 				if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) break;
 				if (errno == ENETDOWN) { usleep(200000); break; }
 				die(6, "recv: %s", strerror(errno));
 			}
-			if (from.sll_pkttype == PACKET_OUTGOING) continue;
-			int tag = -1, wire = (int)n;
-			for (struct cmsghdr *c = CMSG_FIRSTHDR(&mh); c; c = CMSG_NXTHDR(&mh, c)) {
-				if (c->cmsg_level != SOL_PACKET || c->cmsg_type != PACKET_AUXDATA) continue;
-				struct tpacket_auxdata aux;
-				memcpy(&aux, CMSG_DATA(c), sizeof(aux));
-				if (aux.tp_vlan_tci || (aux.tp_status & TP_STATUS_VLAN_VALID)) {
-					tag = aux.tp_vlan_tci & 0xfff;
-					wire += 4;
+			for (int m = 0; m < got; m++) {
+				if (from[m].sll_pkttype == PACKET_OUTGOING || from[m].sll_ifindex != (int)ifindex) continue;
+				int n = (int)mm[m].msg_len, tag = -1, wire = n;
+				struct msghdr *mh = &mm[m].msg_hdr;
+				for (struct cmsghdr *c = CMSG_FIRSTHDR(mh); c; c = CMSG_NXTHDR(mh, c)) {
+					if (c->cmsg_level != SOL_PACKET || c->cmsg_type != PACKET_AUXDATA) continue;
+					struct tpacket_auxdata aux;
+					memcpy(&aux, CMSG_DATA(c), sizeof(aux));
+					if (aux.tp_vlan_tci || (aux.tp_status & TP_STATUS_VLAN_VALID)) {
+						tag = aux.tp_vlan_tci & 0xfff;
+						wire += 4;
+					}
 				}
+				vscan_frame(buf[m], n > (int)sizeof(buf[m]) ? (int)sizeof(buf[m]) : n, wire, tag);
 			}
-			vscan_frame(buf, n > (ssize_t)sizeof(buf) ? (int)sizeof(buf) : (int)n, wire, tag);
+			if (got < VS_BATCH) break;
 		}
+		/* the queue is empty: let frames gather for 5 ms instead of waking up
+		 * for each one (the buffer holds far more, also at 1 Gbit/s) */
+		if (got < VS_BATCH) usleep(5000);
 	}
 	struct tpacket_stats ps;
 	socklen_t pl = sizeof(ps);

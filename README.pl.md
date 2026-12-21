@@ -59,7 +59,7 @@ Oś czasu:
 | Nazwy kanałów | DVB SDT/PAT lub ręcznie | nazwa kanału w zdarzeniach i raportach |
 | Dekodery | tablica MAC mostka, link portu, raporty IGMP | dekoder zrestartowany / wyłączony / wrócił |
 | Porty | własne liczniki układu przełącznika / karty sieciowej (`ethtool -S`, tabela sterowników niżej), `/sys/class/net`, komunikaty jądra o łączu (`ucode-mod-rtnl`) | utrata / miganie linku (co do sekundy), zmiana prędkości lub prędkość niższa niż oczekiwana, half duplex, niedopasowanie duplexu (kolizje na łączu full duplex), wyłączona autonegocjacja, błędy CRC i inne, odrzucenia z braku miejsca w przełączniku, ramki pause, wykorzystanie w % prędkości łącza (najbardziej obciążona sekunda na łączach do 100 Mbit/s), udział multicastu |
-| Kabel *(na żądanie)* | `ethtool --cable-test` (`ethtool-full`) | przerwana / zwarta para i odległość do usterki |
+| Kabel *(na żądanie)* | `ethtool --cable-test` (`ethtool-full`) | przerwana / zwarta para i odległość do usterki; gdy układ lub sterownik portu tego nie potrafi, panel to mówi |
 | Kolejki routera | `tc -s qdisc` urządzenia WAN (i jego `ifb` z SQM) | pakiety odrzucone przez własną kolejkę routera |
 | Obciążenie łącza przy stratach | liczniki WAN czytane co sekundę | strata przy pustym łączu (operator) vs. przy pełnym (własny ruch) |
 | Strumień TV *(opcja)* | `isp-tester-tsmon` | MDI (RFC 4445: delay factor, media loss rate), TR 101 290 (brak PAT / PMT, przerwy PCR, dokładność PCR – tylko na strumieniu o stałej przepływności, „nie dotyczy” na zwykłym IPTV o zmiennej), czas zmiany kanału (do pierwszego pakietu i do pierwszej PMT) |
@@ -166,7 +166,7 @@ Dostrajanie heurystyk nie jest na stronie ustawień; wartości domyślne pasują
 
 Co robi każda z nich, opisują komentarze w `/etc/config/isp_tester`.
 
-**Skan VLAN** na dole przeglądu pokazuje tagi VLAN, które operator faktycznie wysyła na danym porcie (wymaga `tsmon`).
+Zakładka **VLAN-y od operatora** pokazuje tagi VLAN, które operator faktycznie wysyła na danym porcie (wymaga `tsmon`). Ramki bez tagu służące tylko obsłudze łącza (LLDP, STP, wykrywanie pętli…) są nazwane i wypisane na końcu: to nie VLAN. Przy sprzętowym offloadzie większość ruchu internetowego omija CPU i nie jest liczona.
 
 ## Jak ustalana jest prawdopodobna przyczyna
 

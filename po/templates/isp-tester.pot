@@ -2838,6 +2838,30 @@ msgstr ""
 msgid "other (%d)"
 msgstr ""
 
+msgid "%s B"
+msgstr ""
+
+msgid "loop detection"
+msgstr ""
+
+msgid "pause frames"
+msgstr ""
+
+msgid "other IPv4 (%d)"
+msgstr ""
+
+msgid "unknown type %s (%d)"
+msgstr ""
+
+msgid "not a VLAN: devices on the line talking to each other, can be ignored"
+msgstr ""
+
+msgid "link control only"
+msgstr ""
+
+msgid "Hardware flow offloading is on: the router's chip passes most Internet traffic without the CPU, so the Internet VLAN shows far less here than really flows."
+msgstr ""
+
 msgid "Internet (PPPoE)"
 msgstr ""
 
@@ -3669,7 +3693,22 @@ msgstr ""
 msgid "The test did not give a result."
 msgstr ""
 
-msgid "The port cannot test its cable: %s"
+msgid "The test could not run: %s"
+msgstr ""
+
+msgid "not supported by this port"
+msgstr ""
+
+msgid "None of these ports supports the cable test."
+msgstr ""
+
+msgid "%s does not support the cable test."
+msgstr ""
+
+msgid "The port's chip or its driver in this OpenWrt version cannot do it. This says nothing about the cable, and the link was not interrupted. To check the cable, watch the port's errors (CRC) and link speed in the Ports card, or try another cable."
+msgstr ""
+
+msgid "%s (not supported)"
 msgstr ""
 
 msgid "Pair"

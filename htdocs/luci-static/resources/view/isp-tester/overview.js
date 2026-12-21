@@ -785,7 +785,7 @@ function eventText0(e) {
 	case 'link_flap':       return _('%s: link dropped and came back %d× between samples').format(d.dev, d.n) +
 		(d.down_s != null ? ' · ' + _('down %s s in all, first at %s').format(d.down_s, fmtTime((d.at || [ e.ts ])[0])) : '') +
 		(d.boot ? ' · ' + _('router start') : '');
-	case 'cable_test':      return _('%s: cable test – %s').format(d.dev, d.err && !(d.pairs || []).length ? d.err
+	case 'cable_test':      return _('%s: cable test – %s').format(d.dev, d.unsup ? _('not supported by this port') : d.err && !(d.pairs || []).length ? d.err
 		: (d.pairs || []).map(function(p) { return p.pair + ': ' + p.code + (p.len != null ? ' (' + _('%s m').format(p.len) + ')' : ''); }).join(', ') || '?');
 	case 'speed_change':    return _('%s: link speed changed %s → %s').format(d.dev, fmtSpeed(d.from), fmtSpeed(d.to));
 	case 'errors':          return _('%s: %d port errors, of them CRC/frame: %d').format(d.dev, d.err, d.crc) +
@@ -1964,17 +1964,43 @@ return view.extend({
 	cableTestDialog: function(st) {
 		var ports = ((st.ports && st.ports.list) || []).map(function(p) { return p.dev; });
 		var sel = E('select', { 'class': 'cbi-input-select' }, ports.map(function(d) { return E('option', { 'value': d }, d); }));
-		var out = E('div', { 'style': 'margin-top:.8em' });
+		var out = E('div', { 'style': 'margin-top:.8em' }), unsup = [], missing = null, busy = false;
+		var MISSING = { no_ethtool: _('ethtool is not installed.'), no_ethtool_full: _('The cable test needs the ethtool-full package.') };
 		var start = E('button', { 'class': 'cbi-button cbi-button-negative' }, _('Test the cable now'));
 		var codeText = function(c) {
 			return c === 'OK' ? _('OK') : c === 'Open Circuit' ? _('open (cut or not connected)') : c === 'Short within Pair' ? _('short within the pair')
 				: c === 'Short to another pair' ? _('short to another pair') : (c || '?');
 		};
+		var noTest = function(dev) {
+			out.textContent = '';
+			out.appendChild(E('p', { 'class': 'ispt-warn-text' }, ports.length > 1 && ports.every(function(d) { return unsup.indexOf(d) >= 0; })
+				? _('None of these ports supports the cable test.') : _('%s does not support the cable test.').format(dev)));
+			out.appendChild(E('p', {}, _('The port\'s chip or its driver in this OpenWrt version cannot do it. This says nothing about the cable, and the link was not interrupted. To check the cable, watch the port\'s errors (CRC) and link speed in the Ports card, or try another cable.')));
+		};
+		/* what is known before a test: missing package, ports that cannot */
+		var ready = function() {
+			var no = unsup.indexOf(sel.value) >= 0;
+			start.disabled = busy || no || !!missing;
+			if (busy) return;
+			if (missing) out.textContent = MISSING[missing] || '';
+			else if (no) noTest(sel.value);
+			else out.textContent = '';
+		};
+		var learn = function(r) {
+			unsup = (r && r.unsup) || unsup;
+			missing = (r && r.missing) || null;
+			Array.prototype.forEach.call(sel.options, function(o) {
+				o.textContent = unsup.indexOf(o.value) >= 0 ? _('%s (not supported)').format(o.value) : o.value;
+			});
+		};
+		sel.addEventListener('change', ready);
+		callCableTestStatus().then(function(r) { learn(r); ready(); }).catch(function() {});
 		var show = function(r) {
+			if (r.state === 'unsupported' || (r.res && r.res.unsup)) { noTest(r.dev); return true; }
 			if (r.state === 'running' || r.state === 'reading') { out.textContent = _('Testing %s…').format(r.dev); return false; }
 			if (r.state !== 'done' || !r.res) { out.textContent = _('The test did not give a result.') + (r.out ? ' ' + r.out : ''); return true; }
 			var x = r.res;
-			if (x.err && !(x.pairs || []).length) { out.textContent = _('The port cannot test its cable: %s').format(x.err); return true; }
+			if (x.err && !(x.pairs || []).length) { out.textContent = _('The test could not run: %s').format(x.err); return true; }
 			out.innerHTML = '';
 			out.appendChild(tscroll(E('table', { 'class': 'ispt-mini' }, [ E('tr', {}, [ E('th', {}, _('Pair')), E('th', {}, _('Result')), E('th', { 'class': 'n' }, _('Fault at')) ]) ].concat(
 				x.pairs.map(function(p) {
@@ -1985,23 +2011,41 @@ return view.extend({
 			return true;
 		};
 		start.addEventListener('click', function() {
-			start.disabled = true;
+			busy = start.disabled = sel.disabled = true;
+			var end = function() {
+				busy = sel.disabled = false;
+				start.disabled = !!missing || unsup.indexOf(sel.value) >= 0;
+			};
 			out.textContent = _('Starting…');
 			callCableTest(sel.value).then(function(r) {
 				if (!r || !r.result) {
-					start.disabled = false;
-					out.textContent = ({ no_ethtool: _('ethtool is not installed.'), no_ethtool_full: _('The cable test needs the ethtool-full package.'),
-						no_device: _('Not a physical port.'), busy: _('A test is already running.') })[r && r.error] || _('Could not start the test.');
+					if (r && r.error === 'unsupported') {
+						if (unsup.indexOf(sel.value) < 0) unsup = unsup.concat(sel.value);
+						noTest(sel.value);
+						end();
+						return;
+					}
+					end();
+					out.textContent = MISSING[r && r.error] || ({ no_device: _('Not a physical port.'), busy: _('A test is already running.') })[r && r.error] || _('Could not start the test.');
 					return;
 				}
 				var tries = 0;
 				var poll = function() {
 					callCableTestStatus().then(function(x) {
-						if (show(x) || ++tries > 30) start.disabled = false;
+						learn(x);
+						if (show(x)) end();
+						else if (++tries > 30) { out.textContent = _('The test did not give a result.'); end(); }
+						else setTimeout(poll, 3000);
+					}).catch(function() {
+						if (++tries > 30) { out.textContent = _('The test did not give a result.'); end(); }
 						else setTimeout(poll, 3000);
 					});
 				};
-				setTimeout(poll, 3000);
+				/* a port that cannot do it refuses at once */
+				setTimeout(poll, 1000);
+			}).catch(function(e) {
+				end();
+				out.textContent = _('Could not start the test.') + ' ' + e.message;
 			});
 		});
 		ui.showModal(_('Cable test'), [

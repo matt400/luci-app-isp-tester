@@ -133,4 +133,8 @@ ok('cable test: all OK', cable_parse('Cable test completed for device lan1.\nPai
 let cerr = cable_parse('netlink error: Operation not supported\n');
 eq('cable test: the PHY cannot', [ cerr.ok, cerr.err, length(cerr.pairs) ], [ false, 'netlink error: Operation not supported', 0 ]);
 
+ok('cable test: the PHY cannot = not supported', cerr.unsup);
+ok('cable test: the driver cannot = not supported', cable_parse('netlink error: PHY driver does not support cable testing\nnetlink error: Operation not supported\n').unsup);
+ok('cable test: another refusal is not "not supported"', !cable_parse('netlink error: Network is down\n').unsup && !ct.unsup);
+
 done('test_parsers');

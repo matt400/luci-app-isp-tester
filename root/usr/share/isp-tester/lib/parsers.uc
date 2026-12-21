@@ -167,9 +167,10 @@ function uniq_list(a) {
  *   Pair C code Open Circuit
  *   Pair C, fault length: 2.40m
  * { done, pairs: [ { pair, code, len } ], ok (every pair OK), err (the
- * first line when it could not start: no PHY support, link busy...) } */
+ * first line when it could not start: link busy...), unsup (the port's PHY
+ * or its driver has no cable test: refused at once, the link stays up) } */
 function cable_parse(txt) {
-	let out = { done: false, pairs: [], ok: false, err: null }, by = {};
+	let out = { done: false, pairs: [], ok: false, err: null, unsup: false }, by = {};
 	for (let l in split(txt ?? '', '\n')) {
 		l = trim(l);
 		if (match(l, /^Cable test completed/)) { out.done = true; continue; }
@@ -182,6 +183,7 @@ function cable_parse(txt) {
 	for (let k in sort(keys(by))) push(out.pairs, by[k]);
 	out.ok = out.done && length(out.pairs) > 0 && length(filter(out.pairs, (x) => x.code != 'OK')) == 0;
 	if (length(out.pairs)) out.err = null;
+	else out.unsup = match(txt ?? '', /not support/i) != null;
 	return out;
 }
 

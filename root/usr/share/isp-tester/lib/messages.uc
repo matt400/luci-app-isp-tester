@@ -12,6 +12,7 @@ function tstamp(t) {
 const MSG = {
 	en: {
 		link_down: '%s: link DOWN', link_up: '%s: link up again after %s', link_up_first: '%s: link up', link_down_boot: '%s: no link yet (router starting)', link_flap: '%s: link dropped for a moment',
+		cable_unsup: 'not supported by this port',
 		speed_change: '%s: link speed %s -> %s Mbit/s', errors: '%s: %d port errors (%d CRC)', drops: '%s: %d dropped packets', drops_room: '%s: %d dropped packets (%d for lack of room in the switch)',
 		port_pause: '%s: pause frames %d received, %d sent (flow control: one side cannot keep up)',
 		port_full: '%s: link full - %s%% of %s Mbit/s',
@@ -70,6 +71,7 @@ const MSG = {
 	},
 	pl: {
 		link_down: '%s: BRAK ŁĄCZA', link_up: '%s: łącze wróciło po %s', link_up_first: '%s: łącze działa', link_down_boot: '%s: łącze jeszcze nie wstało (start routera)', link_flap: '%s: łącze na chwilę zanikło',
+		cable_unsup: 'ten port go nie obsługuje',
 		speed_change: '%s: prędkość łącza %s -> %s Mbit/s', errors: '%s: błędy portu: %d (CRC: %d)', drops: '%s: %d odrzuconych pakietów', drops_room: '%s: %d odrzuconych pakietów (%d z braku miejsca w przełączniku)',
 		port_pause: '%s: ramki pause %d odebrane, %d wysłane (sterowanie przepływem: jedna strona nie nadąża)',
 		port_full: '%s: łącze pełne - %s%% z %s Mbit/s',
@@ -197,7 +199,7 @@ function event_text(e, lang) {
 	case 'duplex_half': return sprintf(f, d.dev, d.speed ?? '?');
 	case 'stream_jitter': return sprintf(f, d.ch ?? d.grp ?? '?', d.df ?? '?');
 	case 'tr290': return sprintf(f, d.ch ?? d.grp ?? '?', d.prio ?? '?', d.pat ?? 0, d.pmt ?? 0, d.pcr_gap ?? 0) + (d.pcr_ac ? sprintf(m.tr290_ac, d.pcr_ac) : '');
-	case 'cable_test': return sprintf(f, d.dev, join(', ', map(d.pairs ?? [], (x) => `${x.pair}: ${x.code}${x.len != null ? ` (${x.len} m)` : ''}`)) || d.err || '?');
+	case 'cable_test': return sprintf(f, d.dev, d.unsup ? m.cable_unsup : join(', ', map(d.pairs ?? [], (x) => `${x.pair}: ${x.code}${x.len != null ? ` (${x.len} m)` : ''}`)) || d.err || '?');
 	case 'qdisc_drops': return sprintf(f, d.dev ?? e.src, d.kind ?? '?', d.n ?? 0);
 	case 'autoneg_off': return sprintf(f, d.dev, d.speed ?? '?', d.duplex ?? '?');
 	case 'speed_low': return sprintf(f, d.dev, d.speed ?? '?', d.expect ?? '?');

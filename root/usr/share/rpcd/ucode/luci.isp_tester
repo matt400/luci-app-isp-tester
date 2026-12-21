@@ -64,11 +64,14 @@ function valid_dev(d) {
 	return type(d) == 'string' && length(d) > 0 && length(d) < 16 && match(d, /^[A-Za-z0-9._@-]+$/) != null;
 }
 
-/* physical ports (with a driver behind them), Wi-Fi radios left out */
+/* physical ports (with a driver behind them); left out: Wi-Fi radios and the
+ * CPU's port to a DSA switch (eth0 on many routers: no socket, and its
+ * frames carry the switch's own tag) */
 function phys_ports() {
 	let out = [];
 	for (let d in (lsdir('/sys/class/net') ?? [])) {
 		if (!valid_dev(d) || stat(`/sys/class/net/${d}/phy80211`) || stat(`/sys/class/net/${d}/wireless`)) continue;
+		if (stat(`/sys/class/net/${d}/dsa/tagging`)) continue;
 		if (readlink(`/sys/class/net/${d}/device`) != null) push(out, d);
 	}
 	return sort(out);
@@ -79,6 +82,28 @@ function phys_ports() {
  * and treats the port's link drop meanwhile as the test, not a fault */
 const CT = `${VARDIR}/cable_test`;
 const ETHTOOL_BIN = [ '/usr/sbin/ethtool', '/sbin/ethtool', '/usr/bin/ethtool' ];
+
+/* the PHY driver of a port, null = not known */
+function phy_driver(dev) {
+	let l = readlink(`/sys/class/net/${dev}/phydev/driver`);
+	return l ? replace(l, /^.*\//, '') : null;
+}
+
+/* Ports that cannot test their cable. The kernel tells only when asked for a
+ * test (refused at once, the link stays up), so a refusal is remembered
+ * until the router restarts - for every port with the same PHY driver, as it
+ * is the driver that lacks it. */
+function ct_unsup(add) {
+	let u = read_json('cable_unsup.json', null, VARDIR);
+	if (type(u?.devs) != 'array' || type(u?.drivers) != 'array') u = { devs: [], drivers: [] };
+	if (add != null && index(u.devs, add) < 0) {
+		push(u.devs, add);
+		let drv = phy_driver(add);
+		if (drv && index(u.drivers, drv) < 0) push(u.drivers, drv);
+		writefile(`${VARDIR}/cable_unsup.json`, sprintf('%J', u));
+	}
+	return filter(phys_ports(), (d) => index(u.devs, d) >= 0 || index(u.drivers, phy_driver(d) ?? '') >= 0);
+}
 
 /* the port towards the ISP as set under IPTV -> Advanced, else eth1 when it exists */
 function default_port() {
@@ -103,6 +128,12 @@ function pkg_installed(name) {
 function have_bin(list) {
 	for (let p in list) if (stat(p)?.type == 'file') return true;
 	return false;
+}
+
+/* what is missing for a cable test, null = nothing */
+function ct_missing() {
+	if (!have_bin(ETHTOOL_BIN)) return 'no_ethtool';
+	return pkg_installed('ethtool-full') ? null : 'no_ethtool_full';
 }
 
 /* what the optional parts need and whether it is there: the settings page
@@ -369,11 +400,12 @@ return {
 		cable_test: {
 			args: { device: '' },
 			call: function(req) {
+				let miss = ct_missing();
+				if (miss) return { result: false, error: miss };
 				let bin = filter(ETHTOOL_BIN, (p) => stat(p)?.type == 'file')[0];
-				if (!bin) return { result: false, error: 'no_ethtool' };
-				if (!pkg_installed('ethtool-full')) return { result: false, error: 'no_ethtool_full' };
 				let dev = `${req.args.device ?? ''}`;
 				if (!valid_dev(dev) || index(phys_ports(), dev) < 0) return { result: false, error: 'no_device' };
+				if (index(ct_unsup(), dev) >= 0) return { result: false, error: 'unsupported' };
 				let meta = read_json('cable_test.json', null, VARDIR);
 				if (meta?.state == 'running' && stat(`${CT}.rc`) == null && time() - meta.ts < 60)
 					return { result: false, error: 'busy' };
@@ -386,16 +418,23 @@ return {
 			}
 		},
 
-		/* the last cable test: running / done (result as the collector read it) */
+		/* the last cable test: running / done (result as the collector read it) /
+		 * unsupported (told at once, also without the collector); the ports
+		 * known not to support it; what is missing on the router */
 		cable_test_status: {
 			call: function() {
 				let meta = read_json('cable_test.json', null, VARDIR);
-				if (type(meta) != 'object') return { ports: phys_ports() };
+				let missing = ct_missing();
+				if (type(meta) != 'object') return { ports: phys_ports(), unsup: ct_unsup(), missing };
 				let res = read_json('cable_test.res', null, VARDIR);
 				let rc = readfile(`${CT}.rc`);
-				return { ports: phys_ports(), ts: meta.ts, dev: meta.dev,
+				let txt = rc != null ? (readfile(`${CT}.out`) ?? '') : '';
+				/* (the same rule as cable_parse in lib/parsers.uc) */
+				if (valid_dev(meta.dev) && match(txt, /not support/i) && !match(txt, /Pair [A-D] code/))
+					return { ports: phys_ports(), unsup: ct_unsup(meta.dev), missing, ts: meta.ts, dev: meta.dev, state: 'unsupported' };
+				return { ports: phys_ports(), unsup: ct_unsup(), missing, ts: meta.ts, dev: meta.dev,
 					state: res ? 'done' : (rc == null && time() - meta.ts < 60) ? 'running' : (rc == null ? 'failed' : 'reading'),
-					res, out: (res || rc == null) ? null : substr(readfile(`${CT}.out`) ?? '', 0, 300) };
+					res, out: (res || rc == null) ? null : substr(txt, 0, 300) };
 			}
 		},
 
@@ -403,6 +442,10 @@ return {
 		vlan_scan_status: {
 			call: function() {
 				let r = { ports: phys_ports(), default: default_port(), helper: stat(TSMON_BIN) != null };
+				/* traffic handled by the router's chip does not reach a capture */
+				let hw = false;
+				cursor().foreach('firewall', 'defaults', (s) => { hw ||= s.flow_offloading == '1' && s.flow_offloading_hw == '1'; });
+				r.hw_offload = hw;
 				let meta = read_json('vlan_scan.json', null, VARDIR);
 				if (type(meta) != 'object') return r;
 				r.ts = meta.ts; r.dev = meta.dev; r.seconds = meta.seconds;
