@@ -824,6 +824,18 @@ function dec_stream_hit(from, to) {
 	return false;
 }
 
+/* when the stream stopped between from and to; null = it did not */
+function dec_stream_stop(from, to) {
+	let evs = C.events();
+	for (let i = length(evs) - 1; i >= 0; i--) {
+		let e = evs[i];
+		if (e.ts < from - 60) break;
+		if (!e.host && e.area == 'iptv' && e.ts >= from && e.ts <= to &&
+		    (e.type == 'stream_stall' || e.type == 'stream_off')) return e.ts;
+	}
+	return null;
+}
+
 /* were the operator's IGMP queries missing between from and now? A decoder
  * that only receives sends nothing but its IGMP reports, which answer the
  * queries: without them it goes silent and the bridge forgets it, and when it
@@ -858,7 +870,10 @@ function dec_noquery_hit(from) {
  * a restart. A real restart asks for its address on the way up: a DHCP OFFER /
  * ACK of this decoder between the last frame before the silence and the first
  * one after it. Where the DHCP of this decoder is not seen at all, the silence
- * must be longer than the decoder takes to answer a query. */
+ * must be longer than the decoder takes to answer a query - counted from the
+ * stop of the stream: while the channel still came, the decoder was on and
+ * silent in its usual rhythm (switched off a minute after its last report and
+ * talking again a minute later was "restarted, gone 1 min 59 s"). */
 function dec_quiet_proof(mac, from, to) {
 	let s = dhl.mac[mac];
 	/* its DHCP is seen: only a boot of it (OFFER, ACK off the renewal
@@ -867,6 +882,7 @@ function dec_quiet_proof(mac, from, to) {
 		return s.boot_t != null && s.boot_t >= from - 5 && s.boot_t <= to + 15;
 	/* the decoder answers the querier it hears: the router's own when it is
 	 * the one (its interval may differ from the operator's) */
+	from = max(from, dec_stream_stop(from, to) ?? from);
 	return to - from > (C.querier_query() ?? igmpq_expected()) + ((igq.max_resp > 0) ? igq.max_resp / 10.0 : 10) + 15;
 }
 
@@ -3644,4 +3660,4 @@ function iptv_shift(by) {
 	if (tsq.flow) mv(tsq.flow, [ 'ts' ]);
 }
 
-export { from_isp, quality_more, tsq_recent_reason, JIT_SETTLE, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { dec_quiet_proof, from_isp, quality_more, tsq_recent_reason, JIT_SETTLE, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
