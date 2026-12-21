@@ -142,6 +142,22 @@ function post_fetch(url, body, ctype, done) {
 	return true;
 }
 
+/* bytes of one message: Telegram refuses a text over 4096 characters (400),
+ * ntfy makes a file of one over 4096 bytes. A long outage queued more than
+ * that, and the same too long message was refused every minute for good */
+const TEXT_MAX = 3800;
+
+/* how many of the waiting lines go into one message (at least one) */
+function notify_fit(lines, room) {
+	let n = 0, size = 0;
+	for (let l in lines) {
+		size += length(l) + 1;
+		if (n && size > room) break;
+		n++;
+	}
+	return n;
+}
+
 function notify_flush(force) {
 	let n = C.cfg.notify;
 	/* a test asked for while another message was on its way: sent as soon
@@ -151,8 +167,10 @@ function notify_flush(force) {
 	if (!n.enabled || notif.busy || !length(notif.pending) || (!FETCH && !ucl_mod())) return;
 	if (!force && now() - notif.last < n.cooldown && now() >= notif.last) return;
 
-	let count = length(notif.pending);
-	let text = `ISP Tester (${C.hostname})\n` + join('\n', notif.pending);
+	let head = `ISP Tester (${C.hostname})\n`;
+	let count = (n.service == 'webhook') ? length(notif.pending) : notify_fit(notif.pending, TEXT_MAX - length(head));
+	let lines = slice(notif.pending, 0, count), more = count < length(notif.pending);
+	let text = head + join('\n', lines);
 	let url, body, ctype = 'application/x-www-form-urlencoded';
 
 	if (n.service == 'telegram') {
@@ -162,7 +180,7 @@ function notify_flush(force) {
 	}
 	else if (n.service == 'webhook') {
 		url = n.url;
-		body = sprintf('%J', { text, host: C.hostname, events: notif.pending });
+		body = sprintf('%J', { text, host: C.hostname, events: lines });
 		ctype = 'application/json';
 	}
 	else {
@@ -195,6 +213,8 @@ function notify_flush(force) {
 			if (via == 'uclient') ucl.proven = true;
 			notif.pending = slice(notif.pending, max(0, count - (notif.cut - cut0)));
 			notif.last_ok = now();
+			/* the rest of a long list: on the next tick, not after the cooldown */
+			if (more) notif.force = true;
 			notif.via = via;
 		}
 		else {
@@ -233,4 +253,4 @@ function notify_status() {
 		fetch: FETCH != null || ucl_mod() != null } : null;
 }
 
-export { RECOVERY, notify_init, notify_queue, notify_flush, notify_test, notify_status };
+export { RECOVERY, notify_fit, TEXT_MAX, notify_init, notify_queue, notify_flush, notify_test, notify_status };
