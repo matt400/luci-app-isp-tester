@@ -255,7 +255,10 @@ return baseclass.extend({
 		/* traceroute/mtr snapshots that found where the loss starts */
 		var traces      = by(function(e) { return e.type === 'trace' && e.d && e.d.first_bad; });
 		/* the second router: freezes seen only there, times it did not report */
-		var remoteStalls = remote.filter(function(e) { return e.type === 'stream_stall'; });
+		/* (d.main: explained by this router already - its own restart, a decoder
+		 * switched off, a standby fetch. It was still "lost between the routers"
+		 * when the stream came back only after this router's start was over) */
+		var remoteStalls = remote.filter(function(e) { return e.type === 'stream_stall' && !(e.d && e.d.main); });
 		/* (not when it was restarting: that is its router_reboot) */
 		var peerLost    = by(function(e) { return e.type === 'peer_lost' && !(e.d && e.d.peer); });
 		var busy        = periods(sorted, [ 'cpu_high', 'mem_low', 'conntrack_full' ], to);
