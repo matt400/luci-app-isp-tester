@@ -159,8 +159,16 @@ let events_timer = null, loop_up = false;
 const RECENT_N = 200;
 
 /* a number that changes with every write of the timeline: the overview
- * asks with the one it has and gets the events only when it changed */
-let events_ver = time() * 1000;
+ * asks with the one it has and gets the events only when it changed. It must
+ * fit 32 bits: rpcd refuses a larger number for an integer argument ("invalid
+ * argument"). It was time() * 1000, so every poll but the page's first one
+ * failed, and new events showed up only with the whole file, every 30 s */
+let events_ver = time();
+try {
+	let v = json(fs.readfile(`${VARDIR}/events.recent.json`) || 'null')?.ver;
+	/* later than the run before, also with the clock set back */
+	if (type(v) == 'int' && v >= events_ver && v < 0x7fff0000) events_ver = v + 1;
+} catch (e) {}
 
 function flush_events() {
 	if (events_timer) { events_timer.cancel(); events_timer = null; }
@@ -605,6 +613,15 @@ function booting() {
 	return su.on;
 }
 
+/* is the port on the way to the ISP: the WAN device, the IPTV VLAN's uplink,
+ * the device the incoming IPTV is measured on (or the port under it) */
+function isp_side(dev, area) {
+	if (area == 'wan' || dev == cfg.wan.device) return true;
+	if (cfg.iptv.vlan) return dev == vl.upstream;
+	return !!cfg.iptv.device && cfg.iptv.direction != 'tx' &&
+		(dev == cfg.iptv.device || dev == replace(cfg.iptv.device, /\.[0-9]+$/, ''));
+}
+
 /*
  * A port that must be up (the uplink) lost its link: an IPTV stream that
  * ended in the seconds before did not end because nobody watched - its
@@ -612,7 +629,11 @@ function booting() {
  * restarting: the stream stops a few seconds before the link does).
  * The stream's end gets the cause.
  */
-function uplink_lost(dev) {
+function uplink_lost(dev, area) {
+	/* any other port that must be up (a decoder's, the second router's): a
+	 * decoder switched off took its link down, and the stream it had ended
+	 * read "the link towards the ISP went down (lan1)" */
+	if (!isp_side(dev, area)) return;
 	let t = now();
 	for (let i = length(events) - 1; i >= 0; i--) {
 		let e = events[i];
@@ -773,8 +794,9 @@ function sample_device(m, dt) {
 	let lk = lm_take(m.dev);
 	let p = ds.prev;
 	let d = { err: 0, drop: 0, crc: 0, rx_bps: 0, tx_bps: 0 };
-	/* the port towards the ISP (the IPTV VLAN's uplink, the WAN device) */
-	let up = m.dev == vl.upstream || m.area == 'wan';
+	/* the port towards the ISP (the IPTV VLAN's uplink, the WAN device - also
+	 * one listed under Ports, whose area is 'ports') */
+	let up = m.dev == vl.upstream || m.area == 'wan' || m.dev == cfg.wan.device;
 
 	if (p && dt > 0) {
 		let delta = (k) => { let v = cur[k] - p[k]; return v < 0 ? 0 : v; };   /* counter reset */
@@ -836,7 +858,7 @@ function sample_device(m, dt) {
 				emit((m.expect_up && !boot) ? 'err' : 'info', m.area, m.dev, 'link_down', { dev: m.dev, ...bootf,
 					...(at != null ? { nl: 1 } : {}) }, at);
 				ds.down_ev = !boot;
-				if (m.expect_up && !boot) uplink_lost(m.dev);
+				if (m.expect_up && !boot) uplink_lost(m.dev, m.area);
 			}
 			ds.since = (!cur.up && lk?.first_down != null && lk.first_down <= now()) ? lk.first_down : now();
 		}
@@ -1511,7 +1533,7 @@ function port_full(m, r) {
 		ds.last_full_ev = now();
 		emit('info', m.area, m.dev, 'port_full', { dev: m.dev, speed: r.speed, pct: r.use.peak ?? r.use.avg,
 			...(r.use.peak != null ? { peak: 1 } : {}), ...(r.use.mc != null ? { mc: r.use.mc } : {}),
-			...((m.dev == vl.upstream || m.area == 'wan') ? { up: 1 } : {}) });
+			...((m.dev == vl.upstream || m.area == 'wan' || m.dev == cfg.wan.device) ? { up: 1 } : {}) });
 	}
 }
 
