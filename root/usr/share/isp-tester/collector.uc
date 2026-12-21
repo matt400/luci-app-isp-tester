@@ -772,9 +772,15 @@ function sample_device(m, dt) {
 		d.rx_pps = delta('rx_packets') / dt;
 		d.tx_pps = delta('tx_packets') / dt;
 		d.mcast_pps = delta('multicast') / dt;
+		let z = (k) => same ? ((q.c[k] != null) ? 0 : null) : qd ? qd[k] : null;
+		let zs = (ks) => { let v = null; for (let k in ks) { let x = z(k); if (x != null) v = (v ?? 0) + x; } return v; };
+		/* sysfs holds the bytes and drops, but its rx_errors counts no line
+		 * error (mtk_eth_soc: the offload's bad IP / UDP checksums) */
+		if (!chip && q?.lerr) {
+			d.crc = z('crc_rx') ?? d.crc;
+			d.err = zs([ 'crc_rx', 'err_rx', 'err_tx' ]) ?? d.err;
+		}
 		if (chip) {
-			let z = (k) => same ? ((q.c[k] != null) ? 0 : null) : qd ? qd[k] : null;
-			let zs = (ks) => { let v = null; for (let k in ks) { let x = z(k); if (x != null) v = (v ?? 0) + x; } return v; };
 			d.crc = z('crc_rx');
 			d.err = zs([ 'crc_rx', 'err_rx', 'err_tx' ]);
 			/* no room in the switch / FIFO overflow; a VLAN or ingress rule
@@ -786,7 +792,6 @@ function sample_device(m, dt) {
 		/* pause and half-duplex symptoms from the chip (any port the driver
 		 * table knows) */
 		if (q && !q.unknown) {
-			let z = (k) => same ? ((q.c[k] != null) ? 0 : null) : qd ? qd[k] : null;
 			d.pause_rx = z('pause_rx');
 			d.pause_tx = z('pause_tx');
 			d.coll = z('coll');
@@ -933,6 +938,10 @@ function sample_device(m, dt) {
 		rx_errors: pq_sum(q.c, [ 'crc_rx', 'err_rx' ]), tx_errors: q.c.err_tx,
 		rx_dropped: q.c.dropb_rx, tx_dropped: q.c.dropb_tx,
 		rx_crc_errors: q.c.crc_rx, carrier_changes: fl.after, boot_flaps: fl.boot
+	} : q?.lerr ? {
+		rx_errors: pq_sum(q.c, [ 'crc_rx', 'err_rx' ]), tx_errors: cur.tx_errors,
+		rx_dropped: cur.rx_dropped, tx_dropped: cur.tx_dropped,
+		rx_crc_errors: cur.rx_crc_errors, carrier_changes: fl.after, boot_flaps: fl.boot
 	} : {
 		rx_errors: cur.rx_errors, tx_errors: cur.tx_errors,
 		rx_dropped: cur.rx_dropped, tx_dropped: cur.tx_dropped,

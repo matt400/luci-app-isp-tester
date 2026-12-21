@@ -86,6 +86,8 @@
 #define NAME_MAX_LEN 64
 #define RTP_JUMP     4096    /* RTP sequence jump ahead that is a new sequence, not a loss */
 #define MDI_N        10      /* 1 s windows of DF / MLR reported (the collector reads every 10 s) */
+#define VB_BIN       0.005   /* s: slot of the MDI virtual buffer (the DF is exact to about this) */
+#define VB_NB        256     /* slots of a window: 1.28 s, later datagrams go to the last one */
 #define PSI_MISS     0.5     /* s: PAT / PMT missing longer is a TR 101 290 error */
 #define PCR_GAP      (27000000ULL / 10)  /* 100 ms in 27 MHz units */
 #define PCR_AC_NS    500.0
@@ -139,9 +141,17 @@ struct group {
 	double q_t, q_dl;        /* a general query waiting for its answer (< 0 = none), until when it is in time */
 	int q_other;             /* another subscriber of the VLAN answered it (IGMPv2 report suppression) */
 	/* MDI (RFC 4445) per 1 s window: a virtual buffer filled by the TS bytes
-	 * as they arrive and drained at the stream's rate of the window before;
-	 * DF = its swing / that rate, MLR = TS packets lost per second */
-	double vb, vb_min, vb_max, vb_t, vb_rate, win_t;
+	 * as they arrive and drained at the stream's own rate in that window;
+	 * DF = its swing / that rate, MLR = TS packets lost per second. The rate
+	 * is known only when the window ends, so the bytes are kept per VB_BIN
+	 * slot (before the slot's first datagram, after its last) and the
+	 * drain applied at the close: a variable-rate stream (most IPTV) whose
+	 * rate moved from one window to the next is no delivery jitter. Drained
+	 * at the rate of the window before (as up to 1.x), a VBR channel going
+	 * from 3 to 6 Mbit/s read as a DF of 1000 ms with the delivery even */
+	double win_t;
+	uint32_t vb_lo[VB_NB], vb_hi[VB_NB];
+	float vb_t0[VB_NB], vb_t1[VB_NB];   /* the slot's first / last datagram, s into the window */
 	uint64_t win_bytes, win_lost;
 	int vb_skip;             /* windows not judged (a new stream, a restart) */
 	unsigned df_ms[MDI_N], mlr[MDI_N];
@@ -644,7 +654,8 @@ static struct group *group_get(uint32_t addr, double t)
 	g->t_rep = rep_last(addr);
 	g->t_pat = g->t_pmt = -1;
 	g->vb_skip = 2;
-	g->win_t = g->vb_t = t;
+	g->win_t = t;
+	memset(g->vb_lo, 0xff, sizeof(g->vb_lo));
 	cc_reset(g);
 	psi_reset(g);
 	return g;
@@ -1292,7 +1303,6 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 			g->restarts++;
 			cc_reset(g);
 			g->vb_skip = 2;
-			g->vb_rate = 0;
 			g->npcr = 0;
 			g->pcr_mode = PCRM_UNKNOWN;
 		}
@@ -1334,16 +1344,20 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 		g->rtp_seq = seq;
 	}
 
-	/* MDI: the virtual buffer drains at the rate of the window before and
-	 * fills with this datagram's TS bytes */
-	if (g->vb_rate > 0) {
-		g->vb -= g->vb_rate * (t - g->vb_t);
-		if (g->vb < g->vb_min) g->vb_min = g->vb;
+	/* MDI: the window's bytes before and after this datagram, per slot (the
+	 * drain is applied when the window closes, see mdi_close) */
+	{
+		double tau = t - g->win_t;
+		int k = tau <= 0 ? 0 : (int)(tau / VB_BIN);
+		if (k >= VB_NB) k = VB_NB - 1;
+		if (g->vb_lo[k] == UINT32_MAX) {
+			g->vb_lo[k] = (uint32_t)g->win_bytes;
+			g->vb_t0[k] = (float)(tau > 0 ? tau : 0);
+		}
+		g->win_bytes += tlen;
+		g->vb_hi[k] = (uint32_t)g->win_bytes;
+		g->vb_t1[k] = (float)(tau > 0 ? tau : 0);
 	}
-	g->vb += tlen;
-	if (g->vb > g->vb_max) g->vb_max = g->vb;
-	g->vb_t = t;
-	g->win_bytes += tlen;
 	/* a pause of the whole stream is a gap, not a missing PAT / PMT */
 	if (gap > 0.2) {
 		if (g->t_pat >= 0) g->t_pat = t;
@@ -1612,23 +1626,35 @@ static void mdi_close(struct group *g, double t)
 	double dt = t - g->win_t;
 	if (dt < 0.5) return;
 	double rate = g->win_bytes / dt;
-	if (g->vb_skip > 0 || g->vb_rate <= 0) {
-		if (g->vb_skip > 0) g->vb_skip--;
-	}
-	else {
+	if (g->vb_skip > 0) g->vb_skip--;
+	else if (rate > 0) {
+		/* the buffer: empty at the start, empty again at the end (drained
+		 * at the window's own rate); in a slot never lower than its bytes
+		 * before the first datagram drained to the last one, never higher
+		 * than after the last drained to the first - exact for a slot of
+		 * one datagram, at most the slot's span too much otherwise */
+		double lo = 0, hi = 0;
+		for (int i = 0; i < VB_NB; i++) {
+			if (g->vb_lo[i] == UINT32_MAX) continue;
+			double a = g->vb_lo[i] - rate * g->vb_t1[i], b = g->vb_hi[i] - rate * g->vb_t0[i];
+			if (a < lo) lo = a;
+			if (b > hi) hi = b;
+		}
 		unsigned k = g->mdi_n++ % MDI_N;
-		double df = (g->vb_max - g->vb_min) / g->vb_rate * 1000.0;
+		double df = (hi - lo) / rate * 1000.0;
 		g->df_ms[k] = df > 60000 ? 60000 : (unsigned)(df + 0.5);
 		g->mlr[k] = (unsigned)((g->lost - g->win_lost) / dt + 0.5);
 	}
-	g->vb_rate = (rate > 0) ? rate : 0;
-	g->vb = g->vb_min = g->vb_max = 0;
-	g->vb_t = g->win_t = t;
+	memset(g->vb_lo, 0xff, sizeof(g->vb_lo));
+	g->win_t = t;
 	g->win_bytes = 0;
 	g->win_lost = g->lost;
 }
 
-static void update_rates(double t)
+/* mdi: close the MDI windows too (live, every second); not at the end of a
+ * capture, whose last window is cut at its last datagram - counted at both
+ * ends, it read as a swing of up to two datagrams with the delivery even */
+static void update_rates(double t, int mdi)
 {
 	for (int i = 0; i < MAX_GROUPS; i++) {
 		struct group *g = &groups[i];
@@ -1640,7 +1666,7 @@ static void update_rates(double t)
 		g->rep_bytes = g->bytes;
 		g->rep_pkts = g->pkts;
 		g->rep_t = t;
-		mdi_close(g, t);
+		if (mdi) mdi_close(g, t);
 	}
 }
 
@@ -1895,7 +1921,7 @@ static int run_pcap(const char *file)
 	/* the capture ended: a join with data whose PMT did not come in it */
 	for (int i = 0; i < JOIN_PEND; i++)
 		if (join_pend[i].grp && join_pend[i].data_ms >= 0) join_done(i, join_pend[i].data_ms, -1);
-	update_rates(t);
+	update_rates(t, 0);
 	write_json(stdout, t, t0 >= 0 ? t - t0 : 0, file, 0, time(NULL));
 	return 0;
 }
@@ -2273,7 +2299,7 @@ static int run_live(const char *dev, int vid, int dir_out, const char *state)
 			join_expire(nowm);
 			groups_expire(nowm);
 			members_expire(nowm);
-			update_rates(nowm);
+			update_rates(nowm, 1);
 			if (write_state(state, nowm, nowm - t_start, dev, vid) < 0)
 				die(7, "cannot write %s: %s", state, strerror(errno));
 			if (vs_path) vs_write();

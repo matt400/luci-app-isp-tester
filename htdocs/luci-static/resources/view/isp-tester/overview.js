@@ -697,6 +697,9 @@ function reasonText(r) {
 	case 'stream_stalled':  return _('Stream stopped %s ago').format(fmtDur(rnow() - r.since));
 	case 'stream_dip':      return _('Bitrate is much lower than usual');
 	case 'ts_errors':       return _('Picture errors in the incoming IPTV stream (see timeline)');
+	case 'ts_jitter':       return _('Uneven IPTV delivery in the last minutes, no packet lost (see timeline)');
+	case 'ts_tr290':        return _('IPTV stream structure warnings in the last minutes (see timeline)');
+	case 'ts_quality':      return _('IPTV picture-quality warnings in the last minutes (see timeline)');
 	case 'ts_no_helper':    return _('Picture quality needs the isp-tester-tsmon package: install it (see README).');
 	case 'ts_helper_failed':
 	case 'ts_helper_stalled': return _('Picture quality: the measuring helper (isp-tester-tsmon) stopped, it is restarted automatically – see the system log.');
@@ -794,8 +797,8 @@ function eventText0(e) {
 		(d.up ? ' · ' + _('port towards the ISP') : '');
 	case 'port_full':       return _('%s: link full – %s%% of %s%s').format(d.dev, d.pct, fmtSpeed(d.speed), d.peak ? ' ' + _('in its busiest second') : '') +
 		(d.mc != null ? ' · ' + _('multicast %s%% of what it sent').format(d.mc) : '') + (d.up ? ' · ' + _('port towards the ISP') : '');
-	case 'stream_jitter':   return _('%s: delivery jitter – the IPTV packets came up to %d ms late and bunched (in %d of %d seconds), none was lost (Delay Factor, MDI)').format(d.ch || d.grp || '?', d.df, d.secs, d.of) +
-		' · ' + _('the network between the operator\'s source and the router delivers unevenly; the decoder\'s buffer may not cover it');
+	case 'stream_jitter':   return _('%s: uneven delivery – the decoder needed up to %d ms of buffer to play it smoothly (in %d of %d seconds), no packet was lost (Delay Factor, MDI)').format(d.ch || d.grp || '?', d.df, d.secs, d.of) +
+		' · ' + _('if the picture froze then, the network between the operator\'s source and the router delivers unevenly');
 	case 'tr290':           return _('%s: stream structure error (TR 101 290, priority %d): PAT missing %d×, PMT missing %d×, PCR more than 100 ms apart %d×').format(d.ch || d.grp || '?', d.prio, d.pat || 0, d.pmt || 0, d.pcr_gap || 0) +
 		(d.pcr_ac ? ' · ' + _('PCR inaccurate %d× (constant-rate stream)').format(d.pcr_ac) : '') +
 		' · ' + _('made where the stream is made – the operator\'s side');

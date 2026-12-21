@@ -1119,6 +1119,15 @@ msgstr ""
 msgid "Picture errors in the incoming IPTV stream (see timeline)"
 msgstr ""
 
+msgid "Uneven IPTV delivery in the last minutes, no packet lost (see timeline)"
+msgstr ""
+
+msgid "IPTV stream structure warnings in the last minutes (see timeline)"
+msgstr ""
+
+msgid "IPTV picture-quality warnings in the last minutes (see timeline)"
+msgstr ""
+
 msgid "longest pause %d ms"
 msgstr ""
 
@@ -3753,10 +3762,10 @@ msgstr ""
 msgid "Delay Factor (MDI, RFC 4445): how late and bunched the IPTV packets arrive against the stream's own rate. This many milliseconds in at least two seconds of an interval, with no packet lost, is logged as delivery jitter. 0 = not judged."
 msgstr ""
 
-msgid "%s: delivery jitter – the IPTV packets came up to %d ms late and bunched (in %d of %d seconds), none was lost (Delay Factor, MDI)"
+msgid "%s: uneven delivery – the decoder needed up to %d ms of buffer to play it smoothly (in %d of %d seconds), no packet was lost (Delay Factor, MDI)"
 msgstr ""
 
-msgid "the network between the operator's source and the router delivers unevenly; the decoder's buffer may not cover it"
+msgid "if the picture froze then, the network between the operator's source and the router delivers unevenly"
 msgstr ""
 
 msgid "%s: stream structure error (TR 101 290, priority %d): PAT missing %d×, PMT missing %d×, PCR more than 100 ms apart %d×"

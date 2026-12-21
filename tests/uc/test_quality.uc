@@ -3,10 +3,10 @@
 /* MDI, TR 101 290 and channel change times from the helper (B1-B3) */
 
 import { eq, ok, done } from './t.uc';
-import { quality_more, zap_stats, pct, tsq, iptv, iptv_init } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { quality_more, tsq_recent_reason, JIT_SETTLE, zap_stats, pct, tsq, iptv, iptv_init } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
 let evs = [];
-iptv_init({ cfg: { interval: 10, iptv: { df_warn: 100, channels: {}, dec_labels: {} } },
+iptv_init({ cfg: { interval: 10, warn_window: 900, iptv: { df_warn: 100, channels: {}, dec_labels: {} } },
 	emit: (lvl, area, src, type, d) => push(evs, { lvl, type, d }), events: () => [] });
 iptv.state = 'playing';
 const T = 1800000000, G = '239.1.1.1';
@@ -23,6 +23,18 @@ quality_more({ grp: '239.1.1.2', kbps: 8000, df: [ 400, 400 ], mlr: [ 3, 0 ] }, 
 eq('with lost packets it is a loss (ts_errors), not jitter', evs, []);
 quality_more({ grp: '239.1.1.3', kbps: 8000, df: [ 400 ], mlr: [ 0 ] }, z0, T);
 eq('one second is not enough', evs, []);
+quality_more({ grp: '239.1.1.10', age: JIT_SETTLE - 20, kbps: 8000, df: [ 470, 130 ], mlr: [ 0, 0 ] }, z0, T);
+eq('a channel just zapped to (its start burst) is not jitter', evs, []);
+quality_more({ grp: '239.1.1.10', age: JIT_SETTLE + 5, kbps: 8000, df: [ 470, 130 ], mlr: [ 0, 0 ] }, z0, T);
+eq('the same channel watched for a while is', map(evs, (e) => e.type), [ 'stream_jitter' ]);
+evs = [];
+tsq.q_recent = { stream_jitter: time() };
+eq('reason after a jitter with nothing lost: no "picture errors"', tsq_recent_reason(), 'ts_jitter');
+tsq.q_recent.ts_errors = time();
+eq('lost packets come first', tsq_recent_reason(), 'ts_errors');
+tsq.q_recent = { ts_errors: time() - 3600 };
+eq('an old one (or one read back from the log) is told apart', tsq_recent_reason(), 'ts_quality');
+tsq.q_recent = null;
 iptv.state = 'stalled';
 quality_more({ grp: '239.1.1.4', kbps: 8000, df: [ 400, 400 ], mlr: [ 0, 0 ] }, z0, T);
 eq('not while the stream is stopped (a freeze is logged as one)', evs, []);

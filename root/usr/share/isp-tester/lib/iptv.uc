@@ -85,6 +85,19 @@ let tsq = { proc: null, args: null, started: 0, fails: 0, next: 0, err: null, se
  * start/stop of the stream: the new channel and its name (SDT, sent every
  * <= 2 s) are known 1-3 s after the switch, not at the next tick (10 s) */
 const PEEK_S = 15;
+
+/* the quality events of the last warn_window, by type: the reason shown */
+function tsq_seen(type, t) {
+	(tsq.q_recent ??= {})[type] = t;
+}
+function tsq_recent_reason() {
+	let r = tsq.q_recent ?? {}, from = now() - C.cfg.warn_window;
+	if ((r.ts_errors ?? 0) >= from) return 'ts_errors';
+	if ((r.stream_jitter ?? 0) >= from) return 'ts_jitter';
+	if ((r.tr290 ?? 0) >= from) return 'ts_tr290';
+	/* from before the collector started (read back from the log) */
+	return 'ts_quality';
+}
 /* channel names: db = group -> { name, provider, sid, ts } learned from the
  * streams (or { name: null, why, ts } when a stream carries none) */
 let chn = { db: {}, err: null };
@@ -1845,7 +1858,10 @@ function iptv_out(devres) {
 		}
 		else if (C.recent_level('iptv', 'quality') != 'ok') {
 			level = worst(level, 'warn');
-			push(reasons, { c: 'ts_errors' });
+			/* what the recent quality event was: "picture errors" (lost
+			 * packets) was shown also for a delivery jitter or a TR 101 290
+			 * note with nothing lost */
+			push(reasons, { c: tsq_recent_reason() });
 		}
 		if (tsq.drop_ts && now() - tsq.drop_ts < TSQ_DROP_SHOW) {
 			level = worst(level, 'warn');
@@ -3296,15 +3312,23 @@ function tsq_level(s) {
  * At most one of each per channel every 10 min.
  */
 const QM_EVERY = 600;
+/* s: a stream younger than this is not judged for jitter - the operator
+ * starts a channel with a faster burst (fast channel change) and the
+ * DF of the first seconds after every zap was over df_warn */
+const JIT_SETTLE = 30;
+
+
 function quality_more(g, d, t) {
 	let dfs = (type(g.df) == 'array') ? g.df : [], mlrs = (type(g.mlr) == 'array') ? g.mlr : [];
 	let w = C.cfg.iptv.df_warn;
 	let hi = filter(dfs, (x) => x >= w), lost = length(filter(mlrs, (x) => x > 0));
 	let last = tsq.qm_last ??= {};
-	if (w > 0 && length(hi) >= 2 && !lost && iptv.state == 'playing' && t - (last[`j${g.grp}`] ?? 0) >= QM_EVERY) {
+	if (w > 0 && length(hi) >= 2 && !lost && iptv.state == 'playing' && (g.age ?? JIT_SETTLE) >= JIT_SETTLE &&
+	    t - (last[`j${g.grp}`] ?? 0) >= QM_EVERY) {
 		last[`j${g.grp}`] = t;
 		let f = ch_fields(g.grp);
 		C.emit('warn', 'iptv', 'quality', 'stream_jitter', { ch: f.ch, grp: f.grp, df: max(...dfs), secs: length(hi), of: length(dfs), kbps: g.kbps }, t);
+		tsq_seen('stream_jitter', t);
 	}
 	let p1 = d.pat + d.pmt;
 	let ac = (g.tr?.pcr_mode == 'cbr') ? (d.pcr_ac ?? 0) : 0;
@@ -3313,6 +3337,7 @@ function quality_more(g, d, t) {
 		let f = ch_fields(g.grp);
 		C.emit('warn', 'iptv', 'quality', 'tr290', { ch: f.ch, grp: f.grp, pat: d.pat, pmt: d.pmt, pcr_gap: d.pcr_gap,
 			...(ac ? { pcr_ac: ac } : {}), prio: p1 > 0 ? 1 : 2 }, t);
+		tsq_seen('tr290', t);
 	}
 }
 
@@ -3500,6 +3525,7 @@ function tsm_read() {
 		 * level only decides when it is written) */
 		C.emit(worst('warn', tsq_level(p)), 'iptv', 'quality', 'ts_errors', { grp, ch: chn_name(grp), cc: p.cc, lost: p.lost, tei: p.tei,
 			gap: p.gap, win: round(t - p.since, 0), kbps: p.kbps }, t);
+		tsq_seen('ts_errors', t);
 		tsq.last_ev[grp] = t;
 		tsq.last_lvl[grp] = p.lvl;
 		delete tsq.pend[grp];
@@ -3580,4 +3606,4 @@ function iptv_shift(by) {
 	if (tsq.flow) mv(tsq.flow, [ 'ts' ]);
 }
 
-export { quality_more, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { quality_more, tsq_recent_reason, JIT_SETTLE, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };

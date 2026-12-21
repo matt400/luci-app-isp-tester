@@ -21,6 +21,9 @@
  *   dropb_rx   frames dropped on receive for lack of room / FIFO overflow
  *   drop_rule  frames dropped by a rule: VLAN membership, ingress filter,
  *              address table (not a fault of the line)
+ *   csum_rx    frames that came in whole (FCS right) with a bad IP / TCP /
+ *              UDP checksum, found by the MAC's offload: what was sent, not
+ *              the cable (not a fault of the line)
  *   coll       half-duplex symptoms: deferred, collisions, late collisions
  *   rx_bytes / tx_bytes   the chip's byte counters (bitrate, use of the port)
  *   uc_tx / mc_tx / bc_tx unicast / multicast / broadcast frames sent
@@ -31,7 +34,7 @@
  */
 
 /* keys of the "half duplex" column: used only to find a duplex mismatch */
-const KEYS = [ 'crc_rx', 'err_rx', 'err_tx', 'pause_rx', 'pause_tx', 'dropb_tx', 'dropb_rx', 'drop_rule',
+const KEYS = [ 'crc_rx', 'err_rx', 'err_tx', 'pause_rx', 'pause_tx', 'dropb_tx', 'dropb_rx', 'drop_rule', 'csum_rx',
 	'coll', 'rx_bytes', 'tx_bytes', 'uc_tx', 'mc_tx', 'bc_tx', 'igmp_supp' ];
 
 /* keys that matter for faults: shown as "missing" when a driver lacks them */
@@ -143,12 +146,17 @@ const DRIVERS = {
 	},
 	/* drivers/net/ethernet/mediatek/mtk_eth_soc.c, mtk_ethtool_stats[] (v6.6,
 	 * v6.12) - the SoC's GMAC, e.g. the ISP port eth1 of a TUF-AX6000. sysfs
-	 * holds the same (rx_crc_errors = rx_fcs_errors). Pause only received */
+	 * holds the same bytes and rx_crc_errors = rx_fcs_errors, but its
+	 * rx_errors is rx_checksum_errors alone (mtk_get_stats64): IP / TCP /
+	 * UDP checksums the offload found bad in frames that came in whole -
+	 * every one was logged as "port errors: 1, CRC 0" on a clean cable.
+	 * lerr: the errors come from this map, not from sysfs. Pause only received */
 	mtk_eth: {
-		name: 'mtk_eth_soc', dsa: false, sysfs: true,
+		name: 'mtk_eth_soc', dsa: false, sysfs: true, lerr: true,
 		map: {
 			crc_rx: [ 'rx_fcs_errors' ],
-			err_rx: [ 'rx_short_errors', 'rx_long_errors', 'rx_checksum_errors' ],
+			err_rx: [ 'rx_short_errors', 'rx_long_errors' ],
+			csum_rx: [ 'rx_checksum_errors' ],
 			pause_rx: [ 'rx_flow_control_packets' ],
 			dropb_rx: [ 'rx_overflow' ], dropb_tx: [ 'tx_skip' ],
 			coll: [ 'tx_collisions' ]
