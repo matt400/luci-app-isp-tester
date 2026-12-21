@@ -137,4 +137,10 @@ ok('cable test: the PHY cannot = not supported', cerr.unsup);
 ok('cable test: the driver cannot = not supported', cable_parse('netlink error: PHY driver does not support cable testing\nnetlink error: Operation not supported\n').unsup);
 ok('cable test: another refusal is not "not supported"', !cable_parse('netlink error: Network is down\n').unsup && !ct.unsup);
 
+/* ethtool 6.15 says how it was measured, on both lines */
+let cs = cable_parse('Cable test started for device lan1.\nCable test completed for device lan1.\nPair A code OK, source: TDR\nPair B code OK, source: TDR\n');
+ok('cable test with the source: all OK', cs.ok && cs.pairs[0].code == 'OK');
+eq('cable test with the source: a fault and its distance', cable_parse('Cable test completed for device lan1.\nPair C code Open Circuit, source: TDR\nPair C, fault length: 2.40m, source: TDR\n').pairs,
+	[ { pair: 'C', code: 'Open Circuit', len: 2.4 } ]);
+
 done('test_parsers');

@@ -166,6 +166,8 @@ function uniq_list(a) {
  *   Pair A code OK
  *   Pair C code Open Circuit
  *   Pair C, fault length: 2.40m
+ * (ethtool 6.15 adds how it was measured to both: ", source: TDR" - taken as
+ * a part of the code, every good pair was "not OK" and its length was lost)
  * { done, pairs: [ { pair, code, len } ], ok (every pair OK), err (the
  * first line when it could not start: link busy...), unsup (the port's PHY
  * or its driver has no cable test: refused at once, the link stays up) } */
@@ -174,9 +176,9 @@ function cable_parse(txt) {
 	for (let l in split(txt ?? '', '\n')) {
 		l = trim(l);
 		if (match(l, /^Cable test completed/)) { out.done = true; continue; }
-		let c = match(l, /^Pair ([A-D]) code (.+)$/);
+		let c = match(l, /^Pair ([A-D]) code ([^,]+)(, source: .*)?$/);
 		if (c) { by[c[1]] = { pair: c[1], code: c[2], len: by[c[1]]?.len }; continue; }
-		let f = match(l, /^Pair ([A-D]), fault length: ([0-9.]+)m$/);
+		let f = match(l, /^Pair ([A-D]), fault length: ([0-9.]+)m(, source: .*)?$/);
 		if (f) { by[f[1]] ??= { pair: f[1], code: null }; by[f[1]].len = +f[2]; continue; }
 		if (out.err == null && l != '' && !match(l, /^Cable test/)) out.err = substr(l, 0, 120);
 	}
