@@ -472,8 +472,11 @@ return baseclass.extend({
 		stalls.forEach(function(s) {
 			if (near(proxyBad, s.ts, 60)) withProxy.push(s);
 			else if (near(wanHard, s.ts)) withWan.push(s);
-			else if (near(homePause.concat(homeRoom), s.ts)) withPause.push(s);
-			else if (near(homeFull, s.ts)) withFull.push(s);
+			/* (a home port cannot stop a channel on the ISP's port: not when
+			 * the order of the messages there proved the ISP. A device that
+			 * sends pause frames all day took every freeze over) */
+			else if (!ispProven(s) && near(homePause.concat(homeRoom), s.ts)) withPause.push(s);
+			else if (!ispProven(s) && near(homeFull, s.ts)) withFull.push(s);
 			else if (near(anyPort, s.ts) || (s.d && (s.d.who === 'link' || s.d.mw === 'link'))) withPort.push(s);
 			else if (near(iptvDevErr, s.ts)) withDev.push(s);
 			/* the ISP lets the membership expire about when the router takes over: just before or after it */
