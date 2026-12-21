@@ -59,7 +59,7 @@ Timeline:
 | Channel names | DVB SDT/PAT or manual | channel named in events and reports |
 | Decoders | bridge MAC table, port link, IGMP reports | decoder restarted / switched off / back |
 | Ports | the switch / network chip's own counters (`ethtool -S`, driver table below), `/sys/class/net`, kernel link announcements (`ucode-mod-rtnl`) | link down / flapping (to the second), speed change or below the expected speed, half duplex, duplex mismatch (collisions on a full-duplex link), autonegotiation off, CRC and other errors, drops for lack of room in the switch, pause frames, use in % of the link speed (busiest second on links up to 100 Mbit/s), multicast share |
-| Cable *(on request)* | `ethtool --cable-test` (`ethtool-full`) | open / shorted pair and the distance to the fault |
+| Cable *(on request)* | `ethtool --cable-test` (`ethtool-full`) | open / shorted pair and the distance to the fault; a port whose chip or driver cannot do it is named as such |
 | Router's queues | `tc -s qdisc` of the WAN device (and its SQM `ifb`) | packets the router's own queue dropped |
 | Line load at a loss | WAN counters read every second | loss on an idle line (ISP) vs. on a full one (own traffic) |
 | TV stream *(optional)* | `isp-tester-tsmon` | MDI (RFC 4445: delay factor, media loss rate), TR 101 290 (PAT / PMT missing, PCR gaps, PCR accuracy – only on a constant-rate stream, "not applicable" on the usual variable-rate IPTV), channel change time (to the first packet and to the first PMT) |
@@ -166,7 +166,7 @@ Fine-tuning of the heuristics is not on the settings page; the defaults suit mos
 
 See the comments in `/etc/config/isp_tester` for what each does.
 
-A **VLAN scan** at the bottom of the overview lists the VLAN tags the ISP actually sends on a port (needs `tsmon`).
+The **VLANs from the ISP** tab lists the VLAN tags the ISP actually sends on a port (needs `tsmon`). Frames without a tag that only keep the link itself (LLDP, STP, loop detection…) are named and listed last: they are not a VLAN. With hardware flow offloading most Internet traffic passes the CPU by and is not counted.
 
 ## How the probable cause is decided
 

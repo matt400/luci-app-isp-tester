@@ -641,15 +641,21 @@ function ctest_tick() {
 	let j;
 	try { j = json(fs.readfile(`${CT}.json`) || 'null'); } catch (e) { j = null; }
 	if (type(j?.ts) != 'int' || !j.dev) return;
+	/* refused, the link was never touched: a link drop now is a real one */
+	if (j.unsup) { ctest = { dev: null, until: 0 }; return; }
 	/* the link comes back some seconds after the test ends */
 	ctest = { dev: j.dev, until: j.ts + 60 };
 	if (j.logged || fs.readfile(`${CT}.rc`) == null) return;
 	let r = cable_parse(fs.readfile(`${CT}.out`));
 	let bad = filter(r.pairs, (x) => x.code != 'OK');
 	emit(length(bad) ? 'warn' : 'info', 'ports', j.dev, 'cable_test', { dev: j.dev, pairs: r.pairs, ok: r.ok,
-		...(r.err ? { err: r.err } : {}) });
+		...(r.unsup ? { unsup: 1 } : r.err ? { err: r.err } : {}) });
 	write_atomic(`${CT}.res`, sprintf('%J', r));
 	j.logged = true;
+	if (r.unsup) {
+		j.unsup = true;
+		ctest = { dev: null, until: 0 };
+	}
 	write_atomic(`${CT}.json`, sprintf('%J', j));
 }
 

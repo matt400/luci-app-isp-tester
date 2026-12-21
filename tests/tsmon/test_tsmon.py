@@ -13,6 +13,7 @@ import socket
 import struct
 import time
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -578,6 +579,52 @@ class TestVlanScan(unittest.TestCase):
 		j = run(fr, '-S', '0')
 		self.assertEqual([(x['vid'], x.get('inner')) for x in j['vlans']], [(5, None), (50, 40)])
 		self.assertEqual(j['vlans'][1]['arp'], 1)
+
+	def test_link_control_is_named(self):
+		fr = [(1000.0, eth(bytes.fromhex('0180c200000e'), ISP_MAC, bytes(46), et=0x88cc)),
+			(1000.1, eth(bytes.fromhex('0180c2000000'), ISP_MAC, bytes.fromhex('424203') + bytes(43), et=38)),
+			(1000.2, eth(bytes.fromhex('01000ccccccc'), ISP_MAC, bytes.fromhex('aaaa0300000c2000') + bytes(38), et=60)),
+			(1000.3, eth(DEC_MAC, ISP_MAC, bytes(46), et=0x9000)),
+			(1000.4, eth(DEC_MAC, ISP_MAC, bytes(46), et=0x1234)),
+			(1000.5, eth(DEC_MAC, ISP_MAC, bytes(46), et=0x1234)),
+			(1000.6, eth(DEC_MAC, ISP_MAC, b'\xe0\xe0\x03' + bytes(43), et=46))]
+		v = self.scan(fr)[(None, None)]
+		self.assertEqual(v['ctl'], {'stp': 1, 'lldp': 1, 'cdp': 1, 'loop': 1})
+		self.assertEqual(v['types'], {'0x1234': 2, 'LLC 0xe0': 1})
+		self.assertEqual(v['other'], v['frames'])
+
+	def test_device_search_is_no_stream(self):
+		ssdp = ipv4(ISP_IP, '239.255.255.250', 17, udp(1900, 1900, bytes(60)))
+		v = self.scan([(1000.0, eth(mcast_mac('239.255.255.250'), ISP_MAC, ssdp, vid=20))])[(20, None)]
+		self.assertEqual((v['iptv'], v['ipv4']), (0, 1))
+
+	@unittest.skipUnless(os.geteuid() == 0 and hasattr(socket, 'AF_PACKET'), 'needs root')
+	def test_no_frames_of_other_interfaces(self):
+		"""live: with traffic only on another interface nothing is listed"""
+		names = ['ispt%d%s' % (os.getpid() % 10000, x) for x in 'abcd']
+		ip = lambda *a: subprocess.run(('ip', 'link') + a, stderr=subprocess.DEVNULL).returncode
+		try:
+			if ip('add', names[0], 'type', 'veth', 'peer', 'name', names[1]) or ip('add', names[2], 'type', 'veth', 'peer', 'name', names[3]):
+				self.skipTest('no veth here')
+		except FileNotFoundError:
+			self.skipTest('no ip here')
+		try:
+			for n in names:
+				ip('set', n, 'up')
+			flood = subprocess.Popen([sys.executable, '-c',
+				"import socket\ns=socket.socket(socket.AF_PACKET,socket.SOCK_RAW); s.bind(('%s',0))\n"
+				"while True: s.send(bytes(12)+b'\\x12\\x34'+bytes(46))" % names[3]])
+			try:
+				time.sleep(0.3)
+				for _ in range(4):
+					j = json.loads(subprocess.run([TSMON, '-i', names[0], '-S', '1'], check=True, capture_output=True).stdout)
+					self.assertEqual([v for v in j['vlans'] if v['other']], [])
+			finally:
+				flood.kill()
+				flood.wait()
+		finally:
+			ip('del', names[0])
+			ip('del', names[2])
 
 
 def pcr_ts(pid, cc, pcr, payload=True):

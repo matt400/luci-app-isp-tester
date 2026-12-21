@@ -27,6 +27,19 @@ eq('the same version: nothing', [ e2.same, e2.events ], [ true, null ]);
 let e3 = m.events.call({ args: { limit: 200, area: '', ver: 76 } });
 eq('another version: the events', length(e3.events), 2);
 
+/* a port that cannot test its cable: told at once, without the collector */
+fs.writefile(`${dir}/cable_test.json`, sprintf('%J', { state: 'running', ts: time(), dev: 'lan1' }));
+eq('cable test: running', m.cable_test_status.call().state, 'running');
+fs.writefile(`${dir}/cable_test.out`, 'netlink error: PHY driver does not support cable testing\nnetlink error: Operation not supported\n');
+fs.writefile(`${dir}/cable_test.rc`, '1\n');
+let c1 = m.cable_test_status.call();
+eq('cable test: not supported', [ c1.state, c1.dev ], [ 'unsupported', 'lan1' ]);
+eq('remembered for the port', json(fs.readfile(`${dir}/cable_unsup.json`)).devs, [ 'lan1' ]);
+fs.writefile(`${dir}/cable_test.out`, 'netlink error: Network is down\n');
+eq('cable test: another refusal waits for the collector', m.cable_test_status.call().state, 'reading');
+for (let f in [ 'json', 'out', 'rc' ]) fs.unlink(`${dir}/cable_test.${f}`);
+fs.unlink(`${dir}/cable_unsup.json`);
+
 for (let f in [ 'state.json', 'events.recent.json' ]) fs.unlink(`${dir}/${f}`);
 fs.rmdir(dir);
 done('test_rpcd');
