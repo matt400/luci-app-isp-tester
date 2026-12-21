@@ -686,6 +686,10 @@ function unused(ds, q, cur) {
  *                           a duplex mismatch (late collisions, lost frames)
  */
 const MISMATCH_EVERY = 600;
+/* s after a link change in which collisions say nothing: a device that starts
+ * takes its link up and down, at half duplex in between (one collision while
+ * the second router booted was a "duplex mismatch") */
+const MISMATCH_SETTLE = 60;
 function link_mode(m, ds, cur, p, d) {
 	let lk = pq_link(m.dev, ds.link_n == null);
 	ds.link_n = 1;
@@ -700,7 +704,11 @@ function link_mode(m, ds, cur, p, d) {
 		if (m.expect_speed > 0 && cur.speed > 0 && cur.speed < m.expect_speed)
 			emit('warn', m.area, m.dev, 'speed_low', { dev: m.dev, speed: cur.speed, expect: m.expect_speed });
 	}
-	if (d && d.coll > 0 && cur.duplex == 'full') {
+	if (cur.carrier_changes != ds.mm_cc) {
+		if (ds.mm_cc != null) { ds.mm_m = mono(); ds.coll_acc = 0; }
+		ds.mm_cc = cur.carrier_changes;
+	}
+	if (d && d.coll > 0 && cur.duplex == 'full' && (ds.mm_m == null || mono() - ds.mm_m >= MISMATCH_SETTLE)) {
 		ds.coll_acc = (ds.coll_acc ?? 0) + d.coll;
 		if (due(now(), ds.last_mm_ev ?? 0, MISMATCH_EVERY)) {
 			emit('warn', m.area, m.dev, 'duplex_mismatch', { dev: m.dev, n: ds.coll_acc, speed: cur.speed,
