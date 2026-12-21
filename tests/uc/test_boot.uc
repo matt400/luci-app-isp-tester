@@ -7,7 +7,7 @@
 import { eq, ok, done } from './t.uc';
 import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, restated, prev_step, start_event, STARTUP_MAX } from '../../root/usr/share/isp-tester/lib/boot.uc';
 import { clock_init, clk_fix_events, clk_fields } from '../../root/usr/share/isp-tester/lib/clock.uc';
-import { peer_init, peer_ingest, peer_zap } from '../../root/usr/share/isp-tester/lib/peer.uc';
+import { peer_init, peer_ingest, peer_zap, peer_fit } from '../../root/usr/share/isp-tester/lib/peer.uc';
 import { mono } from '../../root/usr/share/isp-tester/lib/common.uc';
 
 let UP = 40, NTP = { state: 'unknown' }, TG = {}, WS = { up: null }, evs = [];
@@ -163,5 +163,22 @@ UNTRUSTED = true;
 send([ { q: 1, e: { ts: REAL, lvl: 'info', area: 'iptv', src: 'stream', type: 'stream_start', d: {} } } ], 5, REAL + STEP);
 eq('copy taken into the old clock', PE[0].ts, REAL - STEP);
 eq('and moved with it at the step', [ clk_fix_events(STEP), PE[0].ts ], [ 1, REAL ]);
+
+/* ---- B started without a clock, 2 h behind: what its last run noted with the
+ * right clock is not moved, what this run noted is */
+UNTRUSTED = false; evs = []; PE = [];
+const OFF = 7200, NB = time();
+let pk = (x) => peer_fit({ q: 1, e: x }).e;
+let gone = pk({ ts: NB - 90, lvl: 'info', area: 'system', src: 'collector', type: 'data_gap', d: { from: NB - 90, to: NB - 10 - OFF, len: 80 - OFF, why: 'reboot' }, _fix: clk_fields('data_gap', { why: 'reboot' }) });
+let rb = pk({ ts: NB - 40 - OFF, lvl: 'warn', area: 'system', src: 'router', type: 'router_reboot', d: { boot: NB - 40 - OFF, last: NB - 90 }, _fix: clk_fields('router_reboot', {}) });
+send([ { q: 1, e: rb }, { q: 2, e: gone } ], 6, NB - OFF);
+eq('B without a clock: its restart, up since', [ PE[0].ts, PE[0].d.boot, PE[0].d.last ], [ NB - 40, NB - 40, NB - 90 ]);
+eq('B without a clock: the gap is where it was', [ PE[1].ts, PE[1].d.from, PE[1].d.to, PE[1].d.len ], [ NB - 90, NB - 90, NB - 10, 80 ]);
+/* a clock that is always off (no NTP): all of it is moved, a speed is no time */
+PE = [];
+send([ { q: 3, e: { ts: NB - OFF, lvl: 'info', area: 'system', src: 'collector', type: 'data_gap', d: { from: NB - 60 - OFF, to: NB - OFF, len: 60 } } },
+	{ q: 4, e: { ts: NB - OFF, lvl: 'warn', area: 'ports', src: 'lan3', type: 'speed_change', d: { from: 1000, to: 100 } } } ], 6, NB - OFF);
+eq('B always 2 h behind: the whole gap', [ PE[0].d.from, PE[0].d.to ], [ NB - 60, NB ]);
+eq('B always 2 h behind: a link speed is no time', [ PE[1].ts, PE[1].d.from ], [ NB, 1000 ]);
 
 done('test_boot');

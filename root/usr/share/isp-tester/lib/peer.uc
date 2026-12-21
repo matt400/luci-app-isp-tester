@@ -7,6 +7,7 @@
 import * as uloop from 'uloop';
 import * as fs from 'fs';
 import { VARDIR, LEVEL, now, write_atomic, worst, absf } from './common.uc';
+import { clk_fields } from './clock.uc';
 
 let C = null;
 
@@ -102,13 +103,8 @@ function peer_unpack(data) {
 
 /* an event small enough for one datagram (traceroute hops are cut) */
 function peer_fit(x) {
-	/* the clock-fix field list (_fix, set shortly after boot) is this
-	 * router's bookkeeping: the receiver ignores it, it only took room */
-	if (x.e?._fix) {
-		let c = { ...x.e };
-		delete c._fix;
-		x = { q: x.q, e: c };
-	}
+	/* (the clock-fix field list _fix, set shortly after boot, goes along: it
+	 * tells the receiver which times are of the clock not set yet) */
 	if (length(sprintf('%J', x)) <= PEER_MAXPKT - 250) return x;
 	let d = {};
 	for (let k, v in x.e.d) {
@@ -168,14 +164,40 @@ function peer_hb_clean(hb) {
 	return { ...hb, lvl: (LEVEL[hb.lvl] != null) ? hb.lvl : 'unknown' };
 }
 
+/*
+ * Receiver: the times of an event noted by the sender's clock, which is `off`
+ * s behind. Not all of them always: after a boot without a clock the event
+ * lists those of this run (_fix); the last sign of life before the restart
+ * and the start of the gap were noted with the right clock. Only ts was moved
+ * (and always): the gap of a restart was hours away from the restart, and
+ * "up since" and the span in its text kept the wrong clock.
+ */
+const PEER_TIMES = { data_gap: [ 'ts', 'd.from', 'd.to' ], router_reboot: [ 'ts', 'd.boot', 'd.last' ],
+	collector_restart: [ 'ts', 'd.last' ], igmp_noquery: [ 'ts', 'd.since' ], dhcp_expired: [ 'ts', 'd.last' ] };
+
+function peer_times(typ, d, fix) {
+	if (type(fix) == 'array') return filter(fix, (k) => type(k) == 'string' && (k == 'ts' || match(k, /^d\.[a-z_]+$/)));
+	return PEER_TIMES[typ] ?? clk_fields(typ, d);
+}
+
+function peer_move(e, ks, by) {
+	for (let k in ks) {
+		if (k == 'ts') { e.ts += by; continue; }
+		let f = substr(k, 2), v = e.d[f];
+		if (type(v) == 'int') e.d[f] = v + by;
+		else if (type(v) == 'array') e.d[f] = map(v, (x) => (type(x) == 'int') ? x + by : x);
+	}
+	if (e.type == 'data_gap' && type(e.d.from) == 'int' && type(e.d.to) == 'int') e.d.len = max(0, e.d.to - e.d.from);
+}
+
 /* receiver: an event as received, made safe to store */
 function peer_event(x, host, off) {
 	if (type(x) != 'object') return null;
 	let lvl = `${x.lvl}`, area = `${x.area}`, typ = `${x.type}`;
 	if (LEVEL[lvl] == null || !match(area, /^[a-z]{1,12}$/) || !match(typ, /^[a-z_]{1,32}$/)) return null;
 	let d = (type(x.d) == 'object' && length(sprintf('%J', x.d)) <= PEER_MAXPKT) ? x.d : {};
-	let e = { ts: int(+x.ts || now()) + off, lvl, area, src: substr(`${x.src ?? ''}`, 0, 64), type: typ, d, host };
-	if (off) e.skew = off;
+	let e = { ts: int(+x.ts || now()), lvl, area, src: substr(`${x.src ?? ''}`, 0, 64), type: typ, d, host };
+	if (off) { peer_move(e, peer_times(typ, d, x._fix), off); e.skew = off; }
 	/* logged during maintenance on the second router */
 	if (x.m) e.m = 1;
 	return e;
@@ -446,7 +468,7 @@ function peer_ingest(o, addr) {
 		/* turned into this router's time while its own clock is not set yet:
 		 * moved with its own entries when the clock is set (clock.uc) - they
 		 * kept the old time, minutes or hours before the second router's own */
-		if (C.untrusted && C.untrusted()) e._fix = [ 'ts' ];
+		if (C.untrusted && C.untrusted()) e._fix = peer_times(e.type, e.d, x.e._fix);
 		C.store_event(e);
 		if (e.type == 'router_reboot') peer_reboot_mark(name, e, p.seen_prev);
 		added++;
@@ -520,7 +542,7 @@ function peer_hb(overall, iptv_res, ports) {
 	let hb = { lvl: overall, up: C.started() };
 	if (C.maint_on()) hb.maint = C.maint_until();
 	if (iptv_res) hb.iptv = { state: iptv_res.state, kbps: iptv_res.kbps, lvl: iptv_res.level,
-		dec: map(slice(iptv_res.decoders ?? [], 0, 4), (x) => ({ label: x.label || x.mac, port: x.port, up: x.present })) };
+		dec: map(slice(iptv_res.decoders ?? [], 0, 4), (x) => ({ label: x.label || x.mac, port: x.port, up: x.present, ...(x.off ? { off: 1 } : {}) })) };
 	hb.ports = map(slice(ports, 0, 8), (x) => ({ dev: x.dev, label: substr(x.label ?? '', 0, 24), up: x.up, speed: x.speed, lvl: x.level }));
 	return hb;
 }
@@ -581,4 +603,4 @@ function peer_shift(by) {
 	peer_saved.ts = 0;
 }
 
-export { peer_zap, peer_ingest, peer_reboot_mark, reboot_explain, peer_explain, peer, peer_shift, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out };
+export { peer_event, peer_fit, peer_zap, peer_ingest, peer_reboot_mark, reboot_explain, peer_explain, peer, peer_shift, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out };

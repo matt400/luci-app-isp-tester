@@ -1584,6 +1584,9 @@ msgstr ""
 msgid "on %s"
 msgstr ""
 
+msgid "switched off (%s)"
+msgstr ""
+
 msgid "not visible (%s)"
 msgstr ""
 
