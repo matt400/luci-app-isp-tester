@@ -120,7 +120,12 @@ function valid_ip(a) {
 
 function write_atomic(path, data) {
 	let tmp = path + '.tmp';
-	if (fs.writefile(tmp, data) == null) return false;
+	if (fs.writefile(tmp, data) == null) {
+		/* no room (RAM or the USB stick full): the part that was written would
+		 * stay there and take the last free space from every later write */
+		fs.unlink(tmp);
+		return false;
+	}
 	return fs.rename(tmp, path);
 }
 

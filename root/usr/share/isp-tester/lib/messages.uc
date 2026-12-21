@@ -150,6 +150,8 @@ const WHO = {
 	isp_all: [ 'every channel from the ISP stopped at once - ISP', 'wszystkie kanały od operatora stanęły naraz - operator' ],
 	isp: [ 'reports went out, no leave, the ISP stopped the channel - ISP', 'raporty szły, nikt nie opuścił kanału, operator przestał nadawać - operator' ],
 	link: [ 'errors or a dropped link on the port towards the ISP at that moment - cable or plug', 'błędy lub zanik łącza na porcie do operatora w tej chwili - kabel lub wtyk' ],
+	overflow: [ 'the router\'s port towards the ISP could not take the data in - the router, not the ISP', 'port routera do operatora nie przyjął danych - router, nie operator' ],
+	pause: [ 'the router asked the ISP\'s device to pause - the router, not the ISP', 'router prosił urządzenie operatora o wstrzymanie - router, nie operator' ],
 	blind: [ 'decoder IGMP not visible on the ISP port - undetermined', 'IGMP dekoderów niewidoczne na porcie operatora - nieustalone' ],
 };
 
@@ -303,6 +305,9 @@ function event_msg(e, lang) {
 		s += (lang == 'pl') ? ` (router ${d.peer} się restartował - nie awaria)` : ` (router ${d.peer} was restarting - not a fault)`;
 	/* whose freeze it was, by the IGMP messages on the ISP's port (iptv.uc stall_ev) */
 	let who = (e.type == 'stream_stall') ? (d.who ?? d.mw) : null;
+	/* (link: the router's port full or pausing is no cable - as the web UI says) */
+	let why = (who == 'link') ? (d.who == 'link' ? d.link_why : d.mlink_why) : null;
+	if (why == 'overflow' || why == 'pause') who = why;
 	if (who && WHO[who]) s += ` (${WHO[who][(lang == 'pl') ? 1 : 0]})`;
 	/* received from the second router */
 	if (e.host) s = `[${e.host}] ${s}`;
