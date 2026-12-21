@@ -52,6 +52,31 @@ for (let tmo in [ '/usr/bin/timeout', null ]) {
 	for (let x in [ 'ct.out', 'ct.rc', 'eth' ]) fs.unlink(`${dir}/${x}`);
 }
 
-for (let f in [ 'state.json', 'events.recent.json' ]) fs.unlink(`${dir}/${f}`);
+/* a note cut at its limit stays valid UTF-8 */
+let long = '';
+for (let i = 0; i < 199; i++) long += 'a';
+m.mark.call({ args: { kind: 'freeze', note: long + 'ł' } });
+let marks = null;
+for (let f in fs.lsdir(dir)) {
+	let s = fs.readfile(`${dir}/${f}`) ?? '';
+	if (index(s, 'aaaa') >= 0) { marks = s; fs.unlink(`${dir}/${f}`); }
+}
+ok('the note: no half of a letter', json(marks ?? '{}').note == long);
+
+/* the sends: which one the result is of, and one at a time */
+let ps = m.push_status.call();
+ok('push status: the router\'s clock and zone', ps.now > 0 && type(ps.tz) == 'object');
+let pn = m.push_now.call();
+ok('push now: when it was started', pn.result && pn.ts > 0);
+fs.writefile(`${dir}/push.lock`, '1\n');
+eq('one is running: said so', m.push_now.call(), { result: false, error: 'busy' });
+fs.unlink(`${dir}/push.lock`);
+
+/* LuCI saves the zone's name with spaces */
+global.UCI_STUB = { system: [ { zonename: 'America/New York' } ] };
+eq('the zone as the browser knows it', m.push_status.call().tz.name, 'America/New_York');
+global.UCI_STUB = null;
+
+for (let f in fs.lsdir(dir)) fs.unlink(`${dir}/${f}`);
 fs.rmdir(dir);
 done('test_rpcd');

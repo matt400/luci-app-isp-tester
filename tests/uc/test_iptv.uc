@@ -3,8 +3,8 @@
 /* IPTV module: decoder DHCP (lib/iptv.uc) */
 
 import { eq, ok, done } from './t.uc';
-import { round } from '../../root/usr/share/isp-tester/lib/common.uc';
-import { tsm_gone, dhcp_ingest, dhcp_tick, nobody_subscribed, iptv_shift, from_isp, sample_iptv, dec_quiet_proof, link_bad, uplink_fields, hwp, port_hw, iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, vl, dec, home_held, igmpq_out, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, link_mark, uplink_trouble } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { round, mono } from '../../root/usr/share/isp-tester/lib/common.uc';
+import { tsm_gone, dhcp_ingest, dhcp_tick, nobody_subscribed, iptv_shift, from_isp, sample_iptv, dec_quiet_proof, link_bad, uplink_dev, dhcp_log_line, uplink_fields, hwp, port_hw, iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, vl, dec, home_held, igmpq_out, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, link_mark, uplink_trouble } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
 let log = [], evs = [];
 const CFG = { interval: 10, iptv: { dhcp: true, dec_labels: {}, channels: {}, min_kbps: 500, stall_after: 2, idle_after: 60,
@@ -961,5 +961,41 @@ iptv.lv = 1000; iptv_shift(50); eq('clock step: the time of the leave', iptv.lv,
 	chn_learn([ { grp: G2, svc: { name: 'Two', sid: 1 } } ]);
 	eq('to_ch named', evs[0].d.to_ch, `Two (${G2})`);
 }
+
+/* ---- dnsmasq with logdhcp: the transaction number comes first */
+const MACX = 'aa:bb:cc:dd:ee:77';
+CFG.iptv.dec_labels = { [MACX]: 'Salon' };
+ok('a DHCPACK with its xid', dhcp_log_line({ ts: T0, msg: `3214567 DHCPACK(br-iptv) 192.0.2.50 ${MACX} box` }));
+eq('taken for the decoder', dhl.mac[MACX]?.ip, '192.0.2.50');
+
+/* ---- IPTV set by its device: that is the port towards the ISP */
+let vu = vl.upstream;
+vl.upstream = null; CFG.iptv.upstream = null; CFG.iptv.device = 'eth1.10'; CFG.iptv.direction = 'rx';
+eq('the device itself', uplink_dev(), 'eth1.10');
+ok('errors on the port under the VLAN device', link_bad({ type: 'errors', d: { dev: 'eth1', crc: 5 } }, uplink_dev()));
+ok('not of another port', !link_bad({ type: 'errors', d: { dev: 'eth2', crc: 5 } }, uplink_dev()));
+CFG.iptv.direction = 'tx';
+eq('the way to the home is not the ISP\'s', uplink_dev(), null);
+vl.upstream = vu; CFG.iptv.device = 'test0';
+
+/* ---- a held stop of a stream that looked like a data fetch, and it goes on */
+iptv.state = 'playing'; iptv.held = iptv.unw = iptv.svc = true; iptv.pend = iptv.zap = false;
+iptv_update(11000, 5000, time(), 4999, time() - 1);
+eq('no data fetch any more', [ iptv.held, iptv.unw, iptv.svc ], [ false, false, false ]);
+
+/* ---- no readings for long: nothing decided about the old stream is left */
+iptv.unw = iptv.svc = iptv.svc_q = iptv.unid = iptv.zap = iptv.stall_zap = true; iptv.state = 'playing'; iptv.tmin = 5;
+CFG.iptv.sample_interval = 0; CFG.iptv.enabled = true;
+iptv.nr_m = mono() - 1000;
+sample_iptv({ present: false });
+eq('idle, and none of the old marks', [ iptv.state, iptv.unw, iptv.svc, iptv.svc_q, iptv.unid, iptv.zap, iptv.stall_zap, iptv.tmin ],
+	[ 'idle', false, false, false, false, false, false, null ]);
+
+/* ---- a miss of the helper before the restart is not taken off the new one's count */
+igq.ans_wait = [ { pid: 1, ts: T0, due: T0, d: { n: 3, grp: '239.1.1.1' } } ];
+igq.ans_unseen = 0; igmp.groups = [ '239.1.1.1' ]; CFG.iptv.igmp_query = true; CFG.querier = { mode: 'backup' };
+flows('239.1.1.1', 11000);
+igmpq_ingest(ansq(0), time(), 5555);
+eq('unseen misses of the old helper not subtracted', igq.ans_unseen, 0);
 
 done('test_iptv');

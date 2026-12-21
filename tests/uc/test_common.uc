@@ -3,7 +3,7 @@
 /* validators and helpers (lib/common.uc) and the messages (lib/messages.uc) */
 
 import { eq, ok, done } from './t.uc';
-import { num, bool, aslist, valid_host, valid_dev, valid_group, valid_ip, mc_ignored, round, worst, is_collector, write_atomic }
+import { num, bool, aslist, valid_host, valid_dev, valid_group, valid_ip, mc_ignored, round, worst, is_collector, write_atomic, cut_text, hyst_low, hyst_high }
 	from '../../root/usr/share/isp-tester/lib/common.uc';
 import { MSG, GAP_WHY_EN, GAP_WHY_PL, MARK_EN, MARK_PL, dur_txt, event_text, event_msg, tstamp_off }
 	from '../../root/usr/share/isp-tester/lib/messages.uc';
@@ -125,6 +125,29 @@ eq('process gone', is_collector(null), false);
 	ok('CRC errors: the cable', index(m({ who: 'link', link_why: 'crc' }), 'cable') >= 0);
 	ok('receive buffer full: the router, not the cable', index(m({ who: 'link', link_why: 'overflow' }), 'cable') < 0 && index(m({ who: 'link', link_why: 'overflow' }), 'the router') >= 0);
 	ok('the main router\'s verdict the same', index(m({ mw: 'link', mlink_why: 'pause' }), 'cable') < 0);
+}
+
+/* ---- cut by bytes, never inside a character: invalid UTF-8 blocked Telegram */
+eq('cut_text: a letter that does not fit is left out whole', cut_text('zażółć', 4), 'zaż');
+eq('cut_text: not half of it', cut_text('zażółć', 5), 'zaż');
+eq('cut_text: short enough', [ cut_text('ół', 4), cut_text(null, 5), cut_text('abc', 2) ], [ 'ół', '', 'ab' ]);
+
+/* ---- a warning can always end */
+eq('hysteresis: the usual limits as before', [ hyst_low(90, 10), hyst_high(10, 5), hyst_low(80, 5) ], [ 80, 15, 75 ]);
+ok('a limit near 0 / 100 can be left', hyst_low(10, 10) > 0 && hyst_low(5, 5) > 0 && hyst_high(97, 5) < 100);
+
+/* ---- the texts of notifications */
+let count = (s, x) => length(split(s, x)) - 1;
+for (let x in [ [ 'stream_jitter', { df: 300, secs: 2, of: 5 } ], [ 'join_slow', { ms: 5000 } ], [ 'port_stall', { port: 'lan2' } ],
+	[ 'igmp_noanswer', { n: 1, limit: 260 } ], [ 'tr290', { prio: 1, pat: 1, pmt: 0 } ] ])
+	eq(`${x[0]}: the channel once`, count(event_msg({ type: x[0], area: 'iptv', src: 'iptv', d: { ch: 'Test TV', grp: '239.1.1.1', ...x[1] } }, 'en'), 'Test TV'), 1);
+for (let l in [ 'en', 'pl' ]) {
+	let m = event_msg({ type: 'ts_errors', src: 'quality', d: { ch: 'Test TV', grp: '239.1.1.1', cc: 0, lost: 0, tei: 0, gaps: 0, gap: 900 } }, l);
+	ok(`only a pause: says so, no "~0 packets" (${l})`, index(m, '900 ms') >= 0 && index(m, '~0') < 0);
+	ok(`a new channel that never started did not "come back" (${l})`,
+		event_msg({ type: 'stream_lost', src: 'iptv', d: { after: 60, zap: 1 } }, l) != event_msg({ type: 'stream_lost', src: 'iptv', d: { after: 60 } }, l));
+	ok(`IPv6 up for the first time (${l})`,
+		event_msg({ type: 'v6_if_up', src: 'ipv6', d: { iface: 'wan6', dur: 40, first: true } }, l) == event_msg({ type: 'v6_if_up', src: 'ipv6', d: { iface: 'wan6', dur: 90, first: true } }, l));
 }
 
 done('test_common');

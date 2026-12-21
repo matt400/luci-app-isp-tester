@@ -59,4 +59,10 @@ tsq.zaps = [ { ts: T, ms: 400, pmt: 700 }, { ts: T, ms: 500, pmt: null }, { ts: 
 eq('zap times', zap_stats(null), { n: 3, med: 400, p95: 500, pmt_n: 2, pmt_med: 700, pmt_p95: 700 });
 eq('no channel changes', zap_stats(T + 10), null);
 
+/* ---- the clock set back: the next jitter is not held back until it caught up */
+evs = [];
+quality_more({ grp: '239.1.1.20', kbps: 8000, df: [ 400, 400 ], mlr: [ 0, 0 ] }, z0, T + 90000);
+quality_more({ grp: '239.1.1.20', kbps: 8000, df: [ 400, 400 ], mlr: [ 0, 0 ] }, z0, T);
+eq('logged after a step back', length(evs), 2);
+
 done('test_quality');

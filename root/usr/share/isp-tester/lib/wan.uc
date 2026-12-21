@@ -60,8 +60,10 @@ function trace_request(host, label, trig, trig_ts) {
 	let v6 = index(host, ':') >= 0;
 	if (v6 && !MTR && !TRACEROUTE6) return;
 	let tool = MTR ? 'mtr' : 'traceroute';
-	/* valid_host() keeps the host free of shell characters */
-	let cmd = MTR ? `exec ${MTR} -n -r -c 10 -i 0.5 ${host}`
+	/* valid_host() keeps the host free of shell characters. -w: without it
+	 * mtr cuts a hop's address at 33 characters - a long IPv6 one came out as
+	 * another address, in the evidence for the ISP */
+	let cmd = MTR ? `exec ${MTR} -n -r -w -c 10 -i 0.5 ${host}`
 		: `exec ${v6 ? TRACEROUTE6 : TRACEROUTE} -n -q 3 -w 1 -m 20 ${host}`;
 	let t0 = now();
 	/* how long the loss had lasted when the snapshot was taken. The start is
@@ -91,8 +93,10 @@ function trace_request(host, label, trig, trig_ts) {
 	});
 	if (!p) return;
 	trace.proc = p;
-	/* never let a stuck trace block the next one */
-	trace.timer = uloop.timer(60000, () => {
+	/* never let a stuck trace block the next one (traceroute to a silent
+	 * host takes 20 hops x 3 x 1 s = 60 s: ended at 60 s it was cut off just
+	 * before its end) */
+	trace.timer = uloop.timer(90000, () => {
 		trace.timer = null;
 		/* the tool runs under "exec", so its pid is the process' pid; its
 		 * exit callback then clears trace.proc */
@@ -124,7 +128,7 @@ function trace_target(t, fam) {
  * outage, and fixable at home with SQM. No own speed test.
  */
 const BLOAT_IDLE = 0.2;
-let bloat = { ring: [], peak_rx: 0, peak_tx: 0, peak_saved: 0, idle: [], seen: {},
+let bloat = { host: null, ring: [], peak_rx: 0, peak_tx: 0, peak_saved: 0, idle: [], seen: {},
 	active: false, since: null, bad_n: 0, ok_n: 0, max_add: 0, first: null,
 	stat: { idle_n: 0, idle_sum: 0, load_n: 0, load_sum: 0, bloat_n: 0 }, last: null };
 
@@ -164,12 +168,27 @@ function bloat_tick(t, rx, tx) {
 	let dec = 0.999999 ** C.cfg.interval;
 	bloat.peak_rx = max(bloat.peak_rx * dec, w ? sr / w : 0);
 	bloat.peak_tx = max(bloat.peak_tx * dec, w ? stx / w : 0);
-	if (t - bloat.peak_saved >= 600) {
+	if (t - bloat.peak_saved >= 600 || t < bloat.peak_saved) {
 		bloat.peak_saved = t;
 		write_atomic(`${RUNDIR}/wanpeak.json`, sprintf('%J', { rx: round(bloat.peak_rx, 0), tx: round(bloat.peak_tx, 0), ts: t }));
 	}
 
 	let tg = bloat_target();
+	/* another target now (the gateway stopped answering, or became known
+	 * only when the WAN came up): the ping at low load of the one before is
+	 * not its base - 1 ms to the gateway made 35 ms to a far host "bufferbloat" */
+	if (tg && tg.host != bloat.host) {
+		if (bloat.host != null) {
+			if (bloat.active)
+				C.emit('info', 'wan', tg.label, 'bufferbloat_ok', { dur: t - bloat.since, max_add: round(bloat.max_add, 0), no_data: true });
+			bloat.active = false;
+			bloat.idle = [];
+			bloat.bad_n = bloat.ok_n = 0;
+			bloat.first = null;
+			bloat.stat = { idle_n: 0, idle_sum: 0, load_n: 0, load_sum: 0, bloat_n: 0 };
+		}
+		bloat.host = tg.host;
+	}
 	/* no ping values any more (collectd stopped, the target was removed):
 	 * nothing can show that it is over, so it is ended here instead of
 	 * keeping the WAN card yellow for good */
@@ -340,11 +359,20 @@ function sfp_device() {
 	return valid_dev(d) ? d : null;
 }
 
+/* another module: its usual level, warnings and extremes are its own - the
+ * one before made a weaker but healthy module "RX power dropped" */
+function sfp_reset(dev) {
+	let n = { dev, ok: null, err: null, next: 0, last: null, ts: null, ring: [], fails: 0,
+		los: false, los_n: 0, drop: false, drop_n: 0, drop_min: null, base: null, alarm: false, gone: false,
+		min_rx: null, max_temp: null };
+	for (let k, v in n) sfp[k] = v;
+}
+
 function sample_sfp() {
 	if (!C.cfg.wan.enabled || !C.cfg.wan.sfp || !ETHTOOL) return;
 	let t = mono(), dev = sfp_device();
 	if (!dev) return;
-	if (dev != sfp.dev) { sfp.dev = dev; sfp.next = 0; sfp.ok = null; }
+	if (dev != sfp.dev) sfp_reset(dev);
 	if (t < sfp.next) return;
 
 	let r = sfp_read(dev), tn = now();
@@ -723,11 +751,15 @@ function v6_session(st) {
 			C.emit('warn', 'wan', 'ipv6', 'v6_if_down', { iface, prev: v6s.prefixes });
 		}
 		else if (!v6s.up && up) {
-			v6s.reconnects++;
-			C.emit('info', 'wan', 'ipv6', 'v6_if_up', { iface, dur: t - v6s.since });
+			/* down since the start (the router is booting): it did not come
+			 * back, it came up (as wan_if_up) */
+			let first = !v6s.was_up;
+			if (!first) v6s.reconnects++;
+			C.emit('info', 'wan', 'ipv6', 'v6_if_up', { iface, dur: t - v6s.since, ...(first ? { first: true } : {}) });
 		}
 	}
 	if (up != v6s.up) v6s.since = t;
+	if (up) v6s.was_up = true;
 
 	if (up && v6s.up != null) {
 		let had = v6s.prefixes ?? [];
@@ -1112,4 +1144,4 @@ function wan_shift(by) {
 	for (let k, x in dns.raw_prev) mv(x, [ 'ts' ]);
 }
 
-export { wl, wl_tick, wan_load_at, dns_norm, dns_allowed, dns_wanted, wan_init, wan_shift, targets, source, wansess, v6s, wanst, trace, bloat, sfp, dns, target_why, target_level, trace_file, trace_request, trace_target, ping_coarse, bloat_load_peak, bloat_target, bloat_tick, bloat_out, sfp_device, sample_sfp, sfp_out, fam_count, check_wan_down, collectd_ping, gateway_ip, sample_pings, ping_judge, wan_session, v6_prefixes, v6_session, v6_out, dnsmasq_metrics, dns_log_line, dns_judge_servers, sample_dns, iface_status, wan_status, refresh_wan6, refresh_wan_device };
+export { wl, wl_tick, wan_load_at, dns_norm, dns_allowed, dns_wanted, wan_init, wan_shift, targets, source, wansess, v6s, wanst, trace, bloat, sfp, dns, target_why, target_level, trace_file, trace_request, trace_target, ping_coarse, bloat_load_peak, bloat_target, bloat_tick, bloat_out, sfp_device, sample_sfp, sfp_reset, sfp_out, fam_count, check_wan_down, collectd_ping, gateway_ip, sample_pings, ping_judge, wan_session, v6_prefixes, v6_session, v6_out, dnsmasq_metrics, dns_log_line, dns_judge_servers, sample_dns, iface_status, wan_status, refresh_wan6, refresh_wan_device };

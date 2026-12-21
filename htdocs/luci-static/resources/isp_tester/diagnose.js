@@ -533,7 +533,10 @@ return baseclass.extend({
 		add('home', 1.5, 'stall_port_full', withFull, { total: stalls.length,
 			devs: uniq(homeFull.filter(function(p) { return near(withFull, p.ts); }), 'src').join(', ') });
 		/* pause frames at other times: context */
-		add('info', 0, 'port_pause', homePause.filter(function(p) { return !near(withPause, p.ts); }), { devs: uniq(homePause, 'src').join(', ') });
+		/* (the ports of these, not one whose pauses came at a freeze: "on lan2,
+		 * not at a freeze" named the port of the finding above) */
+		var quietPause = homePause.filter(function(p) { return !near(withPause, p.ts); });
+		add('info', 0, 'port_pause', quietPause, { devs: uniq(quietPause, 'src').join(', ') });
 		/* the memberships expired because the operator's queries stopped: not the router's timers */
 		add('isp', 3, 'stall_no_query', withNoQuery, { total: stalls.length });
 		add('info', 0, 'igmp_noquery', by(function(e) { return e.type === 'igmp_noquery' && !qRouter(e); }).filter(function(e) { return withNoQuery.length === 0; }));

@@ -3985,3 +3985,12 @@ msgstr "Zmiany łącza podczas startu routera, nie liczone: %s"
 
 msgid "Counters since the router started, %s ago."
 msgstr "Liczniki od uruchomienia routera, %s temu."
+
+msgid "%s: the IPTV stream paused for up to %d ms, no packet lost – possible short freeze"
+msgstr "%s: przerwa w strumieniu IPTV do %d ms, bez zgubionych pakietów – możliwe krótkie zacięcie"
+
+msgid "IPv6 interface %s is up"
+msgstr "Interfejs IPv6 %s działa"
+
+msgid "Could not clear the logs."
+msgstr "Nie udało się wyczyścić logów."

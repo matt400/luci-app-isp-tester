@@ -44,7 +44,7 @@ if [ "$WHAT" = all ] || [ "$WHAT" = lint ]; then
 		root/etc/uci-defaults/80_luci-isp-tester \
 		root/etc/hotplug.d/ntp/90-isp-tester \
 		root/usr/share/isp-tester/push.sh \
-		tests/run.sh tests/querier/test_querier_gen.sh tests/tvport/test_tvport_gen.sh || bad shellcheck
+		tests/run.sh tests/init/test_data_dir.sh tests/querier/test_querier_gen.sh tests/tvport/test_tvport_gen.sh || bad shellcheck
 
 	step "eslint"
 	npx --no-install eslint htdocs || bad eslint
@@ -78,6 +78,8 @@ if [ "$WHAT" = all ] || [ "$WHAT" = test ]; then
 		TZ=UTC $UCODE -L "$PWD/tests/uc/stub/*.uc" "$f" || bad "$f"
 	done
 
+	step "init script: the data folder"
+	sh tests/init/test_data_dir.sh || bad "init data folder"
 	step "querier-gen"
 	UCODE="$UCODE" sh tests/querier/test_querier_gen.sh || bad querier-gen
 

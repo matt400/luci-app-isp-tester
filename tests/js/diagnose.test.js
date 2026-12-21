@@ -398,3 +398,17 @@ test('a freeze of the second router explained by this one is not "lost between t
 	assert.ok(run({}).includes('stall_remote_only'), 'not explained: counted');
 	assert.ok(!run({ main: 'reboot' }).includes('stall_remote_only'), 'this router was restarting');
 });
+
+test('pauses with no freeze name only their own ports', () => {
+	const e = [];
+	for (let i = 0; i < 3; i++) {
+		e.push(ev(i * 600, 'ports', 'port_pause', { src: 'lan2', d: { dev: 'lan2', rx: 500 } }));
+		e.push(ev(i * 600 + 5, 'iptv', 'stream_stall', { lvl: 'err', src: 'iptv' }));
+		e.push(ev(i * 600 + 15, 'iptv', 'stream_resume', { lvl: 'info', src: 'iptv', d: { dur: 10 } }));
+	}
+	e.push(ev(5000, 'ports', 'port_pause', { src: 'lan3', d: { dev: 'lan3', rx: 500 } }));
+	const r = diagnose.analyze(e, T0, T0 + H * 2, { wan_device: 'wan' });
+	const f = r.findings.find((x) => x.code === 'port_pause');
+	assert.ok(f, codes(r).join());
+	assert.equal(f.args.devs, 'lan3');
+});

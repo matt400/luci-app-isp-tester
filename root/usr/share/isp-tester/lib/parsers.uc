@@ -121,6 +121,14 @@ function parse_log_line(line) {
 	/* the pid tells instances of one program apart (several dnsmasq) */
 	let pm = match(m[9], /\[([0-9]+)\]$/);
 	let ts = timelocal({ year: +m[6], mon: MONTHS[m[1]], mday: +m[2], hour: +m[3], min: +m[4], sec: +m[5] });
+	/* the output of a program netifd runs is logged by netifd, wrapped:
+	 * "netifd: wan (1234): udhcpc: lease lost, entering init state". Taken as
+	 * the program's own message - the rules for udhcpc never matched on
+	 * OpenWrt, where netifd always runs it */
+	if (prog == 'netifd') {
+		let w = match(m[10], /^([^ ]+) \(([0-9]+)\): ([A-Za-z0-9_.-]+): (.*)$/);
+		if (w) return { ts, prio: m[8], prog: w[3], pid: int(w[2]), iface: w[1], msg: w[4] };
+	}
 	/* kernel lines start with the uptime stamp: "[12345.678901] " */
 	return { ts, prio: m[8], prog, pid: pm ? int(pm[1]) : null, msg: replace(m[10], /^\[ *[0-9.]+\] /, '') };
 }

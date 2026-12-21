@@ -143,4 +143,10 @@ ok('cable test with the source: all OK', cs.ok && cs.pairs[0].code == 'OK');
 eq('cable test with the source: a fault and its distance', cable_parse('Cable test completed for device lan1.\nPair C code Open Circuit, source: TDR\nPair C, fault length: 2.40m, source: TDR\n').pairs,
 	[ { pair: 'C', code: 'Open Circuit', len: 2.4 } ]);
 
+/* ---- what a program run by netifd says is logged by netifd */
+let nl = parse_log_line('Sun Nov 23 09:05:07 2025 daemon.notice netifd: wan (1234): udhcpc: lease lost, entering init state');
+eq('netifd: the program, its interface and message', [ nl?.prog, nl?.iface, nl?.pid, nl?.msg ], [ 'udhcpc', 'wan', 1234, 'lease lost, entering init state' ]);
+nl = parse_log_line("Sun Nov 23 09:05:07 2025 daemon.notice netifd: Interface 'wan' is now down");
+eq('netifd itself: as it is', [ nl?.prog, nl?.iface, nl?.msg ], [ 'netifd', null, "Interface 'wan' is now down" ]);
+
 done('test_parsers');

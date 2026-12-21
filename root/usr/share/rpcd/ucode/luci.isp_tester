@@ -36,9 +36,20 @@ function read_hints() {
 function router_tz() {
 	let c = cursor(), name = null;
 	c.foreach('system', 'system', (s) => { name ??= s.zonename; });
+	/* LuCI saves "America/New York"; the zone (and the browser) has "_" */
+	if (type(name) == 'string') name = replace(name, / /g, '_');
 	if (type(name) != 'string' || !match(name, /^[A-Za-z0-9_+\/-]{1,64}$/)) name = null;
 	let t = time();
 	return { name, off: timegm(localtime(t)) - t, posix: trim(readfile('/tmp/TZ') ?? readfile('/etc/TZ') ?? '') || null };
+}
+
+/* at most n bytes, not cut inside a UTF-8 character (as cut_text in
+ * lib/common.uc) */
+function cut_text(s, n) {
+	s = `${s ?? ''}`;
+	if (length(s) <= n) return s;
+	while (n > 0 && (ord(s, n) & 0xc0) == 0x80) n--;
+	return substr(s, 0, n);
 }
 
 function is_enabled() {
@@ -316,7 +327,7 @@ return {
 			call: function(req) {
 				let what = `${req.args.what ?? ''}`;
 				if (!match(what, /^[a-z_]{1,20}$/)) what = 'other';
-				let note = substr(`${req.args.note ?? ''}`, 0, 200);
+				let note = cut_text(req.args.note, 200);
 				/* seconds since the click on "Problem now": the moment the problem
 				 * was noticed counts, not the moment a choice was made in the dialog */
 				let ago = int(+(req.args.ago ?? 0));
@@ -337,7 +348,7 @@ return {
 			call: function(req) {
 				let min = int(+(req.args.minutes ?? 0));
 				if (!(min >= 0 && min <= 1440)) return { result: false, error: 'bad_minutes' };
-				let note = substr(`${req.args.note ?? ''}`, 0, 120);
+				let note = cut_text(req.args.note, 120);
 				mkdir(VARDIR);
 				/* written aside and renamed: the collector never reads half of it */
 				let f = `${VARDIR}/maint.pending`;
@@ -353,6 +364,8 @@ return {
 				let c = cursor();
 				return {
 					enabled: c.get('isp_tester', 'push', 'enabled') == '1',
+					/* the router's clock and zone: the times below are its own */
+					now: time(), tz: router_tz(),
 					last: read_json('push.json', null, VARDIR),
 					/* result of the last login test (push_test) */
 					test: read_json('push_test.json', null, VARDIR)
@@ -384,8 +397,12 @@ return {
 		push_now: {
 			call: function() {
 				mkdir(VARDIR);
+				/* one is running (push.sh's lock): told, this one would end at once */
+				let pid = trim(readfile(`${VARDIR}/push.lock`) ?? '');
+				if (match(pid, /^[0-9]+$/) && stat(`/proc/${pid}`) != null) return { result: false, error: 'busy' };
+				let ts = time();
 				system(`/bin/sh ${PUSH_SH} send >/dev/null 2>&1 &`);
-				return { result: true };
+				return { result: true, ts };
 			}
 		},
 
@@ -455,7 +472,7 @@ return {
 		/* the last scan: running / done (with the VLANs) / failed; and the ports to choose from */
 		vlan_scan_status: {
 			call: function() {
-				let r = { ports: phys_ports(), default: default_port(), helper: stat(TSMON_BIN) != null };
+				let r = { ports: phys_ports(), default: default_port(), helper: stat(TSMON_BIN) != null, tz: router_tz() };
 				/* traffic handled by the router's chip does not reach a capture */
 				let hw = false;
 				cursor().foreach('firewall', 'defaults', (s) => { hw ||= s.flow_offloading == '1' && s.flow_offloading_hw == '1'; });

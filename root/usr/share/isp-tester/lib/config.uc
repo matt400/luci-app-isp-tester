@@ -3,7 +3,7 @@
 /* luci-app-isp-tester: part of the collector (see ../collector.uc) */
 
 import * as fs from 'fs';
-import { num, bool, aslist, valid_host, valid_dev, valid_group, valid_ip } from './common.uc';
+import { num, bool, aslist, valid_host, valid_dev, valid_group, valid_ip, cut_text } from './common.uc';
 
 /* language of the notifications: 'en' / 'pl' as set, otherwise ('auto') the
  * language of LuCI (System -> Language, uci luci.main.lang). When LuCI itself
@@ -374,7 +374,7 @@ function load_config() {
 	let chs = {};
 	for (let g, n in (type(c.iptv.channels) == 'object' ? c.iptv.channels : {})) {
 		n = trim(replace(`${n}`, /[[:cntrl:]]+/g, ' '));
-		if (valid_group(g) && n != '') chs[g] = substr(n, 0, 64);
+		if (valid_group(g) && n != '') chs[g] = cut_text(n, 64);
 	}
 	c.iptv.channels = chs;
 	/* IGMP memberships are joined by the multicast proxy on its upstream, which
@@ -396,7 +396,7 @@ function load_config() {
 	let dl = {};
 	for (let mac, l in (type(c.iptv.dec_labels) == 'object' ? c.iptv.dec_labels : {})) {
 		mac = lc(mac);
-		if (match(mac, /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/)) dl[mac] = substr(trim(replace(`${l ?? ''}`, /[[:cntrl:]]+/g, ' ')), 0, 32);
+		if (match(mac, /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/)) dl[mac] = cut_text(trim(replace(`${l ?? ''}`, /[[:cntrl:]]+/g, ' ')), 32);
 	}
 	c.iptv.dec_labels = dl;
 	if (c.iptv.dec_silence < 15) c.iptv.dec_silence = 15;

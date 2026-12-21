@@ -8,6 +8,7 @@
 'require fs';
 'require uci';
 'require isp_tester.wizard as wizard';
+'require isp_tester.tz as tz';
 
 var callTestNotify = rpc.declare({
 	object: 'luci.isp_tester',
@@ -126,12 +127,14 @@ function pushError(r) {
 function pushStatusText(st) {
 	var l = st && st.last;
 	if (!l) return _('Nothing sent yet.');
-	var when = new Date((l.done || l.ts) * 1000).toLocaleString(LOCALE);
+	var when = tz.format(l.done || l.ts, st.tz, LOCALE);
+	/* on the router's clock, the one the times are of */
+	var now = st.now || Date.now() / 1000;
 	/* a send that was killed (reboot, dbclient's own 300 s limit) leaves
 	 * "running" behind: the collector counts it as failed after 15 min, and
 	 * so does this page instead of showing "Sending…" for good */
 	if (l.state === 'running')
-		return (Date.now() / 1000 - (l.ts || 0) > 900) ? _('The last try was interrupted (%s).').format(when) : _('Sending…');
+		return (now - (l.ts || 0) > 900) ? _('The last try was interrupted (%s).').format(when) : _('Sending…');
 	if (l.ok)
 		return _('Last sent: %s – %s (%d kB) to %s.').format(when, l.name, Math.round((l.size || 0) / 1024), l.host || '?');
 	return _('Last try failed (%s): %s').format(when, pushError({ error: l.err, out: l.out }));
@@ -207,10 +210,14 @@ function renderPush() {
 					});
 				}) }, _('Test the login')),
 				E('button', { 'class': 'cbi-button cbi-button-apply', 'click': ui.createHandlerFn(null, function() {
-					return callPushNow().then(function() {
+					return callPushNow().then(function(r) {
+						if (!r || !r.result) { note(pushError(r), 'danger'); return; }
+						var t0 = r.ts || 0;
 						status.textContent = _('Sending…');
-						return waitPush(function(st) { return st && st.last && st.last.state !== 'running'; }, 300).then(function(st) {
-							if (st) status.textContent = pushStatusText(st);
+						/* the result of this send: asked before push.sh had noted its
+						 * start, the one before it was shown as the result */
+						return waitPush(function(st) { return st && st.last && st.last.ts >= t0 && st.last.state !== 'running'; }, 300).then(function(st) {
+							status.textContent = st ? pushStatusText(st) : _('No answer from the router.');
 						});
 					}, function(e) { note(pushError({ error: 'rpc', out: e && e.message }), 'danger'); });
 				}) }, _('Send now'))

@@ -25,6 +25,8 @@ function clk_fields(typ, d) {
 	if (typ == 'link_flap') return [ 'ts', 'd.at' ];
 	if (typ == 'errors' || typ == 'drops' || typ == 'port_pause' || typ == 'qdisc_drops') return [ 'ts', 'd.from' ];
 	if (typ == 'maint_start') return [ 'ts', 'd.until' ];
+	if (typ == 'igmp_noquery') return [ 'ts', 'd.since' ];
+	if (typ == 'dhcp_expired' || typ == 'peer_lost') return [ 'ts', 'd.last' ];
 	return [ 'ts' ];
 }
 

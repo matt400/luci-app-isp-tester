@@ -158,8 +158,25 @@ function is_collector(cmdline) {
 	return false;
 }
 
+/* at most n bytes of a text, never cut inside a UTF-8 character: half of a
+ * Polish letter at the end of a note or a channel name made the text invalid
+ * UTF-8 - Telegram refuses such a message, and as it stayed first in the
+ * queue, no notification got out after it */
+function cut_text(s, n) {
+	s = `${s ?? ''}`;
+	if (length(s) <= n) return s;
+	while (n > 0 && (ord(s, n) & 0xc0) == 0x80) n--;
+	return substr(s, 0, n);
+}
+
+/* where a warning ends (hysteresis): gap under / over its limit - halfway
+ * to 0 / 100 when the limit is so close to it that the gap would lie beyond,
+ * and the warning could never end (a CPU limit of 10 %: "below 0 %") */
+function hyst_low(limit, gap) { return (limit > 2 * gap) ? limit - gap : limit / 2.0; }
+function hyst_high(limit, gap) { return min(limit + gap, (limit + 100) / 2.0); }
+
 function worst(a, b) {
 	return (LEVEL[b] > LEVEL[a]) ? b : a;
 }
 
-export { RUNDIR, NO_UBUS, VARDIR, SYSNET, ROUTE, PROC, find_bin, FETCH, LOGREAD, RRDTOOL, BRIDGE, PROXIES, TSMON, MTR, TRACEROUTE, TRACEROUTE6, TIMEOUT, STAT_KEYS, LEVEL, now, mono, num, bool, aslist, valid_host, valid_dev, valid_group, valid_ip, mc_ignored, write_atomic, round, absf, kill_pids, is_collector, worst, ETHTOOL, IPCMD, NFT };
+export { RUNDIR, NO_UBUS, VARDIR, SYSNET, ROUTE, PROC, find_bin, FETCH, LOGREAD, RRDTOOL, BRIDGE, PROXIES, TSMON, MTR, TRACEROUTE, TRACEROUTE6, TIMEOUT, STAT_KEYS, LEVEL, now, mono, num, bool, aslist, valid_host, valid_dev, valid_group, valid_ip, mc_ignored, write_atomic, round, absf, kill_pids, is_collector, worst, cut_text, hyst_low, hyst_high, ETHTOOL, IPCMD, NFT };

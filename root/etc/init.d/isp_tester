@@ -24,6 +24,24 @@ on_own_mount() {
 	' /proc/mounts
 }
 
+# the data collected in RAM goes to the folder $1. When a timeline is there
+# already (the stick was mounted only after the monitor had started), it is
+# put aside in $1/ram and the collector joins the two: copied over it, a few
+# minutes of RAM replaced the days on the stick
+keep_ram_data() {
+	if [ ! -s "$1/events.json" ]; then
+		cp -a "$DATA/." "$1/" 2>/dev/null
+		return
+	fi
+	if ! mkdir -p "$1/ram" 2>/dev/null || ! cp -a "$DATA/." "$1/ram/" 2>/dev/null; then
+		# half of it would be joined later, and again with the RAM data
+		rm -rf "$1/ram"
+		return 1
+	fi
+	# this boot's sign of life, so the restart is not taken for a reboot
+	[ ! -f "$1/ram/alive.json" ] || mv "$1/ram/alive.json" "$1/alive.json"
+}
+
 setup_data_dir() {
 	local dir
 	config_get dir general data_dir
@@ -37,7 +55,7 @@ setup_data_dir() {
 		if [ -d "$DATA" ] && [ ! -L "$DATA" ]; then
 			# keep what was collected in RAM so far; when it cannot be copied
 			# (stick full or read-only) it is not deleted: stay in RAM
-			if cp -a "$DATA/." "$dir/isp-tester/" 2>/dev/null; then
+			if keep_ram_data "$dir/isp-tester"; then
 				rm -rf "$DATA"
 			else
 				logger -t isp-tester "cannot copy the data to $dir/isp-tester, keeping data in RAM"

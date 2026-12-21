@@ -3,6 +3,7 @@
 'require rpc';
 'require ui';
 'require dom';
+'require isp_tester.tz as tz';
 
 /*
  * VLANs from the ISP: lists every VLAN tag that arrives on the port
@@ -43,11 +44,6 @@ var LOCALE = (function() {
 
 function num(v, dec) {
 	return Number(v).toLocaleString(LOCALE, { minimumFractionDigits: dec || 0, maximumFractionDigits: dec || 0 });
-}
-
-function fmtTime(ts) {
-	return new Date(ts * 1000).toLocaleString(LOCALE, { year: 'numeric', month: '2-digit', day: '2-digit',
-		hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
 function fmtRate(kbps) {
@@ -140,7 +136,7 @@ function vlanTable(r) {
 			E('td', { 'class': 'td' }, vlanGuess(v))
 		]));
 	});
-	var notes = [ _('Port %s, %s, listened for %s s.').format(sc.dev || r.dev, fmtTime(r.ts), num(secs, 1)) ];
+	var notes = [ _('Port %s, %s, listened for %s s.').format(sc.dev || r.dev, tz.format(r.ts, r.tz, LOCALE), num(secs, 1)) ];
 	if (!(sc.vlans || []).length) notes.push(_('Nothing arrived – is the cable plugged in and the link up?'));
 	if (!sc.promisc) notes.push(_('The port could not be put in promiscuous mode: VLANs not set up on the router may be missing.'));
 	if (sc.over) notes.push(_('%d frames of further VLANs were not listed.').format(sc.over));

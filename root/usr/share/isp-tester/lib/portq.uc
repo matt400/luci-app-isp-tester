@@ -128,6 +128,12 @@ function probe(dev) {
 	return s;
 }
 
+/* the counters of events: what they were at the last reading that had them.
+ * ethtool gave nothing for one interval (it timed out on a busy router - just
+ * when drops happen): errors and drops counted between the good readings
+ * around it were lost. (Not the byte and packet counters: those are rates) */
+const CARRY = [ 'crc_rx', 'err_rx', 'err_tx', 'pause_rx', 'pause_tx', 'dropb_tx', 'dropb_rx', 'drop_rule', 'coll' ];
+
 function sysfs_counters(dev, c) {
 	let g = (k) => num(pq.rd(dev, `statistics/${k}`), null);
 	c.crc_rx ??= g('rx_crc_errors');
@@ -174,6 +180,8 @@ function pq_read(dev, maxage) {
 	 * the bad checksums of that interval as port errors */
 	let r = { m, c, src: p.src, id: p.id, sysfs: p.sysfs, std: p.std, unknown: p.unknown, need: p.need ?? null,
 		lerr: !!DRIVERS[p.id]?.lerr, missing: missing(c) };
+	r.base = {};
+	for (let k in CARRY) r.base[k] = c[k] ?? s.last?.base?.[k];
 	if (p.unknown && raw) r.raw = raw_interesting(raw);
 	s.prev = s.last;
 	s.last = r;
@@ -196,7 +204,7 @@ function pq_delta(cur, prev) {
 	if (!cur || !prev || !(cur.m > prev.m)) return null;
 	let d = { dt: cur.m - prev.m };
 	for (let k in KEYS) {
-		let a = cur.c[k], b = prev.c[k];
+		let a = cur.c[k], b = prev.c[k] ?? prev.base?.[k];
 		d[k] = (a == null || b == null) ? null : (a >= b ? a - b : 0);
 	}
 	return d;

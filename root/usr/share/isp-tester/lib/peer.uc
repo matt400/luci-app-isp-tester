@@ -6,7 +6,7 @@
 
 import * as uloop from 'uloop';
 import * as fs from 'fs';
-import { VARDIR, LEVEL, now, write_atomic, worst, absf } from './common.uc';
+import { VARDIR, LEVEL, now, write_atomic, worst, absf, cut_text } from './common.uc';
 import { clk_fields } from './clock.uc';
 
 let C = null;
@@ -108,7 +108,7 @@ function peer_fit(x) {
 	if (length(sprintf('%J', x)) <= PEER_MAXPKT - 250) return x;
 	let d = {};
 	for (let k, v in x.e.d) {
-		if (type(v) == 'string') d[k] = substr(v, 0, 120);
+		if (type(v) == 'string') d[k] = cut_text(v, 120);
 		else if (type(v) == 'array') d[k] = slice(v, 0, 8);
 		else if (type(v) != 'object') d[k] = v;
 	}
@@ -196,7 +196,7 @@ function peer_event(x, host, off) {
 	let lvl = `${x.lvl}`, area = `${x.area}`, typ = `${x.type}`;
 	if (LEVEL[lvl] == null || !match(area, /^[a-z]{1,12}$/) || !match(typ, /^[a-z_]{1,32}$/)) return null;
 	let d = (type(x.d) == 'object' && length(sprintf('%J', x.d)) <= PEER_MAXPKT) ? x.d : {};
-	let e = { ts: int(+x.ts || now()), lvl, area, src: substr(`${x.src ?? ''}`, 0, 64), type: typ, d, host };
+	let e = { ts: int(+x.ts || now()), lvl, area, src: cut_text(x.src, 64), type: typ, d, host };
 	if (off) { peer_move(e, peer_times(typ, d, x._fix), off); e.skew = off; }
 	/* logged during maintenance on the second router */
 	if (x.m) e.m = 1;
@@ -543,7 +543,7 @@ function peer_hb(overall, iptv_res, ports) {
 	if (C.maint_on()) hb.maint = C.maint_until();
 	if (iptv_res) hb.iptv = { state: iptv_res.state, kbps: iptv_res.kbps, lvl: iptv_res.level,
 		dec: map(slice(iptv_res.decoders ?? [], 0, 4), (x) => ({ label: x.label || x.mac, port: x.port, up: x.present, ...(x.off ? { off: 1 } : {}) })) };
-	hb.ports = map(slice(ports, 0, 8), (x) => ({ dev: x.dev, label: substr(x.label ?? '', 0, 24), up: x.up, speed: x.speed, lvl: x.level }));
+	hb.ports = map(slice(ports, 0, 8), (x) => ({ dev: x.dev, label: cut_text(x.label, 24), up: x.up, speed: x.speed, lvl: x.level }));
 	return hb;
 }
 
