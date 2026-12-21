@@ -203,6 +203,26 @@ class TestPorts(unittest.TestCase):
 		# one per tick, plus the probe
 		self.assertLessEqual(len(reads), ticks + 1, s.calls())
 
+	def test_timeline_version_fits_rpcd(self):
+		"""rpcd takes an integer argument of 32 bits only: a larger version made
+		every poll of the overview fail; it still grows over a restart"""
+		s = Sim()
+		try:
+			s.port('lan1')
+			p = os.path.join(s.dir, 'var/events.recent.json')
+			vers = []
+			for _ in range(2):
+				s.start()
+				s.wait(4)
+				s.stop()
+				with open(p) as f:
+					vers.append(json.load(f)['ver'])
+			self.assertLess(vers[1], 2 ** 31)
+			self.assertGreater(vers[1], vers[0])
+		finally:
+			s.stop() if s.proc.poll() is None else None
+			shutil.rmtree(s.dir, ignore_errors=True)
+
 	def test_unused_port_no_events(self):
 		"""no link and no traffic since boot: no "link down" at start"""
 		s = self.s
@@ -542,6 +562,50 @@ class TestVlan(unittest.TestCase):
 		finally:
 			s.stop() if s.proc.poll() is None else None
 			shutil.rmtree(s.dir, ignore_errors=True)
+
+	def end_then_down(self, dev):
+		"""the stream ends (nobody at home got it), then the link of dev goes"""
+		s = Sim()
+		try:
+			s.port('eth1')
+			s.port('lan2', dsa=True)
+			os.makedirs(os.path.join(s.sys, 'br0/bridge'))
+			s.write('br0/bridge/vlan_stats_enabled', 1)
+			for p in ('eth1', 'lan2'):
+				os.symlink('../br0', os.path.join(s.sys, p, 'master'))
+			cnt = os.path.join(s.dir, 'vlan.json')
+			br = s.tool('bridge', f'case "$*" in *"vlan show vid"*) cat {cnt};; *) echo "[]";; esac\n')
+			s.cfg['iptv'] = {'enabled': True, 'vlan': 20, 'upstream': 'eth1', 'sample_interval': 1, 'min_kbps': 500,
+				'quality': False, 'names': False, 'decoders': False, 'dhcp': False, 'igmp': False}
+			b = 10 ** 6
+			for i in range(16):
+				b += 1400000 if i < 9 else 0
+				v = [{'vlan': 20, 'rx_bytes': b, 'rx_packets': b // 1000, 'tx_bytes': 0, 'tx_packets': 0}]
+				with open(cnt + '.new', 'w') as f:
+					json.dump([{'ifname': 'eth1', 'vlans': v}, {'ifname': 'lan2', 'vlans': v}], f)
+				os.rename(cnt + '.new', cnt)
+				s.write('eth1/statistics/rx_bytes', b)
+				if i == 0:
+					s.start(env={'ISP_TESTER_BRIDGE': br})
+				if i == 13:
+					s.link(dev, False)
+				time.sleep(1)
+			time.sleep(1)
+			s.stop()
+			ev = s.events()
+			self.assertTrue([e for e in ev if e['type'] == 'link_down'], ev)
+			off = [e for e in ev if e['type'] == 'stream_off']
+			self.assertEqual(len(off), 1, ev)
+			return off[0]['d'].get('uplink')
+		finally:
+			s.stop() if s.proc.poll() is None else None
+			shutil.rmtree(s.dir, ignore_errors=True)
+
+	def test_a_home_port_down_is_not_the_way_to_the_isp(self):
+		self.assertIsNone(self.end_then_down('lan2'))
+
+	def test_the_uplink_down_ended_the_stream(self):
+		self.assertEqual(self.end_then_down('eth1'), 'eth1')
 
 	def test_upload_from_home_is_no_stream(self):
 		t, st = self.run_vlan(False)

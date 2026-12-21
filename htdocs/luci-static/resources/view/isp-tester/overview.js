@@ -69,6 +69,8 @@ function callEvents(limit, area) {
 		if (!recent) return r;
 		if (r && r.same && LAST_EV) return LAST_EV;
 		if (r && r.ver != null) LAST_EV = r;
+		/* a call that failed is no empty timeline: what was there stays */
+		else if (LAST_EV && !(r && r.events)) return LAST_EV;
 		return r;
 	});
 }
@@ -2577,8 +2579,9 @@ return view.extend({
 					({ playing: _('Stream running'), stalled: _('STREAM STOPPED'), idle: _('No stream (decoder off?)') }[hb.iptv.state] || hb.iptv.state) +
 					(hb.iptv.kbps ? ' · ' + fmtRate(hb.iptv.kbps) : '') ]));
 			((hb.iptv && hb.iptv.dec) || []).forEach(function(x) {
-				kv.push(E('span', { 'class': 'k' }, _('Decoder %s').format(x.label)), E('span', {}, [ dot(x.up ? 'ok' : 'fail'),
-					x.up ? _('on %s').format(x.port) : _('not visible (%s)').format(x.port) ]));
+				kv.push(E('span', { 'class': 'k' }, _('Decoder %s').format(x.label)), E('span', {}, [ dot(x.off ? 'unknown' : x.up ? 'ok' : 'fail'),
+					/* switched off (standby): grey, as on its own router - it was a red "not visible" */
+					x.off ? _('switched off (%s)').format(x.port) : x.up ? _('on %s').format(x.port) : _('not visible (%s)').format(x.port) ]));
 			});
 			(hb.ports || []).forEach(function(x) {
 				kv.push(E('span', { 'class': 'k' }, x.label ? '%s (%s)'.format(x.label, x.dev) : x.dev),
@@ -2935,7 +2938,7 @@ return view.extend({
 		/* nor when the only decoder watching was switched off (as in the analysis) */
 		var near1h = this.events().filter(function(e) { return e.ts >= w.from - 3600 && e.ts <= w.to + 3600 && !e.m; });
 		var decO = near1h.filter(function(e) { return e.type === 'decoder_off' && e.d && e.d.alone === true; });
-		var again = near1h.filter(function(e) { return e.type === 'stream_start' || e.type === 'decoder_on'; });
+		var again = near1h.filter(function(e) { return (e.type === 'stream_start' && !(e.d && e.d.svc)) || e.type === 'decoder_on'; });
 		var mi = st.iptv && st.iptv.bridge && st.iptv.bridge.membership_interval;
 		var byDecoder = function(s) {
 			if (noQ.some(function(p) { return s.ts >= p[0] - 30 && s.ts <= p[1] + 30; })) return false;
@@ -2950,7 +2953,9 @@ return view.extend({
 			var n = 0, total = 0, longest = 0;
 			ownAll.forEach(function(e, i) {
 				if (e.type !== startType || e.m || startEv(e)) return;
-				if (startType === 'stream_stall' && byDecoder(e)) return;
+				/* the freezes the analysis counts, no others (one that began
+				 * before the chosen hours is not in it: judged here) */
+				if (startType === 'stream_stall' && (inHours(e.ts, hr) ? r.counted.indexOf(e) < 0 : byDecoder(e))) return;
 				var d = null;
 				for (var j = i + 1; j < ownAll.length; j++)
 					if (endTypes.indexOf(ownAll[j].type) >= 0 || ownAll[j].type === 'data_gap' || ownAll[j].type === 'monitor_start') {
@@ -3044,7 +3049,7 @@ return view.extend({
 			row(_('Packet loss at the ISP gateway'), _('%d×').format(count(function(e) { return e.src === 'gateway' && (e.type === 'target_degraded' || e.type === 'target_fail') && e.d && e.d.loss > 0; }))) +
 			row(_('Packet loss to far targets'), _('%d×').format(count(function(e) { return e.area === 'wan' && e.src !== 'gateway' && e.src !== 'dns' && e.src !== 'netifd' && !(e.d && e.d.fam === 6) && (e.type === 'target_degraded' || e.type === 'target_fail') && e.d && e.d.loss > 0; }))) +
 			row(_('WAN session drops (PPPoE/DHCP)'), _('%d×').format(count(function(e) { return e.type === 'wan_reconnect' || e.type === 'wan_if_down'; }))) +
-			row(_('WAN port link drops'), _('%d×').format(count(function(e) { return e.type === 'link_down' && e.area === 'wan'; }))) +
+			row(_('WAN port link drops'), _('%d×').format(count(function(e) { return e.type === 'link_down' && (e.area === 'wan' || e.src === (st.wan && st.wan.device)); }))) +
 			(st.wan && st.wan.v6 && st.wan.v6.found ? row(_('IPv6 outages (IPv4 working)'), (function() { var v = sum('v6_down', [ 'v6_up', 'monitor_start' ]); return _('%d, total %s, longest %s').format(v.n, fmtDur(v.total), fmtDur(v.longest)); })()) +
 				row(_('IPv6 prefix lost / changed'), _('%d× / %d×').format(count(function(e) { return e.type === 'v6_pd_lost'; }), count(function(e) { return e.type === 'v6_pd_change'; }))) +
 				row(_('No IPv6 router advertisement'), _('%d×').format(count(function(e) { return e.type === 'v6_no_route'; }))) : '') +

@@ -358,3 +358,34 @@ test('delivery jitter and TR 101 290 errors point at the operator', () => {
 	assert.ok(codes(r).includes('stream_jitter') && codes(r).includes('tr290'), codes(r).join());
 	assert.equal(r.verdict, 'isp');
 });
+
+test('a freeze with errors on the ISP port is the cable, also when the pings were lost then', () => {
+	const e = [
+		ev(100, 'iptv', 'stream_stall', { lvl: 'err', src: 'stream', d: { up: 'gone', who: 'link', link: 'eth1' } }),
+		ev(105, 'wan', 'target_degraded', { src: 'gateway', d: { loss: 17 } })
+	];
+	const r = diagnose.analyze(e, T0, T0 + H, { wan_device: 'br-all.10' });
+	assert.ok(!codes(r).includes('stall_with_wan'), codes(r).join());
+	assert.equal(r.findings.find((f) => f.code === 'stall_with_port').args.devs, 'eth1');
+});
+
+test('the WAN port listed under Ports is not counted at home too', () => {
+	const e = [
+		ev(100, 'ports', 'link_down', { lvl: 'err', src: 'wan', d: { dev: 'wan' } }),
+		ev(900, 'ports', 'errors', { src: 'wan', d: { dev: 'wan', err: 5, crc: 5 } }),
+		ev(1900, 'ports', 'errors', { src: 'lan3', d: { dev: 'lan3', err: 5, crc: 5 } })
+	];
+	const r = diagnose.analyze(e, T0, T0 + H, { wan_device: 'wan' });
+	assert.ok(codes(r).includes('wan_link') && codes(r).includes('wan_errors'), codes(r).join());
+	assert.ok(!codes(r).includes('port_link'), codes(r).join());
+	assert.equal(r.findings.find((f) => f.code === 'port_errors').args.devs, 'lan3');
+});
+
+test('the freezes counted are given to the report', () => {
+	const e = [
+		ev(100, 'iptv', 'stream_stall', { lvl: 'err', src: 'stream', d: { up: 'gone', who: 'isp' } }),
+		ev(900, 'iptv', 'stream_stall', { lvl: 'err', src: 'stream', d: { up: 'gone', who: 'left' } })
+	];
+	const r = diagnose.analyze(e, T0, T0 + H, {});
+	assert.deepEqual(r.counted, [ e[0] ]);
+});

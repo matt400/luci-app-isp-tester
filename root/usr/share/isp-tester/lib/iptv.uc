@@ -41,6 +41,7 @@ let iptv = {
 	sess_av: false,                         /* a group with video or audio played in this stream: no data fetch */
 	zap: false,                             /* the stop is a channel change, waiting for the new channel (ZAP_MAX) */
 	stall_zap: false,                       /* the stall is a new channel that did not start (yellow) */
+	stall_to: null,                         /* that channel (zap_target) */
 	tmin: null                              /* lowest bitrate of a stop not decided yet (min_note) */
 };
 /* bridged IPTV VLAN (see vlan_sample) */
@@ -691,6 +692,7 @@ function vlan_sample() {
 	}
 
 	vl.mdb = (br && C.cfg.iptv.igmp) ? mdb_read(br, vid) : null;
+	vl.mdb_m = mdbw.m;
 }
 
 /* ------------------------------------------------------------- decoders */
@@ -1773,7 +1775,10 @@ function sup_uplink(groups, t) {
 		let ts = int(t - g.frep_age);
 		sup.up = { ts, grp: g.grp, ch: chn_label(g.grp) };
 		let last = sup.last[g.grp];
-		if (last != null && ts - last < SUP_EVERY && ts >= last) continue;
+		/* (the time of one report comes out a second earlier or later with each
+		 * read: "earlier than the last" was taken for a clock set back, and
+		 * the same report was logged twice) */
+		if (last != null && ts - last < SUP_EVERY && ts >= last - 5) continue;
 		sup.last[g.grp] = ts;
 		C.emit('info', 'iptv', 'igmp', 'igmp_foreign', { grp: g.grp, ch: chn_label(g.grp), port: vl.upstream }, ts);
 	}
@@ -1838,7 +1843,14 @@ function port_hw(dev) {
 	let m = mono();
 	if (s.ok === false && s.tried != null && m - s.tried < HW_RETRY) return null;
 	let c = hwp.sw(dev) ? hwp.read(dev) : null;
-	if (!c) { s.ok = false; s.tried = m; s.prev = null; s.rate = null; return null; }
+	if (!c) {
+		/* it had counters before: one failed reading (ethtool timed out on a
+		 * busy router) is asked again at the next one, not after HW_RETRY - the
+		 * port was "no data" for 10 minutes */
+		s.ok = (s.ok === true) ? null : false;
+		s.tried = m; s.prev = null; s.rate = null;
+		return null;
+	}
 	s.ok = true;
 	let cm = c.m ?? m;
 	/* the same shared reading as last time (read less often than asked):
@@ -2433,6 +2445,7 @@ function iptv_flag_stall(kbps, zap) {
 		...(zap ? {} : ((ev, ln) => ln ? { ...ev, who: 'link', ...ln } : ev)(stall_ev(f.grp, iptv.low_w, up, rep, nh), uplink_fields(iptv.low_w))) }, iptv.low_w);
 	iptv.state = 'stalled';
 	iptv.stall_zap = !!zap;
+	iptv.stall_to = to;
 	iptv.stall_since = iptv.low_w;
 	iptv.stall_m = iptv.low_m;
 	iptv.low_m = iptv.low_w = null;
@@ -2787,7 +2800,10 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 			iptv.missing += def;
 		}
 		if (iptv.state == 'stalled' && m - iptv.stall_m >= C.cfg.iptv.idle_after) {
-			let f = ch_fields(null);
+			/* the channel that stopped (or did not start): asked for "what is
+			 * watched now" it was the guide a decoder keeps joined, the only
+			 * group still flowing */
+			let f = ch_fields(iptv.stall_zap ? iptv.stall_to : iptv.watch);
 			/* zap: the channel switched to never came - outside the
 			 * subscription, or the ISP does not send it; not a stream that
 			 * stopped while watched */
@@ -2912,7 +2928,11 @@ function port_left_it(c) {
 
 /* the entries' timers: refreshed by a report, counted down without one, cut
  * at once by a leave */
-function port_timers(m) {
+function port_timers(now_m) {
+	/* when the table was read, not when it is looked at: it is read every
+	 * MDB_TIMERS s, and a timer of 5 s noted anew each second still said 5 s
+	 * when the entry ran out - "left", so the lost channel was not reported */
+	let m = min(vl.mdb_m ?? now_m, now_m);
 	for (let e in (vl.mdb ?? [])) {
 		if (!mdb_downstream(e) || e.timer == null) continue;
 		let k = `${e.port}|${e.grp}`, o = pw.tm[k];
@@ -2922,7 +2942,7 @@ function port_timers(m) {
 		pw.tm[k] = { timer: e.timer, m, drop };
 	}
 	for (let k, x in pw.tm)
-		if (m - x.m > PORT_GIVEUP + 10) delete pw.tm[k];
+		if (now_m - x.m > PORT_GIVEUP + 10) delete pw.tm[k];
 }
 
 /* how an entry that is gone went: 'expired' (ran out, no report and no
@@ -3634,7 +3654,7 @@ function tsm_poll() {
  * times noted since the start move with it, so durations stay right */
 function iptv_shift(by) {
 	let mv = (o, ks) => { for (let k in ks) if (type(o[k]) == 'int' || type(o[k]) == 'double') o[k] += by; };
-	mv(iptv, [ 'since', 'stall_since', 'low_w', 'prev_w', 'wd_w', 'svc_t0', 'svc_t1', 'svc_end', 'svc_until', 'chan_t' ]);
+	mv(iptv, [ 'since', 'stall_since', 'low_w', 'prev_w', 'wd_w', 'svc_t0', 'svc_t1', 'svc_end', 'svc_until', 'chan_t', 'lv' ]);
 	mv(igmp, [ 'proxy_since', 'last_change' ]);
 	mv(tsq, [ 'started', 'drop_ts' ]);
 	for (let g, t in igmp.joined) if (t > 0) igmp.joined[g] = t + by;

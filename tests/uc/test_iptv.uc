@@ -4,7 +4,7 @@
 
 import { eq, ok, done } from './t.uc';
 import { round } from '../../root/usr/share/isp-tester/lib/common.uc';
-import { from_isp, sample_iptv, dec_quiet_proof, link_bad, uplink_fields, hwp, port_hw, iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, vl, dec, home_held, igmpq_out, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, link_mark, uplink_trouble } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { iptv_shift, from_isp, sample_iptv, dec_quiet_proof, link_bad, uplink_fields, hwp, port_hw, iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, vl, dec, home_held, igmpq_out, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, link_mark, uplink_trouble } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
 let log = [], evs = [];
 const CFG = { interval: 10, iptv: { dhcp: true, dec_labels: {}, channels: {}, min_kbps: 500, stall_after: 2, idle_after: 60,
@@ -549,6 +549,9 @@ eq('suppression: a report on the second router uplink is logged', log, [ 'igmp_f
 eq('suppression: with its channel and when it came', [ evs[0]?.d.grp, evs[0]?.ts, evs[0]?.lvl ], [ CH, PT - 5, 'info' ]);
 sup_uplink([ { grp: CH, frep_age: 2 } ], PT + 60);
 eq('suppression: not again for every report', length(log), 1);
+/* the same report read again: its time comes out a second earlier */
+sup_uplink([ { grp: CH, frep_age: 6 } ], PT);
+eq('suppression: one report read twice is one', length(log), 1);
 sup_uplink([ { grp: CH, frep_age: 2 } ], PT + 1900);
 eq('suppression: again after half an hour', length(log), 2);
 chn_kinds({ groups: [ { grp: CH2, av: 'none' } ] });
@@ -856,5 +859,48 @@ evs = [ { ts: DT + 61, lvl: 'err', area: 'iptv', src: 'stream', type: 'stream_st
 ok('silent for 2 min, the stream gone for the last one: no restart', !dec_quiet_proof(DM, DT, DT + 119));
 evs[0].ts = DT + 2;
 ok('silent for as long as the stream was gone, longer than a query: a restart', dec_quiet_proof(DM, DT, DT + 200));
+
+/* ---- the table is read every 5 s: an entry that runs out between two reads
+ * had its last timer noted as if it was read a moment ago - "left" */
+ports_reset();
+{
+	let m0 = clock(true)[0] + clock(true)[1] / 1e9;
+	const TB = [ [ P1, CH, 200 ], [ P2, CH, 4.9 ] ];
+	/* read 4.9 s before the entry went, looked at every second since */
+	mdb(TB); vl.mdb_m = m0 - 5.2;
+	for (let i = 0; i < 5; i++) { flows(CH, 11000); mem.ts = time(); port_watch(PT + i); }
+	mdb([ [ P1, CH, 195 ] ]); vl.mdb_m = m0;
+	for (let i = 5; i < 20; i++) { flows(CH, 11000); mem.ts = time(); port_watch(PT + i); }
+	eq('an entry that ran out between two reads of the table: reported', [ log, evs[0]?.d.expired ], [ [ 'port_stall' ], 1 ]);
+	vl.mdb_m = null;
+}
+
+/* ---- the channel that did not come back, not the guide that still flows */
+reset(); CFG.iptv.vlan = null; CFG.iptv.igmp = true;
+chn.db = {}; chn_kinds({ groups: [ { grp: A, av: 'video' }, { grp: S, av: 'none' } ] });
+{
+	let st = [ [ 8000, () => flows(A, 8000) ], [ 8000 ], [ 8000 ] ];
+	for (let i = 0; i < 70; i++) push(st, [ 0, () => flows(S, 300) ]);
+	run(st);
+	let lost = filter(evs, (e) => e.type == 'stream_lost')[0];
+	eq('stream lost: names the channel that stopped', lost?.d.grp, A);
+}
+
+/* ---- the leave a stop is judged by moves with the clock */
+iptv.lv = 1000; iptv_shift(50); eq('clock step: the time of the leave', iptv.lv, 1050); iptv.lv = null;
+
+/* ---- one failed reading of the chip is no 10 minutes without a bitrate */
+{
+	let n = 0, good = true;
+	hwp.ports = {}; hwp.sw = () => true;
+	hwp.read = () => { n++; return good ? { rx: 1000 * n, tx: 1000 * n, m: 10.0 * n } : null; };
+	port_hw(P1);
+	ok('hw counters: a rate', port_hw(P1) != null);
+	good = false;
+	eq('hw counters: a failed reading gives none', port_hw(P1), null);
+	good = true;
+	port_hw(P1);
+	ok('hw counters: back with the next ones', port_hw(P1) != null);
+}
 
 done('test_iptv');
