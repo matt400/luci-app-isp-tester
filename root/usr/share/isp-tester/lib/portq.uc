@@ -169,9 +169,11 @@ function pq_read(dev, maxage) {
 	if (p.sysfs) sysfs_counters(dev, c);
 	for (let k in KEYS) c[k] ??= null;
 	/* lerr: sysfs rx_errors is no line error there (mtk_eth_soc): the
-	 * errors are taken from the driver's counters (c), only when it gave them */
+	 * errors are taken from the driver's counters (c). Also when it gave none
+	 * this time (ethtool timed out): falling back to rx_errors then logged
+	 * the bad checksums of that interval as port errors */
 	let r = { m, c, src: p.src, id: p.id, sysfs: p.sysfs, std: p.std, unknown: p.unknown, need: p.need ?? null,
-		lerr: !!(DRIVERS[p.id]?.lerr && raw), missing: missing(c) };
+		lerr: !!DRIVERS[p.id]?.lerr, missing: missing(c) };
 	if (p.unknown && raw) r.raw = raw_interesting(raw);
 	s.prev = s.last;
 	s.last = r;

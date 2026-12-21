@@ -659,6 +659,20 @@ class TestQuality(unittest.TestCase):
 		self.assertGreaterEqual(max(g['df']), 250, g['df'])
 		self.assertEqual(max(g['mlr']), 0, 'no loss: jitter only')
 
+	def test_mdi_stop_of_the_stream_is_no_jitter(self):
+		"""the data stops mid-second and goes on 2.5 s later (a zap away and
+		back): the two cut seconds were a DF of hundreds of ms"""
+		fr = [(t + (2.5 if t >= 1005.31 else 0), f) for t, f in self.mdi_stream(12)]
+		g = one_group(run(fr))
+		self.assertGreaterEqual(len(g['df']), 5, g['df'])
+		self.assertLessEqual(max(g['df']), 25, g['df'])
+
+	def test_mdi_hold_over_the_end_of_a_second(self):
+		"""a 400 ms hold across two windows is still jitter"""
+		fr = [(1005.2 if 1004.8 <= t < 1005.2 else t, f) for t, f in self.mdi_stream(9)]
+		g = one_group(run(fr))
+		self.assertGreaterEqual(max(g['df']), 150, g['df'])
+
 	def test_mdi_vbr_rate_step_no_jitter(self):
 		"""a variable-rate channel: 30 datagrams a second, then 80 (even
 		delivery all along) - drained at the window before's rate this read
@@ -720,6 +734,13 @@ class TestQuality(unittest.TestCase):
 	def test_tr290_pcr_gap(self):
 		tr = one_group(run(self.psi_pcr_stream(4, pcr_every=0.2)))['tr']
 		self.assertGreater(tr['pcr_gap'], 5, tr)
+
+	def test_tr290_lost_packets_are_no_pcr_gap(self):
+		"""300 ms of the stream lost on the way: a loss, not a PCR the source left out"""
+		fr = [(t, f) for t, f in self.psi_pcr_stream(4) if not 1002.0 <= t < 1002.3]
+		g = one_group(run(fr))
+		self.assertGreater(g['lost'], 0)
+		self.assertEqual(g['tr']['pcr_gap'], 0, g['tr'])
 
 	def rate_stream(self, secs, cbr=True, nulls=True, pcr_off=None, seed=7, spread=60):
 		"""a channel, 7 TS packets per datagram.

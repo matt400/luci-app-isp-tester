@@ -3,7 +3,7 @@
 /* the WAN load in the seconds of a ping loss (lib/wan.uc, D1) */
 
 import { eq, ok, done } from './t.uc';
-import { wl, wl_tick, wan_load_at, wan_init, bloat } from '../../root/usr/share/isp-tester/lib/wan.uc';
+import { wl, wl_tick, wan_load_at, wan_init, wan_shift, bloat, bloat_target, targets } from '../../root/usr/share/isp-tester/lib/wan.uc';
 
 wan_init({ cfg: { interval: 10, wan: { down_mbit: 100, up_mbit: 20, bloat_load: 70, bloat: true } }, emit: () => null });
 
@@ -24,6 +24,16 @@ eq('no readings in the window', wan_load_at(T + 1000, T + 1030), null);
 /* upload direction */
 wl.ring = [ [ T, 1e6, 19e6 ] ];
 eq('a full upload', wan_load_at(T, T).dir, 'up');
+
+/* the clock is set: the readings move with it */
+wan_shift(3600);
+eq('clock step: the load of those seconds is still found', wan_load_at(T + 3600, T + 3600)?.n, 1);
+wan_shift(-3600);
+
+/* a target that is this router's own address measures no buffer */
+targets['192.0.2.1'] = { host: '192.0.2.1', active: true, own: true, fam: 4, res: { rtt: 0.1 } };
+targets['198.51.100.1'] = { host: '198.51.100.1', active: true, fam: 4, res: { rtt: 9 } };
+eq('bufferbloat is not judged on the own address', bloat_target()?.host, '198.51.100.1');
 
 /* the speed not known (nothing set, nothing learned): Mbit/s only */
 wan_init({ cfg: { interval: 10, wan: { down_mbit: 0, up_mbit: 0, bloat_load: 70 } }, emit: () => null });

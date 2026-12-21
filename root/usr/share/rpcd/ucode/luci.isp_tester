@@ -83,6 +83,17 @@ function phys_ports() {
 const CT = `${VARDIR}/cable_test`;
 const ETHTOOL_BIN = [ '/usr/sbin/ethtool', '/sbin/ethtool', '/usr/bin/ethtool' ];
 
+/* The test in the background, its output and exit code in <ct>.out / .rc, at
+ * most 45 s. OpenWrt 24.10's busybox has no `timeout`: called without looking,
+ * the shell said "timeout: not found" and no cable was ever tested there. A
+ * watchdog ends ethtool then (and takes its sleep with it when it is done) */
+function ct_command(bin, dev, tmo, ct) {
+	let run = `${bin} --cable-test ${dev} >${ct}.out 2>&1`;
+	let cmd = tmo ? `${tmo} 45 ${run}; echo $? >${ct}.rc`
+		: `${run} & p=$!; ( trap 'kill $s; exit' TERM; sleep 45 & s=$!; wait $s; kill $p ) & w=$!; wait $p; echo $? >${ct}.rc; kill $w`;
+	return `(${cmd}) </dev/null >/dev/null 2>&1 &`;
+}
+
 /* the PHY driver of a port, null = not known */
 function phy_driver(dev) {
 	let l = readlink(`/sys/class/net/${dev}/phydev/driver`);
@@ -189,6 +200,9 @@ function push_run(arg) {
 	try { j = json(trim(out ?? '') || 'null'); } catch (e) { j = null; }
 	return (type(j) == 'object') ? j : { result: false, error: 'script', out: substr(out ?? '', 0, 300) };
 }
+
+/* for the unit test */
+if (global.ISPT_TEST) global.ISPT_TEST.ct_command = ct_command;
 
 return {
 	'luci.isp_tester': {
@@ -413,7 +427,7 @@ return {
 				for (let x in [ 'out', 'rc', 'res' ]) unlink(`${CT}.${x}`);
 				let ts = time();
 				writefile(`${CT}.json`, sprintf('%J', { state: 'running', ts, dev }));
-				system(`(timeout 45 ${bin} --cable-test ${dev} >${CT}.out 2>&1; echo $? >${CT}.rc) </dev/null >/dev/null 2>&1 &`);
+				system(ct_command(bin, dev, filter([ '/usr/bin/timeout', '/bin/timeout' ], (p) => stat(p) != null)[0], CT));
 				return { result: true, ts, dev };
 			}
 		},

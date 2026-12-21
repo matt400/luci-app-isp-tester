@@ -321,6 +321,22 @@ function peer_explain(e) {
 	return false;
 }
 
+/* The channel was changed at z, noted on this router's tick: a dip of the
+ * second router that came before that tick (up to an interval) was judged
+ * without it and stayed a warning. Looked at again, in the same window */
+function peer_zap(z) {
+	if (C.cfg.peer?.role != 'receive' || !C.events) return;
+	let evs = C.events(), n = 0;
+	for (let i = length(evs) - 1; i >= 0; i--) {
+		let x = evs[i];
+		if (x.ts < z - 15) break;
+		if (!x.host || x.type != 'stream_dip' || x.area != 'iptv' || x.d?.main || x.ts > z + 45) continue;
+		peer_mark(x, 'zap');
+		n++;
+	}
+	if (n) C.save_events();
+}
+
 /* an event this router just logged: does it explain stops of the second
  * router received before it (the end of a standby fetch is logged when it
  * is over, minutes after the stop)? */
@@ -565,4 +581,4 @@ function peer_shift(by) {
 	peer_saved.ts = 0;
 }
 
-export { peer_ingest, peer_reboot_mark, reboot_explain, peer_explain, peer, peer_shift, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out };
+export { peer_zap, peer_ingest, peer_reboot_mark, reboot_explain, peer_explain, peer, peer_shift, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out };

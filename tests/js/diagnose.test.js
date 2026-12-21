@@ -277,6 +277,17 @@ test('a freeze with pause frames on the decoder port is the home side', () => {
 	assert.equal(r.findings.find((f) => f.code === 'stall_with_pause').side, 'home');
 });
 
+test('a freeze proved to be the ISP stays so with pause frames or a full port at home', () => {
+	const e = [
+		ev(100, 'iptv', 'port_pause', { lvl: 'info', src: 'lan2', d: { dev: 'lan2', rx: 40, tx: 0 } }),
+		ev(105, 'iptv', 'port_full', { lvl: 'info', src: 'lan2', d: { dev: 'lan2', pct: 98, speed: 100 } }),
+		ev(110, 'iptv', 'stream_stall', { lvl: 'err', d: { up: 'gone', who: 'isp', grp: '239.9.0.1' } })
+	];
+	const r = diagnose.analyze(e, T0, T0 + H, { iptv_on: true });
+	assert.ok(codes(r).includes('stall_isp_proof'), codes(r).join());
+	assert.ok(!codes(r).includes('stall_with_pause') && !codes(r).includes('stall_port_full'), codes(r).join());
+});
+
 test('pause frames on the port towards the ISP are not the home network', () => {
 	const e = [
 		ev(100, 'iptv', 'port_pause', { lvl: 'info', src: 'wan', d: { dev: 'wan', rx: 40, tx: 0, up: 1 } }),

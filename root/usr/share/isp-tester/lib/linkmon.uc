@@ -85,4 +85,11 @@ function lm_take(dev) {
 	return { downs, n: length(fresh), first_down: length(fresh) ? fresh[0].t : null };
 }
 
-export { lm, lm_note, lm_watch, lm_start, lm_take };
+/* the clock was stepped while not trusted (clock.uc clk_fix): the changes
+ * not read yet carry the old time - a port that lost its link in the seconds
+ * around the first NTP sync was logged hours or days ago */
+function lm_shift(by) {
+	for (let dev, l in lm.ev) for (let x in l) x.t += by;
+}
+
+export { lm, lm_note, lm_watch, lm_start, lm_take, lm_shift };

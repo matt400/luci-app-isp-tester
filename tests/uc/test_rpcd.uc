@@ -40,6 +40,18 @@ eq('cable test: another refusal waits for the collector', m.cable_test_status.ca
 for (let f in [ 'json', 'out', 'rc' ]) fs.unlink(`${dir}/cable_test.${f}`);
 fs.unlink(`${dir}/cable_unsup.json`);
 
+/* the test itself, with `timeout` and without it (OpenWrt 24.10's busybox) */
+for (let tmo in [ '/usr/bin/timeout', null ]) {
+	let ct = `${dir}/ct`, how = tmo ? 'with timeout' : 'no timeout command';
+	fs.writefile(`${dir}/eth`, '#!/bin/sh\necho "$1 $2"\nexit 3\n');
+	fs.chmod(`${dir}/eth`, 0755);
+	system(global.ISPT_TEST.ct_command(`${dir}/eth`, 'lan1', tmo, ct));
+	for (let i = 0; i < 30 && fs.stat(`${ct}.rc`) == null; i++) system('sleep 0.1');
+	eq(`cable test, ${how}: ethtool's answer and exit code`,
+		[ fs.readfile(`${ct}.out`), trim(fs.readfile(`${ct}.rc`) ?? '') ], [ '--cable-test lan1\n', '3' ]);
+	for (let x in [ 'ct.out', 'ct.rc', 'eth' ]) fs.unlink(`${dir}/${x}`);
+}
+
 for (let f in [ 'state.json', 'events.recent.json' ]) fs.unlink(`${dir}/${f}`);
 fs.rmdir(dir);
 done('test_rpcd');

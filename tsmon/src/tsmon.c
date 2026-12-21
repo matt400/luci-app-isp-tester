@@ -88,6 +88,7 @@
 #define MDI_N        10      /* 1 s windows of DF / MLR reported (the collector reads every 10 s) */
 #define VB_BIN       0.005   /* s: slot of the MDI virtual buffer (the DF is exact to about this) */
 #define VB_NB        256     /* slots of a window: 1.28 s, later datagrams go to the last one */
+#define MDI_PAUSE    1.0     /* s: no data for longer is a stop of the stream, no jitter */
 #define PSI_MISS     0.5     /* s: PAT / PMT missing longer is a TR 101 290 error */
 #define PCR_GAP      (27000000ULL / 10)  /* 100 ms in 27 MHz units */
 #define PCR_AC_NS    500.0
@@ -154,6 +155,8 @@ struct group {
 	float vb_t0[VB_NB], vb_t1[VB_NB];   /* the slot's first / last datagram, s into the window */
 	uint64_t win_bytes, win_lost;
 	int vb_skip;             /* windows not judged (a new stream, a restart) */
+	int mdi_hold;            /* a window that ended in silence, judged by when the data goes on */
+	unsigned hold_df, hold_mlr;
 	unsigned df_ms[MDI_N], mlr[MDI_N];
 	unsigned mdi_n;          /* windows done; the last MDI_N are in the rings */
 	/* ETSI TR 101 290: PAT / PMT missing > 0.5 s while the stream flows (P1),
@@ -162,7 +165,7 @@ struct group {
 	double t_pat, t_pmt;
 	int pat_miss, pmt_miss, pcr_pid;
 	uint64_t tr_pat, tr_pmt, tr_pcr_gap, tr_pcr_ac, tr_pcr_n;
-	uint64_t pcr_last, pcr_lost, nulls;
+	uint64_t pcr_last, pcr_lost, pcr_tei, nulls;
 	int npcr;
 	/* PCR accuracy: an anchor PCR and the stream time / packets since it */
 	int pcr_mode;            /* PCRM_UNKNOWN, PCRM_CBR, PCRM_VBR */
@@ -1203,9 +1206,14 @@ static void pcr_accuracy(struct group *g, uint64_t d, uint64_t pos)
 	g->ac_pd = D; g->ac_pn = N;
 }
 
-static void pcr_note(struct group *g, const uint8_t *q, double t)
+static void pcr_note(struct group *g, const uint8_t *q, int pid)
 {
-	(void)t;
+	/* packets lost since the last PCR, a jump right at this packet included:
+	 * the PCRs between them were lost on the way, not missing in the stream.
+	 * Every loss and every short outage was a "PCR gap", made at the source */
+	int lc = g->last_cc[pid], cc = q[3] & 15;
+	int lossy = g->pcr_lost != g->lost || g->pcr_tei != g->tei ||
+		(lc != CC_NONE && cc != lc && cc != ((lc + 1) & 15));
 	uint64_t base = ((uint64_t)q[6] << 25) | ((uint64_t)q[7] << 17) | ((uint64_t)q[8] << 9) | ((uint64_t)q[9] << 1) | (q[10] >> 7);
 	uint64_t pcr = base * 300 + (((q[10] & 1) << 8) | q[11]);
 	uint64_t pos = g->ts_pkts;
@@ -1214,14 +1222,22 @@ static void pcr_note(struct group *g, const uint8_t *q, double t)
 	if (g->npcr >= 1) {
 		uint64_t d = (pcr + PCR_WRAP - g->pcr_last) % PCR_WRAP;
 		g->tr_pcr_n++;
-		if (d > PCR_GAP && d < PCR_WRAP / 2) g->tr_pcr_gap++;
+		if (d > PCR_GAP && d < PCR_WRAP / 2 && !lossy) g->tr_pcr_gap++;
 		if (g->pcr_lost != g->lost || !d || d >= PCR_WRAP / 2 || pos <= g->ac_pos) pcr_anchor(g, pos);
 		else pcr_accuracy(g, d, pos);
 	}
 	else pcr_anchor(g, pos);
 	g->pcr_last = pcr;
 	g->pcr_lost = g->lost;
+	g->pcr_tei = g->tei;
 	g->npcr = 1;
+}
+
+static void mdi_put(struct group *g, unsigned df, unsigned mlr)
+{
+	unsigned k = g->mdi_n++ % MDI_N;
+	g->df_ms[k] = df;
+	g->mlr[k] = mlr;
 }
 
 /* frame: Ethernet frame as received (VLAN tag inline or already removed by
@@ -1298,8 +1314,20 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 	/* datagram timing; a long silence is a new stream (channel changed
 	 * back, decoder restarted), where the counters start over */
 	double gap = (g->t_last >= 0) ? t - g->t_last : -1;
+	/* a stop of the stream (a zap away and back, an outage) cuts the window
+	 * it ends in and the one it goes on in: each read as a DF of hundreds of
+	 * ms, two of them as "uneven delivery, no packet lost" */
+	if (gap >= MDI_PAUSE) {
+		g->mdi_hold = 0;
+		if (g->vb_skip < 1) g->vb_skip = 1;
+	}
+	else if (g->mdi_hold) {
+		g->mdi_hold = 0;
+		mdi_put(g, g->hold_df, g->hold_mlr);
+	}
 	if (gap >= 0) {
 		if (gap >= GAP_RESET) {
+			g->mdi_n = 0;    /* the delivery of the stream before */
 			g->restarts++;
 			cc_reset(g);
 			g->vb_skip = 2;
@@ -1397,7 +1425,7 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 			if (join_wait_pmt && (x1 & 0x40)) join_pmt(g->addr, t);
 		}
 		if (g->pcr_pid && pid == g->pcr_pid && (afc & 2) && q[4] >= 7 && (q[5] & 0x10))
-			pcr_note(g, q, t);
+			pcr_note(g, q, pid);
 		/* PAT / SDT / PMT for the channel name and the content, until known */
 		if (!g->psi_done && (pid == 0 || pid == 0x11 || (g->pmt_pid && pid == g->pmt_pid)) && (afc & 1))
 			psi_packet(g, pid, q, x1, afc);
@@ -1640,10 +1668,12 @@ static void mdi_close(struct group *g, double t)
 			if (a < lo) lo = a;
 			if (b > hi) hi = b;
 		}
-		unsigned k = g->mdi_n++ % MDI_N;
 		double df = (hi - lo) / rate * 1000.0;
-		g->df_ms[k] = df > 60000 ? 60000 : (unsigned)(df + 0.5);
-		g->mlr[k] = (unsigned)((g->lost - g->win_lost) / dt + 0.5);
+		unsigned d = df > 60000 ? 60000 : (unsigned)(df + 0.5);
+		unsigned m = (unsigned)((g->lost - g->win_lost) / dt + 0.5);
+		/* nothing at its end: a hiccup or a stop, the next datagram tells */
+		if (t - g->t_last > 0.1) { g->mdi_hold = 1; g->hold_df = d; g->hold_mlr = m; }
+		else mdi_put(g, d, m);
 	}
 	memset(g->vb_lo, 0xff, sizeof(g->vb_lo));
 	g->win_t = t;

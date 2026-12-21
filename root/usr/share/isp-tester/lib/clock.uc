@@ -21,6 +21,10 @@ function clk_fields(typ, d) {
 	if (typ == 'router_reboot') return [ 'ts', 'd.boot' ];
 	/* the moment its channel was left, matched with the stop of the stream */
 	if (typ == 'decoder_off') return [ 'ts', 'd.left_at' ];
+	/* the moments an entry names in its text or is matched by */
+	if (typ == 'link_flap') return [ 'ts', 'd.at' ];
+	if (typ == 'errors' || typ == 'drops' || typ == 'port_pause' || typ == 'qdisc_drops') return [ 'ts', 'd.from' ];
+	if (typ == 'maint_start') return [ 'ts', 'd.until' ];
 	return [ 'ts' ];
 }
 
@@ -63,7 +67,11 @@ function clk_fix_events(by) {
 		if (!e._fix) continue;
 		for (let k in e._fix) {
 			if (k == 'ts') e.ts += by;
-			else { let f = substr(k, 2); if (type(e.d[f]) == 'int') e.d[f] += by; }
+			else {
+				let f = substr(k, 2);
+				if (type(e.d[f]) == 'int') e.d[f] += by;
+				else if (type(e.d[f]) == 'array') e.d[f] = map(e.d[f], (x) => x + by);
+			}
 		}
 		if (e.type == 'data_gap') e.d.len = e.d.to - (e.d.from ?? e.d.to);
 		e.d.clock_fixed = by;
