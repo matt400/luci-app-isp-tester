@@ -3623,7 +3623,7 @@ function tsm_poll() {
  * times noted since the start move with it, so durations stay right */
 function iptv_shift(by) {
 	let mv = (o, ks) => { for (let k in ks) if (type(o[k]) == 'int' || type(o[k]) == 'double') o[k] += by; };
-	mv(iptv, [ 'since', 'stall_since', 'low_w', 'prev_w', 'wd_w', 'svc_t0', 'svc_t1', 'svc_end', 'svc_until' ]);
+	mv(iptv, [ 'since', 'stall_since', 'low_w', 'prev_w', 'wd_w', 'svc_t0', 'svc_t1', 'svc_end', 'svc_until', 'chan_t' ]);
 	mv(igmp, [ 'proxy_since', 'last_change' ]);
 	mv(tsq, [ 'started', 'drop_ts' ]);
 	for (let g, t in igmp.joined) if (t > 0) igmp.joined[g] = t + by;
