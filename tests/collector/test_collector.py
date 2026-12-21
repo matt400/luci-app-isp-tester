@@ -284,6 +284,22 @@ class TestPorts(unittest.TestCase):
 		self.assertIn('autoneg_off', t)
 		self.assertIn('duplex_mismatch', t)
 
+	def test_no_duplex_mismatch_while_the_link_settles(self):
+		"""a collision right after the link blinked (the device at the port boots)"""
+		s = self.s
+		s.port('lan3', dsa=True)
+		s.answer('-i lan3', fixture='ethtool-i-dsa.txt')
+		s.answer('-S lan3', fixture='mt7531-6.12-lan-decoder-2.txt')
+		s.start()
+		s.wait(6)
+		s.write('lan3/carrier_changes', 3)
+		s.answer('-S lan3', fixture='mt7531-6.12-lan-collisions.txt')
+		s.wait(5)
+		s.stop()
+		t = self.types()
+		self.assertIn('link_flap', t)
+		self.assertNotIn('duplex_mismatch', t)
+
 	def test_cable_test_is_no_fault(self):
 		"""a cable test from the web UI takes the link down: logged as the test"""
 		s = self.s
@@ -431,6 +447,55 @@ while True:
 
 
 @unittest.skipUnless(have_uloop(), 'ucode without the uloop module')
+class TestVlan(unittest.TestCase):
+	def run_vlan(self, tv):
+		"""IPTV VLAN of a bridge: 10 kbit/s from the ISP and a device at home that
+		uploads 125 KB in one second of four; tv: a channel from the ISP too"""
+		s = Sim()
+		try:
+			s.port('eth1')
+			s.port('lan2', dsa=True)
+			os.makedirs(os.path.join(s.sys, 'br0/bridge'))
+			s.write('br0/bridge/vlan_stats_enabled', 1)
+			for p in ('eth1', 'lan2'):
+				os.symlink('../br0', os.path.join(s.sys, p, 'master'))
+			cnt = os.path.join(s.dir, 'vlan.json')
+			br = s.tool('bridge', f'case "$*" in *"vlan show vid"*) cat {cnt};; *) echo "[]";; esac\n')
+
+			def put(b, u):
+				v = [{'vlan': 20, 'rx_bytes': b, 'rx_packets': b // 1000, 'tx_bytes': 0, 'tx_packets': 0}]
+				with open(cnt + '.new', 'w') as f:
+					json.dump([{'ifname': 'eth1', 'vlans': v}, {'ifname': 'lan2', 'vlans': v}], f)
+				os.rename(cnt + '.new', cnt)
+				s.write('eth1/statistics/rx_bytes', u)
+			s.cfg['interval'] = 2
+			s.cfg['iptv'] = {'enabled': True, 'vlan': 20, 'upstream': 'eth1', 'sample_interval': 1, 'min_kbps': 500,
+				'quality': False, 'names': False, 'decoders': False, 'dhcp': False, 'igmp': False}
+			b = u = 10 ** 6
+			put(b, u)
+			s.start(env={'ISP_TESTER_BRIDGE': br})
+			for i in range(16):
+				time.sleep(1)
+				isp = 1400000 if tv else 1250
+				b += isp + (125000 if i > 5 and i % 4 == 0 else 0)
+				u += isp + isp // 50
+				put(b, u)
+			st = s.state()
+			s.stop()
+			return [e['type'] for e in s.events() if e['area'] == 'iptv'], st['iptv']['state']
+		finally:
+			s.stop() if s.proc.poll() is None else None
+			shutil.rmtree(s.dir, ignore_errors=True)
+
+	def test_upload_from_home_is_no_stream(self):
+		t, st = self.run_vlan(False)
+		self.assertEqual((t, st), ([], 'idle'))
+
+	def test_channel_is_a_stream(self):
+		t, st = self.run_vlan(True)
+		self.assertEqual((t, st), (['stream_start'], 'playing'))
+
+
 class TestLog(unittest.TestCase):
 	"""the system log read by one logread -f that keeps running"""
 

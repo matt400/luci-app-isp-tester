@@ -48,7 +48,7 @@ import { lm, lm_watch, lm_start, lm_take } from './lib/linkmon.uc';
 import { ls, ls_start, ls_tick, ls_take, ls_stop } from './lib/logstream.uc';
 import { load_config } from './lib/config.uc';
 import { tstamp_off } from './lib/messages.uc';
-import { zap_stats, link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
+import { iptv, zap_stats, link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
 import { wl_tick, wan_init, wan_shift, targets, source, wansess, wanst, trace, bloat, sfp, target_why, target_level, bloat_load_peak, bloat_tick, bloat_out, sample_sfp, sfp_out, gateway_ip, sample_pings, ping_coarse, v6_out, dns_log_line, dns_judge_servers, sample_dns, refresh_wan6, refresh_wan_device } from './lib/wan.uc';
 import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
 import { peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift } from './lib/peer.uc';
@@ -686,6 +686,10 @@ function unused(ds, q, cur) {
  *                           a duplex mismatch (late collisions, lost frames)
  */
 const MISMATCH_EVERY = 600;
+/* s after a link change in which collisions say nothing: a device that starts
+ * takes its link up and down, at half duplex in between (one collision while
+ * the second router booted was a "duplex mismatch") */
+const MISMATCH_SETTLE = 60;
 function link_mode(m, ds, cur, p, d) {
 	let lk = pq_link(m.dev, ds.link_n == null);
 	ds.link_n = 1;
@@ -700,7 +704,11 @@ function link_mode(m, ds, cur, p, d) {
 		if (m.expect_speed > 0 && cur.speed > 0 && cur.speed < m.expect_speed)
 			emit('warn', m.area, m.dev, 'speed_low', { dev: m.dev, speed: cur.speed, expect: m.expect_speed });
 	}
-	if (d && d.coll > 0 && cur.duplex == 'full') {
+	if (cur.carrier_changes != ds.mm_cc) {
+		if (ds.mm_cc != null) { ds.mm_m = mono(); ds.coll_acc = 0; }
+		ds.mm_cc = cur.carrier_changes;
+	}
+	if (d && d.coll > 0 && cur.duplex == 'full' && (ds.mm_m == null || mono() - ds.mm_m >= MISMATCH_SETTLE)) {
 		ds.coll_acc = (ds.coll_acc ?? 0) + d.coll;
 		if (due(now(), ds.last_mm_ev ?? 0, MISMATCH_EVERY)) {
 			emit('warn', m.area, m.dev, 'duplex_mismatch', { dev: m.dev, n: ds.coll_acc, speed: cur.speed,
@@ -1938,7 +1946,7 @@ clock_init({ events: () => events, history: () => history, history_min: () => hi
 	reset_alive: () => { alive_ts = 0; }, emit, save_events, uptime_s });
 peer_init({ cfg, hostname: HOSTNAME, started: () => started, maint_on, maint_until: () => maint.until,
 	store_event, save_events, emit, clock_check: clk_check, events: () => events,
-	own_restart, untrusted: () => clk.on, STARTUP_MAX });
+	own_restart, untrusted: () => clk.on, chan_changed: () => iptv.chan_t, STARTUP_MAX });
 boot_init({ cfg, events: () => events, uptime_s, ntp: () => ntp, targets: () => targets, wansess: () => wansess });
 maint_load();
 history = load_hist('state.json', cfg.history);

@@ -873,7 +873,7 @@ function eventText0(e) {
 		: (d.groups > 0 && !d.left && !d.main)
 		? _('IPTV stream did not come back within %s (channel still subscribed: outage)').format(fmtDur(d.dur))
 		: _('IPTV stream did not come back within %s (decoder off or outage)').format(fmtDur(d.dur))) + chNote(d.ch) + mainNote(d.main);
-	case 'stream_dip':      return _('IPTV bitrate dropped to %s (usual %s)').format(fmtRate(d.kbps), fmtRate(d.avg)) + chNote(d.ch);
+	case 'stream_dip':      return _('IPTV bitrate dropped to %s (usual %s)').format(fmtRate(d.kbps), fmtRate(d.avg)) + chNote(d.ch) + mainNote(d.main);
 	case 'port_stall':      return _('The router stopped passing the channel to %s (%s) – it still arrives from the uplink and goes to %s').format(d.port, d.ch || d.grp || '?', (d.others || []).join(', ')) +
 		(d.expired ? ' · ' + _('no IGMP report came from that port, its membership ran out') : '');
 	case 'igmp_foreign':    return _('Another decoder reported watching %s (the report came in through %s) – a decoder behind this router may skip its own report because of it. No matter if the main router has “Always feed TV to this port” on its port towards this router').format(d.ch || d.grp || '?', d.port || '?');
@@ -1106,6 +1106,7 @@ function chNote(ch) {
 function mainNote(why) {
 	return why === 'off' ? ' · ' + _('the main router saw the decoder switch off at that moment – not an outage')
 		: why === 'svc' ? ' · ' + _('during a standby data fetch of the decoders (seen by the main router) – not an outage')
+		: why === 'zap' ? ' · ' + _('the channel was changed at that moment (seen by the main router) – not an outage')
 		: why === 'reboot' ? ' · ' + _('the main router was restarting – not an outage')
 		: '';
 }

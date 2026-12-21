@@ -3168,6 +3168,9 @@ msgstr "router %s się restartował – nie awaria"
 msgid "restarted %d× right after (%s)"
 msgstr "uruchomiony ponownie %d× zaraz potem (%s)"
 
+msgid "the channel was changed at that moment (seen by the main router) – not an outage"
+msgstr "w tej chwili zmieniono kanał (widział to główny router) – nie awaria"
+
 msgid "the main router was restarting – not an outage"
 msgstr "router główny się restartował – nie awaria"
 

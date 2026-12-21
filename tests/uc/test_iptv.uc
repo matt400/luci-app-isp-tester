@@ -4,7 +4,7 @@
 
 import { eq, ok, done } from './t.uc';
 import { round } from '../../root/usr/share/isp-tester/lib/common.uc';
-import { link_bad, uplink_fields, hwp, port_hw, iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, vl, dec, home_held, igmpq_out, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, link_mark, uplink_trouble } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { from_isp, sample_iptv, dec_quiet_proof, link_bad, uplink_fields, hwp, port_hw, iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, vl, dec, home_held, igmpq_out, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, link_mark, uplink_trouble } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
 let log = [], evs = [];
 const CFG = { interval: 10, iptv: { dhcp: true, dec_labels: {}, channels: {}, min_kbps: 500, stall_after: 2, idle_after: 60,
@@ -823,5 +823,38 @@ evs[2].d.who = 'isp';
 link_mark(lan);
 eq('a home port dropping: not the cable towards the ISP', evs[2].d.who, 'isp');
 vl.upstream = null;
+
+/* ---- what came from the ISP: not the upload of a device at home, which the
+ * VLAN's counter holds too (21.12: 1 Mbit/s for a second every 20 s) */
+vl.up_rx = [];
+for (let i = 0; i < 3; i++) from_isp(1250, 1500);
+eq('an upload with the TV off: only what the ISP\'s port received', from_isp(125000, 1500), 4500);
+vl.up_rx = [];
+for (let i = 0; i < 3; i++) from_isp(1425000, 1450000);
+eq('a channel: untouched', from_isp(1425000, 1450000), 1425000);
+eq('a driver that updates its counters every other second: untouched', [ from_isp(1425000, 0), from_isp(1425000, 2900000), from_isp(1425000, 0) ],
+	[ 1425000, 1425000, 1425000 ]);
+eq('the ISP\'s port not known (a switch port): as counted', from_isp(125000, null), 125000);
+
+/* ---- a channel change is no dip: the tick of the change holds both */
+CFG.iptv.device = 'test0'; CFG.iptv.enabled = true; CFG.iptv.sample_interval = 0;
+iptv.state = 'playing'; iptv.since = time() - 900; iptv.dip = false; iptv.held = iptv.pend = iptv.zap = iptv.svc_q = iptv.svc = iptv.unid = false;
+iptv.avg = 11400; iptv.typ = 11400; iptv.sess_avg = 11400; iptv.avg_ch = '239.1.1.1'; iptv.watch = '239.1.1.1'; iptv.sess_named = true;
+iptv.chan_m = null; iptv.low_m = null;
+igmp.groups = [ '239.1.1.2' ]; igmp.joined = { '239.1.1.2': time() - 5 }; tsq.flow = null;
+let tick = (kbps) => sample_iptv({ present: true, delta: { rx_bps: kbps * 1000, tx_bps: 0, rx_pps: 1000, tx_pps: 0 } });
+log = [];
+tick(10100); tick(3800); tick(3900);
+eq('another channel at a third of the bitrate: no dip', filter(log, (x) => x == 'stream_dip'), []);
+iptv.chan_m -= 60; iptv.avg = 11400;
+tick(3800);
+eq('the same channel at a third of it: still a dip', filter(log, (x) => x == 'stream_dip'), [ 'stream_dip' ]);
+
+/* ---- a decoder silent since before the stream stopped: switched off, not restarted */
+let DT = time() - 300, DM = 'aa:bb:cc:dd:ee:77';
+evs = [ { ts: DT + 61, lvl: 'err', area: 'iptv', src: 'stream', type: 'stream_stall', d: {} } ];
+ok('silent for 2 min, the stream gone for the last one: no restart', !dec_quiet_proof(DM, DT, DT + 119));
+evs[0].ts = DT + 2;
+ok('silent for as long as the stream was gone, longer than a query: a restart', dec_quiet_proof(DM, DT, DT + 200));
 
 done('test_iptv');
