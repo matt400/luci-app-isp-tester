@@ -44,6 +44,7 @@ let iptv = {
 };
 /* bridged IPTV VLAN (see vlan_sample) */
 let vl = { bridge: null, upstream: null, ports: [], stats: null, mdb: null, error: null, cnt: null, cnt_up: null,
+	sw: is_switch_port, up_rx: [],   /* bytes the ISP's port received in the last seconds (from_isp) */
 	key: null, topo_m: null,         /* port list the topology was worked out for, and when */
 	held: {}, held_since: null };    /* group -> last time a home port had an entry (port_watch), since when watched */
 /* joined = group -> when it was joined (0 = already there at start) */
@@ -679,6 +680,9 @@ function vlan_sample() {
 			if (x != null) d = (d ?? 0) + x;
 		}
 		vl.cnt.d = d;
+		/* everything the ISP's port received (see from_isp). Not a switch
+		 * port's: sysfs misses there what the chip forwards by itself */
+		vl.cnt.u = vl.sw(vl.upstream) ? null : num(rd(vl.upstream, 'statistics/rx_bytes'), null);
 	}
 
 	vl.mdb = (br && C.cfg.iptv.igmp) ? mdb_read(br, vid) : null;
@@ -2979,6 +2983,28 @@ function port_watch(t) {
 	}
 }
 
+/*
+ * How much of what entered the IPTV VLAN (db bytes) can have come from the
+ * ISP. The VLAN's counter holds every port's traffic, also what the home
+ * sends: a device behind a home port uploading 1 Mbit/s for a second every
+ * 20 s was a stream that starts and ends ("playing" / "idle" by turns with
+ * the TV off), and one such second after a decoder was switched off made the
+ * stop begin anew - logged 13 s late, so the second router's stop at the true
+ * time was explained by nothing and stayed a fault. No more can have come in
+ * than the ISP's port received (du). Summed over 3 s: some drivers update
+ * their counters only every second or two. null = not known: as counted.
+ */
+const UP_RX_N = 3;
+function from_isp(db, du) {
+	if (du == null || du < 0) { vl.up_rx = []; return db; }
+	push(vl.up_rx, du);
+	if (length(vl.up_rx) > UP_RX_N) shift(vl.up_rx);
+	if (length(vl.up_rx) < UP_RX_N) return db;
+	let sum = 0;
+	for (let x in vl.up_rx) sum += x;
+	return min(db, sum);
+}
+
 /* fast sampler: one counter reading per sample_interval */
 function iptv_fast_sample() {
 	if (C.cfg.iptv.vlan) vlan_sample();
@@ -2993,10 +3019,11 @@ function iptv_fast_sample() {
 
 	let p = iptv.prev, dt = p ? m - iptv.prev_m : 0;
 	if (p && dt > 0.2 && c.b >= p.b && c.p >= p.p) {
-		let kbps = (c.b - p.b) * 8 / dt / 1000;
+		let all = c.b - p.b, db = from_isp(all, (c.u != null && p.u != null) ? c.u - p.u : null);
+		let kbps = db * 8 / dt / 1000;
 		let a = iptv.acc ??= { bytes: 0, pkts: 0, dt: 0, min: null, stall_s: 0, stalls: 0, n: 0 };
-		a.bytes += c.b - p.b;
-		a.pkts += c.p - p.p;
+		a.bytes += db;
+		a.pkts += (db < all) ? (c.p - p.p) * db / all : c.p - p.p;
 		a.dt += dt;
 		a.n++;
 		iptv_update(kbps, m, w, iptv.prev_m, iptv.prev_w);
@@ -3005,7 +3032,7 @@ function iptv_fast_sample() {
 		 * a port added to the VLAN makes the sum jump: not counted */
 		if (c.d == null || p.d == null || c.d < p.d) iptv.fw_n = 0;
 		else if (iptv.state == 'playing' && kbps >= C.cfg.iptv.min_kbps) {
-			iptv.fw_up = iptv.fw_up * 0.7 + (c.b - p.b);
+			iptv.fw_up = iptv.fw_up * 0.7 + db;
 			iptv.fw_dn = iptv.fw_dn * 0.7 + (c.d - p.d);
 			iptv.fw_n++;
 			if (iptv.fw_n >= 3 && iptv.fw_dn >= iptv.fw_up * 0.25) iptv.fw_seen = true;
@@ -3606,4 +3633,4 @@ function iptv_shift(by) {
 	if (tsq.flow) mv(tsq.flow, [ 'ts' ]);
 }
 
-export { quality_more, tsq_recent_reason, JIT_SETTLE, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { from_isp, quality_more, tsq_recent_reason, JIT_SETTLE, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
