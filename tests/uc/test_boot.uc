@@ -92,9 +92,9 @@ run.prev = null;
 
 /* ---- B's view, received on A: B lost its stream while A restarted (and for
  * minutes after its start, until the decoder reported again) */
-let PE = [], UNTRUSTED = false;
+let PE = [], UNTRUSTED = false, CHAN = null;
 peer_init({ cfg: CFG, hostname: 'router-a', events: () => evs, store_event: (x) => { push(evs, x); push(PE, x); }, save_events: () => null,
-	emit: () => null, own_restart, untrusted: () => UNTRUSTED, STARTUP_MAX });
+	emit: () => null, own_restart, untrusted: () => UNTRUSTED, chan_changed: () => CHAN, STARTUP_MAX });
 su.on = false; su.boot = REAL - 30; su.end = REAL + 90; su.last = REAL - 120;
 let send = (list, ep, now) => peer_ingest({ v: 1, h: 'router-b', ep: ep ?? 1, now: now ?? time(), iv: 10, lo: list[0].q, ev: list }, null);
 send([ { q: 1, e: { ts: REAL - 100, lvl: 'err', area: 'iptv', src: 'stream', type: 'stream_stall', d: { up: 'unknown' } } },
@@ -118,10 +118,32 @@ eq('B restarted: A\'s port towards it is its restart, not a fault', [ evs[1].lvl
 eq('B restarted: so is "stopped reporting"', [ evs[0].lvl, evs[0].d.peer ], [ 'info', 'router-b' ]);
 eq('B restarted: another port that did not come back is left alone', [ evs[2].lvl, evs[2].d.peer ], [ 'err', null ]);
 
+/* ---- B lost its power for a moment (21.12): A's port only blinked, and B,
+ * with its log in RAM, does not know its last sign of life */
+evs = []; PE = [];
+let NW = time();
+send([ { q: 1, e: { ts: NW - 5, lvl: 'info', area: 'system', src: 'x', type: 'monitor_start', d: {} } } ], 3);
+push(evs, { ts: NW - 1000, lvl: 'warn', area: 'ports', src: 'lan2', type: 'link_flap', d: { dev: 'lan2', n: 1 } });
+push(evs, { ts: NW + 2, lvl: 'warn', area: 'ports', src: 'lan2', type: 'link_flap', d: { dev: 'lan2', n: 1 } });
+push(evs, { ts: NW + 3, lvl: 'warn', area: 'iptv', src: 'eth1', type: 'link_flap', d: { dev: 'eth1', n: 1 } });
+push(evs, { ts: NW + 20, lvl: 'warn', area: 'ports', src: 'lan2', type: 'link_flap', d: { dev: 'lan2', n: 1 } });
+push(evs, { ts: NW + 20, lvl: 'warn', area: 'ports', src: 'lan4', type: 'link_flap', d: { dev: 'lan4', n: 1 } });
+send([ { q: 1, e: { ts: NW + 10, lvl: 'warn', area: 'system', src: 'router', type: 'router_reboot', d: { boot: NW + 10, last: null, ram: true } } } ], 4);
+let fl = filter(evs, (x) => x.type == 'link_flap');
+eq('B restarted: the blinks of its port are its restart', [ fl[1].lvl, fl[1].d.peer, fl[3].lvl, fl[3].d.peer ], [ 'info', 'router-b', 'info', 'router-b' ]);
+eq('... not a blink long before, the ISP\'s port, or another port after its boot', map([ fl[0], fl[2], fl[4] ], (x) => x.d.peer), [ null, null, null ]);
+
+/* ---- B's bitrate "dropped": A saw the channel changed */
+PE = []; CHAN = NW - 16;
+send([ { q: 2, e: { ts: NW, lvl: 'warn', area: 'iptv', src: 'stream', type: 'stream_dip', d: { kbps: 3600, avg: 10800 } } },
+	{ q: 3, e: { ts: NW + 600, lvl: 'warn', area: 'iptv', src: 'stream', type: 'stream_dip', d: { kbps: 3600, avg: 10800 } } } ], 4);
+eq('B: a dip right after a channel change is information', [ PE[0].lvl, PE[0].d.main ], [ 'info', 'zap' ]);
+eq('B: a dip at another time stays a warning', [ PE[1].lvl, PE[1].d.main ], [ 'warn', null ]);
+
 /* ---- received while this router's clock is not set yet: moved with it */
 evs = []; PE = [];
 UNTRUSTED = true;
-send([ { q: 1, e: { ts: REAL, lvl: 'info', area: 'iptv', src: 'stream', type: 'stream_start', d: {} } } ], 3, REAL + STEP);
+send([ { q: 1, e: { ts: REAL, lvl: 'info', area: 'iptv', src: 'stream', type: 'stream_start', d: {} } } ], 5, REAL + STEP);
 eq('copy taken into the old clock', PE[0].ts, REAL - STEP);
 eq('and moved with it at the step', [ clk_fix_events(STEP), PE[0].ts ], [ 1, REAL ]);
 
