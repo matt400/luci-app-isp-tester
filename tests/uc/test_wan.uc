@@ -3,7 +3,7 @@
 /* WAN side (lib/wan.uc): which DNS servers are judged */
 
 import { eq, ok, done } from './t.uc';
-import { wan_init, dns, dns_norm, dns_wanted, dns_log_line, dns_judge_servers, ping_judge, targets, wanst } from '../../root/usr/share/isp-tester/lib/wan.uc';
+import { wan_init, dns, dns_norm, dns_wanted, dns_log_line, dns_judge_servers, ping_judge, targets, wanst, bloat, bloat_tick, sfp, sfp_reset, v6s, v6_session } from '../../root/usr/share/isp-tester/lib/wan.uc';
 
 let evs = [];
 let cfg = { interval: 10, wan: { interface: 'wan', gateway: '192.0.2.1', loss_warn: 1, loss_fail: 50, rtt_warn: 80,
@@ -74,5 +74,40 @@ ping_judge({ '1.1.1.1': { ts: old, ping: null, ping_droprate: 1 }, '8.8.8.8': { 
 eq('a reading from two hours ago at the start: no outage', [ types(), wanst.down ], [ [], null ]);
 ping_judge({ '1.1.1.1': { ts: time(), ping: null, ping_droprate: 1 }, '8.8.8.8': { ts: time(), ping: 7, ping_droprate: 0 } });
 eq('the first fresh one is judged', length(evs) > 0, true);
+
+/* ---- bufferbloat: the gateway's 1 ms is not the base of a far host */
+cfg.wan.bloat = true; cfg.wan.bloat_ms = 30; cfg.wan.down_mbit = 100; cfg.wan.up_mbit = 100;
+for (let k in keys(targets)) delete targets[k];
+bloat.idle = []; bloat.ring = []; bloat.seen = {}; bloat.active = false; bloat.bad_n = 0; cfg.wan.bloat_load = 70;
+let gt = { active: true, label: 'gateway', fam: 4, host: '192.0.2.1', res: null };
+let far = { active: true, label: 'far', fam: 4, host: '198.51.100.7', res: null };
+targets['192.0.2.1'] = gt; targets['198.51.100.7'] = far;
+let bt = time() - 800;
+bloat.peak_saved = bt;
+for (let i = 0; i < 8; i++) {
+	bt += 30;
+	gt.res = { ts: bt, rtt: 1, loss: 0 }; far.res = { ts: bt, rtt: 45, loss: 0 };
+	for (let j = 20; j >= 0; j -= 10) bloat_tick(bt - j, 1e6, 1e6);
+}
+eq('base of the gateway', length(bloat.idle) >= 5 ? bloat.idle[0] : null, 1);
+gt.active = false; evs = [];
+for (let i = 0; i < 4; i++) {
+	bt += 30;
+	far.res = { ts: bt, rtt: 45, loss: 0 };
+	for (let j = 20; j >= 0; j -= 10) bloat_tick(bt - j, 95e6, 1e6);
+}
+eq('another target under load: no bufferbloat from the old base', map(evs, (e) => e.type), []);
+
+/* ---- another SFP module: nothing of the one before */
+sfp.dev = 'eth1'; sfp.ring = [ -10, -10, -10, -10, -10 ]; sfp.base = -10; sfp.los = true; sfp.drop = true; sfp.min_rx = -30;
+sfp_reset('eth2');
+eq('sfp: a new module starts clean', [ sfp.dev, sfp.ring, sfp.base, sfp.los, sfp.drop, sfp.min_rx ], [ 'eth2', [], null, false, false, null ]);
+
+/* ---- IPv6 coming up after the router's start did not come "back" */
+evs = []; v6s.iface = 'wan6'; v6s.up = null; v6s.reconnects = 0;
+v6_session({ up: false }); v6_session({ up: true });
+eq('first up: said so, no reconnect', [ map(filter(evs, (e) => e.type == 'v6_if_up'), (e) => e.d.first), v6s.reconnects ], [ [ true ], 0 ]);
+v6_session({ up: false }); v6_session({ up: true });
+eq('then a real one', [ filter(evs, (e) => e.type == 'v6_if_up')[1]?.d.first, v6s.reconnects ], [ null, 1 ]);
 
 done('test_wan');

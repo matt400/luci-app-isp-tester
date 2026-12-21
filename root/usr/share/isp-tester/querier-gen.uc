@@ -217,6 +217,18 @@ exit 0
 /* ---- write (only a change), keep the user's own script first */
 let cur = fs.readfile(SCRIPT);
 let changed = cur != text;
+/* our script for another VLAN, bridge or port: what it set there would stay
+ * until a reboot - this router kept asking on the old VLAN, and the old port
+ * stayed a permanent multicast router port */
+if (changed && cur != null && index(cur, MARK) >= 0) {
+	let old = {};
+	for (let k in [ 'MODE', 'BR', 'VID', 'UP' ]) old[k] = match(cur, regexp('\n' + k + "='([^']*)'"))?.[1];
+	let ov = int(old.VID ?? 0);
+	if ((old.MODE == 'backup' || old.MODE == 'router') && ov > 0 && valid_dev(old.BR)) {
+		if (ov != vid || old.BR != br) sh(`${BRIDGE} vlan global set vid ${ov} dev ${old.BR} mcast_querier 0`);
+		if ((ov != vid || old.UP != up) && valid_dev(old.UP)) sh(`${BRIDGE} vlan set vid ${ov} dev ${old.UP} mcast_router 1`);
+	}
+}
 if (changed) {
 	if (cur != null && index(cur, MARK) < 0 && !fs.stat(ORIG)) {
 		fs.mkdir(replace(ORIG, /\/[^\/]*$/, ''));

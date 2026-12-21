@@ -195,4 +195,16 @@ eq('only autoneg', link_parse('Settings for x:\n\tAuto-negotiation: on\n'), { au
 		[ { mode: false, an: true }, { mode: false, an: false } ]);
 }
 
+/* ---- ethtool gave nothing once: what was counted meanwhile is not lost */
+pq_forget('lan2');
+pq_init({ kv: kver('6.12.112') });
+files['-S|lan2'] = fx('mt7531-6.12-lan-decoder.txt');
+let k1 = pq_read('lan2', true);
+files['-S|lan2'] = null;
+let k2 = pq_read('lan2', true);
+files['-S|lan2'] = fx('mt7531-6.12-lan-decoder-2.txt');
+let k3 = pq_read('lan2', true), kd = pq_delta(k3, k2);
+eq('errors and drops over the failed read counted', [ kd.crc_rx, kd.err_rx, kd.pause_rx, kd.dropb_tx, kd.drop_rule ], [ 2, 1, 3, 5, 7 ]);
+eq('the bytes are a rate: not over two intervals', kd.tx_bytes, null);
+
 done('test_portdrv.uc');

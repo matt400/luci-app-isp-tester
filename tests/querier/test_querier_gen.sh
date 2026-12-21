@@ -193,6 +193,14 @@ check "others_off false: empty list" has "$S" "OTHERS=''"
 runs
 check "others_off false: no other VLAN touched" sh -c "! grep -q 'mcast_snooping 0' '$T/calls'"
 
+# ---- another VLAN than before: what our script set on the old one goes back
+sed -e "s/^VID='387'/VID='20'/" -e "s/^UP='wan'/UP='lan2'/" "$S" > "$T/s2" && cp "$T/s2" "$S"
+: > "$T/calls"
+gen
+check "old VLAN: our querier off" has "$T/calls" "vlan global set vid 20 dev br-iptv mcast_querier 0"
+check "old port: no permanent router port" has "$T/calls" "vlan set vid 20 dev lan2 mcast_router 1"
+check "new VLAN in the script" has "$S" "VID='387'"
+
 # ---- off: the script stays, switched off
 conf off
 gen

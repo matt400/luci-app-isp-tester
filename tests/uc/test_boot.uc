@@ -5,7 +5,7 @@
  * with the clock set after the boot" */
 
 import { eq, ok, done } from './t.uc';
-import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, restated, prev_step, start_event, STARTUP_MAX } from '../../root/usr/share/isp-tester/lib/boot.uc';
+import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, restated, prev_step, start_event, STARTUP_MAX, STATE_FAMILY } from '../../root/usr/share/isp-tester/lib/boot.uc';
 import { clock_init, clk_fix_events, clk_fields } from '../../root/usr/share/isp-tester/lib/clock.uc';
 import { peer_init, peer_ingest, peer_zap, peer_fit } from '../../root/usr/share/isp-tester/lib/peer.uc';
 import { mono } from '../../root/usr/share/isp-tester/lib/common.uc';
@@ -180,5 +180,11 @@ send([ { q: 3, e: { ts: NB - OFF, lvl: 'info', area: 'system', src: 'collector',
 	{ q: 4, e: { ts: NB - OFF, lvl: 'warn', area: 'ports', src: 'lan3', type: 'speed_change', d: { from: 1000, to: 100 } } } ], 6, NB - OFF);
 eq('B always 2 h behind: the whole gap', [ PE[0].d.from, PE[0].d.to ], [ NB - 60, NB ]);
 eq('B always 2 h behind: a link speed is no time', [ PE[1].ts, PE[1].d.from ], [ NB, 1000 ]);
+
+/* ---- the state "no NTP client" is not logged again after every restart */
+eq('ntp_off is a state', [ STATE_FAMILY.ntp_off, STATE_FAMILY.ntp_sync ], [ 'N', 'N' ]);
+/* ---- every moment of an entry follows the clock's step */
+eq('times moved with the clock', [ clk_fields('igmp_noquery', {}), clk_fields('dhcp_expired', {}), clk_fields('peer_lost', {}) ],
+	[ [ 'ts', 'd.since' ], [ 'ts', 'd.last' ], [ 'ts', 'd.last' ] ]);
 
 done('test_boot');

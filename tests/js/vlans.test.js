@@ -15,8 +15,9 @@ String.prototype.format = function() {
 };
 const body = src.slice(src.indexOf('/* numbers and dates'), src.indexOf('return view.extend('));
 const E = (tag, attr, kids) => Array.isArray(attr) || typeof attr === 'string' ? { tag, attr: {}, kids: attr } : { tag, attr, kids };
-const lib = new Function('_', 'E', 'document', body + 'return { vlanKinds, vlanGuess, vlanTable, fmtBytes, fmtRate };')(
-	(s) => s, E, { documentElement: { getAttribute: () => 'en' } });
+const tz = new Function('baseclass', fs.readFileSync(path.join(__dirname, '../../htdocs/luci-static/resources/isp_tester/tz.js'), 'utf8'))({ extend: (o) => o });
+const lib = new Function('_', 'E', 'tz', 'document', body + 'return { vlanKinds, vlanGuess, vlanTable, fmtBytes, fmtRate };')(
+	(s) => s, E, tz, { documentElement: { getAttribute: () => 'en' } });
 const V = (o) => Object.assign({ vid: null, frames: 0, bytes: 0, bcast: 0, mcast: 0, ipv4: 0, ipv6: 0, arp: 0, pppoe: 0, dhcp: 0, igmp: 0, iptv: 0, other: 0 }, o);
 
 test('the kinds add up to the frames', () => {

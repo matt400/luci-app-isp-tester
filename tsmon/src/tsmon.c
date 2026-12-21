@@ -1034,6 +1034,15 @@ static void join_note(uint32_t grp, double t)
 	join_pend[free_i].data_ms = -1;
 }
 
+/* a leave out for grp before its data came: nobody waits for it any more.
+ * Kept, a channel zapped past and come back to a few seconds later was
+ * timed from the first join - "the ISP took 8 s to start it" */
+static void join_left(uint32_t grp)
+{
+	for (int i = 0; i < JOIN_PEND; i++)
+		if (join_pend[i].grp == grp && join_pend[i].data_ms < 0) join_pend[i].grp = 0;
+}
+
 /* the first datagram of addr since it was asked for */
 static void join_data(uint32_t addr, double t)
 {
@@ -1076,7 +1085,7 @@ static void jrn_out(const uint8_t *g, int n, const uint8_t *mac, double t)
 	if (g[0] == 0x12 || g[0] == 0x16 || g[0] == 0x17) {
 		memcpy(&grp, g + 4, 4);
 		jrn_add(g[0] == 0x17 ? 'L' : 'R', grp, t, mac);
-		if (g[0] != 0x17) join_note(grp, t);
+		if (g[0] != 0x17) join_note(grp, t); else join_left(grp);
 		return;
 	}
 	if (g[0] != 0x22) return;
@@ -1088,7 +1097,7 @@ static void jrn_out(const uint8_t *g, int n, const uint8_t *mac, double t)
 			jrn_add('R', grp, t, mac);
 			join_note(grp, t);
 		}
-		else if ((type == 1 || type == 3) && ns == 0) jrn_add('L', grp, t, mac);
+		else if ((type == 1 || type == 3) && ns == 0) { jrn_add('L', grp, t, mac); join_left(grp); }
 		p += 8 + 4 * ns + 4 * aux;
 	}
 }

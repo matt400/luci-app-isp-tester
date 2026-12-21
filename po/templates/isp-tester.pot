@@ -3982,3 +3982,12 @@ msgstr ""
 
 msgid "Counters since the router started, %s ago."
 msgstr ""
+
+msgid "%s: the IPTV stream paused for up to %d ms, no packet lost – possible short freeze"
+msgstr ""
+
+msgid "IPv6 interface %s is up"
+msgstr ""
+
+msgid "Could not clear the logs."
+msgstr ""

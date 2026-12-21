@@ -38,7 +38,7 @@
 
 import * as fs from 'fs';
 import * as uloop from 'uloop';
-import { RUNDIR, NO_UBUS, VARDIR, PROC, LOGREAD, MTR, TRACEROUTE, LEVEL, now, mono, num, write_atomic, round, absf, worst, kill_pids, is_collector } from './lib/common.uc';
+import { RUNDIR, NO_UBUS, VARDIR, PROC, LOGREAD, MTR, TRACEROUTE, LEVEL, now, mono, num, write_atomic, round, absf, worst, kill_pids, is_collector, cut_text, hyst_low, hyst_high } from './lib/common.uc';
 import { parse_log_line, cable_parse } from './lib/parsers.uc';
 import { read_dev, pid_usage, read_cpus, meminfo } from './lib/sysinfo.uc';
 import { pq_init, pq_read, pq_delta, pq_sum, pq_forget, pq_link, link_news } from './lib/portq.uc';
@@ -50,7 +50,7 @@ import { load_config } from './lib/config.uc';
 import { tstamp_off } from './lib/messages.uc';
 import { iptv, zap_stats, link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
 import { wl_tick, wan_init, wan_shift, targets, source, wansess, wanst, trace, bloat, sfp, target_why, target_level, bloat_load_peak, bloat_tick, bloat_out, sample_sfp, sfp_out, gateway_ip, sample_pings, ping_coarse, v6_out, dns_log_line, dns_judge_servers, sample_dns, refresh_wan6, refresh_wan_device } from './lib/wan.uc';
-import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
+import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, ev_resort, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
 import { peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift, peer_zap } from './lib/peer.uc';
 import { querier_init, querier_tick, querier_out, querier_shift, querier_none, querier_query, querier_router } from './lib/querier.uc';
 import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, restated, prev_step, start_event, boot_shift, STARTUP_MAX } from './lib/boot.uc';
@@ -869,6 +869,11 @@ function sample_device(m, dt) {
 				...bootf,
 				...(length(fl) ? { at: map(slice(fl, 0, 10), (x) => x.t), down_s: int(sum * 1000 + 0.5) / 1000.0 } : {}) },
 				length(fl) ? fl[0].t : null);
+			/* the link is up since it came back, not since before it dropped */
+			if (cur.up) {
+				let z = length(fl) ? fl[length(fl) - 1] : null;
+				ds.since = z ? min(now(), int(z.t + z.dur + 0.5)) : now();
+			}
 		}
 
 		if (cur.up && p.up && p.speed > 0 && cur.speed > 0 && cur.speed != p.speed)
@@ -1106,12 +1111,12 @@ function sample_system() {
 		 * as "two in a row"); it ends 10 below the limit (hysteresis) */
 		if (o.cpu_max >= y.cpu_warn) sys.cpu_n++;
 		else sys.cpu_n = 0;
-		load_flag('cpu', sys.cpu_n >= 2, o.cpu_max < y.cpu_warn - 10, 'cpu_high', { cpu: o.cpu_max, sirq: o.sirq_max, core: o.core });
+		load_flag('cpu', sys.cpu_n >= 2, o.cpu_max < hyst_low(y.cpu_warn, 10), 'cpu_high', { cpu: o.cpu_max, sirq: o.sirq_max, core: o.core });
 	}
 	if (o.mem_pct != null && y.mem_warn > 0)
-		load_flag('mem', o.mem_pct < y.mem_warn, o.mem_pct >= y.mem_warn + 5, 'mem_low', { pct: o.mem_pct });
+		load_flag('mem', o.mem_pct < y.mem_warn, o.mem_pct >= hyst_high(y.mem_warn, 5), 'mem_low', { pct: o.mem_pct });
 	if (o.ct_pct != null && y.conntrack_warn > 0)
-		load_flag('ct', o.ct_pct >= y.conntrack_warn, o.ct_pct < y.conntrack_warn - 5, 'conntrack_full', { pct: o.ct_pct, n: o.ct, max: o.ct_max });
+		load_flag('ct', o.ct_pct >= y.conntrack_warn, o.ct_pct < hyst_low(y.conntrack_warn, 5), 'conntrack_full', { pct: o.ct_pct, n: o.ct, max: o.ct_max });
 
 	/* no card of its own (only events for the analysis): no level or
 	 * reasons to work out, no scan of the timeline for them */
@@ -1138,7 +1143,7 @@ function handle_marks() {
 		let ts = (type(m.ts) == 'int') ? m.ts : t;
 		if (ts > t || ts < t - 3600) ts = t;
 		let what = match(`${m.what ?? ''}`, /^[a-z_]{1,20}$/) ? m.what : 'other';
-		emit('warn', 'user', 'user', 'user_mark', { what, note: substr(`${m.note ?? ''}`, 0, 200) }, ts);
+		emit('warn', 'user', 'user', 'user_mark', { what, note: cut_text(m.note, 200) }, ts);
 	}
 }
 
@@ -1162,7 +1167,7 @@ function handle_maint() {
 	try { r = json(fs.readfile(work) || 'null'); } catch (e) { r = null; }
 	fs.unlink(work);
 	if (type(r) != 'object') return;
-	let min = int(+r.minutes || 0), note = substr(replace(`${r.note ?? ''}`, /[[:cntrl:]]+/g, ' '), 0, 120);
+	let min = int(+r.minutes || 0), note = cut_text(replace(`${r.note ?? ''}`, /[[:cntrl:]]+/g, ' '), 120);
 	if (min <= 0) {
 		if (maint.until != null)
 			emit('info', 'system', 'user', 'maint_end', { dur: t - maint.since, note: maint.note, early: true });
@@ -1208,7 +1213,7 @@ const LOG_RULES = [
 
 function log_emit(k) {
 	let st = logst.kinds[k];
-	emit(st.lvl, st.area, k, 'log', { kind: k, prog: st.prog, msg: substr(st.msg, 0, 160), n: st.n }, st.ts);
+	emit(st.lvl, st.area, k, 'log', { kind: k, prog: st.prog, msg: cut_text(st.msg, 160), n: st.n }, st.ts);
 	st.n = 0;
 	st.last = now();
 }
@@ -1246,7 +1251,10 @@ function log_lines() {
 			logst.tail = slice(t.replay, -LOG_TAIL);
 		}
 		for (let l in t.lines) push(fresh, l);
-		if (length(t.lines)) logst.tail = slice(t.lines, -LOG_TAIL);
+		/* the last LOG_TAIL lines seen, not only this tick's: one line alone
+		 * (a message repeated every minute) was found again too late in the
+		 * replay - or, gone from it, all of the replay was logged as new */
+		if (length(t.lines)) logst.tail = slice([ ...(logst.tail ?? []), ...t.lines ], -LOG_TAIL);
 		if (logst.tail == null) { logst.tail = []; logst.min_ts = now(); }
 		else if (length(fresh)) logst.min_ts = null;
 		return fresh;
@@ -1282,6 +1290,9 @@ function read_log() {
 		if (l.prog == 'dnsmasq-dhcp' && cfg.iptv.dhcp && dhcp_log_line(l)) continue;
 		for (let r in LOG_RULES) {
 			if (!match(l.prog, r[0]) || !match(l.msg, r[1])) continue;
+			/* a DHCP client of another interface (netifd names it) says
+			 * nothing about the line */
+			if (r[2] == 'dhcp_fail' && l.iface != null && l.iface != cfg.wan.interface) continue;
 
 			let k = r[2];
 			let st = logst.kinds[k] ??= { n: 0, last: 0 };
@@ -1525,9 +1536,13 @@ function port_full(m, r) {
 	let ds = devstate[m.dev];
 	if (!ds) return;
 	if (r.use?.full) ds.full_n = (ds.full_n ?? 0) + 1;
-	else ds.full_n = 0;
-	if (ds.full_n == 2 && due(now(), ds.last_full_ev ?? 0, FULL_EVERY)) {
+	else { ds.full_n = 0; ds.full_ev = false; }
+	/* once per time it is full; one that began within FULL_EVERY of the entry
+	 * before was never logged, however long it lasted (looked at only in its
+	 * second reading) */
+	if (ds.full_n >= 2 && !ds.full_ev && due(now(), ds.last_full_ev ?? 0, FULL_EVERY)) {
 		ds.last_full_ev = now();
+		ds.full_ev = true;
 		emit('info', m.area, m.dev, 'port_full', { dev: m.dev, speed: r.speed, pct: r.use.peak ?? r.use.avg,
 			...(r.use.peak != null ? { peak: 1 } : {}), ...(r.use.mc != null ? { mc: r.use.mc } : {}),
 			...((m.dev == vl.upstream || m.area == 'wan' || m.dev == cfg.wan.device) ? { up: 1 } : {}) });
@@ -1952,6 +1967,55 @@ function shift_run(by) {
 
 fs.mkdir(RUNDIR);
 fs.mkdir(VARDIR);
+
+/*
+ * Collected in RAM before the USB folder was there (the init script puts it
+ * aside in <RUNDIR>/ram when the folder already holds a timeline): joined to
+ * what the stick has. It used to be copied over it - a stick mounted after
+ * the monitor had started lost its whole timeline and history to the few
+ * minutes in RAM.
+ */
+function merge_ram() {
+	let dir = `${RUNDIR}/ram`;
+	if (fs.stat(dir)?.type != 'directory') return;
+	let rd = (p, dflt) => { try { return json(fs.readfile(p) || 'null') ?? dflt; } catch (e) { return dflt; } };
+	let a = rd(`${RUNDIR}/events.json`, []), b = rd(`${dir}/events.json`, []);
+	if (type(b) == 'array' && length(b)) {
+		let all = [ ...(type(a) == 'array' ? a : []), ...b ];
+		ev_resort(all);
+		write_atomic(`${RUNDIR}/events.json`, sprintf('%J', slice(all, -cfg.max_events)));
+	}
+	let ha = rd(`${RUNDIR}/history.json`, null), hb = rd(`${dir}/history.json`, null);
+	if (type(hb?.t) == 'array' && type(hb?.s) == 'object') {
+		if (type(ha?.t) != 'array' || type(ha?.s) != 'object') ha = { t: [], s: {} };
+		let from = length(ha.t) ? ha.t[length(ha.t) - 1] : null;
+		for (let i = 0; i < length(hb.t); i++) {
+			if (from != null && hb.t[i] <= from) continue;
+			let v = {};
+			for (let k, arr in hb.s) v[k] = arr[i];
+			hist_add(ha, hb.t[i], v, cfg.long_history);
+		}
+		write_atomic(`${RUNDIR}/history.json`, sprintf('%J', ha));
+	}
+	let sa = fs.readfile(`${RUNDIR}/samples.csv`), sb = fs.readfile(`${dir}/samples.csv`);
+	let nb = index(sb ?? '', '\n');
+	if (nb > 0) {
+		if (sa != null && substr(sa, 0, nb + 1) == substr(sb, 0, nb + 1))
+			write_atomic(`${RUNDIR}/samples.csv`, rtrim(sa, '\n') + '\n' + substr(sb, nb + 1));
+		else {
+			/* other columns: the stick's rows are the file before */
+			if (sa != null) fs.rename(`${RUNDIR}/samples.csv`, `${RUNDIR}/samples.prev.csv`);
+			write_atomic(`${RUNDIR}/samples.csv`, sb);
+		}
+	}
+	/* the rest (channel names, the line's peak): when the stick has none */
+	for (let f in (fs.lsdir(dir) ?? [])) {
+		if (fs.stat(`${RUNDIR}/${f}`) == null) write_atomic(`${RUNDIR}/${f}`, fs.readfile(`${dir}/${f}`) ?? '');
+		fs.unlink(`${dir}/${f}`);
+	}
+	fs.rmdir(dir);
+}
+try { merge_ram(); } catch (e) { warn(`isp-tester: the data from RAM could not be joined: ${e}\n`); }
 
 let old;
 try { old = json(fs.readfile(`${RUNDIR}/events.json`) || '[]'); } catch (e) { old = null; }

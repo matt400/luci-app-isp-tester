@@ -512,6 +512,13 @@ class TestJournal(unittest.TestCase):
 		self.assertEqual(j['joins'][0]['grp'], GRP)
 		self.assertAlmostEqual(j['joins'][0]['ms'], 5000, delta=5)
 
+	def test_join_left_again_is_not_waited_for(self):
+		# zapped past at 996, left at 997, chosen again at 1003.5: 0.5 s
+		fr = [(996.0, igmp_report_v2()), (997.0, igmp_leave_v2()), (1003.5, igmp_report_v2())] + self.stream(5, t0=1004.0)
+		j = run(fr, '-Q')
+		self.assertEqual(len(j['joins']), 1)
+		self.assertAlmostEqual(j['joins'][0]['ms'], 500, delta=5)
+
 	def test_join_time_to_the_first_pmt(self):
 		# asked for at 999, data at 1000.5, its first PMT at 1000.9: the picture can start then
 		fr = [(999.0, igmp_report_v2())]

@@ -43,14 +43,20 @@ var callStatusRpc = rpc.declare({
 
 /* the last state and newest events read: asked again with their marker,
  * the router sends them only when they changed */
-var LAST_ST = null, LAST_MT = 0, LAST_EV = null;
+var LAST_ST = null, LAST_MT = 0, LAST_EV = null, LAST_R = null, FAILED = 0;
 
 function callStatus() {
 	return callStatusRpc(LAST_ST ? LAST_MT : 0).then(function(r) {
+		/* no answer (rpcd restarting: an empty object) is not "monitoring is
+		 * turned off": what was there stays for two polls, then it is said */
+		if (!r || r.enabled == null)
+			return (LAST_R && ++FAILED < 3) ? LAST_R : { failed: true, enabled: LAST_R ? LAST_R.enabled : null };
+		FAILED = 0;
 		if (r && typeof r.now === 'number') SKEW = r.now - Date.now() / 1000;
 		if (r) setZone(r.tz);
 		if (r && r.same && LAST_ST) r.state = LAST_ST;
 		else if (r && r.state) { LAST_ST = r.state; LAST_MT = r.mt || 0; }
+		LAST_R = r;
 		return r;
 	});
 }
@@ -468,6 +474,12 @@ function fmtSpeed(mbit) {
 	return (mbit >= 1000) ? num(mbit / 1000, mbit % 1000 ? 1 : 0) + ' Gbit/s' : num(mbit) + ' Mbit/s';
 }
 
+/* the duplex, only when it is not full; "unknown" (a bridge, a VLAN, a Wi-Fi
+ * device: they have none) is no mode of the link: "– unknown" */
+function duplexNote(d) {
+	return d && d !== 'full' && d !== 'unknown' ? ' ' + d : '';
+}
+
 /* [number, unit] of a bitrate, for the big numbers on the cards */
 function rateParts(kbps) {
 	if (kbps == null) return [ '–', '' ];
@@ -601,7 +613,7 @@ function reportPorts(st, evs, count, x, row) {
 	var rows = list.map(function(p) {
 		var tot = p.totals || {}, c = p.counters;
 		var v = [
-			p.up ? fmtSpeed(p.speed) + (p.duplex && p.duplex !== 'full' ? ' ' + p.duplex : '') : _('down'),
+			p.up ? fmtSpeed(p.speed) + duplexNote(p.duplex) : _('down'),
 			_('link drops %d×').format(by(p.dev, [ 'link_down', 'link_flap' ])),
 			_('errors %d× (CRC since start: %s)').format(by(p.dev, [ 'errors' ]), tot.rx_crc_errors == null ? _('no data') : tot.rx_crc_errors),
 			_('drops %d×').format(by(p.dev, [ 'drops' ])),
@@ -880,7 +892,10 @@ function eventText0(e) {
 		(d.expired ? ' · ' + _('no IGMP report came from that port, its membership ran out') : '');
 	case 'igmp_foreign':    return _('Another decoder reported watching %s (the report came in through %s) – a decoder behind this router may skip its own report because of it. No matter if the main router has “Always feed TV to this port” on its port towards this router').format(d.ch || d.grp || '?', d.port || '?');
 	case 'port_resume':     return _('The router passes the channel to %s again after %s (%s)').format(d.port, fmtDur(d.dur), d.ch || d.grp || '?');
-	case 'ts_errors':       return _('%s: ~%d IPTV packets lost in %s (%d gaps) – possible picture glitch').format(
+	/* only a pause (q_gap), nothing lost: it read "~0 packets lost (0 gaps)" */
+	case 'ts_errors':       return (!d.cc && !d.tei && d.gap)
+		? _('%s: the IPTV stream paused for up to %d ms, no packet lost – possible short freeze').format(d.ch ? '%s (%s)'.format(d.ch, d.grp) : (d.grp || '?'), d.gap)
+		: _('%s: ~%d IPTV packets lost in %s (%d gaps) – possible picture glitch').format(
 			d.ch ? '%s (%s)'.format(d.ch, d.grp) : (d.grp || '?'), d.lost, fmtDur(d.win), d.cc + (d.tei || 0)) +
 		(d.gap >= 100 ? ' · ' + _('longest pause %d ms').format(d.gap) : '');
 	case 'wan_if_down':     return _('WAN interface %s DOWN (PPPoE/DHCP session lost)').format(d.iface);
@@ -939,7 +954,7 @@ function eventText0(e) {
 	case 'v6_down':         return _('IPv6 DOWN – no IPv6 target responds while IPv4 works (pages load slowly)');
 	case 'v6_up':           return _('IPv6 works again after %s').format(fmtDur(d.dur));
 	case 'v6_if_down':      return _('IPv6 interface %s DOWN (DHCPv6 session lost)').format(d.iface);
-	case 'v6_if_up':        return _('IPv6 interface %s up again after %s').format(d.iface, fmtDur(d.dur));
+	case 'v6_if_up':        return d.first ? _('IPv6 interface %s is up').format(d.iface) : _('IPv6 interface %s up again after %s').format(d.iface, fmtDur(d.dur));
 	case 'v6_pd_lost':      return _('IPv6 prefix LOST (%s) – the home network has no IPv6').format((d.prev || []).join(', ') || '–');
 	case 'v6_pd_back':      return _('IPv6 prefix back after %s: %s').format(fmtDur(d.dur), (d.prefix || []).join(', ')) + (d.same === false ? ' · ' + _('a different one') : '');
 	case 'v6_pd_change':    return _('IPv6 prefix CHANGED %s → %s – devices at home renumber, IPv6 connections break').format((d.from || []).join(', '), (d.to || []).join(', '));
@@ -1318,6 +1333,11 @@ function clipLen(a, b, hr) {
 
 function hoursText(hr) {
 	return hr ? _('%02d:00–%02d:59 every day').format(hr.from, (hr.to + 23) % 24) : _('the whole day');
+}
+
+/* the time of this router's first entry on the timeline, at most dflt */
+function oldestEvent(events, dflt) {
+	return events.reduce(function(m, e) { return (!e.host && e.ts > 0 && e.ts < m) ? e.ts : m; }, dflt);
 }
 
 /* "2026-11-21" of a local day, for <input type="date"> */
@@ -1824,6 +1844,13 @@ return view.extend({
 	renderBanner: function(res) {
 		var st = res.state;
 
+		if (res.failed) {
+			return E('div', { 'class': 'ispt-banner ispt-bg-unknown' }, [
+				dot('unknown', true),
+				E('div', { 'class': 'big' }, _('No answer from the router.'))
+			]);
+		}
+
 		if (!res.enabled) {
 			return E('div', { 'class': 'ispt-banner ispt-bg-unknown' }, [
 				dot('unknown', true),
@@ -1935,6 +1962,8 @@ return view.extend({
 					? _('Logged. It will appear in the timeline within one interval.')
 					: _('Could not log the report.')), r && r.result ? 'info' : 'error');
 				setTimeout(function() { self.refreshSlow().then(function() { self.redraw(); }); }, 12000);
+			}).catch(function(e) {
+				ui.addNotification(null, E('p', _('Could not log the report.') + ' ' + e.message), 'error');
 			});
 		};
 		ui.showModal(_('What is wrong right now?'), [
@@ -1972,6 +2001,8 @@ return view.extend({
 					? (min ? _('Maintenance starts within one interval.') : _('Maintenance ends within one interval.'))
 					: (r && r.result) ? _('Monitoring is not running.') : _('Could not start the maintenance.')), ok ? 'info' : 'warning');
 				setTimeout(function() { callStatus().then(function(st) { self.last = [ st, self.last[1] ]; self.redraw(); }); }, 11000);
+			}).catch(function(e) {
+				ui.addNotification(null, E('p', _('Could not start the maintenance.') + ' ' + e.message), 'error');
 			});
 		};
 		ui.showModal(_('Working on the network'), [
@@ -2540,7 +2571,7 @@ return view.extend({
 		var rows = p.list.map(function(x, i) {
 			var link = x.unused ? E('span', { 'class': 'ispt-muted', 'title': _('No link and no traffic since the router started: not counted until something is plugged in.') }, _('not used'))
 				: !x.present ? E('span', { 'class': 'ispt-warn-text' }, _('missing'))
-				: x.up ? fmtSpeed(x.speed) + (x.duplex && x.duplex !== 'full' ? ' ' + x.duplex : '')
+				: x.up ? fmtSpeed(x.speed) + duplexNote(x.duplex)
 				: E('span', { 'class': x.level === 'fail' ? 'ispt-warn-text' : 'ispt-muted' }, _('down'));
 			if (x.nodata && x.up)
 				link = E('span', {}, [ link, ' ', E('span', { 'class': 'ispt-muted', 'title': _('The switch chip forwards this port\'s traffic by itself, so the router\'s counters do not see it: the bitrate cannot be measured.') }, _('bitrate: no data')) ]);
@@ -2592,7 +2623,9 @@ return view.extend({
 				p.online ? _('%s ago from %s').format(fmtDur(rnow() - p.seen), p.addr || '?')
 					: _('nothing for %s (last from %s)').format(fmtDur(rnow() - p.seen), p.addr || '?')));
 			if (p.online && hb.up)
-				kv.push(E('span', { 'class': 'k' }, _('Monitoring for')), E('span', {}, fmtDur(rnow() - hb.up)));
+				kv.push(E('span', { 'class': 'k' }, _('Monitoring for')), E('span', {},
+					/* (its start is of its own clock, p.off behind this one's) */
+					fmtDur(rnow() - hb.up - (p.off || 0))));
 			if (p.off)
 				kv.push(E('span', { 'class': 'k' }, _('Clock')), E('span', { 'class': 'ispt-warn-text' },
 					_('off by %d s – its events are moved to this router\'s time').format(p.off)));
@@ -2840,7 +2873,9 @@ return view.extend({
 	/* which days and hours the report (or the timeline CSV) covers */
 	reportDialog: function() {
 		var self = this, w = this.win(), nowTs = this.now();
-		var oldest = nowTs - 86400;
+		/* the timeline reaches further back than the 24 h of measurements: the
+		 * days before yesterday could not be chosen, though their events are here */
+		var oldest = oldestEvent(this.events(), nowTs - 86400);
 		var mode = 'window';
 		var dFrom = E('input', { 'type': 'date', 'class': 'cbi-input-text', 'value': dayStr(Math.max(oldest, nowTs - 6 * 86400)),
 			'min': dayStr(oldest), 'max': dayStr(nowTs) });
@@ -3303,11 +3338,14 @@ return view.extend({
 				E('button', { 'class': 'cbi-button', 'click': ui.hideModal }, _('Cancel')), ' ',
 				E('button', { 'class': 'cbi-button cbi-button-negative', 'click': function() {
 					ui.hideModal();
-					return callClear().then(function() {
+					return callClear().then(function(ok) {
+						if (!ok) throw new Error('');
 						/* drop the cached full timeline / 24 h history so old entries do not linger */
 						self.allEvents = [];
 						self.minHist = null;
 						ui.addNotification(null, E('p', _('Logs will be cleared within one interval.')), 'info');
+					}).catch(function(e) {
+						ui.addNotification(null, E('p', _('Could not clear the logs.') + ' ' + e.message), 'error');
 					});
 				} }, _('Clear'))
 			])

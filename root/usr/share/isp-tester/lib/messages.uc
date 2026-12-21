@@ -30,9 +30,10 @@ const MSG = {
 		wan_if_down: 'WAN interface %s went down', wan_if_up: 'WAN interface %s up again after %s', wan_if_first: 'WAN interface %s is up', wan_reconnect: 'WAN session restarted (was up %s)',
 		wan_ip_change: 'WAN address changed %s -> %s',
 		log: '%s: %s',
-		stream_stall: 'IPTV STREAM STOPPED', stream_stall_zap: 'IPTV: the new channel did not start after a channel change', stream_resume: 'IPTV stream resumed after %s', stream_lost: 'IPTV stream did not come back within %s', stream_off: 'IPTV stream ended: decoder switched off (no channel subscribed)', stream_unwatched: 'IPTV stream ended - this router passed it to no device at home (not an outage)', stream_uplink: 'IPTV stream ended - the link towards the ISP went down (%s)', stream_svc: 'Decoders fetched data in standby (guide or update) for %s', stream_svc_start: 'Decoders began fetching data in standby (guide or update)',
+		stream_stall: 'IPTV STREAM STOPPED', stream_stall_zap: 'IPTV: the new channel did not start after a channel change', stream_resume: 'IPTV stream resumed after %s', stream_lost: 'IPTV stream did not come back within %s', stream_lost_zap: 'IPTV: the channel switched to did not start within %s', stream_off: 'IPTV stream ended: decoder switched off (no channel subscribed)', stream_unwatched: 'IPTV stream ended - this router passed it to no device at home (not an outage)', stream_uplink: 'IPTV stream ended - the link towards the ISP went down (%s)', stream_svc: 'Decoders fetched data in standby (guide or update) for %s', stream_svc_start: 'Decoders began fetching data in standby (guide or update)',
 		stream_dip: 'IPTV bitrate dropped to %d kbit/s',
 		port_stall: 'IPTV: the router stopped passing %s to %s (the channel still arrives)', port_resume: 'IPTV: %s is passed to %s again after %s',
+		ts_gap: '%s: the IPTV stream paused for up to %d ms, no packet lost - possible short freeze',
 		ts_errors: '%s: ~%d IPTV packets lost in %ss (%d gaps) - possible picture glitch',
 		proxy_down: 'Multicast proxy %s is not running', proxy_up: 'Multicast proxy %s running again', proxy_restart: 'Multicast proxy %s restarted',
 		cpu_high: 'Router CPU busy: %d%% (softirq %d%%)', mem_low: 'Router RAM low: %d%% free', conntrack_full: 'Connection table %d%% full',
@@ -55,7 +56,7 @@ const MSG = {
 		decoder_on: 'Decoder %s is back after %s',
 		bufferbloat: 'Bufferbloat: ping +%s ms with the link %d%% full (%s)', bufferbloat_ok: 'Bufferbloat over after %s (up to +%s ms)',
 		v6_down: 'IPv6 DOWN - no IPv6 target responds (IPv4 works)', v6_up: 'IPv6 back after %s',
-		v6_if_down: 'IPv6 interface %s went down', v6_if_up: 'IPv6 interface %s up again after %s',
+		v6_if_down: 'IPv6 interface %s went down', v6_if_up: 'IPv6 interface %s up again after %s', v6_if_first: 'IPv6 interface %s is up',
 		v6_pd_lost: 'IPv6 prefix lost (%s)', v6_pd_back: 'IPv6 prefix back after %s: %s', v6_pd_change: 'IPv6 prefix changed %s -> %s',
 		v6_no_route: 'No IPv6 default route (no router advertisement) on %s', v6_route_back: 'IPv6 default route back after %s',
 		dns_fail: 'DNS: %d%% of the queries sent upstream unanswered (%d of %d in %ss)', dns_ok: 'DNS OK again after %s (at worst %d%% unanswered)',
@@ -89,9 +90,10 @@ const MSG = {
 		wan_if_down: 'Interfejs WAN %s rozłączony', wan_if_up: 'Interfejs WAN %s znów działa po %s', wan_if_first: 'Interfejs WAN %s działa', wan_reconnect: 'Sesja WAN zestawiona od nowa (trwała %s)',
 		wan_ip_change: 'Zmiana adresu WAN %s -> %s',
 		log: '%s: %s',
-		stream_stall: 'STRUMIEŃ IPTV ZATRZYMANY', stream_stall_zap: 'IPTV: nowy kanał nie ruszył po zmianie kanału', stream_resume: 'Strumień IPTV wrócił po %s', stream_lost: 'Strumień IPTV nie wrócił w ciągu %s', stream_off: 'Strumień IPTV zakończony: dekoder wyłączony (brak subskrybowanego kanału)', stream_unwatched: 'Strumień IPTV zakończony - ten router nie przekazywał go do żadnego urządzenia w domu (nie awaria)', stream_uplink: 'Strumień IPTV zakończony - zanikło łącze w stronę operatora (%s)', stream_svc: 'Dekodery pobrały dane w czuwaniu (EPG lub aktualizacja) przez %s', stream_svc_start: 'Dekodery zaczęły pobierać dane w czuwaniu (EPG lub aktualizacja)',
+		stream_stall: 'STRUMIEŃ IPTV ZATRZYMANY', stream_stall_zap: 'IPTV: nowy kanał nie ruszył po zmianie kanału', stream_resume: 'Strumień IPTV wrócił po %s', stream_lost: 'Strumień IPTV nie wrócił w ciągu %s', stream_lost_zap: 'IPTV: kanał po przełączeniu nie ruszył w ciągu %s', stream_off: 'Strumień IPTV zakończony: dekoder wyłączony (brak subskrybowanego kanału)', stream_unwatched: 'Strumień IPTV zakończony - ten router nie przekazywał go do żadnego urządzenia w domu (nie awaria)', stream_uplink: 'Strumień IPTV zakończony - zanikło łącze w stronę operatora (%s)', stream_svc: 'Dekodery pobrały dane w czuwaniu (EPG lub aktualizacja) przez %s', stream_svc_start: 'Dekodery zaczęły pobierać dane w czuwaniu (EPG lub aktualizacja)',
 		stream_dip: 'Bitrate IPTV spadł do %d kbit/s',
 		port_stall: 'IPTV: router przestał podawać kanał %s na %s (kanał nadal przychodzi)', port_resume: 'IPTV: kanał %s znów jest podawany na %s, po %s',
+		ts_gap: '%s: przerwa w strumieniu IPTV do %d ms, bez zgubionych pakietów - możliwe krótkie zacięcie',
 		ts_errors: '%s: zgubione pakiety IPTV ~%d w %ss (przerw: %d) - możliwe zakłócenie obrazu',
 		proxy_down: 'Proxy multicast %s nie działa', proxy_up: 'Proxy multicast %s znów działa', proxy_restart: 'Proxy multicast %s zrestartowany',
 		cpu_high: 'Router przeciążony: CPU %d%% (softirq %d%%)', mem_low: 'Mało RAM: wolne %d%%', conntrack_full: 'Tablica połączeń zajęta w %d%%',
@@ -114,7 +116,7 @@ const MSG = {
 		decoder_on: 'Dekoder %s wrócił po %s',
 		bufferbloat: 'Bufferbloat: ping +%s ms przy łączu zajętym w %d%% (%s)', bufferbloat_ok: 'Bufferbloat minął po %s (do +%s ms)',
 		v6_down: 'IPv6 NIE DZIAŁA - żaden cel IPv6 nie odpowiada (IPv4 działa)', v6_up: 'IPv6 wróciło po %s',
-		v6_if_down: 'Interfejs IPv6 %s rozłączony', v6_if_up: 'Interfejs IPv6 %s znów działa po %s',
+		v6_if_down: 'Interfejs IPv6 %s rozłączony', v6_if_up: 'Interfejs IPv6 %s znów działa po %s', v6_if_first: 'Interfejs IPv6 %s działa',
 		v6_pd_lost: 'Utrata prefiksu IPv6 (%s)', v6_pd_back: 'Prefiks IPv6 wrócił po %s: %s', v6_pd_change: 'Zmiana prefiksu IPv6 %s -> %s',
 		v6_no_route: 'Brak domyślnej trasy IPv6 (brak RA) na %s', v6_route_back: 'Domyślna trasa IPv6 wróciła po %s',
 		dns_fail: 'DNS: %d%% zapytań wysłanych dalej bez odpowiedzi (%d z %d w %ss)', dns_ok: 'DNS znów OK po %s (najgorzej %d%% bez odpowiedzi)',
@@ -185,6 +187,8 @@ function event_text(e, lang) {
 	if (e.type == 'link_down' && d.boot) f = m.link_down_boot;
 	if (e.type == 'wan_if_up' && d.first) f = m.wan_if_first;
 	if (e.type == 'stream_stall' && d.zap) f = m.stream_stall_zap;
+	if (e.type == 'stream_lost' && d.zap) f = m.stream_lost_zap;
+	if (e.type == 'v6_if_up' && d.first) f = m.v6_if_first;
 	/* "not responding" only when nothing came back: 1 of 2 pings lost was that too */
 	if (e.type == 'target_fail' && d.loss != null && d.loss < 100) f = m.target_loss;
 	if (e.type == 'dhcp_expired' && d.unk) f = m.dhcp_expired_unk;
@@ -221,7 +225,10 @@ function event_text(e, lang) {
 	case 'port_stall': return sprintf(f, d.ch ?? d.grp ?? '?', d.port ?? '?') + (d.expired
 		? ((lang == 'pl') ? ' - z tego portu nie przyszedł raport IGMP, członkostwo wygasło' : ' - no IGMP report came from that port, its membership ran out') : '');
 	case 'port_resume': return sprintf(f, d.ch ?? d.grp ?? '?', d.port ?? '?', dur_txt(d.dur));
-	case 'ts_errors': return sprintf(f, d.ch ? `${d.ch} (${d.grp})` : (d.grp ?? '?'), d.lost, d.win, d.cc + (d.tei ?? 0));
+	case 'ts_errors':
+		/* only a pause (q_gap), nothing lost: it read "~0 packets lost (0 gaps)" */
+		if (!(d.cc > 0) && !(d.tei > 0) && d.gap > 0) return sprintf(m.ts_gap, d.ch ? `${d.ch} (${d.grp})` : (d.grp ?? '?'), d.gap);
+		return sprintf(f, d.ch ? `${d.ch} (${d.grp})` : (d.grp ?? '?'), d.lost, d.win, d.cc + (d.tei ?? 0));
 	case 'proxy_down': case 'proxy_up': case 'proxy_restart': return sprintf(f, d.name);
 	case 'cpu_high': return sprintf(f, d.cpu, d.sirq);
 	case 'mem_low': return sprintf(f, d.pct);
@@ -292,10 +299,13 @@ function event_text(e, lang) {
 	}
 }
 
+/* the texts that name the channel themselves: it stood there twice */
+const NAMES_CH = { ts_errors: 1, stream_jitter: 1, tr290: 1, port_stall: 1, port_resume: 1, igmp_noanswer: 1, join_slow: 1, igmp_foreign: 1 };
+
 function event_msg(e, lang) {
 	let s = event_text(e, lang), d = e.d ?? {};
 	/* the channel(s) being watched, when known */
-	if (e.area == 'iptv' && d.ch && e.type != 'ts_errors') s += ` [${d.ch}]`;
+	if (e.area == 'iptv' && d.ch && !NAMES_CH[e.type]) s += ` [${d.ch}]`;
 	/* logged while the router was starting, or explained by a restart */
 	if (d.boot === 1 && e.type != 'router_reboot' && e.type != 'link_down')
 		s += (lang == 'pl') ? ' (start routera)' : ' (router start)';

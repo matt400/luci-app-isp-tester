@@ -320,6 +320,52 @@ class TestPorts(unittest.TestCase):
 		s.stop()
 		self.assertEqual([e for e in s.events() if e['type'] == 'errors'], [])
 
+	def test_up_since_the_flap(self):
+		"""a flap between two ticks: "up for" starts again"""
+		s = self.s
+		s.port('eth1', rx_bytes=1000)
+		s.start()
+		s.wait(5)
+		a = s.state()['ports']['list'][0]['since']
+		s.write('eth1/carrier_changes', 3)
+		s.wait(3)
+		s.stop()
+		self.assertIn('link_flap', self.types())
+		self.assertGreaterEqual(s.state()['ports']['list'][0]['since'], a + 3)
+
+	def test_data_from_ram_joined_to_the_stick(self):
+		"""the USB stick mounted after the monitor had started: its timeline
+		and history stay, what was collected in RAM is added"""
+		s = self.s
+		s.port('eth1')
+		t = int(time.time())
+		ev = lambda ts, src: {'ts': ts, 'lvl': 'info', 'area': 'system', 'src': src, 'type': 'cleared', 'd': {}}
+		run = os.path.join(s.dir, 'run')
+		os.makedirs(os.path.join(run, 'ram'))
+		def put(rel, x):
+			with open(os.path.join(run, rel), 'w') as f:
+				f.write(x if isinstance(x, str) else json.dumps(x))
+		put('events.json', [ev(t - 90000, 'stick'), ev(t - 80000, 'stick')])
+		put('ram/events.json', [ev(t - 60, 'ram')])
+		put('history.json', {'t': [t - 7200], 's': {'x': [1]}})
+		put('ram/history.json', {'t': [t - 120], 's': {'x': [2]}})
+		put('samples.csv', 'time,a\n1,1\n')
+		put('ram/samples.csv', 'time,a\n2,2\n')
+		put('ram/channels.json', '{}')
+		s.start()
+		s.wait(3)
+		log = s.stop()
+		self.assertEqual([e['src'] for e in s.events() if e['type'] == 'cleared'], ['stick', 'stick', 'ram'], log)
+		with open(os.path.join(run, 'history.json')) as f:
+			h = json.load(f)
+		self.assertEqual(h['t'][:2], [t - 7200, t - 120])
+		self.assertEqual(h['s']['x'][:2], [1, 2])
+		self.assertFalse(os.path.exists(os.path.join(run, 'ram')))
+		self.assertTrue(os.path.exists(os.path.join(run, 'channels.json')))
+		csv = [f for f in os.listdir(run) if f.startswith('samples')]
+		txt = ''.join(open(os.path.join(run, f)).read() for f in csv)
+		self.assertIn('1,1\n2,2\n', txt)
+
 	def test_duplex_mismatch(self):
 		s = self.s
 		s.port('lan3', dsa=True)
@@ -717,6 +763,46 @@ class TestLog(unittest.TestCase):
 		ev = [e for e in s.events() if e['type'] == 'log']
 		# two new lines: one event each (the cooldown is 10 s), the replayed one not again
 		self.assertEqual(sum(e['d']['n'] for e in ev), 2, (ev, log))
+
+	def test_dhcp_client_of_the_wan(self):
+		"""netifd logs its DHCP clients' output: the WAN's counts, not another's"""
+		s = self.s
+		s.cfg['logread'] = True
+		s.start(env={'ISP_TESTER_LOGREAD': os.path.join(s.dir, 'bin/logread')})
+		s.wait(3)
+		with open(self.log, 'a') as f:
+			for i in ('guest', 'wan'):
+				f.write(time.strftime('%a %b %d %H:%M:%S %Y') + f' daemon.notice netifd: {i} (123): udhcpc: lease lost, entering init state\n')
+		s.wait(4)
+		log = s.stop()
+		self.assertEqual([(e['d']['kind'], e['d']['n']) for e in s.events() if e['type'] == 'log'], [('dhcp_fail', 1)], log)
+
+	def test_replay_after_single_lines(self):
+		"""the same message once per tick, then logread starts again: the
+		replay is recognised by several lines, not by the last one alone"""
+		s = self.s
+		s.cfg['logread'] = True
+		s.cfg['err_cooldown'] = 5
+		def other(x):
+			with open(self.log, 'a') as f:
+				f.write(time.strftime('%a %b %d %H:%M:%S %Y') + f' daemon.info prog: {x}\n')
+		s.start(env={'ISP_TESTER_LOGREAD': os.path.join(s.dir, 'bin/logread')})
+		s.wait(3)
+		self.add()
+		s.wait(2.5)
+		other('tick')
+		s.wait(2.5)
+		subprocess.run(['pkill', '-f', os.path.join(s.dir, 'bin/logread')])
+		# while it is down: a warning, then the very text of the last line
+		# seen (same second in a burst)
+		with open(self.log) as f:
+			last = f.read().splitlines()[-1]
+		self.add()
+		with open(self.log, 'a') as f:
+			f.write(last + '\n')
+		s.wait(12)
+		log = s.stop()
+		self.assertEqual(sum(e['d']['n'] for e in s.events() if e['type'] == 'log'), 2, log)
 
 
 if __name__ == '__main__':
