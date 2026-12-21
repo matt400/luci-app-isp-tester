@@ -355,16 +355,25 @@ function peer_local(e) {
  * Known once it reports again with its router_reboot (its boot time and its
  * last sign of life before it): those entries of this router are marked as
  * its restart (d.peer, info). The port is the one whose link went down after
- * its last sign of life and came back after its boot.
+ * its last sign of life and came back after its boot, or only blinked (the
+ * boot loader and the kernel take the link down for a few seconds each,
+ * between two readings: only link_flap, never link_down).
+ * A router whose log was in RAM does not know its last sign of life: seen =
+ * when this router last heard it before.
  */
-function peer_reboot_mark(name, r) {
-	if (!C.events || type(r?.d?.last) != 'int') return 0;
-	let boot = r.ts, from = r.d.last - 30, to = boot + (C.STARTUP_MAX ?? 300);
+function peer_reboot_mark(name, r, seen) {
+	if (!C.events || type(r?.ts) != 'int') return 0;
+	let boot = r.ts, last = (type(r.d?.last) == 'int') ? r.d.last : seen;
+	if (last == null) return 0;
+	last = min(last, boot);
+	let from = last - 30, to = boot + (C.STARTUP_MAX ?? 300);
 	let evs = C.events(), dn = {}, down = {}, n = 0;
 	for (let x in evs) {
 		if (x.host || x.ts < from || x.ts > to) continue;
 		if (x.type == 'link_down' && x.ts <= boot + 30) dn[x.src] = true;
 		else if (x.type == 'link_up' && x.ts >= boot - 5 && dn[x.src]) down[x.src] = true;
+		/* not the port towards the ISP (area iptv / wan) */
+		else if (x.type == 'link_flap' && x.area == 'ports' && x.ts >= last - 15 && x.ts <= boot + 5) down[x.src] = true;
 	}
 	for (let x in evs) {
 		if (x.host || x.ts < from || x.ts > to) continue;
@@ -389,7 +398,7 @@ function peer_ingest(o, addr) {
 	 * epoch is the start time of its collector, and a router without a clock
 	 * that reboots starts from an older time than its previous run. */
 	if (ep < p.ep && p.online) return;
-	if (ep != p.ep) { p.ep = ep; p.last = 0; }
+	if (ep != p.ep) { p.ep = ep; p.last = 0; p.seen_prev = p.seen || null; }
 
 	let off = (type(o.now) == 'int') ? t - o.now : 0;
 	if (off >= -5 && off <= 5) off = 0;
@@ -423,7 +432,7 @@ function peer_ingest(o, addr) {
 		 * kept the old time, minutes or hours before the second router's own */
 		if (C.untrusted && C.untrusted()) e._fix = [ 'ts' ];
 		C.store_event(e);
-		if (e.type == 'router_reboot') peer_reboot_mark(name, e);
+		if (e.type == 'router_reboot') peer_reboot_mark(name, e, p.seen_prev);
 		added++;
 	}
 	if (added) C.save_events();
@@ -552,7 +561,7 @@ function peer_out() {
 function peer_shift(by) {
 	let mv = (o, ks) => { for (let k in ks) if (type(o[k]) == 'int' || type(o[k]) == 'double') o[k] += by; };
 	mv(peer, [ 'last_send', 'last_ack', 'bad_ts', 'send_err' ]);
-	for (let n, p in peer.peers) mv(p, [ 'seen', 'lost_at', 'expl_until' ]);
+	for (let n, p in peer.peers) mv(p, [ 'seen', 'seen_prev', 'lost_at', 'expl_until' ]);
 	peer_saved.ts = 0;
 }
 
