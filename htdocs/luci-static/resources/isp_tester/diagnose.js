@@ -230,7 +230,10 @@ return baseclass.extend({
 		var portDuplex  = byAll(function(e) { return e.type === 'duplex_half' || e.type === 'duplex_mismatch'; });
 		var portErr     = byAll(function(e) { return e.area === 'ports' && (e.type === 'errors' || e.type === 'drops'); });
 		var portMissing = byAll(function(e) { return e.type === 'dev_missing' && (e.host || (e.area !== 'wan' && e.src !== wanDev)); });
-		var wanErr      = by(function(e) { return e.area === 'wan' && e.type === 'errors'; });
+		/* the WAN port listed under Ports too: its link and errors are the WAN
+		 * findings' (wan_link, wan_errors), not a second time "at home" */
+		var notWan      = function(e) { return e.host || !wanDev || e.src !== wanDev; };
+		var wanErr      = by(function(e) { return (e.area === 'wan' || !notWan(e)) && e.type === 'errors'; });
 		var iptvDevErr  = by(function(e) { return e.area === 'iptv' && (e.type === 'errors' || e.type === 'drops' || (e.type === 'link_down' && e.lvl !== 'info')); });
 		var anyPort     = portLink.concat(portSpeed, portErr, portDuplex);
 		/* flow control and drops in the switch on a home port (not the one
@@ -469,15 +472,20 @@ return baseclass.extend({
 			return noAnswer.some(function(e) { return e.ts <= s.ts && s.ts - e.ts <= ((e.d && e.d.limit) || 260) &&
 				(!e.d || !e.d.grp || !s.d || !s.d.grp || e.d.grp === s.d.grp); });
 		};
+		var byLink = function(s) { return !!(s.d && (s.d.who === 'link' || s.d.mw === 'link')); };
 		stalls.forEach(function(s) {
 			if (near(proxyBad, s.ts, 60)) withProxy.push(s);
+			/* the port towards the ISP had errors or lost its link then (d.who):
+			 * the cable. Its ping loss and link drop at that moment are the same
+			 * cable - first, or they made the freeze "the ISP line" */
+			else if (byLink(s)) withPort.push(s);
 			else if (near(wanHard, s.ts)) withWan.push(s);
 			/* (a home port cannot stop a channel on the ISP's port: not when
 			 * the order of the messages there proved the ISP. A device that
 			 * sends pause frames all day took every freeze over) */
 			else if (!ispProven(s) && near(homePause.concat(homeRoom), s.ts)) withPause.push(s);
 			else if (!ispProven(s) && near(homeFull, s.ts)) withFull.push(s);
-			else if (near(anyPort, s.ts) || (s.d && (s.d.who === 'link' || s.d.mw === 'link'))) withPort.push(s);
+			else if (near(anyPort, s.ts)) withPort.push(s);
 			else if (near(iptvDevErr, s.ts)) withDev.push(s);
 			/* the ISP lets the membership expire about when the router takes over: just before or after it */
 			else if (near(qSwitch, s.ts, 90)) withQSwitch.push(s);
@@ -513,7 +521,9 @@ return baseclass.extend({
 		/* the ports that had a problem at the time of those freezes, not every
 		 * port with a problem somewhere in the period */
 		add('home', 2, 'stall_with_port', withPort, { total: stalls.length,
-			devs: uniq(anyPort.filter(function(p) { return near(withPort, p.ts); }), 'src').join(', ') });
+			devs: uniq(anyPort.filter(function(p) { return near(withPort, p.ts); }), 'src')
+				.concat(withPort.map(function(s) { return byLink(s) ? (s.d.link || s.d.mlink) : null; }))
+				.filter(function(v, i, a) { return v && a.indexOf(v) === i; }).join(', ') });
 		add('edge', 1.5, 'stall_with_dev', withDev, { total: stalls.length });
 		add('home', 2, 'stall_with_pause', withPause, { total: stalls.length,
 			devs: uniq(homePause.concat(homeRoom).filter(function(p) { return near(withPause, p.ts); }), 'src').join(', ') });
@@ -655,8 +665,9 @@ return baseclass.extend({
 		/* ---- home network */
 		add('home', 2, 'port_speed', portSpeed, { devs: uniq(portSpeed, 'src').join(', ') });
 		add('home', 2, 'port_duplex', portDuplex, { devs: uniq(portDuplex, 'src').join(', ') });
-		add('home', 1.5, 'port_link', portLink, { devs: uniq(portLink, 'src').join(', ') });
-		add('home', 1, 'port_errors', portErr, { devs: uniq(portErr, 'src').join(', ') });
+		add('home', 1.5, 'port_link', portLink.filter(notWan), { devs: uniq(portLink.filter(notWan), 'src').join(', ') });
+		var homeErr = portErr.filter(function(e) { return notWan(e) || e.type !== 'errors'; });
+		add('home', 1, 'port_errors', homeErr, { devs: uniq(homeErr, 'src').join(', ') });
 		add('home', 2, 'dev_missing', portMissing, { devs: uniq(portMissing, 'src').join(', ') });
 
 		/* ---- what is not known: the router was off or did not measure */
@@ -690,6 +701,8 @@ return baseclass.extend({
 			isp: isp,
 			home: home,
 			stalls: stalls.length,
+			/* the freezes counted (the report adds up their time) */
+			counted: stalls,
 			zaps: zaps.length,
 			decoder_stalls: decStalls.length,
 			decoder_off_stalls: offStalls.length,
