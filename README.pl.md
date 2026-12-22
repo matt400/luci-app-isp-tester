@@ -195,7 +195,7 @@ Powtarzające się ustalenia liczą się maksymalnie 5×. Werdykt to *operator* 
 | `/tmp/isp-tester/samples.csv` | jeden wiersz na interwał (*Przechowuj pomiary przez*, domyślnie 24 h); pełny staje się `samples.prev.csv` i zaczyna się nowy – eksport łączy oba |
 | `/tmp/isp-tester/channels.json` | poznane nazwy kanałów |
 
-Domyślnie wszystko jest w RAM – pamięć flash nie jest zapisywana. Przed restartem pobierz pliki CSV albo ustaw *Zapisuj dane w* na folder na pendrivie.
+Domyślnie wszystkie pomiary są w RAM – pamięć flash jest zapisywana tylko przy zapisie ustawień, zamknięciu podpowiedzi i włączeniu trybu *Pracuję przy sieci* (żeby przetrwał restart routera). Przed restartem pobierz pliki CSV albo ustaw *Zapisuj dane w* na folder na pendrivie.
 
 ## Wiersz poleceń
 

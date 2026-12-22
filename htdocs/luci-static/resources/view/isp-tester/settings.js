@@ -368,6 +368,16 @@ var CSS = '.ispt-simple .ispt-adv{display:none!important}' +
 	'.ispt-need code{white-space:normal}' +
 	'.ispt-reset{margin:1em 0 .5em;text-align:right}';
 
+/* a folder for the data the init script would refuse, null = fine */
+function dataDirError(v) {
+	v = (v || '').trim();
+	if (!v) return null;
+	if (v.charAt(0) !== '/') return _('A full path, beginning with “/”.');
+	if (/\.\./.test(v)) return _('A path without “..”.');
+	if (/^\/(tmp|var)(\/|$)/.test(v)) return _('This folder is in RAM: leave the field empty for that.');
+	return null;
+}
+
 /* ----------------------------------------------------- missing packages */
 
 /* what the deps call (rpcd) said; null = not known (an older backend) */
@@ -403,25 +413,27 @@ function collectdNote() {
  * "Restore defaults" of a tab: every option of these sections is removed
  * (so also the config-only fine-tuning) and the shipped values set again.
  * Kept: what identifies this router's setup (interfaces, VLAN, ports,
- * addresses, keys, tokens), what is switched on, and the upgrade markers.
+ * addresses, keys, tokens), what is switched on or off (a part the user had
+ * switched off came back on), and the upgrade markers.
  */
 var RESET = {
 	general: [
-		{ sid: 'general', set: { interval: '10', keep_h: '24', logread: '1' },
-		  keep: [ 'enabled', 'data_dir', 'wizard' ] },
-		{ sid: 'system', set: { enabled: '1', cpu_warn: '90', mem_warn: '10', conntrack_warn: '90' }, keep: [] }
+		{ sid: 'general', set: { interval: '10', keep_h: '24' },
+		  keep: [ 'enabled', 'logread', 'data_dir', 'wizard' ] },
+		{ sid: 'system', set: { cpu_warn: '90', mem_warn: '10', conntrack_warn: '90' }, keep: [ 'enabled' ] }
 	],
 	wan: [
-		{ sid: 'wan', set: { loss_warn: '5', loss_fail: '50', rtt_warn: '80', jitter_warn: '0', trace: '1', trace_cooldown: '600',
-			bloat: '1', bloat_ms: '30', bloat_load: '70', ipv6: '1', ra_after: '60', sfp: '1', sfp_interval: '30', sfp_drop_db: '3' },
-		  keep: [ 'enabled', 'interface', 'interface6', 'gateway', 'device', 'sfp_device', 'down_mbit', 'up_mbit', 'loss_warn_v2' ] },
+		{ sid: 'wan', set: { loss_warn: '5', loss_fail: '50', rtt_warn: '80', jitter_warn: '0', trace_cooldown: '600',
+			bloat_ms: '30', bloat_load: '70', ra_after: '60', sfp_interval: '30', sfp_drop_db: '3' },
+		  keep: [ 'enabled', 'trace', 'bloat', 'ipv6', 'sfp', 'interface', 'interface6', 'gateway', 'device', 'sfp_device', 'down_mbit', 'up_mbit', 'loss_warn_v2' ] },
 		{ sid: 'dns', set: { warn_pct: '10', min_queries: '5', dump: '300' }, keep: [ 'enabled' ] }
 	],
 	iptv: [
-		{ sid: 'iptv', set: { decoders: '1', dec_silence: '40', dec_off: '600', dhcp: '1', min_kbps: '500', sample_interval: '1',
-			stall_after: '2', idle_after: '60', off_after: '15', dip_pct: '40', svc_kbps: '3000', igmp: '1', igmp_query: '1',
-			q_warn: '1', q_fail: '30', q_gap: '500', df_warn: '100', names: '1' },
-		  keep: [ 'enabled', 'vlan', 'upstream', 'device', 'direction', 'bridge', 'igmp_device', 'quality' ] }
+		{ sid: 'iptv', set: { dec_silence: '40', dec_off: '600', min_kbps: '500', sample_interval: '1',
+			stall_after: '2', idle_after: '60', off_after: '15', dip_pct: '40', svc_kbps: '3000',
+			q_warn: '1', q_fail: '30', q_gap: '500', df_warn: '100' },
+		  keep: [ 'enabled', 'vlan', 'upstream', 'device', 'direction', 'bridge', 'igmp_device', 'quality',
+			'decoders', 'dhcp', 'igmp', 'igmp_query', 'names' ] }
 	],
 	ports: [
 		{ sid: 'portq', set: { interval: '0', pause_warn: '0' }, keep: [] }
@@ -476,6 +488,14 @@ function decorate(node) {
 	if (anchor) anchor.parentNode.insertBefore(bar, anchor);
 	else node.appendChild(bar);
 	return node;
+}
+
+/* switched on, the notifications need an address (or a token and a chat):
+ * saved without one, nothing was ever sent and nothing said so */
+function notifyNeeds(sid, value) {
+	if (this.section.formvalue(sid, 'enabled') !== '1') return true;
+	if (!value) return _('Needed to send notifications.');
+	return (this.option === 'url' && !/^https?:\/\/[^ \t\n]+$/.test(value)) ? _('An address that begins with http:// or https://.') : true;
 }
 
 /* tabs of the settings page, in this order; sections are put into them by place() */
@@ -552,7 +572,7 @@ return view.extend({
 		DEPS = (data[3] && data[3].pm) ? data[3] : null;
 
 		m = new TabbedMap('isp_tester', _('ISP Tester – Settings'),
-			_('Changes are applied immediately after “Save & Apply”; the collector restarts, keeping the timeline (charts start over).'));
+			_('Changes are applied immediately after “Save & Apply”; the collector restarts, keeping the timeline and the charts.'));
 
 		/* ---- general */
 		s = m.section(form.NamedSection, 'general', 'general', _('General'));
@@ -603,6 +623,11 @@ return view.extend({
 			_('Optional folder on a USB stick (e.g. <code>/mnt/sda1</code>, mounted via System → Mount Points). <code>/tmp/isp-tester</code> becomes a link to it, so the timeline, history and CSV survive a reboot. Written: every event, the history once a minute, one CSV line per interval. Do not use the internal flash. Empty = RAM.'));
 		o.placeholder = '/mnt/sda1';
 		o.optional = true;
+		/* what the init script does not take: it kept the data in RAM and said
+		 * so only in the system log */
+		o.validate = function(section_id, value) {
+			return dataDirError(value) || true;
+		};
 
 		o = s.option(form.Flag, 'logread', _('Read the system log'),
 			_('Turns messages of other services into timeline events: pppd (LCP echo timeouts, authentication, PPPoE discovery), udhcpc (lease lost), igmpproxy/mcproxy errors, kernel (network driver hang, connection table full, out of memory), dnsmasq (query limit).'));
@@ -713,6 +738,7 @@ return view.extend({
 			_('When the WAN goes through an SFP module or an ONT in an SFP cage, read its RX / TX power and temperature (ethtool -m). A fall of the received power is a hard proof of a fault in the line. Shown only when the module answers; needs the ethtool package.'));
 		o.default = '1';
 		o.rmempty = false;
+		need(o, DEPS && DEPS.ethtool !== false, [ 'ethtool' ]);
 
 		o = s.option(form.Value, 'down_mbit', _('Download speed (Mbit/s)'), _('Of your plan. Empty = the highest rate seen.'));
 		o.datatype = 'ufloat';
@@ -1120,13 +1146,16 @@ return view.extend({
 		o.datatype = 'string';
 		o.depends('service', 'ntfy');
 		o.depends('service', 'webhook');
+		o.validate = notifyNeeds;
 
 		o = s.option(form.Value, 'token', _('Bot token'), _('From @BotFather.'));
 		o.password = true;
 		o.depends('service', 'telegram');
+		o.validate = notifyNeeds;
 
 		o = s.option(form.Value, 'chat_id', _('Chat ID'));
 		o.depends('service', 'telegram');
+		o.validate = notifyNeeds;
 
 		o = s.option(form.ListValue, 'min_level', _('Send'));
 		o.value('err', _('Faults only (and when they end)'));

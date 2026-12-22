@@ -169,6 +169,14 @@ function cut_text(s, n) {
 	return substr(s, 0, n);
 }
 
+/* a channel's text as a cell of samples.csv (no quoting there): several
+ * channels "a, b, c" -> "a | b | c"; commas and quotes in a name -> spaces.
+ * (A string given to replace() is replaced once: the third channel ran into
+ * the second one) */
+function csv_text(s) {
+	return replace(replace(s, /, /g, ' | '), /[,"\r\n]/g, ' ');
+}
+
 /* where a warning ends (hysteresis): gap under / over its limit - halfway
  * to 0 / 100 when the limit is so close to it that the gap would lie beyond,
  * and the warning could never end (a CPU limit of 10 %: "below 0 %") */
@@ -179,4 +187,4 @@ function worst(a, b) {
 	return (LEVEL[b] > LEVEL[a]) ? b : a;
 }
 
-export { RUNDIR, NO_UBUS, VARDIR, SYSNET, ROUTE, PROC, find_bin, FETCH, LOGREAD, RRDTOOL, BRIDGE, PROXIES, TSMON, MTR, TRACEROUTE, TRACEROUTE6, TIMEOUT, STAT_KEYS, LEVEL, now, mono, num, bool, aslist, valid_host, valid_dev, valid_group, valid_ip, mc_ignored, write_atomic, round, absf, kill_pids, is_collector, worst, cut_text, hyst_low, hyst_high, ETHTOOL, IPCMD, NFT };
+export { RUNDIR, NO_UBUS, VARDIR, SYSNET, ROUTE, PROC, find_bin, FETCH, LOGREAD, RRDTOOL, BRIDGE, PROXIES, TSMON, MTR, TRACEROUTE, TRACEROUTE6, TIMEOUT, STAT_KEYS, LEVEL, now, mono, num, bool, aslist, valid_host, valid_dev, valid_group, valid_ip, mc_ignored, write_atomic, round, absf, kill_pids, is_collector, worst, cut_text, csv_text, hyst_low, hyst_high, ETHTOOL, IPCMD, NFT };

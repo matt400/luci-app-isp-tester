@@ -11,7 +11,7 @@ function tstamp(t) {
  * has its own translated texts) */
 const MSG = {
 	en: {
-		link_down: '%s: link DOWN', link_up: '%s: link up again after %s', link_up_first: '%s: link up', link_down_boot: '%s: no link yet (router starting)', link_flap: '%s: link dropped for a moment',
+		link_down: '%s: link DOWN', link_up: '%s: link up again after %s', link_up_first: '%s: link up', link_down_boot: '%s: no link yet (router starting)', link_flap: '%s: link dropped for a moment', link_flap_down: '%s: still no link - it came up only for a moment',
 		cable_unsup: 'not supported by this port',
 		speed_change: '%s: link speed %s -> %s Mbit/s', errors: '%s: %d port errors (%d CRC)', drops: '%s: %d dropped packets', drops_room: '%s: %d dropped packets (%d for lack of room in the switch)',
 		port_pause: '%s: pause frames %d received, %d sent (flow control: one side cannot keep up)',
@@ -25,7 +25,7 @@ const MSG = {
 		speed_low: '%s: link at %s Mbit/s, expected %s Mbit/s - damaged cable pair or a bad plug',
 		duplex_mismatch: '%s: %d collisions on a full-duplex link - the other side runs half duplex (duplex mismatch)',
 		dev_missing: 'Device %s disappeared', dev_present: 'Device %s is back',
-		target_degraded: '%s: degraded (loss %d%%, ping %s ms, jitter %s ms)', target_fail: '%s: not responding (%d%% loss)', target_loss: '%s: heavy packet loss (%d%%)', target_ok: '%s: OK again after %s', target_one: '%s: 1 ping lost (collectd sends one ping per reading)',
+		target_degraded: '%s: degraded (loss %d%%, ping %s ms, jitter %s ms)', target_fail: '%s: not responding (%d%% loss)', target_loss: '%s: heavy packet loss (%d%%)', target_ok: '%s: OK again after %s', target_gone: '%s: not measured any more - how the trouble ended is not known', target_one: '%s: 1 ping lost (collectd sends one ping per reading)',
 		wan_down: 'INTERNET DOWN - no target responds', wan_up: 'Internet back after %s',
 		wan_if_down: 'WAN interface %s went down', wan_if_up: 'WAN interface %s up again after %s', wan_if_first: 'WAN interface %s is up', wan_reconnect: 'WAN session restarted (was up %s)',
 		wan_ip_change: 'WAN address changed %s -> %s',
@@ -42,7 +42,7 @@ const MSG = {
 		join_slow: 'The ISP started channel %s only %s after it was asked for',
 		igmp_foreign: 'IPTV: another decoder reported watching %s (through %s) - a decoder here may skip its own report; no matter if the main router feeds TV to the port towards this router',
 		igmp_querier: 'IGMP querier of VLAN %s: %s -> %s', igmp_no_querier: 'NO IGMP querier on VLAN %s - the memberships will expire',
-		igmp_no_querier_ok: 'IGMP querier on VLAN %s again after %s: %s',
+		igmp_no_querier_ok: 'IGMP querier on VLAN %s again after %s: %s', igmp_no_querier_off: 'IGMP snooping switched off on VLAN %s - no querier needed (after %s)',
 		sfp_rx_drop: 'Optical signal weak: RX %s dBm (usually %s dBm)', sfp_los: 'NO LIGHT from the line on %s (SFP RX)',
 		sfp_alarm: 'SFP module alarm: %s', sfp_gone: 'SFP module on %s does not answer any more',
 		sfp_rx_drop_ok: 'Optical signal back to %s dBm after %s', sfp_los_ok: 'Light is back after %s (RX %s dBm)',
@@ -58,6 +58,8 @@ const MSG = {
 		v6_down: 'IPv6 DOWN - no IPv6 target responds (IPv4 works)', v6_up: 'IPv6 back after %s',
 		v6_if_down: 'IPv6 interface %s went down', v6_if_up: 'IPv6 interface %s up again after %s', v6_if_first: 'IPv6 interface %s is up',
 		v6_pd_lost: 'IPv6 prefix lost (%s)', v6_pd_back: 'IPv6 prefix back after %s: %s', v6_pd_change: 'IPv6 prefix changed %s -> %s',
+		v6_all_down: 'IPv6: after %s nothing answers at all, IPv4 neither - see the Internet outage', v6_down_goes_on: 'IPv6: the fault (%s) went on as a lost IPv6 session',
+		dns_quiet: 'DNS: no queries for 10 min, the failure is no longer watched', sfp_other: 'SFP module on %s: another module is watched now',
 		v6_no_route: 'No IPv6 default route (no router advertisement) on %s', v6_route_back: 'IPv6 default route back after %s',
 		dns_fail: 'DNS: %d%% of the queries sent upstream unanswered (%d of %d in %ss)', dns_ok: 'DNS OK again after %s (at worst %d%% unanswered)',
 		dns_server_bad: 'DNS server %s: %d of %d queries retried or failed in %s', dns_server_ok: 'DNS server %s OK again',
@@ -71,7 +73,7 @@ const MSG = {
 		dhcp_expired: 'Decoder %s: lease of %s expired without renewal while switched on', dhcp_expired_unk: 'Decoder %s: lease of %s expired - probably switched off', dhcp_late: 'Decoder %s renewed its lease %s too late'
 	},
 	pl: {
-		link_down: '%s: BRAK ŁĄCZA', link_up: '%s: łącze wróciło po %s', link_up_first: '%s: łącze działa', link_down_boot: '%s: łącze jeszcze nie wstało (start routera)', link_flap: '%s: łącze na chwilę zanikło',
+		link_down: '%s: BRAK ŁĄCZA', link_up: '%s: łącze wróciło po %s', link_up_first: '%s: łącze działa', link_down_boot: '%s: łącze jeszcze nie wstało (start routera)', link_flap: '%s: łącze na chwilę zanikło', link_flap_down: '%s: nadal brak łącza - wstało tylko na chwilę',
 		cable_unsup: 'ten port go nie obsługuje',
 		speed_change: '%s: prędkość łącza %s -> %s Mbit/s', errors: '%s: błędy portu: %d (CRC: %d)', drops: '%s: %d odrzuconych pakietów', drops_room: '%s: %d odrzuconych pakietów (%d z braku miejsca w przełączniku)',
 		port_pause: '%s: ramki pause %d odebrane, %d wysłane (sterowanie przepływem: jedna strona nie nadąża)',
@@ -85,7 +87,7 @@ const MSG = {
 		speed_low: '%s: łącze %s Mbit/s, oczekiwane %s Mbit/s - uszkodzona para w kablu lub wtyk',
 		duplex_mismatch: '%s: %d kolizji na łączu full duplex - druga strona działa w half duplex (niedopasowanie duplexu)',
 		dev_missing: 'Urządzenie %s zniknęło', dev_present: 'Urządzenie %s wróciło',
-		target_degraded: '%s: problemy (straty %d%%, ping %s ms, jitter %s ms)', target_fail: '%s: nie odpowiada (%d%% strat)', target_loss: '%s: duże straty pakietów (%d%%)', target_ok: '%s: znów OK po %s', target_one: '%s: zgubiony 1 ping (collectd wysyła 1 ping na odczyt)',
+		target_degraded: '%s: problemy (straty %d%%, ping %s ms, jitter %s ms)', target_fail: '%s: nie odpowiada (%d%% strat)', target_loss: '%s: duże straty pakietów (%d%%)', target_ok: '%s: znów OK po %s', target_gone: '%s: nie jest już mierzony - nie wiadomo, jak problem się skończył', target_one: '%s: zgubiony 1 ping (collectd wysyła 1 ping na odczyt)',
 		wan_down: 'BRAK INTERNETU - żaden cel nie odpowiada', wan_up: 'Internet wrócił po %s',
 		wan_if_down: 'Interfejs WAN %s rozłączony', wan_if_up: 'Interfejs WAN %s znów działa po %s', wan_if_first: 'Interfejs WAN %s działa', wan_reconnect: 'Sesja WAN zestawiona od nowa (trwała %s)',
 		wan_ip_change: 'Zmiana adresu WAN %s -> %s',
@@ -102,7 +104,7 @@ const MSG = {
 		join_slow: 'Operator uruchomił kanał %s dopiero %s po zamówieniu',
 		igmp_foreign: 'IPTV: inny dekoder zgłosił oglądanie %s (przez %s) - dekoder za tym routerem może przez to pominąć własne zgłoszenie; bez znaczenia, jeśli router główny podaje TV na stałe na port do tego routera',
 		igmp_querier: 'Querier IGMP w VLAN %s: %s -> %s', igmp_no_querier: 'BRAK queriera IGMP w VLAN %s - subskrypcje wygasną',
-		igmp_no_querier_ok: 'Querier IGMP w VLAN %s znów jest po %s: %s',
+		igmp_no_querier_ok: 'Querier IGMP w VLAN %s znów jest po %s: %s', igmp_no_querier_off: 'IGMP snooping wyłączony w VLAN %s - querier niepotrzebny (po %s)',
 		sfp_rx_drop: 'Słaby sygnał optyczny: RX %s dBm (zwykle %s dBm)', sfp_los: 'BRAK ŚWIATŁA z linii na %s (RX SFP)',
 		sfp_alarm: 'Alarm modułu SFP: %s', sfp_gone: 'Moduł SFP na %s przestał odpowiadać',
 		sfp_rx_drop_ok: 'Sygnał optyczny wrócił do %s dBm po %s', sfp_los_ok: 'Światło z linii wróciło po %s (RX %s dBm)',
@@ -118,6 +120,8 @@ const MSG = {
 		v6_down: 'IPv6 NIE DZIAŁA - żaden cel IPv6 nie odpowiada (IPv4 działa)', v6_up: 'IPv6 wróciło po %s',
 		v6_if_down: 'Interfejs IPv6 %s rozłączony', v6_if_up: 'Interfejs IPv6 %s znów działa po %s', v6_if_first: 'Interfejs IPv6 %s działa',
 		v6_pd_lost: 'Utrata prefiksu IPv6 (%s)', v6_pd_back: 'Prefiks IPv6 wrócił po %s: %s', v6_pd_change: 'Zmiana prefiksu IPv6 %s -> %s',
+		v6_all_down: 'IPv6: po %s nie odpowiada już nic, IPv4 też - patrz awaria Internetu', v6_down_goes_on: 'IPv6: usterka (%s) przeszła w rozłączenie sesji IPv6',
+		dns_quiet: 'DNS: brak zapytań od 10 min, awaria nie jest już śledzona', sfp_other: 'Moduł SFP na %s: obserwowany jest teraz inny moduł',
 		v6_no_route: 'Brak domyślnej trasy IPv6 (brak RA) na %s', v6_route_back: 'Domyślna trasa IPv6 wróciła po %s',
 		dns_fail: 'DNS: %d%% zapytań wysłanych dalej bez odpowiedzi (%d z %d w %ss)', dns_ok: 'DNS znów OK po %s (najgorzej %d%% bez odpowiedzi)',
 		dns_server_bad: 'Serwer DNS %s: %d z %d zapytań ponowionych lub nieudanych w %s', dns_server_ok: 'Serwer DNS %s znów OK',
@@ -144,6 +148,9 @@ const MARK_EN = { tv_freeze: 'TV froze', tv_pixel: 'TV picture breaks up', net_s
 
 const MARK_PL = { tv_freeze: 'obraz TV zamarzł', tv_pixel: 'obraz TV się rozpada', net_slow: 'Internet działa wolno',
 	net_down: 'Internet nie działa', other: 'coś innego' };
+
+/* what ethtool says of a pair */
+const CABLE_PL = { 'Open Circuit': 'przerwa', 'Short within Pair': 'zwarcie w parze', 'Short to another pair': 'zwarcie z inną parą' };
 
 const WHO = {
 	left: [ 'a decoder here left the channel - not the ISP', 'dekoder w domu opuścił kanał - nie operator' ],
@@ -177,6 +184,14 @@ function querier_name(who, addr, port, lang) {
 	}
 }
 
+/* a fault that did not end, but of which nothing more can be known: "back
+ * after ..." was sent for it */
+function end_note(d, lang) {
+	let pl = (lang == 'pl');
+	if (d.no_data) return pl ? ' - brak dalszych pomiarów, nie wiadomo, jak się skończyło' : ' - no readings any more, how it ended is not known';
+	return '';
+}
+
 function event_text(e, lang) {
 	let m = MSG[lang] ?? MSG.en, d = e.d ?? {}, f = m[e.type];
 	if (e.type == 'stream_off' && d.unwatched) f = m.stream_unwatched;
@@ -193,19 +208,26 @@ function event_text(e, lang) {
 	if (e.type == 'target_fail' && d.loss != null && d.loss < 100) f = m.target_loss;
 	if (e.type == 'dhcp_expired' && d.unk) f = m.dhcp_expired_unk;
 	if (e.type == 'target_degraded' && d.one) f = m.target_one;
+	/* (the outage of IPv6 alone became the whole Internet's: it is not back) */
+	if (e.type == 'v6_up' && d.all_down) f = m.v6_all_down;
+	if ((e.type == 'v6_pd_back' || e.type == 'v6_route_back') && d.down) return sprintf(m.v6_down_goes_on, dur_txt(d.dur));
+	if (e.type == 'dns_ok' && d.no_data) return m.dns_quiet;
+	if (e.type == 'sfp_gone_ok' && d.no_data) return sprintf(m.sfp_other, d.dev);
 	if (!f) return e.type;
 	switch (e.type) {
-	case 'link_down': case 'link_flap': return sprintf(f, d.dev);
+	case 'link_flap': return sprintf(d.down ? m.link_flap_down : f, d.dev);
+	case 'link_down': return sprintf(f, d.dev);
 	case 'link_up': return sprintf(f, d.dev, dur_txt(d.dur));
 	case 'speed_change': return sprintf(f, d.dev, d.from, d.to);
-	case 'errors': return sprintf(f, d.dev, d.err, d.crc);
+	/* a chip without a CRC counter: nothing said about CRC (it read "CRC: 0") */
+	case 'errors': return (d.crc == null) ? replace(sprintf(f, d.dev, d.err ?? 0, 0), / \((CRC: 0|0 CRC)\)/, '') : sprintf(f, d.dev, d.err ?? d.crc, d.crc);
 	case 'drops': return d.room ? sprintf(m.drops_room, d.dev, d.n, d.room) : sprintf(f, d.dev, d.n);
 	case 'port_pause': return sprintf(f, d.dev, d.rx ?? 0, d.tx ?? 0);
 	case 'port_full': return sprintf(f, d.dev, d.pct ?? '?', d.speed ?? '?');
 	case 'duplex_half': return sprintf(f, d.dev, d.speed ?? '?');
 	case 'stream_jitter': return sprintf(f, d.ch ?? d.grp ?? '?', d.df ?? '?');
 	case 'tr290': return sprintf(f, d.ch ?? d.grp ?? '?', d.prio ?? '?', d.pat ?? 0, d.pmt ?? 0, d.pcr_gap ?? 0) + (d.pcr_ac ? sprintf(m.tr290_ac, d.pcr_ac) : '');
-	case 'cable_test': return sprintf(f, d.dev, d.unsup ? m.cable_unsup : join(', ', map(d.pairs ?? [], (x) => `${x.pair}: ${x.code}${x.len != null ? ` (${x.len} m)` : ''}`)) || d.err || '?');
+	case 'cable_test': return sprintf(f, d.dev, d.unsup ? m.cable_unsup : join(', ', map(d.pairs ?? [], (x) => `${x.pair}: ${((lang == 'pl') ? CABLE_PL[x.code] : null) ?? x.code}${x.len != null ? ` (${x.len} m)` : ''}`)) || d.err || '?');
 	case 'qdisc_drops': return sprintf(f, d.dev ?? e.src, d.kind ?? '?', d.n ?? 0);
 	case 'autoneg_off': return sprintf(f, d.dev, d.speed ?? '?', d.duplex ?? '?');
 	case 'speed_low': return sprintf(f, d.dev, d.speed ?? '?', d.expect ?? '?');
@@ -213,7 +235,7 @@ function event_text(e, lang) {
 	case 'dev_missing': case 'dev_present': return sprintf(f, d.dev);
 	case 'target_degraded': return d.one ? sprintf(f, e.src) : sprintf(f, e.src, d.loss, d.rtt ?? '-', d.jitter ?? '-');
 	case 'target_fail': case 'target_loss': return sprintf(f, e.src, d.loss ?? 100);
-	case 'target_ok': return sprintf(f, e.src, dur_txt(d.dur));
+	case 'target_ok': return d.no_data ? sprintf(m.target_gone, e.src) : sprintf(f, e.src, dur_txt(d.dur));
 	case 'wan_up': case 'stream_resume': case 'stream_lost': return sprintf(f, dur_txt(d.dur));
 	case 'stream_off': case 'stream_svc': return d.svc || e.type == 'stream_svc' ? sprintf(f, dur_txt(d.dur)) : d.uplink ? sprintf(f, d.uplink) : f;
 	case 'wan_if_down': return sprintf(f, d.iface);
@@ -235,11 +257,11 @@ function event_text(e, lang) {
 	case 'sfp_rx_drop': return sprintf(f, d.rx, d.base ?? '?');
 	case 'sfp_los': case 'sfp_gone': return sprintf(f, d.dev);
 	case 'sfp_alarm': return sprintf(f, join(', ', d.flags ?? []));
-	case 'sfp_rx_drop_ok': return sprintf(f, d.rx, dur_txt(d.dur));
-	case 'sfp_los_ok': return sprintf(f, dur_txt(d.dur), d.rx ?? '?');
+	case 'sfp_rx_drop_ok': return sprintf(f, d.rx ?? '?', dur_txt(d.dur)) + end_note(d, lang);
+	case 'sfp_los_ok': return sprintf(f, dur_txt(d.dur), d.rx ?? '?') + end_note(d, lang);
 	case 'sfp_gone_ok': return sprintf(f, d.dev, dur_txt(d.dur));
 	case 'sfp_alarm_ok': case 'cpu_high_ok': case 'mem_low_ok': case 'conntrack_full_ok':
-		return sprintf(f, dur_txt(d.dur));
+		return sprintf(f, dur_txt(d.dur)) + end_note(d, lang);
 	case 'igmp_noquery': return sprintf(f, dur_txt(d.silent), dur_txt(d.expected));
 	case 'igmp_noanswer': return sprintf(f, d.ch ?? d.grp ?? '?');
 	case 'join_slow': return sprintf(f, d.ch ?? d.grp ?? '?', sprintf('%.1f s', (d.ms ?? 0) / 1000.0));
@@ -247,7 +269,8 @@ function event_text(e, lang) {
 	case 'igmp_noquery_ok': return sprintf(f, dur_txt(d.dur));
 	case 'igmp_querier': return sprintf(f, d.vlan ?? '?', querier_name(d.from, d.prev_addr, d.prev_port, lang), querier_name(d.to, d.addr, d.port, lang));
 	case 'igmp_no_querier': return sprintf(f, d.vlan ?? '?');
-	case 'igmp_no_querier_ok': return sprintf(f, d.vlan ?? '?', dur_txt(d.dur), querier_name(d.to, d.addr, d.port, lang));
+	/* ("querier again after ...: snooping off" said the opposite) */
+	case 'igmp_no_querier_ok': return (d.to == 'off') ? sprintf(m.igmp_no_querier_off, d.vlan ?? '?', dur_txt(d.dur)) : sprintf(f, d.vlan ?? '?', dur_txt(d.dur), querier_name(d.to, d.addr, d.port, lang));
 	case 'conntrack_full': return sprintf(f, d.pct);
 	/* what was picked ("TV froze"), and the note when there is one: without
 	 * a note the message said only "Problem reported by user: -" */
@@ -264,7 +287,7 @@ function event_text(e, lang) {
 	case 'decoder_off': return sprintf(f, e.src, d.port ?? '?');
 	case 'decoder_on': return sprintf(f, e.src, dur_txt(d.dur));
 	case 'bufferbloat': return sprintf(f, d.add, d.load, d.dir == 'up' ? (lang == 'pl' ? 'wysyłanie' : 'upload') : (lang == 'pl' ? 'pobieranie' : 'download'));
-	case 'bufferbloat_ok': return sprintf(f, dur_txt(d.dur), d.max_add);
+	case 'bufferbloat_ok': return sprintf(f, dur_txt(d.dur), d.max_add) + end_note(d, lang);
 	case 'v6_up': case 'v6_route_back': return sprintf(f, dur_txt(d.dur));
 	case 'v6_if_down': case 'v6_no_route': return sprintf(f, d.iface);
 	case 'v6_if_up': return sprintf(f, d.iface, dur_txt(d.dur));

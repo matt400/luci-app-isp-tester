@@ -18,12 +18,13 @@ let put = (host, file, line) => {
 	fs.writefile(`${d}/rrd/${host}/ping/${file}-1.1.1.1.rrd`, line + '\n');
 };
 /* a router renamed twice: whatever the order of the folders, the live one counts */
-for (let h in [ 'aa-old', 'zz-old' ]) { put(h, 'ping', '1000: 99'); put(h, 'ping_droprate', '1000: 1'); }
-put('mm-now', 'ping', '2000: 7');
-put('mm-now', 'ping_droprate', '2000: 0');
+const NOW = time();
+for (let h in [ 'aa-old', 'zz-old' ]) { put(h, 'ping', `${NOW - 9000}: 99`); put(h, 'ping_droprate', `${NOW - 9000}: 1`); }
+put('mm-now', 'ping', `${NOW - 30}: 7`);
+put('mm-now', 'ping_droprate', `${NOW - 30}: 0`);
 
 let p = fs.popen(`ISP_TESTER_RRDTOOL=${d}/rrdtool ${getenv('UCODE') || 'ucode'} -L '${getenv('PWD')}/tests/uc/stub/*.uc' -e 'import { cd_rrd } from "${getenv('PWD')}/root/usr/share/isp-tester/lib/sysinfo.uc"; printf("%J", cd_rrd("${d}/rrd").hosts);'`);
-eq('values of the folder written last', json(p.read('all')), { '1.1.1.1': { ts: 2000, ping: 7, ping_droprate: 0 } });
+eq('values of the folder written last', json(p.read('all')), { '1.1.1.1': { ts: NOW - 30, ping: 7, ping_droprate: 0 } });
 p.close();
 system([ 'rm', '-rf', d ]);
 

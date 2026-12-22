@@ -702,7 +702,7 @@ msgstr ""
 msgid "ISP Tester – Settings"
 msgstr ""
 
-msgid "Changes are applied immediately after “Save & Apply”; the collector restarts, keeping the timeline (charts start over)."
+msgid "Changes are applied immediately after “Save & Apply”; the collector restarts, keeping the timeline and the charts."
 msgstr ""
 
 msgid "General"
@@ -3999,4 +3999,88 @@ msgid "Unable to read the timeline: %s"
 msgstr ""
 
 msgid "the second router (%s) has the same host name as this one (%s): its events are refused – change one of them in System → System"
+msgstr ""
+
+msgid "A full path, beginning with “/”."
+msgstr ""
+
+msgid "A path without “..”."
+msgstr ""
+
+msgid "This folder is in RAM: leave the field empty for that."
+msgstr ""
+
+msgid "Needed to send notifications."
+msgstr ""
+
+msgid "An address that begins with http:// or https://."
+msgstr ""
+
+msgid "no readings any more, how it ended is not known"
+msgstr ""
+
+msgid "half duplex"
+msgstr ""
+
+msgid "The SFP module on %s has not answered for %s"
+msgstr ""
+
+msgid "%s: no link – it came up for a moment and was lost again (%d×)"
+msgstr ""
+
+msgid "%s: %d port errors"
+msgstr ""
+
+msgid "%s: not measured any more – how the trouble ended is not known"
+msgstr ""
+
+msgid "SFP module on %s: another module is watched now"
+msgstr ""
+
+msgid "it is in maintenance"
+msgstr ""
+
+msgid "IPv6: after %s nothing answers at all any more, IPv4 neither – see the Internet outage"
+msgstr ""
+
+msgid "IPv6 prefix: the loss (%s) went on as a lost IPv6 session"
+msgstr ""
+
+msgid "IPv6 default route: its loss (%s) went on as a lost IPv6 session"
+msgstr ""
+
+msgid "DNS: no queries for 10 min, the failure is no longer watched (at worst %d%% unanswered)"
+msgstr ""
+
+msgid "the collector does not report now"
+msgstr ""
+
+msgid "Nothing is measured or logged. The data collected so far stays in %s."
+msgstr ""
+
+msgid "No data for this period."
+msgstr ""
+
+msgid "the module does not answer now"
+msgstr ""
+
+msgid "No such events in this period."
+msgstr ""
+
+msgid "%d older events never reached the main router (the queue was full)"
+msgstr ""
+
+msgid "the bot token is missing"
+msgstr ""
+
+msgid "the chat ID is missing"
+msgstr ""
+
+msgid "the address (URL) is missing or not valid"
+msgstr ""
+
+msgid "notifications cannot be sent: %s"
+msgstr ""
+
+msgid "Logs cleared."
 msgstr ""

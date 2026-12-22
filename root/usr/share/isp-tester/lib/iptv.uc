@@ -505,6 +505,12 @@ function dhcp_log_line(l) {
 function dhcp_tick() {
 	if (!C.cfg.iptv.dhcp) return null;
 	let t = now(), out = [];
+	/* a decoder gone for good (another box now): listed with its old lease
+	 * until the collector restarted */
+	for (let mac in keys(dhl.mac)) {
+		let s = dhl.mac[mac];
+		if (s.last_ack != null && t - s.last_ack > 7 * 86400 + (s.lease ?? 0) && dec.list[mac] == null && C.cfg.iptv.dec_labels[mac] == null) delete dhl.mac[mac];
+	}
 	for (let mac, s in dhl.mac) {
 		let d = dec.list[mac];
 		/* not for a decoder switched off: in standby (still in the MAC table
@@ -515,11 +521,14 @@ function dhcp_tick() {
 			s.expired = true;
 			/* without decoder data it cannot be told from a decoder switched
 			 * off for the night: noted only (unk), not counted against the operator */
+			s.unk = d == null;
 			C.emit(d == null ? 'info' : 'warn', 'iptv', dhcp_src(mac), 'dhcp_expired', { mac, ip: s.ip, lease: s.lease, last: s.last_ack,
 				unk: d == null ? 1 : null });
 		}
 		push(out, { mac, label: C.cfg.iptv.dec_labels[mac] ?? '', ip: s.ip, lease: s.lease, server: s.server, last_ack: s.last_ack,
-			acks: s.acks, renew: s.renew, changes: s.changes, naks: s.naks, expired: s.expired, via: s.via });
+			acks: s.acks, renew: s.renew, changes: s.changes, naks: s.naks,
+			/* (probably just switched off: no problem, it was shown in red) */
+			expired: s.expired && !s.unk, via: s.via });
 	}
 	return out;
 }
@@ -1308,7 +1317,8 @@ function chn_current() {
 	let best = null;
 	for (let g in gs) {
 		let t = igmp.joined[g] ?? 0;
-		if (t > 0 && (best == null || t > igmp.joined[best])) best = g;
+		/* (the guide of a decoder in standby joined last is not what is watched) */
+		if (t > 0 && !is_data(g) && (best == null || t > igmp.joined[best])) best = g;
 	}
 	if (best) return best;
 	return length(gs) == 1 ? gs[0] : null;
@@ -1672,12 +1682,15 @@ function ans_settle(t) {
 	let keep = [];
 	for (let w in igq.ans_wait) {
 		if (t < w.due) { push(keep, w); continue; }
+		/* nothing known of the streams now (the helper is being restarted): it
+		 * cannot be told whether the channel stopped - no event */
+		if (!fresh) continue;
 		let g = w.d.grp;
 		let flowing = fresh && g != null && length(filter(f.groups ?? [], (x) => x.grp == g && (x.idle ?? 0) <= 2 && (x.kbps ?? 0) >= C.cfg.iptv.min_kbps));
 		/* (a miss counted by the helper before this one is not in its count) */
 		if (flowing) { if (w.pid == igq.pid) igq.ans_unseen += w.d.n; continue; }
 		let wanted = g == null || igmp.groups == null || index(igmp.groups, g) >= 0;
-		if (fresh && !wanted) continue;
+		if (!wanted) continue;
 		C.emit('warn', 'iptv', 'igmp', 'igmp_noanswer', w.d, w.ts);
 	}
 	igq.ans_wait = keep;
@@ -3091,10 +3104,18 @@ function from_isp(db, du) {
 	return min(db, sum);
 }
 
+/* (tsm_read, declared further down: ucode does not hoist it) */
+let tsm_read_fn = null;
+
 /* fast sampler: one counter reading per sample_interval */
 function iptv_fast_sample() {
 	if (C.cfg.iptv.vlan) vlan_sample();
 	igmp_poll();
+	/* with a long sampling interval (up to 300 s) the helper was read that
+	 * seldom, and everything it says counts for 30 s only: whether a decoder
+	 * left, whose freeze it was and which channel plays were "not known" most
+	 * of the time */
+	if (tsq.proc && C.cfg.interval > 15 && mono() - (tsq.read_m ?? 0) >= 10) tsm_read_fn?.();
 	tsm_peek();
 	port_watch(now());
 	/* The helper writes the counters once a second, on its own timer: when the
@@ -3225,9 +3246,11 @@ function sample_iptv(devres) {
 	}
 	else iptv.nr_m = null;
 
+	/* no reading (the device or the counters away): no data - it was a 0 kbit/s
+	 * on the card, in the chart and the CSV, the same as a stopped stream */
 	kbps = round(kbps ?? 0, 0);
-	iptv.kbps = kbps;
-	iptv.pps = round(pps ?? 0, 0);
+	iptv.kbps = ok ? kbps : null;
+	iptv.pps = ok ? round(pps ?? 0, 0) : null;
 
 	/* bitrate dip relative to the running average; only on whole ticks
 	 * without a stall, so normal VBR jitter and freezes don't count */
@@ -3485,6 +3508,7 @@ function quality_more(g, d, t) {
 
 function tsm_read() {
 	let r;
+	tsq.read_m = mono();
 	try { r = json(fs.readfile(TSQ_STATE) || 'null'); } catch (e) { r = null; }
 	let t = now();
 	/* not written yet, by an old helper, or not updated any more: a hung
@@ -3518,7 +3542,9 @@ function tsm_read() {
 
 	/* what flows now, for the current channel (also without the quality) */
 	chn_kinds(r);
-	tsq.flow = { ts: t, groups: map(filter(r.groups, (g) => valid_group(g?.grp)),
+	/* (as old as the helper wrote it: read as "now", up to 30 s old data was
+	 * fresh proof that a channel still came, or was gone) */
+	tsq.flow = { ts: min(t, int(r.ts ?? t)), groups: map(filter(r.groups, (g) => valid_group(g?.grp)),
 		(g) => ({ grp: g.grp, kbps: g.kbps, idle: g.idle })) };
 	/* the last reports for each group sent towards the ISP: a decoder that
 	 * joins again after a freeze sends a new one, and the one before the
@@ -3676,6 +3702,8 @@ function tsm_read() {
 	for (let grp in keys(tsq.last_lvl))
 		if (t - tsq.last_ev[grp] >= C.cfg.err_cooldown || t < tsq.last_ev[grp]) { delete tsq.last_lvl[grp]; delete tsq.last_ev[grp]; }
 }
+
+tsm_read_fn = tsm_read;
 
 /* every tick: keep the helper running where it should, and read it */
 function tsm_poll() {

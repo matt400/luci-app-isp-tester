@@ -28,7 +28,10 @@ const BOOT_TYPES = { link_down: 1, link_up: 1, link_flap: 1, speed_change: 1, de
 	 * started again by each interface that comes up; the DNS servers and the
 	 * IPv6 session answer only once the WAN is there */
 	cpu_high: 1, cpu_high_ok: 1, proxy_down: 1, proxy_up: 1, proxy_restart: 1, dns_fail: 1, dns_ok: 1, dns_server_bad: 1, dns_server_ok: 1,
-	v6_if_down: 1, v6_if_up: 1, v6_no_route: 1, v6_route_back: 1, v6_pd_lost: 1, v6_pd_back: 1 };
+	v6_if_down: 1, v6_if_up: 1, v6_no_route: 1, v6_route_back: 1, v6_pd_lost: 1, v6_pd_back: 1,
+	/* the first channel of a decoder that starts together with the router:
+	 * the picture's packets are lost while the CPU is busy starting services */
+	join_slow: 1, ts_errors: 1, stream_jitter: 1, tr290: 1, igmp_noquery_ok: 1 };
 /* messages of the system log (log, d.kind) that are the start too: a client
  * asking before the line is up. (Not: out of memory, a hung network card,
  * a refused login) */
@@ -149,6 +152,30 @@ function restated(e) {
 	return false;
 }
 
+/* the end of a fault that the run before this one had logged: this run found
+ * it going on when it started, so its own count began there - "Internet back
+ * after 40 s" for an outage of an hour during which the settings were saved.
+ * How long since its entry, when that is longer; else null */
+const ENDS = { target_ok: 1, link_up: 1, wan_up: 1, wan_if_up: 1, dev_present: 1, v6_up: 1, v6_if_up: 1, proxy_up: 1, v6_route_back: 1, v6_pd_back: 1 };
+function full_dur(e) {
+	let f = STATE_FAMILY[e.type];
+	if (!f || run.prev == null || e.d?.dur == null || !(ENDS[e.type] || match(e.type, /_ok$/))) return null;
+	let evs = C.events(), up = C.uptime_s(), from = null;
+	let boot = (up != null) ? now() - up - 5 : 0, start = now() - (mono() - run.m0) - 2;
+	for (let i = length(evs) - 1; i >= 0; i--) {
+		let x = evs[i];
+		if (x.ts < boot) break;
+		if (x.host || x.src != e.src || STATE_FAMILY[x.type] != f) continue;
+		if (ENDS[x.type] || match(x.type, /_ok$/)) break;
+		/* (several levels of one trouble: from the first) */
+		from = x.ts;
+	}
+	/* (one that began in this run is counted right) */
+	if (from == null || from >= start) return null;
+	let d = int(e.ts - from);
+	return (d > e.d.dur) ? d : null;
+}
+
 /*
  * The clock was set between the run before and this one: what that run noted
  * with the wrong clock (_fix) was never moved - it ended first, and this run,
@@ -185,4 +212,4 @@ function boot_shift(by) {
 }
 
 export { boot_init, STARTUP_MAX, REFILL_S, BOOT_TYPES, STATE_FAMILY, su, run, startup_init, wan_read, startup_check, boot_mark,
-	own_restart, run_start, restate_on, restated, prev_step, start_event, boot_shift };
+	own_restart, run_start, restate_on, restated, full_dur, prev_step, start_event, boot_shift };

@@ -30,8 +30,8 @@ test('no answer from rpcd is not "monitoring is turned off"', async () => {
 });
 
 test('duplex "unknown" is not shown as a mode', () => {
-	const f = new Function(fn('duplexNote') + 'return duplexNote;')();
-	assert.deepEqual([ f('unknown'), f('full'), f(null), f('half') ], [ '', '', '', ' half' ]);
+	const f = new Function('_', fn('duplexNote') + 'return duplexNote;')((s) => s);
+	assert.deepEqual([ f('unknown'), f('full'), f(null), f('half') ], [ '', '', '', ' half duplex' ]);
 });
 
 test('the days of the report reach as far as the timeline', () => {

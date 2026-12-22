@@ -74,6 +74,22 @@ function hmac(msg) {
 	return digest.sha256(peer.opad + unhex(digest.sha256(peer.ipad + msg)));
 }
 
+/* sender: what the main router has not confirmed yet, kept over a restart of
+ * the collector (Save & Apply): the events of a main router's absence were
+ * lost with it, though "events that cannot be delivered are sent again" */
+const OUTBOX = `${VARDIR}/peer.out`;
+function peer_out_save() {
+	if (C.cfg.peer.role == 'send' && length(peer.out)) write_atomic(OUTBOX, sprintf('%J', map(peer.out, (x) => x.e)));
+}
+function peer_out_load() {
+	let j;
+	try { j = json(fs.readfile(OUTBOX) || 'null'); } catch (e) { j = null; }
+	fs.unlink(OUTBOX);
+	if (C.cfg.peer.role != 'send' || type(j) != 'array') return;
+	for (let e in slice(j, -PEER_OUTBOX))
+		if (type(e?.ts) == 'int' && type(e.type) == 'string') push(peer.out, { q: ++peer.seq, e });
+}
+
 /* sender: an own event goes into the outbox, sent within a moment */
 function peer_queue(e) {
 	if (C.cfg.peer.role != 'send' || C.cfg.peer.err || e.host) return;
@@ -564,15 +580,20 @@ function peer_tick(hb) {
 	}
 	let t = now(), list = [], level = 'ok', reasons = [], changed = false;
 	for (let n, p in peer.peers) {
-		if (p.online && t - p.seen > max(60, (p.iv ?? 60) * 4)) {
+		/* (not before this run listened that long itself: after a stop of the
+		 * collector here every second router was "lost" and "back") */
+		if (p.online && t - max(p.seen, min(t, C.started())) > max(60, (p.iv ?? 60) * 4)) {
 			p.online = false;
 			p.lost_at = p.seen;
 			changed = true;
-			C.emit('warn', 'system', n, 'peer_lost', { last: p.seen, addr: p.addr });
+			/* it had said that it is being worked on: its silence is part of
+			 * that (it was a warning, sent, and kept the page yellow) */
+			p.maint = (type(p.hb?.maint) == 'int' && p.hb.maint > p.seen) ? p.hb.maint : null;
+			C.emit(p.maint ? 'info' : 'warn', 'system', n, 'peer_lost', { last: p.seen, addr: p.addr, ...(p.maint ? { maint: 1 } : {}) });
 		}
 		if (!p.seen) continue;
 		/* a router that did not report for an hour is shown, but not judged */
-		let pl = p.online ? (p.hb?.lvl ?? 'unknown') : (t - p.seen < 3600 ? 'warn' : 'unknown');
+		let pl = p.online ? (p.hb?.lvl ?? 'unknown') : (t - p.seen < 3600 && !(p.maint > t) ? 'warn' : 'unknown');
 		/* its IPTV status after a stop explained here (decoder off, standby
 		 * fetch) - not while one of its ports is as bad */
 		if (p.online && p.expl_until && t < p.expl_until && (pl == 'warn' || pl == 'fail') &&
@@ -613,4 +634,4 @@ function peer_shift(by) {
 	peer_saved.ts = 0;
 }
 
-export { peer_event, peer_fit, peer_zap, peer_ingest, peer_reboot_mark, reboot_explain, peer_explain, peer, peer_shift, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_save, peer_load };
+export { peer_out_save, peer_out_load, peer_event, peer_fit, peer_zap, peer_ingest, peer_reboot_mark, reboot_explain, peer_explain, peer, peer_shift, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_save, peer_load };

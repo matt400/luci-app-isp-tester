@@ -57,7 +57,12 @@ function trace_judge(hops) {
 	let i = length(hops) - 1;
 	while (i > 0 && hops[i - 1].loss >= 20) i--;
 	/* a hop that never answers (???, * * *) is not where it starts: the next one that does */
+	let from = i;
 	while (i < length(hops) - 1 && !hops[i].ip) i++;
+	/* nothing answers any more from there on: it starts right after the last
+	 * hop that did, not at the last line of the output ("loss from hop 20 (?)"
+	 * for a line cut after hop 2) */
+	if (!hops[i].ip) i = from;
 	r.first_bad = hops[i].n;
 	r.bad_ip = hops[i].ip;
 	for (let j = i - 1; j >= 0; j--)

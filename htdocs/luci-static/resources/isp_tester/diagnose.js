@@ -63,22 +63,44 @@ function nextOf(sorted, ts, pred) {
 	return null;
 }
 
+/* the monitor stopped or started here: what was going on is not known to go on */
+function isCut(e) {
+	return e.type === 'monitor_start' || e.type === 'data_gap';
+}
+
+/*
+ * The end of the fault that began with sorted[i]: { ts, end (the event, null =
+ * only cut off by a restart of the monitor), ongoing }. isStart / isEnd: the
+ * events of this kind. The monitor restarted during it (Save & Apply): it
+ * does not log a fault again that goes on, only its end - so an end that comes
+ * before a new start belongs to this one, and the restart is no end. (An
+ * outage of 40 minutes with the settings saved in between counted only up to
+ * then.) A restarted router starts over.
+ */
+function faultEnd(sorted, i, isStart, isEnd, until) {
+	var cut = null;
+	for (var j = i + 1; j < sorted.length; j++) {
+		var e = sorted[j];
+		if (isEnd(e)) return { ts: e.ts, end: e, over: cut != null };
+		if (isStart(e)) break;
+		if (e.type === 'router_reboot' || (e.type === 'data_gap' && e.d && e.d.why === 'reboot')) return { ts: cut || e.ts, end: null };
+		if (isCut(e) && cut == null) cut = e.ts;
+	}
+	if (cut != null) return { ts: cut, end: null };
+	return j < sorted.length ? { ts: sorted[j].ts, end: null } : { ts: until, end: null, ongoing: true };
+}
+
 /* [from, to] periods between a start event (e.g. cpu_high) and its "_ok" end */
 function periods(sorted, types, until) {
-	var out = [], open = {};
-	sorted.forEach(function(e) {
-		if (types.indexOf(e.type) >= 0) {
-			if (open[e.type] == null) open[e.type] = e.ts;
-		}
-		else if (/_ok$/.test(e.type)) {
-			var k = e.type.replace(/_ok$/, '');
-			if (types.indexOf(k) >= 0 && open[k] != null) { out.push({ from: open[k], to: e.ts }); open[k] = null; }
-		}
-		else if (e.type === 'monitor_start' || e.type === 'data_gap') {
-			Object.keys(open).forEach(function(k) { if (open[k] != null) { out.push({ from: open[k], to: e.ts }); open[k] = null; } });
-		}
+	var out = [], till = {};
+	sorted.forEach(function(e, i) {
+		if (types.indexOf(e.type) < 0) return;
+		/* (written again while it goes on: one period) */
+		if (till[e.type] != null && e.ts <= till[e.type]) return;
+		var r = faultEnd(sorted, i, function() { return false; }, function(x) { return x.type === e.type + '_ok'; }, until);
+		till[e.type] = r.ts;
+		out.push({ from: e.ts, to: r.ts });
 	});
-	Object.keys(open).forEach(function(k) { if (open[k] != null) out.push({ from: open[k], to: until }); });
 	return out;
 }
 
@@ -121,6 +143,12 @@ function fmtSec(s) {
 	return _('%d s').format(s);
 }
 
+/* a number with its decimals as the language of LuCI writes them (-21,4) */
+function dec(v) {
+	var l = (typeof document === 'undefined' ? '' : document.documentElement.getAttribute('lang') || '').replace(/_/g, '-');
+	try { return Number(v).toLocaleString(l && l !== 'auto' ? l : undefined, { maximumFractionDigits: 2 }); } catch (e) { return String(v); }
+}
+
 /* regular spacing of stalls -> IGMP membership/query timeout. Judged on the
  * usual gap (median), not the mean: the hours with the TV off between two
  * evenings, or one freeze of another cause, made the spread huge and a clear
@@ -148,6 +176,9 @@ return baseclass.extend({
 	recovery: RECOVERY,
 	/* the report leaves out the same freezes as the analysis */
 	offCovers: offCovers,
+	/* and ends an outage at the same event */
+	faultEnd: faultEnd,
+	periods: periods,
 
 	/*
 	 * events: [{ ts, lvl, area, src, type, d }]
@@ -175,6 +206,10 @@ return baseclass.extend({
 		/* resume / "_ok" events can come after the window end; look a bit further */
 		var sorted = events.filter(function(e) { return !e.host && e.ts >= from - 3600 && e.ts <= to + 3600; })
 			.sort(function(a, b) { return a.ts - b.ts; });
+		/* what began hours before the period and went on into it (a link full
+		 * all evening, no IGMP queries since noon): from the whole timeline */
+		var longAgo = events.filter(function(e) { return !e.host && e.ts <= to + 3600 && !startEv(e); })
+			.sort(function(a, b) { return a.ts - b.ts; });
 
 		var wanDev = ctx.wan_device;
 		var isJitter = function(e) { return e.type === 'target_degraded' && e.d && e.d.why === 'jitter'; };
@@ -182,10 +217,7 @@ return baseclass.extend({
 		var bloats      = by(function(e) { return e.type === 'bufferbloat'; });
 		/* the periods are worked out once: inBloat() is asked for every ping
 		 * warning (several times each), and scanned the whole list per call */
-		var bloatPer = bloats.map(function(b) {
-			var r = nextOf(sorted, b.ts + 1, function(x) { return x.type === 'bufferbloat_ok' || x.type === 'monitor_start' || x.type === 'data_gap'; });
-			return { from: b.ts, to: r ? r.ts : b.ts + 3600 };
-		});
+		var bloatPer = periods(longAgo, [ 'bufferbloat' ], to);
 		var inBloat = function(ts) { return inPeriods(bloatPer, ts, 60); };
 		/* a high ping / jitter (no loss) while the link was full belongs to the bufferbloat finding */
 		var bloatLag = function(e) { return e.type === 'target_degraded' && e.d && !(e.d.loss > 0) && inBloat(e.ts); };
@@ -203,7 +235,22 @@ return baseclass.extend({
 		var gwJitter = by(function(e) { return e.area === 'wan' && e.src === 'gateway' && isJitter(e) && !bloatLag(e); });
 
 		/* (not a port without link yet while the router starts) */
-		var wanLinkDown = by(function(e) { return e.type === 'link_down' && !(e.d && e.d.boot) && (e.area === 'wan' || e.src === wanDev); });
+		/* (also a drop shorter than one reading, link_flap: it was in no
+		 * finding, and the outage it caused was "while the WAN link stayed up") */
+		var wanLinkEv   = function(e) { return (e.type === 'link_down' || e.type === 'link_flap') && !(e.d && (e.d.boot || e.d.ctest)) && (e.area === 'wan' || (wanDev && e.src === wanDev)); };
+		var wanLinkDown = by(wanLinkEv);
+		/* the times the WAN port had no link. What follows from it is seen
+		 * later: the pings are judged once per reading of collectd (30 s, two of
+		 * them with one ping each), the session comes back after the link does */
+		var linkPer = [];
+		longAgo.forEach(function(e, i) {
+			if (!wanLinkEv(e)) return;
+			if (e.type === 'link_flap') { linkPer.push({ from: e.ts, to: e.ts + ((e.d && e.d.down_s) || 0) }); return; }
+			var r = faultEnd(longAgo, i, function(x) { return x.type === 'link_down' && x.src === e.src; },
+				function(x) { return x.type === 'link_up' && x.src === e.src; }, to);
+			linkPer.push({ from: e.ts, to: r.ts });
+		});
+		var byWanLink = function(ts) { return linkPer.some(function(p) { return ts >= p.from - 30 && ts <= p.to + 90; }); };
 		var wanDown     = by(function(e) { return e.type === 'wan_down'; });
 		var gwLoss      = by(function(e) { return isLoss(e) && e.src === 'gateway'; });
 		var farLoss     = by(function(e) { return isLoss(e) && e.src !== 'gateway'; });
@@ -221,12 +268,16 @@ return baseclass.extend({
 		var v6Route     = by(function(e) { return e.type === 'v6_no_route'; });
 		var v6If        = by(function(e) { return e.type === 'v6_if_down'; });
 		var v6Log       = logOf([ 'dhcp6_fail' ]);
-		var v6Loss      = by(function(e) { return e.area === 'wan' && e.type === 'target_degraded' && isV6(e) && e.d.loss > 0; });
+		/* (one of several IPv6 targets that does not answer at all is a loss too;
+		 * one lost ping of a reading with one ping, or on a full line, is none) */
+		var v6Loss      = by(function(e) { return e.area === 'wan' && (e.type === 'target_degraded' || e.type === 'target_fail') && isV6(e) && e.d.loss > 0 && !e.d.one && !loadFull(e); });
 
 		/* ports of both routers (a port of the second router is never the WAN of this one) */
 		/* a port that may be unplugged (decoder, PC switched off) logs its link changes as info: not a fault */
 		var portLink    = byAll(function(e) { return e.area === 'ports' && e.lvl !== 'info' && (e.type === 'link_down' || e.type === 'link_flap'); });
-		var portSpeed   = byAll(function(e) { return (e.area === 'ports' && e.type === 'speed_change' && e.d && e.d.to < e.d.from) ||
+		/* (any watched port: the WAN's or the IPTV uplink falling to 100 Mbit/s
+		 * was in no finding) */
+		var portSpeed   = byAll(function(e) { return (e.type === 'speed_change' && e.d && e.d.to < e.d.from) ||
 			e.type === 'speed_low'; });
 		/* a link in half duplex, or a duplex mismatch: frames lost under load */
 		var portDuplex  = byAll(function(e) { return e.type === 'duplex_half' || e.type === 'duplex_mismatch'; });
@@ -236,7 +287,7 @@ return baseclass.extend({
 		 * findings' (wan_link, wan_errors), not a second time "at home" */
 		var notWan      = function(e) { return e.host || !wanDev || e.src !== wanDev; };
 		var wanErr      = by(function(e) { return (e.area === 'wan' || !notWan(e)) && e.type === 'errors'; });
-		var iptvDevErr  = by(function(e) { return e.area === 'iptv' && (e.type === 'errors' || e.type === 'drops' || (e.type === 'link_down' && e.lvl !== 'info')); });
+		var iptvDevErr  = by(function(e) { return e.area === 'iptv' && (e.type === 'errors' || e.type === 'drops' || ((e.type === 'link_down' || e.type === 'link_flap') && e.lvl !== 'info')); });
 		var anyPort     = portLink.concat(portSpeed, portErr, portDuplex);
 		/* flow control and drops in the switch on a home port (not the one
 		 * towards the ISP, d.up): that port, its cable or the home network */
@@ -255,15 +306,17 @@ return baseclass.extend({
 			(e.type === 'log' && e.d && e.d.kind === 'proxy_log'); });
 		var marks       = byAll(function(e) { return e.type === 'user_mark'; });
 		/* traceroute/mtr snapshots that found where the loss starts */
-		var traces      = by(function(e) { return e.type === 'trace' && e.d && e.d.first_bad; });
+		/* (taken while the WAN cable was out it shows the cable: "loss from the first
+		 * hop" was counted against the ISP) */
+		var traces      = by(function(e) { return e.type === 'trace' && e.d && e.d.first_bad && !byWanLink(e.ts); });
 		/* the second router: freezes seen only there, times it did not report */
 		/* (d.main: explained by this router already - its own restart, a decoder
 		 * switched off, a standby fetch. It was still "lost between the routers"
 		 * when the stream came back only after this router's start was over) */
 		var remoteStalls = remote.filter(function(e) { return e.type === 'stream_stall' && !(e.d && e.d.main); });
 		/* (not when it was restarting: that is its router_reboot) */
-		var peerLost    = by(function(e) { return e.type === 'peer_lost' && !(e.d && e.d.peer); });
-		var busy        = periods(sorted, [ 'cpu_high', 'mem_low', 'conntrack_full' ], to);
+		var peerLost    = by(function(e) { return e.type === 'peer_lost' && !(e.d && (e.d.peer || e.d.maint)); });
+		var busy        = periods(longAgo, [ 'cpu_high', 'mem_low', 'conntrack_full' ], to);
 		/* single moments from the system log count as short overload periods */
 		logOf([ 'conntrack_drop', 'oom', 'dns_limit' ]).forEach(function(e) { busy.push({ from: e.ts, to: e.ts }); });
 		var nicHang     = logOf([ 'nic_timeout' ]);
@@ -316,12 +369,12 @@ return baseclass.extend({
 		/* not while the router asked the decoders itself (d.router): then no
 		 * membership expires, the operator's pause did not matter */
 		var qRouter = function(e) { return (e.type === 'igmp_noquery' || e.type === 'igmp_noquery_ok') && e.d && e.d.router; };
-		var noQuery = periods(sorted.filter(function(e) { return !qRouter(e); }), [ 'igmp_noquery' ], to);
+		var noQuery = periods(longAgo.filter(function(e) { return !qRouter(e); }), [ 'igmp_noquery' ], to);
 		/* the bridge's querier went from the ISP to this router: the ISP did
 		 * not ask for 255 s, and it may have dropped the channels meanwhile */
 		var qSwitch = by(function(e) { return e.type === 'igmp_querier' && e.d && (e.d.from === 'isp' || e.d.from === 'other') && e.d.to === 'router'; });
 		/* nobody asked at all on the IPTV VLAN */
-		var noQuerier = periods(sorted, [ 'igmp_no_querier' ], to);
+		var noQuerier = periods(longAgo, [ 'igmp_no_querier' ], to);
 		var zaps = [], stalls = [], igmpLeft = [], igmpJoined = [], decStalls = [], offStalls = [];
 		allStalls.forEach(function(s) {
 			var ig = igmpOf(s);
@@ -358,7 +411,7 @@ return baseclass.extend({
 		var sfpDrop  = by(function(e) { return e.type === 'sfp_rx_drop'; });
 		var sfpAlarm = by(function(e) { return e.type === 'sfp_alarm'; });
 		var sfpGone  = by(function(e) { return e.type === 'sfp_gone'; });
-		var sfpPer   = periods(sorted, [ 'sfp_los', 'sfp_rx_drop' ], to);
+		var sfpPer   = periods(longAgo, [ 'sfp_los', 'sfp_rx_drop' ], to);
 		var maxFall = 0, minRx = null;
 		sfpDrop.forEach(function(e) {
 			if (e.d && e.d.base != null && e.d.rx != null) maxFall = Math.max(maxFall, e.d.base - e.d.rx);
@@ -373,9 +426,9 @@ return baseclass.extend({
 		var duringSfp = wanDown.concat(wanLinkDown, gwLoss, farLoss, wanSess, pppEcho).filter(function(e) { return inPeriods(sfpPer, e.ts, 30); });
 		add('isp', 3, 'sfp_with_wan', duringSfp);
 
-		add('isp', 3, 'wan_down', wanDown.filter(function(e) { return !near(wanLinkDown, e.ts); }));
+		add('isp', 3, 'wan_down', wanDown.filter(function(e) { return !byWanLink(e.ts); }));
 
-		var gwOnly = gwLoss.filter(function(e) { return !near(wanDown, e.ts) && !near(wanLinkDown, e.ts); });
+		var gwOnly = gwLoss.filter(function(e) { return !near(wanDown, e.ts) && !byWanLink(e.ts); });
 		var gwLat  = gwOnly.filter(function(e) { return e.d && !(e.d.loss > 0); });
 		var gwLost = gwOnly.filter(function(e) { return e.d && e.d.loss > 0; });
 		add('isp', 2, 'gw_loss', gwLost);
@@ -385,9 +438,9 @@ return baseclass.extend({
 		add('home', 1, 'loss_full', fullLoss, { max: Math.max.apply(null, fullLoss.map(function(e) { return e.d.load.max || 0; }).concat([ 0 ])),
 			qdisc: fullLoss.filter(function(e) { return near(qDrops, e.ts, 300); }).length });
 		add('isp', 0.5, 'gw_latency', gwLat);
-		add('isp', 0.5, 'gw_jitter', gwJitter.filter(function(e) { return !near(wanDown, e.ts) && !near(wanLinkDown, e.ts); }));
+		add('isp', 0.5, 'gw_jitter', gwJitter.filter(function(e) { return !near(wanDown, e.ts) && !byWanLink(e.ts); }));
 
-		var farOnly = farLoss.filter(function(e) { return !near(gwLoss, e.ts) && !near(wanDown, e.ts); });
+		var farOnly = farLoss.filter(function(e) { return !near(gwLoss, e.ts) && !near(wanDown, e.ts) && !byWanLink(e.ts); });
 		var farHosts = uniq(farOnly, 'src');
 		if (farHosts.length >= 2)
 			add('isp', 1, 'far_loss', farOnly);
@@ -400,16 +453,18 @@ return baseclass.extend({
 		 * for a while before falling back - "the Internet is slow" */
 		var v6Total = 0, v6Long = 0;
 		v6Down.forEach(function(e) {
-			var r = nextOf(sorted, e.ts + 1, function(x) { return x.type === 'v6_up' || x.type === 'monitor_start' || x.type === 'data_gap'; });
-			var d = (r && r.type === 'v6_up' && r.d) ? r.d.dur : 0;
+			/* still going on, or cut off by a stop of the monitor: until then
+			 * (it was "0 s in total") */
+			var r = faultEnd(longAgo, longAgo.indexOf(e), function(x) { return x.type === 'v6_down'; }, function(x) { return x.type === 'v6_up'; }, to);
+			var d = Math.max(r.ts - e.ts, (r.end && r.end.d && r.end.d.dur) || 0);
 			v6Total += d; if (d > v6Long) v6Long = d;
 		});
 		add('isp', 2, 'v6_down', v6Down.filter(function(e) { return !near(wanDown, e.ts, 60); }), { total: v6Total, longest: v6Long });
 		add('isp', 1.5, 'v6_prefix', v6Pd, { lost: v6Pd.filter(function(e) { return e.type === 'v6_pd_lost'; }).length,
 			changed: v6Pd.filter(function(e) { return e.type === 'v6_pd_change'; }).length });
 		add('isp', 1, 'v6_no_ra', v6Route);
-		add('isp', 1, 'v6_session', v6If.filter(function(e) { return !near(wanLinkDown, e.ts, 60) && !near(wanSess, e.ts, 60); }));
-		add('isp', 1, 'log_dhcp6', v6Log.filter(function(e) { return !near(wanLinkDown, e.ts, 60); }));
+		add('isp', 1, 'v6_session', v6If.filter(function(e) { return !byWanLink(e.ts) && !near(wanSess, e.ts, 60); }));
+		add('isp', 1, 'log_dhcp6', v6Log.filter(function(e) { return !byWanLink(e.ts); }));
 		add('isp', 0.5, 'v6_loss', v6Loss.filter(function(e) { return !near(v6Down, e.ts); }));
 
 		/* DNS failing while the line works: the upstream DNS server; during an
@@ -428,11 +483,11 @@ return baseclass.extend({
 		}
 
 		/* PPPoE/DHCP session dropped while the cable link stayed up */
-		add('isp', 2, 'wan_session', wanSess.filter(function(e) { return !near(wanLinkDown, e.ts, 60); }));
+		add('isp', 2, 'wan_session', wanSess.filter(function(e) { return !byWanLink(e.ts); }));
 
 		/* what pppd / udhcpc wrote to the system log */
-		add('isp', 2, 'log_ppp_echo', pppEcho.filter(function(e) { return !near(wanLinkDown, e.ts, 60); }));
-		add('isp', 3, 'log_isp_auth', pppIsp.filter(function(e) { return !near(wanLinkDown, e.ts, 60); }));
+		add('isp', 2, 'log_ppp_echo', pppEcho.filter(function(e) { return !byWanLink(e.ts); }));
+		add('isp', 3, 'log_isp_auth', pppIsp.filter(function(e) { return !byWanLink(e.ts); }));
 		add('info', 0, 'log_ppp_down', pppDown);
 		add('home', 3, 'log_nic', nicHang);
 
@@ -660,7 +715,10 @@ return baseclass.extend({
 		add('isp', 1.5, 'tr290', tr290);
 
 		/* ---- the user's own reports: was anything measured at that moment? */
-		var measured = evAll.filter(function(e) { return e.lvl !== 'info' && e.area !== 'user' && e.area !== 'system'; });
+		var measured = evAll.filter(function(e) { return e.lvl !== 'info' && e.area !== 'user' &&
+			/* (of the router: only what a user can notice - it was busy, its network
+			 * card hung. "Nothing measured" was said also then) */
+			(e.area !== 'system' || e.type === 'cpu_high' || e.type === 'mem_low' || e.type === 'conntrack_full' || e.type === 'log'); });
 		var seen = [], unseen = [];
 		/* people notice a problem a little after it starts */
 		var around = function(list, m) { return list.some(function(e) { return e.ts >= m.ts - 120 && e.ts <= m.ts + 30; }); };
@@ -682,7 +740,10 @@ return baseclass.extend({
 		/* ---- what is not known: the router was off or did not measure */
 		var reboots = by(function(e) { return e.type === 'router_reboot'; });
 		add('home', 1, 'router_reboot', reboots);
-		var gapLen = 0, gaps = by(function(e) { return e.type === 'data_gap'; });
+		/* (also one that began before the period: a router off since the evening
+		 * before was "not measured: 0") */
+		var gapLen = 0, gaps = events.filter(function(e) { return !e.host && !e.m && e.type === 'data_gap' && e.d && e.d.to > from && (e.d.from || e.d.to) < to &&
+			(!ctx.inHours || ctx.inHours(e.ts)); });
 		gaps.forEach(function(e) { gapLen += Math.max(0, Math.min(e.d.to, to) - Math.max(e.d.from || e.d.to, from)); });
 		add('info', 0, 'not_measured', gaps, { len: gapLen });
 
@@ -716,7 +777,8 @@ return baseclass.extend({
 			decoder_stalls: decStalls.length,
 			decoder_off_stalls: offStalls.length,
 			marks: marks.length,
-			problems: evAll.filter(function(e) { return e.lvl !== 'info' && e.type !== 'trace' && !RECOVERY[e.type]; }).length,
+			/* (your own reports are no measured problem) */
+			problems: evAll.filter(function(e) { return e.lvl !== 'info' && e.type !== 'trace' && e.type !== 'user_mark' && !RECOVERY[e.type]; }).length,
 			findings: findings
 		};
 	},
@@ -808,7 +870,7 @@ return baseclass.extend({
 		case 'log_nic':         return _('Network driver / switch chip hung (%d×, kernel "transmit timed out") – router hardware or driver.').format(f.n);
 		case 'router_busy':     return _('%d problems happened while the router was overloaded (CPU / RAM / connection table) – the router itself may be dropping packets.').format(f.n);
 		case 'sfp_los':         return _('No light came from the line (SFP RX at the noise floor, %d×) – the fibre is broken or unplugged, a connector is dirty or loose, or the ISP\'s equipment is down. Hard evidence of a fault in the line, not in the router: clean and re-seat the connector first, then show this to the ISP.').format(f.n);
-		case 'sfp_drop':        return _('The received optical power fell %d× (by up to %s dB, down to %s dBm) – a fault in the line: fibre bent or damaged, a dirty or loose connector, a splitter or the ISP\'s side. Hard evidence, no ping can show it.').format(f.n, a.fall, a.rx != null ? a.rx : '?');
+		case 'sfp_drop':        return _('The received optical power fell %d× (by up to %s dB, down to %s dBm) – a fault in the line: fibre bent or damaged, a dirty or loose connector, a splitter or the ISP\'s side. Hard evidence, no ping can show it.').format(f.n, dec(a.fall), a.rx != null ? dec(a.rx) : '?');
 		case 'sfp_with_wan':    return _('%d Internet problems happened while the optical signal was weak or gone – they have the same cause, in the line.').format(f.n);
 		case 'sfp_alarm':       return _('The SFP module raised an alarm (%d×: %s) – overheating, laser current or voltage; the module may be failing.').format(f.n, a.flags);
 		case 'sfp_gone':        return _('The SFP module stopped answering %d× – taken out, or it hung (power, a faulty module).').format(f.n);

@@ -3,13 +3,13 @@
 /* luci-app-isp-tester: notifications (see ../collector.uc); init(ctx) gives it cfg and the host name */
 
 import * as uloop from 'uloop';
-import { FETCH, VARDIR, now } from './common.uc';
+import { FETCH, VARDIR, now, write_atomic } from './common.uc';
 import { urlenc } from './parsers.uc';
 import { tstamp, MSG, event_msg } from './messages.uc';
 import * as fs from 'fs';
 
 let C = null;
-let notif = { pending: [], cut: 0, last: 0, busy: false, force: false, last_ok: null, last_fail: null, last_err: null, open: {} };
+let notif = { pending: [], cut: 0, skipped: 0, last: 0, busy: false, force: false, last_ok: null, last_fail: null, last_err: null, open: {} };
 
 function notify_init(ctx) { C = ctx; }
 
@@ -60,13 +60,59 @@ function notify_queue(e) {
 		if (want) notif.open[`${key}|${e.type}`] = true;
 	}
 	if (!want) return;
-	push(notif.pending, `${substr(tstamp(e.ts), 11)} ${event_msg(e, n.lang)}`);
+	/* the entry itself, written out when it is sent: its time (and what it
+	 * says) may still be put right - the clock set after a reboot, a freeze
+	 * found to be the cable. The message kept the wrong time of day */
+	push(notif.pending, { e });
 	if (length(notif.pending) > 25) {
 		/* the oldest are dropped; counted, so a send in progress removes the right ones */
 		let cut = length(notif.pending) - 25;
 		notif.pending = slice(notif.pending, cut);
 		notif.cut += cut;
+		notif.skipped += cut;
 	}
+}
+
+/* one waiting entry as a line of the message */
+function notify_line(p) {
+	return p.txt ?? `${substr(tstamp(p.e.ts), 11)} ${event_msg(p.e, C.cfg.notify.lang)}`;
+}
+
+/* what waits for its cooldown (or for the Internet) at the end of a run: the
+ * next one sends it. Save & Apply during an outage threw away "Internet
+ * down" and everything after it */
+const PEND = `${VARDIR}/notify.pending`;
+function notify_save() {
+	if (!C.cfg.notify.enabled || !length(notif.pending)) return;
+	write_atomic(PEND, sprintf('%J', { last: notif.last, open: notif.open, skipped: notif.skipped,
+		pending: filter(notif.pending, (p) => p.e != null) }));
+}
+
+/* events: the timeline; an entry still in it is used as it is there now */
+function notify_load(events) {
+	let j;
+	try { j = json(fs.readfile(PEND) || 'null'); } catch (e) { j = null; }
+	fs.unlink(PEND);
+	if (!C.cfg.notify.enabled || type(j?.pending) != 'array') return;
+	let old = [];
+	for (let p in j.pending) {
+		if (type(p?.e?.ts) != 'int' || type(p.e.type) != 'string') continue;
+		let e = p.e;
+		for (let x in (events ?? []))
+			if (x.ts == e.ts && x.type == e.type && x.src == e.src && x.host == e.host) { e = x; break; }
+		push(old, { e });
+	}
+	notif.pending = [ ...old, ...notif.pending ];
+	notif.skipped += (type(j.skipped) == 'int') ? j.skipped : 0;
+	if (type(j.last) == 'int') notif.last = j.last;
+	if (type(j.open) == 'object') for (let k in j.open) notif.open[k] = true;
+}
+
+/* what the settings lack to send anything: 'no_token', 'no_chat', 'no_url',
+ * or null */
+function notify_need(n) {
+	if (n.service == 'telegram') return !n.token ? 'no_token' : !n.chat_id ? 'no_chat' : null;
+	return match(n.url ?? '', /^https?:\/\/[^ \t\n]+$/) ? null : 'no_url';
 }
 
 /*
@@ -174,17 +220,20 @@ function notify_flush(force) {
 	 * as that one is done, not after the whole cooldown (5 min by default,
 	 * while the settings page said "within one interval") */
 	force = force || notif.force;
-	if (!n.enabled || notif.busy || !length(notif.pending) || (!FETCH && !ucl_mod())) return;
+	if (!n.enabled || notif.busy || !length(notif.pending) || (!FETCH && !ucl_mod()) || notify_need(n)) return;
 	if (!force && now() - notif.last < n.cooldown && now() >= notif.last) return;
 
-	let head = `ISP Tester (${C.hostname})\n`;
-	let count = (n.service == 'webhook') ? length(notif.pending) : notify_fit(notif.pending, TEXT_MAX - length(head));
-	let lines = slice(notif.pending, 0, count), more = count < length(notif.pending);
+	/* more than 25 entries waited: said, not only left out */
+	let skipped = notif.skipped;
+	let head = `ISP Tester (${C.hostname})\n` + (skipped ? ((n.lang == 'pl')
+		? `(pominięte starsze wpisy: ${skipped} - są na osi czasu)\n` : `(older entries left out: ${skipped} - see the timeline)\n`) : '');
+	let all = map(notif.pending, notify_line);
+	let count = (n.service == 'webhook') ? length(all) : notify_fit(all, TEXT_MAX - length(head));
+	let lines = slice(all, 0, count), more = count < length(all);
 	let text = head + join('\n', lines);
 	let url, body, ctype = 'application/x-www-form-urlencoded';
 
 	if (n.service == 'telegram') {
-		if (!n.token || !n.chat_id) return;
 		url = `https://api.telegram.org/bot${n.token}/sendMessage`;
 		body = `chat_id=${urlenc(n.chat_id)}&text=${urlenc(text)}`;
 	}
@@ -199,8 +248,6 @@ function notify_flush(force) {
 		url = n.url;
 		body = text;
 	}
-	if (!match(url ?? '', /^https?:\/\/[^ \t\n]+$/)) return;
-
 	notif.busy = true;
 	notif.force = false;
 	notif.last = now();
@@ -222,6 +269,7 @@ function notify_flush(force) {
 		if (ok) {
 			if (via == 'uclient') ucl.proven = true;
 			notif.pending = slice(notif.pending, max(0, count - (notif.cut - cut0)));
+			notif.skipped = max(0, notif.skipped - skipped);
 			notif.last_ok = now();
 			/* the rest of a long list: on the next tick, not after the cooldown */
 			if (more) notif.force = true;
@@ -250,7 +298,7 @@ function notify_test() {
 	fs.unlink(f);
 	/* notifications off: do not leave a test message queued for later */
 	if (!C.cfg.notify.enabled) return;
-	push(notif.pending, (MSG[C.cfg.notify.lang] ?? MSG.en).test);
+	push(notif.pending, { txt: (MSG[C.cfg.notify.lang] ?? MSG.en).test });
 	notif.force = true;
 	notify_flush(true);
 }
@@ -259,8 +307,8 @@ function notify_test() {
 function notify_status() {
 	let n = C.cfg.notify;
 	return n.enabled ? { service: n.service, pending: length(notif.pending),
-		last_ok: notif.last_ok, last_fail: notif.last_fail, last_err: notif.last_err, via: notif.via,
+		last_ok: notif.last_ok, last_fail: notif.last_fail, last_err: notif.last_err, via: notif.via, need: notify_need(n),
 		fetch: FETCH != null || ucl_mod() != null } : null;
 }
 
-export { RECOVERY, notif, notify_known, notify_fit, TEXT_MAX, notify_init, notify_queue, notify_flush, notify_test, notify_status };
+export { notify_line, notify_save, notify_load, notify_need, RECOVERY, notif, notify_known, notify_fit, TEXT_MAX, notify_init, notify_queue, notify_flush, notify_test, notify_status };

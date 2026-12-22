@@ -939,6 +939,50 @@ class TestReview24(unittest.TestCase):
 		self.assertEqual(run(fr)['groups'][0]['svc']['name'], 'TV €')
 
 
+class TestReview25(unittest.TestCase):
+
+	def test_fec_packet_that_begins_like_ts(self):
+		"""the stream's error correction in the same group on another port:
+		every 256th datagram's data begins with 0x47"""
+		s, fr = Stream(use_rtp=True), []
+		for i in range(60):
+			fr.append((1000 + i * 0.02, stream_frame(s.datagram())))
+			if i % 10 == 5:
+				fr.append((1000.001 + i * 0.02, eth(mcast_mac(GRP), ISP_MAC, ipv4(ISP_IP, GRP, 17,
+					udp(1234, 5002, rtp(7000 + i, b'\x47' + b'\x11' * 1315))))))
+		g = one_group(run(fr))
+		self.assertEqual((g['cc'], g['lost']), (0, 0), g)
+
+	def test_damaged_packet_does_not_hide_a_later_loss(self):
+		"""a damaged packet without payload leaves no counter step: it was
+		subtracted from a loss minutes later"""
+		s, fr = Stream(), []
+		for i in range(300):
+			fr.append((1000 + i * 0.02, stream_frame(s.datagram(skip_ts=2 if i == 250 else 0))))
+			if i == 5:
+				fr.append((1000.101, stream_frame(ts_packet(0x1fff, 0, payload=False, tei=True))))
+		g = one_group(run(fr))
+		self.assertEqual((g['tei'], g['lost']), (1, 2), g)
+
+	def test_another_programme_after_a_restart(self):
+		"""the group comes back with its PMT on another PID: read again"""
+		fr, cc = [], {}
+		def pkt(pid, sec):
+			cc[pid] = cc.get(pid, -1) + 1
+			return psi_ts(pid, sec, cc[pid] & 15)
+		t, s = 1000.0, Stream()
+		desc = bytes([0x48, 5, 1, 0, 2]) + b'TV'
+		sdt = psi_section(0x42, 1, struct.pack('!HB', 1, 0xff) + struct.pack('!HBH', 1, 0xfc, 0x8000 | len(desc)) + desc)
+		for part, pid in ((0, 0x1000), (1, 0x1100)):
+			for i in range(200):
+				d = pkt(0, pat(pid)) + pkt(pid, pmt([(0x1b, 0x100, b'')])) + pkt(0x11, sdt) + s.datagram()[:4 * 188]
+				fr.append((t, stream_frame(d)))
+				t += 0.02
+			t += 30
+		g = one_group(run(fr))
+		self.assertEqual(g['tr']['pmt'], 0, g['tr'])
+
+
 def nla(t, payload):
 	"""one netlink attribute, padded to 4 bytes"""
 	ln = 4 + len(payload)

@@ -72,7 +72,7 @@ function recent(ts, max) {
 }
 
 function service_running() {
-	let pid = trim(readfile('/var/run/isp_tester.pid') ?? '');
+	let pid = trim(readfile(global.ISPT_TEST?.pidfile ?? '/var/run/isp_tester.pid') ?? '');
 	return pid != '' && stat(`/proc/${pid}`) != null;
 }
 
@@ -232,6 +232,22 @@ function push_run(arg) {
 	return (type(j) == 'object') ? j : { result: false, error: 'script', out: substr(out ?? '', 0, 300) };
 }
 
+/* the pairs of a cable test's output, for when no collector reads it (the
+ * same rules as cable_parse in lib/parsers.uc) */
+function ct_result(txt) {
+	let by = {}, err = null, done = false;
+	for (let l in split(txt ?? '', '\n')) {
+		l = trim(l);
+		if (match(l, /^Cable test completed/)) { done = true; continue; }
+		let c = match(l, /^Pair ([A-D]) code ([^,]+)(, source: .*)?$/), f = match(l, /^Pair ([A-D]), fault length: ([0-9.]+)m/);
+		if (c) by[c[1]] = { pair: c[1], code: c[2], len: by[c[1]]?.len };
+		else if (f) { by[f[1]] ??= { pair: f[1], code: null }; by[f[1]].len = +f[2]; }
+		else if (err == null && l != '' && !match(l, /^Cable test/)) err = substr(l, 0, 120);
+	}
+	let pairs = map(sort(keys(by)), (k) => by[k]);
+	return { done, pairs, ok: done && length(pairs) > 0 && !length(filter(pairs, (x) => x.code != 'OK')), err: length(pairs) ? null : err };
+}
+
 /* for the unit test */
 if (global.ISPT_TEST) global.ISPT_TEST.ct_command = ct_command;
 
@@ -334,6 +350,13 @@ return {
 		/* ask the collector to wipe events, history and CSV on its next tick */
 		clear: {
 			call: function() {
+				/* monitoring is off: nobody reads the request - nothing was
+				 * cleared, and days later the start wiped it all */
+				if (!service_running()) {
+					for (let f in [ 'events.json', 'history.json', 'samples.csv', 'samples.prev.csv' ]) unlink(`${RUNDIR}/${f}`);
+					for (let f in [ 'events.recent.json', 'state.json', 'clear' ]) unlink(`${VARDIR}/${f}`);
+					return { result: stat(`${RUNDIR}/events.json`) == null, done: true };
+				}
 				mkdir(VARDIR);
 				writefile(`${VARDIR}/clear`, '1');
 				return { result: true };
@@ -419,7 +442,8 @@ return {
 				mkdir(VARDIR);
 				/* one is running (push.sh's lock): told, this one would end at once */
 				let pid = trim(readfile(`${VARDIR}/push.lock`) ?? '');
-				if (match(pid, /^[0-9]+$/) && stat(`/proc/${pid}`) != null) return { result: false, error: 'busy' };
+				/* (the send, not another process that has its number now) */
+				if (match(pid, /^[0-9]+$/) && index(readfile(`/proc/${pid}/cmdline`) ?? '', 'push.sh') >= 0) return { result: false, error: 'busy' };
 				let ts = time();
 				system(`/bin/sh ${PUSH_SH} send >/dev/null 2>&1 &`);
 				return { result: true, ts };
@@ -483,6 +507,9 @@ return {
 				/* (the same rule as cable_parse in lib/parsers.uc) */
 				if (valid_dev(meta.dev) && match(txt, /not support/i) && !match(txt, /Pair [A-D] code/))
 					return { ports: phys_ports(), unsup: ct_unsup(meta.dev), missing, ts: meta.ts, dev: meta.dev, state: 'unsupported' };
+				/* monitoring switched off: nobody reads the result, the page said
+				 * "Testing" until it gave up and threw the finished test away */
+				if (!res && rc != null && !service_running()) res = ct_result(txt);
 				return { ports: phys_ports(), unsup: ct_unsup(), missing, ts: meta.ts, dev: meta.dev,
 					state: res ? 'done' : (rc == null && recent(meta.ts, 60)) ? 'running' : (rc == null ? 'failed' : 'reading'),
 					res, out: (res || rc == null) ? null : substr(txt, 0, 300) };

@@ -43,6 +43,31 @@ if keep_ram_data "$T/bad"; then r=0; else r=1; fi
 check "a failed copy: not done" [ "$r" = 1 ]
 check "nothing half copied is left" [ ! -e "$T/bad/ram" ]
 
+# ---- the folder changed or cleared in the settings: the timeline goes along
+unset -f cp
+sed -n '/^setup_data_dir() {/,/^}/p' "$HERE/../../root/etc/init.d/isp_tester" |
+	grep -v '/tmp|/tmp/' > "$T/fn2"        # (this test's own folder is in /tmp)
+check "the setup function is there" [ -s "$T/fn2" ]
+# shellcheck disable=SC1091
+. "$T/fn2"
+# shellcheck disable=SC2034 # read through eval
+CONF=
+config_get() { eval "$1=\$CONF"; }
+on_own_mount() { :; }
+logger() { :; }
+DATA=$T/data
+mkdir -p "$DATA" "$T/a" "$T/b"; echo tl > "$DATA/events.json"
+CONF=$T/a; setup_data_dir
+check "folder set: the data is there" is "$T/a/isp-tester/events.json" tl
+CONF=$T/b; setup_data_dir
+check "another folder: the data goes along" is "$T/b/isp-tester/events.json" tl
+check "... and is linked" [ "$(readlink "$DATA")" = "$T/b/isp-tester" ]
+# shellcheck disable=SC2034
+CONF=; setup_data_dir
+check "folder cleared: in RAM again, with the timeline" is "$DATA/events.json" tl
+check "... no link" [ ! -L "$DATA" ]
+check "... the folder keeps its copy" is "$T/b/isp-tester/events.json" tl
+
 # ---- the interval as the shell takes it: "08" is an octal error, and the
 # service did not start at all
 sed -n '/config_get interval general interval/,/wd=60/p' "$HERE/../../root/etc/init.d/isp_tester" > "$T/iv"
@@ -73,6 +98,13 @@ printf '#!/bin/sh\nexit 0\n' > "$T/bin/logger"
 chmod +x "$T/bin/uci" "$T/bin/dbclient" "$T/bin/logger"
 PATH="$T/bin:$PATH" ISP_TESTER_RUNDIR="$T/run" ISP_TESTER_VARDIR="$T/var" sh "$HERE/../../root/usr/share/isp-tester/push.sh" send > "$T/push.out" 2>&1
 check "push: a timeout is a timeout ($(cat "$T/push.out"))" grep -q '"err":"timeout"' "$T/var/push.json"
+
+# ---- the lock of a send that was killed, its number now another process's
+sleep 20 & other=$!
+echo "$other" > "$T/var/push.lock"; rm -f "$T/var/push.json"
+PATH="$T/bin:$PATH" ISP_TESTER_RUNDIR="$T/run" ISP_TESTER_VARDIR="$T/var" sh "$HERE/../../root/usr/share/isp-tester/push.sh" send > "$T/push.out" 2>&1
+check "push: a stale lock is taken over ($(cat "$T/push.out"))" [ -s "$T/var/push.json" ]
+kill "$other" 2>/dev/null
 
 echo
 if [ "$FAILS" -ne 0 ]; then echo "test_data_dir: $FAILS failed"; exit 1; fi

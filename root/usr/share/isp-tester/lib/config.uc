@@ -169,7 +169,8 @@ function load_config() {
 		c.portq.interval = num(pqs.interval, c.portq.interval);
 		c.portq.pause_warn = num(pqs.pause_warn, c.portq.pause_warn);
 
-		c.tvport.ports = aslist(tp.ports);
+		/* (also written as one option: uci set isp_tester.tvport.ports='lan1 lan2') */
+		c.tvport.ports = (type(tp.ports) == 'string') ? filter(split(tp.ports, /[ \t]+/), length) : aslist(tp.ports);
 
 		c.querier.mode         = qr.mode ?? c.querier.mode;
 		c.querier.igmp_version = num(qr.igmp_version, c.querier.igmp_version);
@@ -327,7 +328,7 @@ function load_config() {
 	/* a loss limit of 0 would make every target "degraded" on every value
 	 * (loss >= 0), and a fail limit below the warning one would skip yellow */
 	if (!(c.wan.loss_warn >= 1)) c.wan.loss_warn = 1;
-	if (!(c.wan.loss_fail >= c.wan.loss_warn)) c.wan.loss_fail = max(c.wan.loss_warn, 50);
+	if (!(c.wan.loss_fail >= c.wan.loss_warn)) c.wan.loss_fail = (c.wan.loss_fail >= 1) ? c.wan.loss_warn : max(c.wan.loss_warn, 50);
 	if (c.wan.gateway && !valid_host(c.wan.gateway)) c.wan.gateway = '';
 	if (!match(c.wan.collectd_socket ?? '', /^\/[A-Za-z0-9._\/-]+$/)) c.wan.collectd_socket = '';
 	if (!match(c.wan.rrd_dir ?? '', /^\/[A-Za-z0-9._\/-]+$/)) c.wan.rrd_dir = '/tmp/rrd';

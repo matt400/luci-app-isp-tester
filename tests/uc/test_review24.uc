@@ -124,7 +124,7 @@ eq('a minute later: asked again, the chip\'s counters', [ r.src, r.c.crc_rx ], [
 
 /* ---- the second router */
 let P = { interval: 10, warn_window: 900, peer: { role: 'receive', port: 1 } };
-peer_init({ cfg: P, hostname: 'OpenWrt', started: () => T, emit, store_event: () => null, save_events: () => null, events: () => [], maint_on: () => false });
+peer_init({ cfg: P, hostname: 'OpenWrt', started: () => T - 3600, emit, store_event: () => null, save_events: () => null, events: () => [], maint_on: () => false });
 peer.sk = { send: () => 1 };
 peer.ipad = peer.opad = '';
 peer_ingest({ h: 'OpenWrt', ep: 1, now: T, ev: [] }, { address: '192.0.2.7' });

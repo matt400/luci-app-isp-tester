@@ -221,6 +221,13 @@ cp "$S" "$T/before"
 gen
 check "bogus mode leaves the script" cmp -s "$S" "$T/before"
 
+# ---- another script of the user's own, put there later: its copy too
+printf '#!/bin/sh\n# my second querier\n' > "$S"
+conf router
+gen
+check "second own script backed up" has "$ORIG.1" "# my second querier"
+check "... the first copy stays" has "$ORIG" "# my own querier"
+
 # ---- the busybox ip (no bridge options) is said plainly
 conf router
 printf '#!/bin/sh\necho "BusyBox: ip: invalid option"\n' > "$T/bin/ip"

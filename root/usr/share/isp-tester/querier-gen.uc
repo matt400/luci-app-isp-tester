@@ -240,10 +240,17 @@ if (changed && cur != null && index(cur, MARK) >= 0) {
 	}
 }
 if (changed) {
-	if (cur != null && index(cur, MARK) < 0 && !fs.stat(ORIG)) {
-		fs.mkdir(replace(ORIG, /\/[^\/]*$/, ''));
-		if (fs.writefile(ORIG, cur) == null) { st.err = 'backup_failed'; finish(); }
-		st.backup = ORIG;
+	if (cur != null && index(cur, MARK) < 0) {
+		/* a second script of the user's own (put there after the first was
+		 * backed up) was replaced without a copy: .orig.1, .orig.2 ... then */
+		let to = ORIG, n = 0;
+		while (fs.stat(to) && fs.readfile(to) != cur && n < 99) to = `${ORIG}.${++n}`;
+		if (!fs.stat(to)) {
+			fs.mkdir(replace(ORIG, /\/[^\/]*$/, ''));
+			if (fs.writefile(to, cur) == null) { st.err = 'backup_failed'; finish(); }
+		}
+		else if (fs.readfile(to) != cur) { st.err = 'backup_failed'; finish(); }
+		st.backup = to;
 	}
 	fs.mkdir(replace(SCRIPT, /\/[^\/]*$/, ''));
 	if (fs.writefile(`${SCRIPT}.tmp`, text) == null || !fs.rename(`${SCRIPT}.tmp`, SCRIPT)) { st.err = 'write_failed'; finish(); }
