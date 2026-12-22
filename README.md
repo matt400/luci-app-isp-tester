@@ -195,7 +195,7 @@ Repeated findings count up to 5×. The verdict is *ISP* or *home* when one side 
 | `/tmp/isp-tester/samples.csv` | one row per interval (*Keep measurements for*, default 24 h); when full it becomes `samples.prev.csv` and a new one starts – the export joins the two |
 | `/tmp/isp-tester/channels.json` | learned channel names |
 
-Everything is in RAM by default – flash is never written. Download the CSVs before rebooting, or set *Keep data on* to a USB folder.
+Everything measured is in RAM by default – flash is written only when you save the settings, close a suggestion or start *Working on the network* (so that it lasts over a reboot). Download the CSVs before rebooting, or set *Keep data on* to a USB folder.
 
 ## Command line
 

@@ -183,7 +183,7 @@ function bloat_tick(t, rx, tx) {
 	if (tg && tg.host != bloat.host) {
 		if (bloat.host != null) {
 			if (bloat.active)
-				C.emit('info', 'wan', tg.label, 'bufferbloat_ok', { dur: t - bloat.since, max_add: round(bloat.max_add, 0), no_data: true });
+				C.emit('info', 'wan', bloat.src ?? tg.label, 'bufferbloat_ok', { dur: t - bloat.since, max_add: round(bloat.max_add, 0), no_data: true });
 			bloat.active = false;
 			bloat.idle = [];
 			bloat.bad_n = bloat.ok_n = 0;
@@ -199,7 +199,7 @@ function bloat_tick(t, rx, tx) {
 		bloat.active = false;
 		bloat.bad_n = bloat.ok_n = 0;
 		bloat.first = null;
-		C.emit('info', 'wan', tg?.label ?? 'wan', 'bufferbloat_ok', { dur: t - bloat.since, max_add: round(bloat.max_add, 0), no_data: true });
+		C.emit('info', 'wan', bloat.src ?? tg?.label ?? 'wan', 'bufferbloat_ok', { dur: t - bloat.since, max_add: round(bloat.max_add, 0), no_data: true });
 	}
 	if (!tg) return;
 	let ts = tg.res.ts, prev = bloat.seen[tg.host];
@@ -245,6 +245,9 @@ function bloat_tick(t, rx, tx) {
 		if (bloat.active) bloat.max_add = max(bloat.max_add, add);
 		else if (bloat.bad_n >= 2) {
 			bloat.active = true;
+			/* its end goes under the same name: the gateway's end written
+			 * under the next target's left the one that was sent open */
+			bloat.src = tg.label;
 			bloat.since = bloat.first.ts;
 			bloat.max_add = max(add, bloat.first.add);
 			C.emit('warn', 'wan', tg.label, 'bufferbloat', { host: tg.host, base: round(base, 1), rtt: round(rtt, 1),
@@ -258,7 +261,7 @@ function bloat_tick(t, rx, tx) {
 		bloat.first = null;
 		if (bloat.active && ++bloat.ok_n >= 2) {
 			bloat.active = false;
-			C.emit('info', 'wan', tg.label, 'bufferbloat_ok', { host: tg.host, dur: ts - bloat.since, max_add: round(bloat.max_add, 0) });
+			C.emit('info', 'wan', bloat.src ?? tg.label, 'bufferbloat_ok', { host: tg.host, dur: ts - bloat.since, max_add: round(bloat.max_add, 0) });
 		}
 	}
 }
@@ -274,6 +277,7 @@ function bloat_out() {
 		cap_rx: round((C.cfg.wan.down_mbit > 0 ? C.cfg.wan.down_mbit * 1e6 : bloat.peak_rx) / 1000, 0),
 		cap_tx: round((C.cfg.wan.up_mbit > 0 ? C.cfg.wan.up_mbit * 1e6 : bloat.peak_tx) / 1000, 0),
 		learned: !(C.cfg.wan.down_mbit > 0 && C.cfg.wan.up_mbit > 0),
+		learned_rx: !(C.cfg.wan.down_mbit > 0), learned_tx: !(C.cfg.wan.up_mbit > 0),
 		last: bloat.last, ms: C.cfg.wan.bloat_ms, load_pct: C.cfg.wan.bloat_load
 	};
 }
@@ -370,6 +374,11 @@ function sfp_device() {
 /* another module: its usual level, warnings and extremes are its own - the
  * one before made a weaker but healthy module "RX power dropped" */
 function sfp_reset(dev) {
+	/* a fault of the module before can end no other way: its entry stayed
+	 * open on the timeline and in the notifications */
+	let tn = now();
+	for (let x in [ [ 'gone', 'sfp_gone_ok' ], [ 'los', 'sfp_los_ok' ], [ 'drop', 'sfp_rx_drop_ok' ], [ 'alarm', 'sfp_alarm_ok' ] ])
+		if (sfp[x[0]] && sfp.dev) C?.emit('info', 'wan', 'sfp', x[1], { dev: sfp.dev, dur: tn - sfp[`${x[0]}_since`], no_data: true });
 	let n = { dev, ok: null, err: null, next: 0, last: null, ts: null, ring: [], fails: 0,
 		los: false, los_n: 0, drop: false, drop_n: 0, drop_min: null, base: null, alarm: false, gone: false,
 		min_rx: null, max_temp: null };
@@ -477,8 +486,16 @@ function sfp_out() {
 	let r = sfp.last ?? {};
 	return { dev: sfp.dev, ok: sfp.ok && !sfp.gone, err: sfp.err, ethtool: !!ETHTOOL, ts: sfp.ts,
 		rx: r.rx, tx: r.tx, temp: r.temp, vcc: r.vcc, bias: r.bias, flags: r.flags,
-		base: sfp.base, drop: sfp.drop, los: sfp.los, alarm: sfp.alarm, min_rx: sfp.min_rx, max_temp: sfp.max_temp,
+		gone: sfp.gone || null, gone_since: sfp.gone ? sfp.gone_since : null,
+		/* (a module that does not answer: its last reading is no "now") */
+		base: sfp.base, drop: sfp.drop && !sfp.gone, los: sfp.los && !sfp.gone, alarm: sfp.alarm && !sfp.gone, min_rx: sfp.min_rx, max_temp: sfp.max_temp,
 		drop_db: C.cfg.wan.sfp_drop_db };
+}
+
+/* one form of an address (IPv6 may be written in several) */
+function ip_norm(ip) {
+	let a = iptoarr(`${ip}`);
+	return a ? arrtoip(a) : lc(`${ip}`);
 }
 
 /* responding / all targets of one address family */
@@ -487,7 +504,10 @@ function sfp_out() {
  * the line, and as one of the targets that "still answer" it kept a full
  * outage from being seen as "Internet down" */
 function own_host(host) {
-	return host == wansess.ip || match(host, /^127\./) || host == '::1';
+	if (host == wansess.ip || match(host, /^127\./) || host == '::1') return true;
+	/* its IPv6 address: netifd gives it with the prefix length, and collectd
+	 * the host as it was typed */
+	return index(host, ':') >= 0 && v6s.addr != null && ip_norm(host) == ip_norm(split(v6s.addr, '/')[0]);
 }
 
 function fam_count(fam) {
@@ -539,7 +559,10 @@ function check_wan_down() {
 		wanst.v6_down = null;
 	}
 	else if (!v6bad && wanst.v6_down != null && c6.all && c4.failed == c4.all) {
-		/* now everything is down: that is the Internet outage, not IPv6 */
+		/* now everything is down: that is the Internet outage, not IPv6. Its
+		 * entry is ended (it had no end: "IPv6 down" for the rest of the
+		 * report, and no "back" after the message that was sent) */
+		C.emit('info', 'wan', 'ipv6', 'v6_up', { dur: now() - wanst.v6_down, all_down: true });
 		wanst.v6_down = null;
 	}
 }
@@ -635,10 +658,19 @@ function ping_judge(hosts) {
 		let t = x.t, lvl = x.lvl, res = x.res, v = x.v;
 		if (lvl != t.state) {
 			let fam = (t.fam == 6) ? 6 : null;
-			if (lvl == 'ok')
-				C.emit('info', 'wan', t.label, 'target_ok', { host: t.host, dur: t_now - t.since, loss: res.loss, rtt: res.rtt, fam,
+			if (t.state == 'ok') { t.bad_since = t_now; t.bad_src = t.label; }
+			if (lvl == 'ok') {
+				/* since it was last ok, not since the level last changed ("not
+				 * responding" for 10 min, then slow for 30 s: "ok after 30 s"),
+				 * and under the name its trouble has: a gateway that changed
+				 * with the reconnect is another name now, and the end of the
+				 * fault that was sent never was */
+				let dur = t_now - (t.bad_since ?? t.since);
+				C.emit('info', 'wan', t.bad_src ?? t.label, 'target_ok', { host: t.host, dur, loss: res.loss, rtt: res.rtt, fam,
 					/* the trouble was one reading: how long it really lasted is not known */
-					...((t_now - t.since <= (C.cfg.wan.ping_read_s ?? 30) + 15) ? { read_s: C.cfg.wan.ping_read_s ?? 30 } : {}) });
+					...((dur <= (C.cfg.wan.ping_read_s ?? 30) + 15) ? { read_s: C.cfg.wan.ping_read_s ?? 30 } : {}) });
+				t.bad_since = t.bad_src = null;
+			}
 			else {
 				/* one far host not answering while the others (of the same
 				 * family, the gateway among them) do is that host or its ICMP
@@ -649,7 +681,7 @@ function ping_judge(hosts) {
 				let lone = lvl == 'fail' && others > 0;
 				/* the line's load in the seconds of this reading (D1) */
 				let ld = (res.loss > 0) ? wan_load_at(v.ts - (C.cfg.wan.ping_read_s ?? 30), v.ts + 1) : null;
-				C.emit((lvl == 'fail' && !lone) ? 'err' : 'warn', 'wan', t.label, lvl == 'fail' ? 'target_fail' : 'target_degraded',
+				C.emit((lvl == 'fail' && !lone) ? 'err' : 'warn', 'wan', t.bad_src ?? t.label, lvl == 'fail' ? 'target_fail' : 'target_degraded',
 					{ host: t.host, loss: res.loss, rtt: res.rtt, jitter: res.jitter, why: target_why(res), fam,
 						...(lone ? { others_ok: others } : {}),
 						...(res.one ? { one: true, read_s: C.cfg.wan.ping_read_s ?? 30 } : {}),
@@ -671,6 +703,26 @@ function ping_judge(hosts) {
 	check_wan_down();
 }
 
+/* a target in trouble that is measured no more (taken out of collectd, or
+ * collectd stopped): its "not responding" had no end, and the report counted
+ * the loss up to now. An Internet outage in progress is ended by the first
+ * values again (check_wan_down) */
+const PING_GONE = 600;
+function ping_gone() {
+	if (wanst.down != null) return;
+	let t_now = now();
+	for (let k, t in targets) {
+		if (t.state == 'ok' || (t.active && t.res) || t_now - (t.last_ts ?? t.since) <= PING_GONE) continue;
+		let from = t.bad_since ?? t.since;
+		C.emit('info', 'wan', t.bad_src ?? t.label, 'target_ok', { host: t.host, dur: max(0, (t.last_ts ?? t_now) - from),
+			fam: (t.fam == 6) ? 6 : null, no_data: true }, (t.last_ts != null) ? t.last_ts + 1 : null);
+		t.state = 'ok';
+		t.since = t_now;
+		t.lost_n = 0;
+		t.bad_since = t.bad_src = null;
+	}
+}
+
 function sample_pings() {
 	if (!C.cfg.wan.enabled) return;
 	let r = collectd_ping();
@@ -679,9 +731,11 @@ function sample_pings() {
 	source.ping_plugin = C.cfg.wan.ping_plugin;
 	if (!r.hosts) {
 		for (let k, t in targets) t.active = false;
+		ping_gone();
 		return;
 	}
 	ping_judge(r.hosts);
+	ping_gone();
 }
 
 /* ----------------------------------------------------------- WAN session */
@@ -790,7 +844,12 @@ function v6_session(st) {
 		}
 	}
 	if (length(pd)) { v6s.pd_seen = true; v6s.prefixes = pd; }
-	else if (!up) v6s.pd_lost = null;
+	else if (!up) {
+		/* (the session is down: that entry goes on instead; without this end
+		 * the lost prefix stayed "lost" for the rest of the report) */
+		if (v6s.pd_lost != null) C.emit('info', 'wan', 'ipv6', 'v6_pd_back', { iface, dur: t - v6s.pd_lost, prefix: [], down: true });
+		v6s.pd_lost = null;
+	}
 	else if (v6s.pd_lost == null) v6s.prefixes = pd;
 
 	/* default route from the router advertisement */
@@ -807,7 +866,11 @@ function v6_session(st) {
 		v6s.nr_logged = false;
 		v6s.route_seen = true;
 	}
-	if (!up) { v6s.route_lost = null; v6s.nr_logged = false; }
+	if (!up) {
+		if (v6s.nr_logged) C.emit('info', 'wan', 'ipv6', 'v6_route_back', { iface, dur: t - v6s.route_lost, down: true });
+		v6s.route_lost = null;
+		v6s.nr_logged = false;
+	}
 
 	v6s.up = up;
 	v6s.route = gw;
@@ -869,6 +932,7 @@ function wan_status() {
  *     time, failed = SERVFAIL / REFUSED.
  */
 const DNS_WIN = 60;
+const DNS_QUIET = 600;
 let dns = { ok: null, err: null, prev: null, win: [], bad: false, since: null, max_pct: 0, last: null,
 	srv: {}, raw: {}, raw_prev: {}, srv_bad: {}, dump_ts: 0, dump_got: null, pids: [] };
 
@@ -912,10 +976,7 @@ function dnsmasq_metrics() {
  * the WAN interface (and its IPv6 one), or, when none were entered, the ones
  * the ISP gave it (netifd's dns-server). null = not known yet: all shown.
  */
-function dns_norm(ip) {
-	let a = iptoarr(`${ip}`);
-	return a ? arrtoip(a) : lc(`${ip}`);
-}
+const dns_norm = ip_norm;
 
 function dns_allowed() {
 	let w6 = C.cfg.wan.interface6 || v6s.iface;
@@ -1026,12 +1087,15 @@ function sample_dns() {
 	for (let x in dns.win) { s.fwd += x.fwd; s.local += x.local; s.stale += x.stale; s.unans += x.unans ?? 0; }
 	/* 100.0: two ints are divided as integers in ucode, 9.9 % would be 9 and
 	 * stay below a warning at 10 % */
-	let pct = (s.fwd > 0) ? round(s.unans * 100.0 / s.fwd, 0) : 0;
+	/* (the answer that did not come is counted a while after its query: 3
+	 * queries and 5 given up in one minute were "167 % without an answer") */
+	let pct = (s.fwd > 0) ? min(100, round(s.unans * 100.0 / s.fwd, 0)) : 0;
 	dns.last = { ...s, pct, q: s.fwd + s.local };
 
 	if (dns.has_unans && s.n) {
 		if (!dns.bad && s.fwd >= C.cfg.dns.min_queries && pct >= C.cfg.dns.warn_pct) {
 			dns.bad = true;
+			dns.quiet = null;
 			/* from the first interval with unanswered queries */
 			dns.since = (filter(dns.win, (x) => x.unans > 0)[0] ?? dns.win[0]).ts - C.cfg.interval;
 
@@ -1040,9 +1104,16 @@ function sample_dns() {
 		}
 		else if (dns.bad) {
 			if (pct > dns.max_pct) dns.max_pct = pct;
-			if (pct * 2 < C.cfg.dns.warn_pct || s.fwd == 0) {
+			/* a minute without a query shows nothing: "DNS works again" at
+			 * night, and a new failure with the next query. Ended after
+			 * DNS_QUIET without any, said so */
+			if (s.fwd > 0) dns.quiet = null;
+			else dns.quiet ??= t;
+			let quiet = dns.quiet != null && (t - dns.quiet >= DNS_QUIET || t < dns.quiet);
+			if ((s.fwd > 0 && pct * 2 < C.cfg.dns.warn_pct) || quiet) {
 				dns.bad = false;
-				C.emit('info', 'wan', 'dns', 'dns_ok', { dur: t - dns.since, max_pct: dns.max_pct });
+				dns.quiet = null;
+				C.emit('info', 'wan', 'dns', 'dns_ok', { dur: t - dns.since, max_pct: dns.max_pct, ...(quiet ? { no_data: true } : {}) });
 			}
 		}
 	}
@@ -1095,10 +1166,19 @@ function refresh_wan6() {
 	 * for once a minute, not with two failing ubus calls on every tick */
 	if (!v6s.found && v6s.next_m != null && mono() < v6s.next_m) return;
 	let names = C.cfg.wan.interface6 ? [ C.cfg.wan.interface6 ] : uniq_list([ v6s.iface, 'wan6', `${C.cfg.wan.interface}_6` ]);
+	/* the first one that is up; none: the first there is. OpenWrt's default
+	 * config has a "wan6" that never comes up where the ISP gives IPv6 over
+	 * PPPoE (wan_6): IPv6 worked and the card said "wan6 down" */
+	let pick = null;
 	for (let n in names) {
 		if (!n) continue;
 		let st = iface_status(n, 'ISP_TESTER_WAN6STATUS');
 		if (type(st) != 'object') continue;
+		pick ??= [ n, st ];
+		if (st.up === true) { pick = [ n, st ]; break; }
+	}
+	if (pick) {
+		let n = pick[0], st = pick[1];
 		v6s.iface = n;
 		v6s.found = true;
 		v6_session(st);
@@ -1134,13 +1214,18 @@ function refresh_wan_device() {
  * times noted since the start move with it, so durations stay right */
 function wan_shift(by) {
 	let mv = (o, ks) => { for (let k in ks) if (type(o[k]) == 'int' || type(o[k]) == 'double') o[k] += by; };
-	for (let h, t in targets) mv(t, [ 'since' ]);
+	for (let h, t in targets) {
+		mv(t, [ 'since', 'bad_since' ]);
+		/* the last reading too: its old time beside the moved ring made the next
+		 * reading's load an average over the whole step */
+		if (t.res) mv(t.res, [ 'ts' ]);
+	}
 	mv(wansess, [ 'since' ]);
 	mv(v6s, [ 'since', 'pd_lost', 'route_lost' ]);
 	mv(wanst, [ 'down', 'v6_down' ]);
 	mv(bloat, [ 'since', 'peak_saved' ]);
 	mv(sfp, [ 'los_since', 'drop_since', 'alarm_since', 'gone_since', 'ts' ]);
-	mv(dns, [ 'since', 'dump_ts' ]);
+	mv(dns, [ 'since', 'dump_ts', 'quiet' ]);
 	mv(trace, [ 'last' ]);
 	/* the reading judged last: else the next one's interval holds the step */
 	for (let h in keys(bloat.seen)) if (bloat.seen[h] != null) bloat.seen[h] += by;
@@ -1157,4 +1242,4 @@ function wan_shift(by) {
 	for (let k, x in dns.raw_prev) mv(x, [ 'ts' ]);
 }
 
-export { wl, wl_tick, wan_load_at, dns_norm, dns_allowed, dns_wanted, wan_init, wan_shift, targets, source, wansess, v6s, wanst, trace, bloat, sfp, dns, target_why, target_level, trace_file, trace_request, trace_target, ping_coarse, bloat_load_peak, bloat_target, bloat_tick, bloat_out, sfp_device, sample_sfp, sfp_reset, sfp_out, fam_count, check_wan_down, collectd_ping, gateway_ip, sample_pings, ping_judge, wan_session, v6_prefixes, v6_session, v6_out, dnsmasq_metrics, dns_log_line, dns_judge_servers, sample_dns, iface_status, wan_status, refresh_wan6, refresh_wan_device };
+export { ip_norm, own_host, wl, wl_tick, wan_load_at, dns_norm, dns_allowed, dns_wanted, wan_init, wan_shift, targets, source, wansess, v6s, wanst, trace, bloat, sfp, dns, target_why, target_level, trace_file, trace_request, trace_target, ping_coarse, bloat_load_peak, bloat_target, bloat_tick, bloat_out, sfp_device, sample_sfp, sfp_reset, sfp_out, fam_count, check_wan_down, collectd_ping, gateway_ip, sample_pings, ping_gone, ping_judge, wan_session, v6_prefixes, v6_session, v6_out, dnsmasq_metrics, dns_log_line, dns_judge_servers, sample_dns, iface_status, wan_status, refresh_wan6, refresh_wan_device };

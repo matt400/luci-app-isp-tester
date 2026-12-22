@@ -3,7 +3,7 @@
 /* luci-app-isp-tester: part of the collector (see ../collector.uc) */
 
 import * as fs from 'fs';
-import { SYSNET, ROUTE, PROC, RRDTOOL, BRIDGE, TIMEOUT, ETHTOOL, STAT_KEYS, mono, num, valid_host, mc_ignored, round } from './common.uc';
+import { SYSNET, ROUTE, PROC, RRDTOOL, BRIDGE, TIMEOUT, ETHTOOL, STAT_KEYS, mono, num, valid_host, valid_group, mc_ignored, round } from './common.uc';
 import { sfp_parse, cd_parse_val } from './parsers.uc';
 
 function rd(dev, f) {
@@ -28,6 +28,21 @@ function read_dev(dev) {
 	return s;
 }
 
+/* the byte order of this router: byte 5 of any program's ELF header */
+let endian = null;
+function big_endian() {
+	if (endian == null) {
+		let e = getenv('ISP_TESTER_ENDIAN');
+		if (!e) {
+			let f = fs.open('/proc/self/exe', 'r'), h = f ? f.read(6) : null;
+			f?.close();
+			e = (ord(h ?? '', 5) == 2) ? 'big' : 'little';
+		}
+		endian = e;
+	}
+	return endian == 'big';
+}
+
 function default_gateway(dev) {
 	let data = fs.readfile(ROUTE);
 	if (!data) return null;
@@ -39,7 +54,11 @@ function default_gateway(dev) {
 		if (dev && f[0] != dev) continue;
 		let g = hex(f[2]);
 		if (!g) continue;
-		/* little-endian hex */
+		/* the address as the CPU's word: its bytes in memory order. (Taken as
+		 * little-endian on every router: the gateway 192.0.2.1 was
+		 * "1.2.0.192" on the big-endian ones - ath79, octeon - and no ping
+		 * target was ever "the gateway") */
+		if (big_endian()) return sprintf('%d.%d.%d.%d', (g >> 24) & 255, (g >> 16) & 255, (g >> 8) & 255, g & 255);
 		return sprintf('%d.%d.%d.%d', g & 255, (g >> 8) & 255, (g >> 16) & 255, (g >> 24) & 255);
 	}
 	return null;
@@ -137,6 +156,10 @@ function cd_unixsock(path) {
 	}
 	sk.close();
 	cd_cache = cache;
+	/* the connection broke on the way: a host without its loss is no "0 %
+	 * lost" - that reading was then never looked at again (same time stamp) */
+	if (broken)
+		for (let h in keys(out)) if (out[h].ping_droprate == null) delete out[h];
 	return { hosts: out };
 }
 
@@ -153,6 +176,7 @@ function rrd_last(file) {
  * last tick (collectd's rrdtool plugin writes every CacheTimeout s, a tick is
  * 10 s: most ticks needed no rrdtool at all, up to 3 per host before) */
 let rrd_cache = {};
+const RRD_GONE = 3600;
 
 function cd_rrd(dir) {
 	if (!RRDTOOL) return { error: 'no_rrdtool' };
@@ -178,6 +202,12 @@ function cd_rrd(dir) {
 		}
 	}
 	rrd_cache = cache;
+	/* the files of a host taken out of the ping settings stay for good: such a
+	 * target was "no data" for ever, hid "no ping configured" and kept the
+	 * router's start period open. Not written for an hour (collectd
+	 * writes every few minutes at most): gone */
+	let t = time();
+	for (let h in keys(out)) if (t - out[h].ts > RRD_GONE) delete out[h];
 	return { hosts: out };
 }
 
@@ -203,12 +233,17 @@ function bridge_mdb(br) {
 	let out = f.read('all');
 	f.close();
 	let j;
-	try { j = json(out || '[]'); } catch (e) { return null; }
+	/* (nothing at all: bridge failed. An empty table is "[]" - "no channel
+	 * joined" was taken for a decoder switched off) */
+	try { j = json(out || 'null'); } catch (e) { return null; }
+	if (type(j) != 'array') return null;
 
 	let list = [];
-	for (let blk in (type(j) == 'array' ? j : []))
+	for (let blk in j)
 		for (let e in (blk?.mdb ?? [])) {
-			if (type(e?.grp) != 'string' || mc_ignored(e.grp)) continue;
+			/* (IPv4 groups only: IPv6 ones (ff3x::, ff1x::) and layer 2 entries of
+			 * the home network are no TV channel, and were counted as joined ones) */
+			if (!valid_group(e?.grp) || mc_ignored(e.grp)) continue;
 			let tm = num(trim(`${e.timer ?? ''}`), null);
 			push(list, { grp: e.grp, port: e.port, state: e.state, vid: e.vid, ...(tm != null ? { timer: tm } : {}) });
 		}
@@ -279,4 +314,4 @@ function is_switch_port(dev) {
 	return i != null && l != null && i != l && !fs.stat(`${SYSNET}/${dev}/bridge`) && !fs.stat(`${SYSNET}/${dev}/wireless`);
 }
 
-export { is_switch_port, rd, read_dev, default_gateway, sfp_read, cd_unixsock, rrd_last, cd_rrd, pid_usage, bridge_mdb, read_cpus, meminfo, dnsmasq_pids, base, is_uplink, bridge_json };
+export { is_switch_port, rd, read_dev, big_endian, default_gateway, sfp_read, cd_unixsock, rrd_last, cd_rrd, pid_usage, bridge_mdb, read_cpus, meminfo, dnsmasq_pids, base, is_uplink, bridge_json };

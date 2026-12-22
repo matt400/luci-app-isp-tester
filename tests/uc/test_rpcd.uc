@@ -8,7 +8,7 @@ import { eq, ok, done } from './t.uc';
 
 let dir = `/tmp/ispt-rpcd-${time()}`;
 fs.mkdir(dir);
-global.ISPT_TEST = { rundir: dir, vardir: dir };
+global.ISPT_TEST = { rundir: dir, vardir: dir, pidfile: `${dir}/pid` };
 let plugin = loadfile('root/usr/share/rpcd/ucode/luci.isp_tester')();
 let m = plugin['luci.isp_tester'];
 
@@ -36,6 +36,8 @@ let c1 = m.cable_test_status.call();
 eq('cable test: not supported', [ c1.state, c1.dev ], [ 'unsupported', 'lan1' ]);
 eq('remembered for the port', json(fs.readfile(`${dir}/cable_unsup.json`)).devs, [ 'lan1' ]);
 fs.writefile(`${dir}/cable_test.out`, 'netlink error: Network is down\n');
+/* (a collector is running: this process) */
+fs.writefile(`${dir}/pid`, `${fs.readlink('/proc/self')}\n`);
 eq('cable test: another refusal waits for the collector', m.cable_test_status.call().state, 'reading');
 for (let f in [ 'json', 'out', 'rc' ]) fs.unlink(`${dir}/cable_test.${f}`);
 fs.unlink(`${dir}/cable_unsup.json`);
@@ -68,7 +70,10 @@ let ps = m.push_status.call();
 ok('push status: the router\'s clock and zone', ps.now > 0 && type(ps.tz) == 'object');
 let pn = m.push_now.call();
 ok('push now: when it was started', pn.result && pn.ts > 0);
-fs.writefile(`${dir}/push.lock`, '1\n');
+/* (a process of that name: the number alone may be another one's by now) */
+fs.writefile(`${dir}/push.sh`, 'sleep 5; :\n');
+system(`sh ${dir}/push.sh >/dev/null 2>&1 & echo $! >${dir}/push.lock`);
+system('sleep 0.2');
 eq('one is running: said so', m.push_now.call(), { result: false, error: 'busy' });
 fs.unlink(`${dir}/push.lock`);
 
@@ -113,5 +118,13 @@ eq('a DSA router: "wan", not eth1', m2.vlan_scan_status.call().default, 'wan');
 global.UCI_GET = { 'network.wan.device': 'lan1.10' };
 eq('the port the WAN is on', m2.vlan_scan_status.call().default, 'lan1');
 system([ 'rm', '-rf', sys, `${dir}/dev0` ]);
+
+/* "Clear logs" with monitoring off: done at once, no request left behind */
+fs.writefile(`${dir}/events.json`, '[]'); fs.writefile(`${dir}/samples.csv`, 'time\n');
+fs.writefile(`${dir}/pid`, `${fs.readlink('/proc/self')}\n`);
+eq('clear: the collector is asked', [ m.clear.call(), fs.stat(`${dir}/clear`) != null, fs.stat(`${dir}/events.json`) != null ], [ { result: true }, true, true ]);
+fs.unlink(`${dir}/pid`);
+eq('clear: monitoring off', [ m.clear.call(), fs.stat(`${dir}/clear`), fs.stat(`${dir}/events.json`), fs.stat(`${dir}/samples.csv`) ],
+	[ { result: true, done: true }, null, null, null ]);
 
 done('test_rpcd');

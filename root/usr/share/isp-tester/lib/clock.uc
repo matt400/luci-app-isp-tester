@@ -76,7 +76,7 @@ function clk_fix_events(by) {
 				else if (type(e.d[f]) == 'array') e.d[f] = map(e.d[f], (x) => x + by);
 			}
 		}
-		if (e.type == 'data_gap') e.d.len = e.d.to - (e.d.from ?? e.d.to);
+		if (e.type == 'data_gap') e.d.len = max(0, e.d.to - (e.d.from ?? e.d.to));
 		e.d.clock_fixed = by;
 		delete e._fix;
 		n++;

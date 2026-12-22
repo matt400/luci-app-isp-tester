@@ -80,6 +80,7 @@
 #define NPID         8192
 #define CC_NONE      0xff
 #define GROUP_IDLE   30.0    /* s without data: the group is forgotten */
+#define TEI_STEP     1.0     /* s: the counter step of a damaged packet shows within it, or never */
 #define GAP_RESET    5.0     /* s: a longer pause is a new stream (zap back), not a pause */
 #define PSI_REFRESH  600.0   /* s: read PAT/SDT again (names change rarely) */
 #define PSI_MAX      4096
@@ -115,6 +116,7 @@ struct group {
 	uint64_t pkts, bytes, ts_pkts;
 	uint64_t cc_err, lost, tei, sync_err;
 	unsigned tei_open;       /* TEI packets whose counter step has not shown up yet */
+	double t_tei;            /* the last of them */
 	uint64_t gaps, restarts;
 	unsigned gap_last_ms, gap_max_ms;
 	int rtp;
@@ -1341,7 +1343,11 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 		int hdr = 12 + 4 * (r[0] & 15);
 		if ((r[0] & 0x10) && plen >= hdr + 4)
 			hdr += 4 + 4 * be16(r + hdr + 2);
-		if (plen <= hdr || r[hdr] != 0x47) { other++; nonts_note(addr, t); return; }
+		/* (one 0x47 is not enough: every 256th packet of the stream's error
+		 * correction (FEC, the same group on another port) begins its data
+		 * with it, and its own sequence numbers made a restart and thousands
+		 * of "lost" packets) */
+		if (plen <= hdr || r[hdr] != 0x47 || (plen >= hdr + 2 * 188 && r[hdr + 188] != 0x47)) { other++; nonts_note(addr, t); return; }
 		ts = r + hdr;
 		tlen = plen - hdr;
 		rtp = 1;
@@ -1371,6 +1377,11 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 			g->mdi_n = 0;    /* the delivery of the stream before */
 			g->restarts++;
 			cc_reset(g);
+			/* another programme may come on the group now, or the same one with
+			 * other PIDs: read again. Its PMT was looked for on the old PID for
+			 * up to 10 min ("PMT missing"), and its content was the old one's */
+			g->t_psi = t;
+			psi_reset(g);
 			g->vb_skip = 2;
 			g->npcr = 0;
 			g->pcr_mode = PCRM_UNKNOWN;
@@ -1394,6 +1405,7 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 				g->t_last = t;
 				if (d == 0 || ++g->rtp_back < 32) return;
 				cc_reset(g);
+				psi_reset(g);
 				g->restarts++;
 				d = 1;
 			}
@@ -1404,6 +1416,7 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 			 * was counted as up to 32767 lost packets at once */
 			else if (d > RTP_JUMP && gap >= 0 && gap < 1.0) {
 				cc_reset(g);
+				psi_reset(g);
 				g->restarts++;
 				d = 1;
 			}
@@ -1442,6 +1455,10 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 		psi_reset(g);
 	}
 
+	/* a damaged packet without payload (or a null one) leaves no step: kept
+	 * open, up to 16 of them hid as many packets really lost later */
+	if (g->tei_open && t - g->t_tei > TEI_STEP) g->tei_open = 0;
+
 	for (const uint8_t *q = ts; q + 188 <= ts + tlen; q += 188) {
 		if (q[0] != 0x47) { g->sync_err++; break; }
 		int x1 = q[1], x2 = q[2], x3 = q[3];
@@ -1454,6 +1471,7 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 			/* its PID's counter then jumps by one at the next good packet:
 			 * that step is this packet, already counted */
 			if (g->tei_open < 16) g->tei_open++;
+			g->t_tei = t;
 			continue;
 		}
 		int pid = ((x1 & 0x1f) << 8) | x2;
@@ -1507,7 +1525,12 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 	}
 	/* P1: the stream flows, its PAT / PMT does not come */
 	if (g->t_pat >= 0 && !g->pat_miss && t - g->t_pat > PSI_MISS) { g->tr_pat++; g->pat_miss = 1; }
-	if (g->t_pmt >= 0 && !g->pmt_miss && t - g->t_pmt > PSI_MISS) { g->tr_pmt++; g->pmt_miss = 1; }
+	if (g->t_pmt >= 0 && !g->pmt_miss && t - g->t_pmt > PSI_MISS) {
+		g->tr_pmt++;
+		g->pmt_miss = 1;
+		/* moved to another PID meanwhile? the PAT says so */
+		if (g->psi_done) { g->t_psi = t; psi_reset(g); }
+	}
 }
 
 /* ---------------------------------------------------------- output */

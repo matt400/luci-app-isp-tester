@@ -117,7 +117,7 @@ class Sim:
 		e = dict(os.environ, ISP_TESTER_CONFIG=os.path.join(self.dir, 'cfg.json'), ISP_TESTER_SYSNET=self.sys,
 			ISP_TESTER_RUNDIR=os.path.join(self.dir, 'run'), ISP_TESTER_VARDIR=os.path.join(self.dir, 'var'),
 			ISP_TESTER_ETHTOOL=self.eth, ISP_TESTER_BRIDGE='/bin/false', ISP_TESTER_LOGREAD='/bin/true',
-			ISP_TESTER_WATCHDOG='60', ISP_TESTER_OSRELEASE=osrelease, ISP_TESTER_PROC=self.proc_dir)
+			ISP_TESTER_WATCHDOG='60', ISP_TESTER_ETC=os.path.join(self.dir, 'etc'), ISP_TESTER_OSRELEASE=osrelease, ISP_TESTER_PROC=self.proc_dir)
 		e.update(env or {})
 		self.proc = subprocess.Popen(UCODE + ['-L', os.path.join(self.dir, 'stub'), COLLECTOR],
 			cwd=os.path.dirname(COLLECTOR), env=e, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -365,6 +365,123 @@ class TestPorts(unittest.TestCase):
 		csv = [f for f in os.listdir(run) if f.startswith('samples')]
 		txt = ''.join(open(os.path.join(run, f)).read() for f in csv)
 		self.assertIn('1,1\n2,2\n', txt)
+
+	def test_ram_copy_of_the_stick_is_not_doubled(self):
+		"""the folder cleared in the settings and set again: the RAM had a copy
+		of what the stick has"""
+		s = self.s
+		s.port('eth1')
+		t = int(time.time())
+		ev = lambda ts: {'ts': ts, 'lvl': 'info', 'area': 'system', 'src': 'x', 'type': 'cleared', 'd': {}}
+		run = os.path.join(s.dir, 'run')
+		os.makedirs(os.path.join(run, 'ram'))
+		def put(rel, x):
+			with open(os.path.join(run, rel), 'w') as f:
+				f.write(x if isinstance(x, str) else json.dumps(x))
+		put('events.json', [ev(t - 9000), ev(t - 8000)])
+		put('ram/events.json', [ev(t - 9000), ev(t - 8000), ev(t - 60)])
+		put('samples.csv', 'time,a\n1,1\n')
+		put('ram/samples.csv', 'time,a\n1,1\n2,2\n')
+		s.start()
+		s.wait(3)
+		log = s.stop()
+		self.assertEqual([e['ts'] for e in s.events() if e['type'] == 'cleared'], [t - 9000, t - 8000, t - 60], log)
+		txt = ''.join(open(os.path.join(run, f)).read() for f in os.listdir(run) if f.startswith('samples'))
+		self.assertIn('1,1\n2,2\n', txt)
+		self.assertEqual(txt.count('1,1\n'), 1)
+
+	def test_link_back_after_the_device_was_gone(self):
+		"""a USB network card pulled out: its link goes first, then the device.
+		Back with the link up: "link DOWN" has an end"""
+		s = self.s
+		s.port('eth1', rx_bytes=1000)
+		s.start()
+		s.wait(3)
+		s.link('eth1', False)
+		s.wait(3)
+		p = os.path.join(s.sys, 'eth1')
+		os.rename(p, s.dir + '/gone')
+		s.wait(3)
+		os.rename(s.dir + '/gone', p)
+		s.link('eth1', True)
+		s.wait(3)
+		log = s.stop()
+		self.assertEqual(self.types(), ['link_down', 'dev_missing', 'dev_present', 'link_up'], log)
+		self.assertGreaterEqual(s.events()[-1]['d']['dur'], 4)
+
+	def test_flap_of_a_port_without_link(self):
+		s = self.s
+		s.port('eth1', up=False, rx_bytes=1000)
+		s.start()
+		s.wait(3)
+		s.write('eth1/carrier_changes', 3)
+		s.wait(3)
+		s.stop()
+		fl = [e['d'].get('down') for e in s.events() if e['type'] == 'link_flap']
+		self.assertEqual(fl, [1], s.events())
+
+	def test_errors_waiting_at_the_stop_are_written(self):
+		"""within a minute of the last entry they wait; Save & Apply lost them"""
+		s = self.s
+		s.port('eth1', rx_bytes=1000)
+		s.start()
+		s.wait(3)
+		s.write('eth1/statistics/rx_errors', 5)
+		s.wait(2.5)
+		s.write('eth1/statistics/rx_errors', 12)
+		s.wait(2.5)
+		s.stop()
+		self.assertEqual([e['d']['err'] for e in s.events() if e['type'] == 'errors'], [5, 7])
+
+	def request(self, name, x):
+		with open(os.path.join(self.s.dir, 'var', name), 'w') as f:
+			f.write(x if isinstance(x, str) else json.dumps(x))
+
+	def test_maintenance_over_a_reboot(self):
+		"""the router restarted during the maintenance (what is in RAM is gone)"""
+		s = self.s
+		s.port('eth1')
+		s.start()
+		s.wait(2)
+		self.request('maint.pending', {'minutes': 30, 'note': 'switch'})
+		s.wait(3)
+		until = s.state()['maint']['until']
+		s.stop()
+		for f in os.listdir(os.path.join(s.dir, 'var')):
+			os.unlink(os.path.join(s.dir, 'var', f))
+		s.start()
+		s.wait(3)
+		m = s.state()['maint']
+		self.assertTrue(m and m['active'], m)
+		self.assertEqual((m['until'], m['note']), (until, 'switch'))
+		# ended by hand: not there after the next one
+		self.request('maint.pending', {'minutes': 0})
+		s.wait(3)
+		s.stop()
+		self.assertFalse(os.path.exists(os.path.join(s.dir, 'etc/maint.json')))
+
+	def test_clear_during_maintenance(self):
+		s = self.s
+		s.port('eth1')
+		s.start()
+		s.wait(2)
+		self.request('maint.pending', {'minutes': 30, 'note': 'x'})
+		s.wait(2.5)
+		self.request('clear', '1')
+		s.wait(2.5)
+		s.stop()
+		self.assertEqual(self.types(), ['cleared', 'maint_start'])
+
+	def test_user_mark_is_no_warning_of_the_router(self):
+		s = self.s
+		s.port('eth1')
+		s.start()
+		s.wait(2)
+		self.request('marks.pending', json.dumps({'ts': int(time.time()), 'what': 'tv_freeze', 'note': ''}) + '\n')
+		s.wait(3)
+		s.stop()
+		self.assertIn('user_mark', self.types())
+		self.assertEqual(s.state()['counts']['h1']['warn'], 0)
 
 	def test_duplex_mismatch(self):
 		s = self.s

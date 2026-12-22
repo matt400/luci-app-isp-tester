@@ -705,8 +705,8 @@ msgstr "Obserwuje łącze internetowe, strumień IPTV i porty switcha, i zapisuj
 msgid "ISP Tester – Settings"
 msgstr "ISP Tester – Ustawienia"
 
-msgid "Changes are applied immediately after “Save & Apply”; the collector restarts, keeping the timeline (charts start over)."
-msgstr "Zmiany działają od razu po „Zapisz i zastosuj”; kolektor się restartuje, oś czasu zostaje (wykresy zaczynają od nowa)."
+msgid "Changes are applied immediately after “Save & Apply”; the collector restarts, keeping the timeline and the charts."
+msgstr "Zmiany działają od razu po „Zapisz i zastosuj”; kolektor się restartuje, oś czasu i wykresy zostają."
 
 msgid "General"
 msgstr "Ogólne"
@@ -4003,3 +4003,87 @@ msgstr "Nie można odczytać osi czasu: %s"
 
 msgid "the second router (%s) has the same host name as this one (%s): its events are refused – change one of them in System → System"
 msgstr "drugi router (%s) ma tę samą nazwę hosta co ten (%s): jego zdarzenia są odrzucane – zmień jedną z nich w System → System"
+
+msgid "A full path, beginning with “/”."
+msgstr "Pełna ścieżka, zaczynająca się od „/”."
+
+msgid "A path without “..”."
+msgstr "Ścieżka bez „..”."
+
+msgid "This folder is in RAM: leave the field empty for that."
+msgstr "Ten folder jest w pamięci RAM: w takim razie zostaw pole puste."
+
+msgid "Needed to send notifications."
+msgstr "Potrzebne do wysyłania powiadomień."
+
+msgid "An address that begins with http:// or https://."
+msgstr "Adres zaczynający się od http:// lub https://."
+
+msgid "no readings any more, how it ended is not known"
+msgstr "brak dalszych pomiarów, nie wiadomo, jak się skończyło"
+
+msgid "half duplex"
+msgstr "półdupleks"
+
+msgid "The SFP module on %s has not answered for %s"
+msgstr "Moduł SFP na %s nie odpowiada od %s"
+
+msgid "%s: no link – it came up for a moment and was lost again (%d×)"
+msgstr "%s: brak łącza – wstało na chwilę i znów zanikło (%d×)"
+
+msgid "%s: %d port errors"
+msgstr "%s: błędy portu: %d"
+
+msgid "%s: not measured any more – how the trouble ended is not known"
+msgstr "%s: nie jest już mierzony – nie wiadomo, jak problem się skończył"
+
+msgid "SFP module on %s: another module is watched now"
+msgstr "Moduł SFP na %s: teraz obserwowany jest inny moduł"
+
+msgid "it is in maintenance"
+msgstr "trwają na nim prace"
+
+msgid "IPv6: after %s nothing answers at all any more, IPv4 neither – see the Internet outage"
+msgstr "IPv6: po %s nie odpowiada już nic, także IPv4 – patrz awaria Internetu"
+
+msgid "IPv6 prefix: the loss (%s) went on as a lost IPv6 session"
+msgstr "Prefiks IPv6: jego brak (%s) przeszedł w utratę sesji IPv6"
+
+msgid "IPv6 default route: its loss (%s) went on as a lost IPv6 session"
+msgstr "Trasa domyślna IPv6: jej brak (%s) przeszedł w utratę sesji IPv6"
+
+msgid "DNS: no queries for 10 min, the failure is no longer watched (at worst %d%% unanswered)"
+msgstr "DNS: brak zapytań od 10 min, awaria nie jest już śledzona (najgorzej %d%% bez odpowiedzi)"
+
+msgid "the collector does not report now"
+msgstr "kolektor teraz się nie zgłasza"
+
+msgid "Nothing is measured or logged. The data collected so far stays in %s."
+msgstr "Nic nie jest mierzone ani zapisywane. Zebrane dotąd dane zostają w %s."
+
+msgid "No data for this period."
+msgstr "Brak danych z tego okresu."
+
+msgid "the module does not answer now"
+msgstr "moduł teraz nie odpowiada"
+
+msgid "No such events in this period."
+msgstr "Brak takich zdarzeń w tym okresie."
+
+msgid "%d older events never reached the main router (the queue was full)"
+msgstr "%d starszych zdarzeń nie dotarło do głównego routera (kolejka była pełna)"
+
+msgid "the bot token is missing"
+msgstr "brak tokenu bota"
+
+msgid "the chat ID is missing"
+msgstr "brak identyfikatora czatu"
+
+msgid "the address (URL) is missing or not valid"
+msgstr "brak adresu (URL) albo jest nieprawidłowy"
+
+msgid "notifications cannot be sent: %s"
+msgstr "nie można wysłać powiadomień: %s"
+
+msgid "Logs cleared."
+msgstr "Logi wyczyszczone."

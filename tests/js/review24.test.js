@@ -165,7 +165,7 @@ async function wizard(cfg, nets, change) {
 	let modal = null;
 	const uci = {
 		load: () => Promise.resolve(), save: () => Promise.resolve(), get: (c, s, o) => (cfg[s] || {})[o],
-		sections: () => ports, add: () => { set.added = (set.added || 0) + 1; return 'new' + set.added; }, set: (c, s, o, v) => { set[s + '.' + o] = v; }
+		sections: () => ports, add: () => { set.added = (set.added || 0) + 1; return 'new' + set.added; }, set: (c, s, o, v) => { set[s + '.' + o] = v; }, unset: (c, s, o) => { delete set[s + '.' + o]; }
 	};
 	const W = load('isp_tester/wizard.js', { uci, rpc: { deps: () => Promise.resolve({ pm: 'opkg', tsmon: true, bridge: true, ports: [ 'lan1', 'lan2' ] }) },
 		network: { getNetworks: () => Promise.resolve(nets.map((n) => ({ getName: () => n, getProtocol: () => 'dhcp' }))) },

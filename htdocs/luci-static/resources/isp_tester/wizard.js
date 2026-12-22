@@ -174,6 +174,10 @@ return baseclass.extend({
 			var save = function() {
 				uci.set('isp_tester', 'general', 'enabled', '1');
 				uci.set('isp_tester', 'wan', 'enabled', '1');
+				/* another connection: the device, gateway and IPv6 interface set by
+				 * hand (advanced settings) are the old one's, and stayed watched */
+				if (wanSel.value !== wanNow)
+					[ 'device', 'gateway', 'interface6', 'sfp_device' ].forEach(function(o) { uci.unset('isp_tester', 'wan', o); });
 				uci.set('isp_tester', 'wan', 'interface', wanSel.value);
 				if (hasTv.checked) {
 					uci.set('isp_tester', 'iptv', 'enabled', '1');

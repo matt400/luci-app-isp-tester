@@ -158,7 +158,9 @@ take_lock() {
 	( set -C; echo $$ > "$LOCK" ) 2>/dev/null && return 0
 	local pid
 	pid=$(cat "$LOCK" 2>/dev/null)
-	case "$pid" in ''|*[!0-9]*) ;; *) [ -d "/proc/$pid" ] && return 1 ;; esac
+	# (that process, not another one that got its number since: a lock left by a
+	# killed send said "busy" for as long as such a one ran)
+	case "$pid" in ''|*[!0-9]*) ;; *) tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q 'push\.sh' && return 1 ;; esac
 	rm -f "$LOCK"
 	( set -C; echo $$ > "$LOCK" ) 2>/dev/null
 }

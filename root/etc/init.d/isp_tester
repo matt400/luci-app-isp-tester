@@ -43,7 +43,7 @@ keep_ram_data() {
 }
 
 setup_data_dir() {
-	local dir
+	local dir old
 	config_get dir general data_dir
 
 	case "$dir" in
@@ -52,13 +52,14 @@ setup_data_dir() {
 
 	if [ -n "$dir" ] && [ -d "$dir" ] && on_own_mount "$dir" && mkdir -p "$dir/isp-tester" 2>/dev/null; then
 		[ "$(readlink "$DATA")" = "$dir/isp-tester" ] && return 0
-		if [ -d "$DATA" ] && [ ! -L "$DATA" ]; then
-			# keep what was collected in RAM so far; when it cannot be copied
+		# (a link: the data is in another folder until now, e.g. another stick)
+		if [ -d "$DATA" ]; then
+			# keep what was collected so far; when it cannot be copied
 			# (stick full or read-only) it is not deleted: stay in RAM
 			if keep_ram_data "$dir/isp-tester"; then
-				rm -rf "$DATA"
+				[ -L "$DATA" ] || rm -rf "$DATA"
 			else
-				logger -t isp-tester "cannot copy the data to $dir/isp-tester, keeping data in RAM"
+				logger -t isp-tester "cannot copy the data to $dir/isp-tester, keeping it where it is"
 				return 0
 			fi
 		fi
@@ -67,8 +68,14 @@ setup_data_dir() {
 	else
 		# not set, or the stick is not mounted (yet): RAM
 		[ -n "$dir" ] && logger -t isp-tester "data_dir $dir is not available, keeping data in RAM"
-		[ -L "$DATA" ] && rm -f "$DATA"
+		old=
+		[ -L "$DATA" ] && { old=$(readlink "$DATA"); rm -f "$DATA"; }
 		mkdir -p "$DATA"
+		# the setting was cleared and the stick is still there: its timeline
+		# goes on in RAM (everything vanished from the page at Save & Apply)
+		if [ -z "$dir" ] && [ -n "$old" ] && [ -d "$old" ]; then
+			cp -a "$old/." "$DATA/" 2>/dev/null || logger -t isp-tester "cannot copy the data from $old"
+		fi
 	fi
 }
 
@@ -119,6 +126,15 @@ stop_service() {
 
 service_triggers() {
 	procd_add_reload_trigger isp_tester
+	# the stick mounted (or plugged in) only after the start: the data moves to
+	# it then, not at the next restart. Without this a router whose USB came up
+	# late kept everything in RAM until somebody saved the settings
+	local dir
+	config_load isp_tester
+	config_get dir general data_dir
+	if [ -n "$dir" ] && command -v procd_add_restart_mount_trigger >/dev/null 2>&1; then
+		procd_add_restart_mount_trigger "$dir"
+	fi
 }
 
 reload_service() {
