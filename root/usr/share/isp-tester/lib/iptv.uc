@@ -993,6 +993,15 @@ function dec_watches(mac, port, since, t, mdb_ok) {
 	return !mdb_ok || length(port_groups(port)) > 0;
 }
 
+/* shown as quiet (yellow) only beyond its normal rhythm: a decoder that
+ * watches speaks when it answers a query, every ~125 s - with dec_silence
+ * (40 s) it was "silent" for most of every two minutes */
+function dec_is_quiet(d, t) {
+	if (d.quiet_from == null) return false;
+	let ask = (C.querier_query() ?? igmpq_expected()) + ((igq.max_resp > 0) ? igq.max_resp / 10.0 : 10) + 15;
+	return t - d.quiet_from > max(C.cfg.iptv.dec_silence, ask);
+}
+
 function dec_poll() {
 	if (!C.cfg.iptv.decoders || !C.cfg.iptv.vlan || !vl.bridge || !BRIDGE) { dec.err = null; return null; }
 	let fdb = dec_fdb(), t = now();
@@ -1173,7 +1182,7 @@ function dec_poll() {
 	for (let mac, d in dec.list) {
 		let mh = mem_host(mac), chs = mh ? mem_active(mh, t) : port_groups(d.port);
 		push(out, { mac, label: C.cfg.iptv.dec_labels[mac] ?? '', port: d.port, present: d.present, off: d.off,
-			since: (d.present && !d.off) ? d.since : d.gone_at, active: d.last_active, quiet: d.quiet_from != null,
+			since: (d.present && !d.off) ? d.since : d.gone_at, active: d.last_active, quiet: dec_is_quiet(d, t),
 			groups: slice(chs, 0, 4), igmp: mh != null });
 	}
 	return sort(out, (a, b) => (a.port < b.port) ? -1 : (a.port > b.port) ? 1 : 0);
@@ -1745,14 +1754,13 @@ function igmpq_ingest(m, t, pid) {
 	igq.max_resp = (m.max_resp > 0) ? m.max_resp : igq.max_resp;
 }
 
-/* the interval between the operator's general queries, in s */
-
-/* silence longer than this lets the memberships expire (s) */
-
 function igmpq_check(t) {
 	if (!igq.on || !igq.ever || igq.silent) return;
 	let ref = max(igq.last_ts ?? 0, igq.since ?? t);
-	let sil = t - ref;
+	/* up to the helper's last report: while it hangs (up to 90 s before it is
+	 * started again) nothing is known, and with an operator that asks every
+	 * 20-60 s that alone was longer than the memberships last */
+	let sil = min(t, tsq.flow?.ts ?? t) - ref;
 	if (sil > igmpq_limit()) {
 		igq.silent = true;
 		igq.silent_ref = ref;
@@ -1776,7 +1784,9 @@ function igmpq_check(t) {
  * an interval after the expiry the 1 s sampler sees first. */
 function igq_expired(t) {
 	if (!C.cfg.iptv.igmp_query || !igq.on || !igq.ever || C.querier_router()) return false;
-	return igq.silent || t - max(igq.last_ts ?? 0, igq.since ?? t) > igmpq_limit() - 5;
+	/* (a helper that hangs reports nothing: no silence, as in igmpq_check) */
+	let upto = (tsq.flow != null && t - tsq.flow.ts > 30) ? tsq.flow.ts : t;
+	return igq.silent || upto - max(igq.last_ts ?? 0, igq.since ?? t) > igmpq_limit() - 5;
 }
 
 function igmpq_out() {
@@ -3783,4 +3793,4 @@ function iptv_shift(by) {
 	for (let z in (tsq.zaps ?? [])) z.ts += by;
 }
 
-export { dec_quiet_proof, from_isp, quality_more, tsq_recent_reason, JIT_SETTLE, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_dev, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_gone, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { dec_is_quiet, dec_quiet_proof, from_isp, quality_more, tsq_recent_reason, JIT_SETTLE, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_dev, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igq_expired, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_gone, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };

@@ -194,7 +194,6 @@ return baseclass.extend({
 					if (off[c.value]) { uci.set('isp_tester', off[c.value], 'enabled', '1'); return; }
 					var sid = uci.add('isp_tester', 'port');
 					uci.set('isp_tester', sid, 'device', c.value);
-					uci.set('isp_tester', sid, 'label', c.value);
 					uci.set('isp_tester', sid, 'expect_up', '0');
 				});
 				return finish();

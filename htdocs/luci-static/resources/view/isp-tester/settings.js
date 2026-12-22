@@ -425,7 +425,7 @@ var RESET = {
 	wan: [
 		{ sid: 'wan', set: { loss_warn: '5', loss_fail: '50', rtt_warn: '80', jitter_warn: '0', trace_cooldown: '600',
 			bloat_ms: '30', bloat_load: '70', ra_after: '60', sfp_interval: '30', sfp_drop_db: '3' },
-		  keep: [ 'enabled', 'trace', 'bloat', 'ipv6', 'sfp', 'interface', 'interface6', 'gateway', 'device', 'sfp_device', 'down_mbit', 'up_mbit', 'loss_warn_v2' ] },
+		  keep: [ 'enabled', 'trace', 'bloat', 'ipv6', 'sfp', 'interface', 'interface6', 'gateway', 'device', 'collectd_socket', 'rrd_dir', 'sfp_device', 'down_mbit', 'up_mbit', 'loss_warn_v2' ] },
 		{ sid: 'dns', set: { warn_pct: '10', min_queries: '5', dump: '300' }, keep: [ 'enabled' ] }
 	],
 	iptv: [

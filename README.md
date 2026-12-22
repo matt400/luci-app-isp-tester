@@ -158,10 +158,8 @@ Fine-tuning of the heuristics is not on the settings page; the defaults suit mos
 | Section | Options |
 |---|---|
 | `general` | `max_samples` (rows, used when `keep_h` is not set), `max_events`, `history` (chart points; not set = one hour), `warn_window`, `err_cooldown`, `drop_warn` |
-| `wan` | `device`, `jitter_warn`, `ra_after`, `trace_cooldown`, `bloat_ms`, `bloat_load`, `sfp_device`, `sfp_interval`, `sfp_drop_db`, `sfp_rx_min` |
-| `iptv` | `sample_interval`, `idle_after`, `off_after`, `dip_pct`, `svc_kbps`, `q_gap`, `df_warn` (MDI delay factor for delivery jitter), `dec_silence` |
-| `portq` | `interval` (s between reads of the chip counters), `pause_warn` (pause frames per interval for a warning) |
-| `port` | `expect_speed` (Mbit/s; slower is a warning) |
+| `wan` | `device`, `jitter_warn`, `ra_after`, `trace_cooldown`, `bloat_ms`, `bloat_load`, `sfp_device`, `sfp_interval`, `sfp_drop_db`, `sfp_rx_min`, `collectd_socket`, `rrd_dir` |
+| `iptv` | `sample_interval`, `idle_after`, `off_after`, `dip_pct`, `svc_kbps`, `q_gap`, `dec_silence` |
 | `dns` | `min_queries`, `dump` |
 
 See the comments in `/etc/config/isp_tester` for what each does.
