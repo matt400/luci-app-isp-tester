@@ -50,6 +50,8 @@ case "$*" in
 	echo '[{"ifname":"wan","vlans":[{"vlan":387}]},{"ifname":"lan2","vlans":[{"vlan":387}]},{"ifname":"br-iptv","vlans":[{"vlan":387}]}]' ;;
 "vlan global show dev br-iptv")
 	echo '[{"ifname":"br-iptv","vlans":[{"vlan":1},{"vlan":10,"vlanEnd":400}]}]' ;;
+"-d vlan global show dev br-iptv")
+	echo '[{"ifname":"br-iptv","vlans":[{"vlan":10,"mcast_snooping":0},{"vlan":380,"vlanEnd":386,"mcast_snooping":0},{"vlan":387,"mcast_snooping":1},{"vlan":400,"mcast_snooping":1}]}]' ;;
 "vlan show dev wan")
 	if [ "$(cat "$FAKE_DIR/pvid" 2>/dev/null)" = 1 ]; then
 		echo '[{"ifname":"wan","vlans":[{"vlan":387,"flags":["PVID","Egress Untagged"]}]}]'
@@ -187,7 +189,11 @@ sed -i 's/^br-iptv           1$/br-iptv           10/' "$T/gshow"
 
 # ---- others_off false: no VLAN list
 conf backup false
+: > "$T/calls"
 gen
+check "others_off taken back: snooping on again in a VLAN" has "$T/calls" "vlan global set vid 10 dev br-iptv mcast_snooping 1"
+check "... and in a range" has "$T/calls" "vlan global set vid 380-386 dev br-iptv mcast_snooping 1"
+check "... not where it was on" sh -c "! grep -q 'vid 400 ' '$T/calls'"
 check "backup mode" has "$S" "MODE='backup'"
 check "others_off false: empty list" has "$S" "OTHERS=''"
 runs
@@ -203,8 +209,10 @@ check "new VLAN in the script" has "$S" "VID='387'"
 
 # ---- off: the script stays, switched off
 conf off
+: > "$T/calls"
 gen
 check "off keeps the script" has "$S" "MODE='off'"
+check "off: the port towards the ISP is no permanent router port" has "$T/calls" "vlan set vid 387 dev wan mcast_router 1"
 check "off: script exits at once" sh -c "ACTION=ifup sh '$S' apply; [ \$? = 0 ]"
 
 # ---- an unknown mode is treated as unmanaged

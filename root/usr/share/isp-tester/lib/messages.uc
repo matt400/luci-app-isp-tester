@@ -305,7 +305,9 @@ const NAMES_CH = { ts_errors: 1, stream_jitter: 1, tr290: 1, port_stall: 1, port
 function event_msg(e, lang) {
 	let s = event_text(e, lang), d = e.d ?? {};
 	/* the channel(s) being watched, when known */
-	if (e.area == 'iptv' && d.ch && !NAMES_CH[e.type]) s += ` [${d.ch}]`;
+	/* (a change of channel that did not start: the new one, not the one left) */
+	let ch = d.zap ? (d.to_ch ?? d.ch) : d.ch;
+	if (e.area == 'iptv' && ch && !NAMES_CH[e.type]) s += ` [${ch}]`;
 	/* logged while the router was starting, or explained by a restart */
 	if (d.boot === 1 && e.type != 'router_reboot' && e.type != 'link_down')
 		s += (lang == 'pl') ? ' (start routera)' : ' (router start)';

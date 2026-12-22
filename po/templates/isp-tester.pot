@@ -3414,13 +3414,13 @@ msgstr ""
 msgid "The VLAN number your ISP uses for IPTV. Do not know it? The tab “VLANs from the ISP” shows the VLANs that arrive on the port towards the ISP."
 msgstr ""
 
-msgid "The collectd Ping plugin is off or has no hosts: Status → Statistics → Setup → Network plugins → Ping – enable it and add the ISP gateway and 1–2 far hosts (e.g. 1.1.1.1)."
+msgid "The collectd Ping plugin is off or has no hosts: Statistics → Setup → Network plugins → Ping – enable it and add the ISP gateway and 1–2 far hosts (e.g. 1.1.1.1)."
 msgstr ""
 
-msgid "The collectd Ping plugin is off or has no hosts: in Status → Statistics → Setup enable it and add the ISP gateway and 1–2 far hosts (e.g. 1.1.1.1, 8.8.8.8)."
+msgid "The collectd Ping plugin is off or has no hosts: in Statistics → Setup enable it and add the ISP gateway and 1–2 far hosts (e.g. 1.1.1.1, 8.8.8.8)."
 msgstr ""
 
-msgid "Then in Status → Statistics → Setup enable the Ping plugin and add the ISP gateway and 1–2 far hosts (e.g. 1.1.1.1, 8.8.8.8), and enable the UnixSock plugin."
+msgid "Then in Statistics → Setup enable the Ping plugin and add the ISP gateway and 1–2 far hosts (e.g. 1.1.1.1, 8.8.8.8), and enable the UnixSock plugin."
 msgstr ""
 
 msgid "Three steps: the Internet connection, the IPTV VLAN if you have IPTV, and the ports to watch."
@@ -3990,4 +3990,13 @@ msgid "IPv6 interface %s is up"
 msgstr ""
 
 msgid "Could not clear the logs."
+msgstr ""
+
+msgid "Only the newest %d of %d entries are shown – choose a shorter period, or download the timeline."
+msgstr ""
+
+msgid "Unable to read the timeline: %s"
+msgstr ""
+
+msgid "the second router (%s) has the same host name as this one (%s): its events are refused – change one of them in System → System"
 msgstr ""

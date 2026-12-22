@@ -74,8 +74,9 @@ if [ "$WHAT" = all ] || [ "$WHAT" = test ]; then
 	fi
 
 	step "ucode unit tests"
+	# (a folder of their own: some modules write to VARDIR)
 	for f in tests/uc/test_*.uc; do
-		TZ=UTC $UCODE -L "$PWD/tests/uc/stub/*.uc" "$f" || bad "$f"
+		TZ=UTC ISP_TESTER_VARDIR="$STUB" $UCODE -L "$PWD/tests/uc/stub/*.uc" "$f" || bad "$f"
 	done
 
 	step "init script: the data folder"

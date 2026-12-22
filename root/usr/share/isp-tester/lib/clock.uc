@@ -15,9 +15,10 @@ let clk = { on: false, off: null, steps: 0, last: null, run_hist: 0, run_min: 0,
 let ntp = { state: 'unknown', client: null, pid: null, checked: null, checks: 0, sync_ts: null, stratum: null, offset: null, poll: null, action: null };
 
 function clk_fields(typ, d) {
-	/* a gap found while running (a late tick) lies wholly in this run; one
-	 * found at start begins in an earlier run, whose times are its own */
-	if (typ == 'data_gap') return (d?.why == 'stall') ? [ 'ts', 'd.from', 'd.to' ] : [ 'd.to' ];
+	/* a gap of this boot (a late tick, the monitor stopped or crashed) has
+	 * all its times in this boot's clock; one over a reboot begins in the
+	 * boot before, whose times are its own */
+	if (typ == 'data_gap') return (d?.why == 'reboot') ? [ 'd.to', 'd.boot' ] : [ 'ts', 'd.from', 'd.to' ];
 	if (typ == 'router_reboot') return [ 'ts', 'd.boot' ];
 	/* the moment its channel was left, matched with the stop of the stream */
 	if (typ == 'decoder_off') return [ 'ts', 'd.left_at' ];
@@ -26,7 +27,7 @@ function clk_fields(typ, d) {
 	if (typ == 'errors' || typ == 'drops' || typ == 'port_pause' || typ == 'qdisc_drops') return [ 'ts', 'd.from' ];
 	if (typ == 'maint_start') return [ 'ts', 'd.until' ];
 	if (typ == 'igmp_noquery') return [ 'ts', 'd.since' ];
-	if (typ == 'dhcp_expired' || typ == 'peer_lost') return [ 'ts', 'd.last' ];
+	if (typ == 'dhcp_expired' || typ == 'peer_lost' || typ == 'collector_restart') return [ 'ts', 'd.last' ];
 	return [ 'ts' ];
 }
 

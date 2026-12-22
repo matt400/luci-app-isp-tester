@@ -55,7 +55,7 @@ import { peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer
 import { querier_init, querier_tick, querier_out, querier_shift, querier_none, querier_query, querier_router } from './lib/querier.uc';
 import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, restated, prev_step, start_event, boot_shift, STARTUP_MAX } from './lib/boot.uc';
 import { tvport_init, tvport_tick, tvport_out } from './lib/tvport.uc';
-import { RECOVERY, notify_init, notify_queue, notify_flush, notify_test, notify_status } from './lib/notify.uc';
+import { RECOVERY, notify_init, notify_known, notify_queue, notify_flush, notify_test, notify_status } from './lib/notify.uc';
 
 /* ------------------------------------------------------------------ state */
 
@@ -89,6 +89,9 @@ function due(t, last, cd) {
 let csv_header = null;
 let last_mono = null;
 let started = now();
+/* the same moment, monotonic; and when the first run of this boot started */
+const started_m = mono();
+let first_run = started;
 let sys = { prev: null, cpu_n: 0, cpu: false, mem: false, ct: false, cpu_since: 0, mem_since: 0, ct_since: 0 };
 /* tail = the last lines of the previous read (where it ended), null before
  * the first read; min_ts = with nothing to anchor on, older lines are skipped */
@@ -235,8 +238,12 @@ function uptime_s() {
 
 function emit(lvl, area, src, typ, data, ts) {
 	let e = { ts: ts ?? now(), lvl, area, src, type: typ, d: data ?? {} };
-	/* logged already by the run before (this one was restarted) */
-	if (restated(e)) return;
+	/* the clock was set back (a trusted one: nothing is moved) since the
+	 * fault began: "back after -58m" */
+	if (e.d.dur < 0) e.d.dur = 0;
+	/* logged already by the run before (this one was restarted); its end is to
+	 * be sent, as the fault was */
+	if (restated(e)) { notify_known(e); return; }
 	/* the router is starting: not a fault */
 	boot_mark(e);
 	if (clk.on) e._fix = clk_fields(typ, e.d);
@@ -337,7 +344,7 @@ function alive_save(t) {
 	let cc = {}, n = 0;
 	for (let dev, ds in devstate)
 		if (ds.cc_su != null) { cc[dev] = ds.cc_su; n++; }
-	write_atomic(ALIVE, sprintf('%J', { ts: t, boot_id: BOOT_ID, started, host: HOSTNAME,
+	write_atomic(ALIVE, sprintf('%J', { ts: t, boot_id: BOOT_ID, started, first: first_run, host: HOSTNAME,
 		off: round(time() - mono(), 1), su: su.boot, su_on: su.on || null, su_end: su.end, ...(n ? { su_cc: cc } : {}) }));
 }
 
@@ -404,6 +411,16 @@ function gap_check() {
 			run_start(prev);
 			let by = prev_run_fix();
 			if (by) { last += by; if (st) st.ts += by; }
+			/* the clock may still be set in this run: the chart points and CSV
+			 * rows of the runs before it (same boot, same wrong clock) are to be
+			 * moved then too - only their events were */
+			first_run = ((type(a.first) == 'int') ? a.first : (type(a.started) == 'int') ? a.started : started - by) + by;
+			if (clk.on) {
+				let since_t = (h, t0) => length(filter(h.t, (x) => x >= t0));
+				clk.run_hist = since_t(history, first_run);
+				/* (a minute is dated to its start) */
+				clk.run_min = since_t(history_min, first_run - first_run % 60);
+			}
 		}
 		/* same boot: stopped cleanly, or ended by itself / by the watchdog.
 		 * (The stop time is the init script's, in the clock of that moment) */
@@ -562,8 +579,20 @@ function agg_put(a, vals) {
 
 function agg_flush() {
 	if (!agg) return;
-	if (clk.on) clk.run_min++;
-	hist_add(history_min, agg.t, agg_vals(agg), cfg.long_history);
+	let n = length(history_min.t), vals = agg_vals(agg);
+	/* the run before this one ended within this minute and wrote its part of
+	 * it: one point of both, not two of the same time */
+	if (n && history_min.t[n - 1] == agg.t) {
+		for (let k, arr in history_min.s) {
+			let a = arr[n - 1], b = vals[k], mode = agg_mode(k);
+			if (a == null || b == null) vals[k] = a ?? b;
+			else vals[k] = (mode == 'max') ? max(a, b) : (mode == 'min') ? min(a, b) : (mode == 'sum') ? a + b : round((a + b) / 2.0, 1);
+			pop(arr);
+		}
+		pop(history_min.t);
+	}
+	else if (clk.on) clk.run_min++;
+	hist_add(history_min, agg.t, vals, cfg.long_history);
 	write_atomic(`${RUNDIR}/history.json`, sprintf('%J', history_min));
 	agg = null;
 }
@@ -583,16 +612,16 @@ function agg_add(t, vals) {
 /* list of monitored devices: { dev, area, label, expect_up } */
 function monitored_devices() {
 	let list = [], seen = {};
-	let add = (dev, area, label, expect) => {
+	let add = (dev, area, label, expect, speed) => {
 		if (!dev || seen[dev]) return;
 		seen[dev] = true;
-		push(list, { dev, area, label: label ?? '', expect_up: expect });
+		push(list, { dev, area, label: label ?? '', expect_up: expect, ...(speed > 0 ? { expect_speed: speed } : {}) });
 	};
 
-	for (let p in cfg.ports) {
-		add(p.device, 'ports', p.label, p.expect_up);
-		if (p.expect_speed > 0) list[length(list) - 1].expect_speed = p.expect_speed;
-	}
+	/* (the speed goes with its own port: a device listed twice is not added
+	 * again, and its speed was then put on the port before it in the list) */
+	for (let p in cfg.ports)
+		add(p.device, 'ports', p.label, p.expect_up, p.expect_speed);
 	if (cfg.wan.enabled)
 		add(cfg.wan.device, 'wan', 'WAN', true);
 	if (cfg.iptv.enabled)
@@ -692,7 +721,11 @@ function ctest_on(dev) {
  * at every start) and no row in the report until it gets a link. Decided
  * at its first reading only.
  */
-function unused(ds, q, cur) {
+function unused(ds, q, cur, needed) {
+	/* the way to the ISP is needed, whatever went through it: a WAN cable
+	 * unplugged before the router's start was an "empty socket", and the
+	 * missing Internet had no "link down" to explain it */
+	if (needed) ds.unused = false;
 	if (ds.unused == null) {
 		let rx = q?.c?.rx_bytes ?? cur.rx_bytes, tx = q?.c?.tx_bytes ?? cur.tx_bytes;
 		ds.unused = !cur.up && !rx && !tx;
@@ -785,7 +818,7 @@ function sample_device(m, dt) {
 	let same = q != null && q === qp;
 	let qd = (q && qp && !same) ? pq_delta(q, qp) : null;
 	let chip = q != null && !q.sysfs;
-	unused(ds, q, cur);
+	unused(ds, q, cur, m.expect_up && isp_side(m.dev, m.area));
 
 	/* what the kernel announced since the last reading (linkmon.uc) */
 	let lk = lm_take(m.dev);
@@ -876,8 +909,9 @@ function sample_device(m, dt) {
 			}
 		}
 
+		/* (after a cable test the link negotiates again: no fault either) */
 		if (cur.up && p.up && p.speed > 0 && cur.speed > 0 && cur.speed != p.speed)
-			emit('warn', m.area, m.dev, 'speed_change', { dev: m.dev, from: p.speed, to: cur.speed });
+			emit(ct ? 'info' : 'warn', m.area, m.dev, 'speed_change', { dev: m.dev, from: p.speed, to: cur.speed, ...(ct ? { ctest: 1 } : {}) });
 
 		/* duplex and autonegotiation, judged on a link up for two readings
 		 * (they settle while the link comes up) */
@@ -931,10 +965,12 @@ function sample_device(m, dt) {
 		}
 	}
 	else if (ds.link == null && !cur.up && m.expect_up && !ds.unused) {
-		emit('err', m.area, m.dev, 'link_down', { dev: m.dev });
+		/* (also at the first reading of a run started during a cable test) */
+		let ct = ctest_on(m.dev);
+		emit(ct ? 'info' : 'err', m.area, m.dev, 'link_down', { dev: m.dev, ...(ct ? { ctest: 1 } : {}) });
 		/* its loss is in the log: when it is back it came back (a recovery),
 		 * not "link up" for the first time */
-		ds.down_ev = !booting();
+		ds.down_ev = !booting() && !ct;
 	}
 
 	if (ds.link != cur.up && ds.link == null) ds.since = now();
@@ -1457,7 +1493,9 @@ const PUSH_SH = '/usr/share/isp-tester/push.sh';
 let push_m = null;
 
 function push_tick() {
-	if (!cfg.push.enabled || now() - started < 120) return;
+	/* (monotonic: with the clock set back it was "just started" for as long
+	 * as the step, and nothing was sent) */
+	if (!cfg.push.enabled || mono() - started_m < 120) return;
 	if (push_m != null && mono() - push_m < 300) return;
 	let st;
 	try { st = json(fs.readfile(`${VARDIR}/push.json`) || 'null'); } catch (e) { st = null; }
@@ -1483,6 +1521,9 @@ function wan_qdisc() {
 	let list = qdisc_tick(qdisc_devs(cfg.wan.device));
 	if (!length(list)) return null;
 	let t = now(), n = 0, ol = 0, back = 0;
+	/* a few drops now and then never reached drop_warn on their own, but were
+	 * kept and added up for hours, and then reported as one burst */
+	if (qdst.acc && !due(qdst.acc.from, t - QDISC_EVERY, 0)) qdst.acc = null;
 	for (let x in list) { n += x.dropped ?? 0; ol += x.overlimits ?? 0; back = max(back, x.backlog_p ?? 0); }
 	if (n > 0) {
 		qdst.acc ??= { n: 0, ol: 0, back: 0, from: t, devs: {} };
@@ -1939,8 +1980,9 @@ function tick() {
  * run noted are moved too, or durations (link up "after 3 days", the load
  * flags' "normal again after") would carry the step */
 function shift_run(by) {
-	csv_shift(started, by);
+	csv_shift(min(first_run, started), by);
 	started += by;
+	first_run += by;
 	for (let d, ds in devstate) {
 		if (type(ds.since) == 'int') ds.since += by;
 		/* since when errors, drops and pause frames are being added up */
@@ -2127,4 +2169,7 @@ uloop.run();
  * settings): what is still waiting is written, so the last half second of
  * events is not lost */
 try { flush_events(); } catch (e) {}
+/* and the minute not over yet: every Save & Apply left a hole of up to a
+ * minute in the 24 h chart */
+try { agg_flush(); } catch (e) {}
 try { ls_stop(); } catch (e) {}

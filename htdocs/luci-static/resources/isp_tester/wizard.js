@@ -90,6 +90,14 @@ return baseclass.extend({
 				if (n.getName() === wanNow) o.selected = true;
 				return o;
 			}));
+			/* the saved one does not exist here (e.g. "wan" on a router whose
+			 * uplink is "wwan"): the first of the list was chosen without a word,
+			 * usually "lan" */
+			if (nets.length && !nets.some(function(n) { return n.getName() === wanNow; })) {
+				var guess = nets.filter(function(n) { return /wan/i.test(n.getName()); })[0] ||
+					nets.filter(function(n) { return n.getName() !== 'lan'; })[0];
+				if (guess) wanSel.value = guess.getName();
+			}
 			if (!nets.length) wanSel.appendChild(E('option', { 'value': wanNow }, [ wanNow ]));
 			var cd = deps && deps.collectd, step1 = [
 				E('p', {}, _('Which network interface is your Internet connection? Usually “wan”.')),
@@ -98,10 +106,10 @@ return baseclass.extend({
 			if (cd && (!cd.installed || !cd.ping)) {
 				step1.push(note(_('Ping and packet loss are measured by collectd, which is not installed. Install it (System → Software, or in a shell):')));
 				step1.push(cmd(deps, [ 'luci-app-statistics', 'collectd-mod-ping', 'collectd-mod-unixsock' ]));
-				step1.push(E('p', {}, _('Then in Status → Statistics → Setup enable the Ping plugin and add the ISP gateway and 1–2 far hosts (e.g. 1.1.1.1, 8.8.8.8), and enable the UnixSock plugin.')));
+				step1.push(E('p', {}, _('Then in Statistics → Setup enable the Ping plugin and add the ISP gateway and 1–2 far hosts (e.g. 1.1.1.1, 8.8.8.8), and enable the UnixSock plugin.')));
 			}
 			else if (cd && (!cd.ping_on || !cd.ping_hosts)) {
-				step1.push(note(_('The collectd Ping plugin is off or has no hosts: in Status → Statistics → Setup enable it and add the ISP gateway and 1–2 far hosts (e.g. 1.1.1.1, 8.8.8.8).')));
+				step1.push(note(_('The collectd Ping plugin is off or has no hosts: in Statistics → Setup enable it and add the ISP gateway and 1–2 far hosts (e.g. 1.1.1.1, 8.8.8.8).')));
 			}
 
 			/* ---- step 2: IPTV */
@@ -110,7 +118,11 @@ return baseclass.extend({
 			hasTv.checked = !!vlanNow || uci.get('isp_tester', 'iptv', 'enabled') !== '0';
 			var vlan = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'inputmode': 'numeric', 'placeholder': _('e.g. 387'), 'value': vlanNow });
 			var quality = E('input', { 'type': 'checkbox', 'id': 'ispt-wz-q' });
-			quality.checked = uci.get('isp_tester', 'iptv', 'quality') === '1' || !!(deps && deps.tsmon);
+			/* offered on when the helper is there - at the first setup only: run
+			 * again, it switched on what the user had switched off */
+			quality.checked = uci.get('isp_tester', 'iptv', 'quality') === '1' ||
+				(!!(deps && deps.tsmon) && uci.get('isp_tester', 'general', 'wizard') !== '1');
+			var quality0 = quality.checked;
 			var tvBox = E('div', {}, [
 				E('p', {}, _('The VLAN number your ISP uses for IPTV. Do not know it? The tab “VLANs from the ISP” shows the VLANs that arrive on the port towards the ISP.')),
 				vlan,
@@ -133,8 +145,13 @@ return baseclass.extend({
 			];
 
 			/* ---- step 3: ports */
-			var have = {};
-			uci.sections('isp_tester', 'port').forEach(function(p) { if (p.device) have[p.device] = true; });
+			var have = {}, off = {};
+			uci.sections('isp_tester', 'port').forEach(function(p) {
+				/* (one switched off in the settings is not watched) */
+				if (!p.device) return;
+				if ([ '0', 'off', 'false', 'no' ].indexOf(p.enabled) >= 0) off[p.device] = off[p.device] || p['.name'];
+				else have[p.device] = true;
+			});
 			var ports = ((deps && deps.ports) || []).map(function(d) {
 				var c = E('input', { 'type': 'checkbox', 'value': d, 'id': 'ispt-wz-p-' + d });
 				c.checked = !!have[d];
@@ -162,13 +179,15 @@ return baseclass.extend({
 					uci.set('isp_tester', 'iptv', 'enabled', '1');
 					uci.set('isp_tester', 'iptv', 'vlan', vlan.value.trim());
 					uci.set('isp_tester', 'iptv', 'quality', quality.checked ? '1' : '0');
-					uci.set('isp_tester', 'iptv', 'names', quality.checked ? '1' : '0');
+					/* left as it was: the names alone may be on */
+					if (quality.checked || quality0) uci.set('isp_tester', 'iptv', 'names', quality.checked ? '1' : '0');
 				}
 				else {
 					uci.set('isp_tester', 'iptv', 'enabled', '0');
 				}
 				ports.forEach(function(c) {
 					if (!c.checked || c.disabled) return;
+					if (off[c.value]) { uci.set('isp_tester', off[c.value], 'enabled', '1'); return; }
 					var sid = uci.add('isp_tester', 'port');
 					uci.set('isp_tester', sid, 'device', c.value);
 					uci.set('isp_tester', sid, 'label', c.value);

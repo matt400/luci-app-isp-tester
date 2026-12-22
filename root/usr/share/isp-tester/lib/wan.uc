@@ -166,6 +166,9 @@ function bloat_tick(t, rx, tx) {
 	let n = length(bloat.ring), w = 0, sr = 0, stx = 0;
 	for (let i = n - 1; i >= 0 && bloat.ring[i][0] > t - 30; i--) { sr += bloat.ring[i][1]; stx += bloat.ring[i][2]; w++; }
 	let dec = 0.999999 ** C.cfg.interval;
+	/* (30 s of readings: the first one after a start is one interval, and a
+	 * burst in it became the line's speed for days) */
+	if (w * C.cfg.interval < 25) w = 0;
 	bloat.peak_rx = max(bloat.peak_rx * dec, w ? sr / w : 0);
 	bloat.peak_tx = max(bloat.peak_tx * dec, w ? stx / w : 0);
 	if (t - bloat.peak_saved >= 600 || t < bloat.peak_saved) {
@@ -310,20 +313,25 @@ function wan_load_at(t0, t1) {
 	let n = 0, sr = 0, st = 0, mr = 0, mt = 0, mx = 0, sum = 0;
 	let cap_rx = C.cfg.wan.down_mbit > 0 ? C.cfg.wan.down_mbit * 1e6 : bloat.peak_rx;
 	let cap_tx = C.cfg.wan.up_mbit > 0 ? C.cfg.wan.up_mbit * 1e6 : bloat.peak_tx;
-	let known = cap_rx >= 1e6 && cap_tx >= 1e6;
+	/* judged by the directions whose speed is known: with an upload never
+	 * seen above 1 Mbit/s a full download was "load not known", and its lost
+	 * pings went to the operator */
+	let kr = cap_rx >= 1e6, kt = cap_tx >= 1e6, known = kr && kt;
 	let dir = 'down';
 	for (let x in wl.ring) {
 		if (x[0] < t0 || x[0] > t1) continue;
 		n++; sr += x[1]; st += x[2];
 		if (x[1] > mr) mr = x[1];
 		if (x[2] > mt) mt = x[2];
-		if (known) {
-			let l = max(x[1] / cap_rx, x[2] / cap_tx);
+		if (kr || kt) {
+			let lr = kr ? x[1] / cap_rx : 0, lt = kt ? x[2] / cap_tx : 0, l = max(lr, lt);
 			sum += l;
-			if (l > mx) { mx = l; dir = (x[2] / cap_tx > x[1] / cap_rx) ? 'up' : 'down'; }
+			if (l > mx) { mx = l; dir = (lt > lr) ? 'up' : 'down'; }
 		}
 	}
 	if (!n) return null;
+	/* one direction only: it can show a full line, never an idle one */
+	if (!known && mx * 100 >= C.cfg.wan.bloat_load) known = true;
 	let r = { n, rx_mbit: round(mr / 1e6, 1), tx_mbit: round(mt / 1e6, 1), dir,
 		avg: known ? round(min(sum / n, 1) * 100, 0) : null, max: known ? round(min(mx, 1) * 100, 0) : null };
 	r.idle = r.max != null && r.max < BLOAT_IDLE * 100;
@@ -524,11 +532,13 @@ function check_wan_down() {
 		let tt = trace_target(null, 6);
 		if (tt) trace_request(tt.host, tt.label, 'v6_down', wanst.v6_down);
 	}
-	else if (!v6bad && wanst.v6_down != null && (c6.failed < c6.all || !c6.all)) {
+	/* (no values at all - collectd restarting - is no end of it, as for
+	 * "Internet down": it was "IPv6 works again" and a new outage after) */
+	else if (!v6bad && wanst.v6_down != null && c6.failed < c6.all) {
 		C.emit('warn', 'wan', 'ipv6', 'v6_up', { dur: now() - wanst.v6_down });
 		wanst.v6_down = null;
 	}
-	else if (!v6bad && wanst.v6_down != null && c4.failed == c4.all) {
+	else if (!v6bad && wanst.v6_down != null && c6.all && c4.failed == c4.all) {
 		/* now everything is down: that is the Internet outage, not IPv6 */
 		wanst.v6_down = null;
 	}
@@ -705,7 +715,8 @@ function wan_session(st) {
 			C.emit('info', 'wan', 'netifd', 'wan_ip_change', { iface, from: wansess.ip, to: ip });
 	}
 
-	if (up != wansess.up) wansess.since = t;
+	/* (a session that restarted between two checks is a new one too) */
+	if (up != wansess.up || (up && upt != null && wansess.uptime != null && upt < wansess.uptime)) wansess.since = t;
 	if (up) wansess.was_up = true;
 	wansess.up = up;
 	wansess.uptime = up ? upt : null;
@@ -1131,6 +1142,8 @@ function wan_shift(by) {
 	mv(sfp, [ 'los_since', 'drop_since', 'alarm_since', 'gone_since', 'ts' ]);
 	mv(dns, [ 'since', 'dump_ts' ]);
 	mv(trace, [ 'last' ]);
+	/* the reading judged last: else the next one's interval holds the step */
+	for (let h in keys(bloat.seen)) if (bloat.seen[h] != null) bloat.seen[h] += by;
 	/* the traffic ring and the DNS minute are kept by wall time too: a
 	 * step forward would empty them, a step back keep them "in the future" */
 	for (let x in bloat.ring) x[0] += by;

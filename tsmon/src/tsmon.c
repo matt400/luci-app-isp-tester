@@ -446,6 +446,10 @@ static void parse_section(struct group *g, const uint8_t *s, int n)
 		if (pmt != g->pmt_pid) {
 			g->pmt_pid = pmt;
 			g->pmt_seen = g->pmt_new = 0;
+			/* the time of the old one says nothing about the new one (or
+			 * about a stream without a PMT): it was "PMT missing" */
+			g->t_pmt = -1;
+			g->pmt_miss = 0;
 			g->psi[2].len = -1;
 		}
 		g->pat_seen = g->pat_new = 1;
@@ -693,7 +697,34 @@ static void nonts_note(uint32_t addr, double t)
 	nonts[i].t_last = t;
 }
 
+/* the group carries TS after all (its first datagram was an FEC or a damaged
+ * one): no "data" group any more, at once and not after half a minute */
+static void nonts_drop(uint32_t addr)
+{
+	for (int i = 0; i < MAX_NONTS; i++)
+		if (nonts[i].addr == addr) nonts[i].addr = 0;
+}
+
 static inline unsigned be16(const uint8_t *p) { return (p[0] << 8) | p[1]; }
+
+/* IGMPv3 (RFC 3376 4.2.12): a host in INCLUDE mode (source-specific
+ * multicast) leaves with BLOCK_OLD_SOURCES (6), not with an empty INCLUDE.
+ * With another record of the group in the same report (ALLOW, EXCLUDE...) it
+ * only changed its sources */
+static int v3_block_leave(const uint8_t *g, int n, uint32_t grp)
+{
+	int nrec = be16(g + 6), p = 8, other_rec = 0, block = 0;
+	for (int r = 0; r < nrec && p + 8 <= n; r++) {
+		uint32_t a;
+		memcpy(&a, g + p + 4, 4);
+		if (a == grp) {
+			if (g[p] == 6 && be16(g + p + 2) > 0) block = 1;
+			else other_rec = 1;
+		}
+		p += 8 + 4 * be16(g + p + 2) + 4 * g[p + 1];
+	}
+	return block && !other_rec;
+}
 
 /* BOOTP/DHCP reply (server port 67 -> client port 68), b = UDP payload */
 static void dhcp_frame(const uint8_t *b, int n)
@@ -816,7 +847,7 @@ static void member_frame(const uint8_t *g, int n, const uint8_t *src, const uint
 			int type = g[p], aux = g[p + 1], ns = be16(g + p + 2);
 			memcpy(&grp, g + p + 4, 4);
 			if (type == 2 || type == 4 || type == 5 || ((type == 1 || type == 3) && ns > 0)) { mem_join(h, grp, t); joins += !mem_skip(grp); }
-			else if ((type == 1 || type == 3) && ns == 0) mem_leave(h, grp, t);
+			else if (((type == 1 || type == 3) && ns == 0) || (type == 6 && v3_block_leave(g, n, grp))) mem_leave(h, grp, t);
 			p += 8 + 4 * ns + 4 * aux;
 		}
 		if (joins) h->reports++;
@@ -911,7 +942,7 @@ static void ans_frame(const uint8_t *g, int n, double t, int out)
 		int type = g[p], aux = g[p + 1], ns = be16(g + p + 2);
 		memcpy(&grp, g + p + 4, 4);
 		if (type == 2 || type == 4 || ((type == 1 || type == 3 || type == 5) && ns > 0)) ans_report(grp, t, 1);
-		else if ((type == 1 || type == 3) && ns == 0) {
+		else if (((type == 1 || type == 3) && ns == 0) || (type == 6 && v3_block_leave(g, n, grp))) {
 			struct group *x = group_find(grp);
 			if (x) x->q_t = -1;
 		}
@@ -1097,7 +1128,7 @@ static void jrn_out(const uint8_t *g, int n, const uint8_t *mac, double t)
 			jrn_add('R', grp, t, mac);
 			join_note(grp, t);
 		}
-		else if ((type == 1 || type == 3) && ns == 0) { jrn_add('L', grp, t, mac); join_left(grp); }
+		else if (((type == 1 || type == 3) && ns == 0) || (type == 6 && v3_block_leave(g, n, grp))) { jrn_add('L', grp, t, mac); join_left(grp); }
 		p += 8 + 4 * ns + 4 * aux;
 	}
 }
@@ -1318,6 +1349,7 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 	}
 
 	struct group *g = group_get(addr, t);
+	if (!g->ts_pkts) nonts_drop(addr);
 	if (want_igmp || want_members) join_data(addr, t);
 
 	/* datagram timing; a long silence is a new stream (channel changed

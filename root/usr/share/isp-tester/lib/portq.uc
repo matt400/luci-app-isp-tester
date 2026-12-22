@@ -25,6 +25,9 @@ import { KEYS, DRIVERS, parse_stats, std_counters, driver_id, kver, sysfs_hw, ra
 const STD_EVERY = 60;
 /* s before a port without a known driver is probed again */
 const REPROBE = 3600;
+/* ... and one whose ethtool said nothing at all (it timed out on a router
+ * that was starting): it stayed "no data, install ethtool" for good */
+const RETRY = 60;
 
 function sysrd(dev, f) {
 	let v = fs.readfile(`${SYSNET}/${dev}/${f}`);
@@ -103,7 +106,7 @@ function probe(dev) {
 	s.info = info ? trim(info[2]) : null;
 	let dsa = s.info == 'dsa' || pq.dsa(dev);
 	let raw = parse_stats(pq.run(`-S ${dev}`));
-	if (!length(iout ?? '') && raw == null) return none();
+	if (!length(iout ?? '') && raw == null) { s.retry = true; return none(); }
 	s.id = driver_id(s.info, dsa ? pq.swdrv(dev) : null, raw);
 	let st = std_read(dev);
 	if (st.full) pq.full = true;
@@ -157,7 +160,7 @@ function pq_read(dev, maxage) {
 	let m = mono();
 	let age = (maxage === true) ? 0 : (maxage ?? (pq.iv - 0.5));
 	if (s && s.last && m - s.last.m < age) return s.last;
-	if (!s || !s.p || (s.p.unknown && m - s.p.t >= REPROBE)) {
+	if (!s || !s.p || (s.p.unknown && m - s.p.t >= REPROBE) || (s.p.retry && m - s.p.t >= RETRY)) {
 		s = pq.ports[dev] = { ...(s ?? {}), p: probe(dev), last: null, prev: null, std: null, std_m: null };
 	}
 	let p = s.p, raw = null, c = {};

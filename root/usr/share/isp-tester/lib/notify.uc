@@ -30,6 +30,16 @@ const RECOVERY = { wan_up: [ 'wan_down' ], stream_resume: [ 'stream_stall' ], po
 	sfp_alarm_ok: [ 'sfp_alarm' ], sfp_gone_ok: [ 'sfp_gone' ], cpu_high_ok: [ 'cpu_high' ], mem_low_ok: [ 'mem_low' ],
 	conntrack_full_ok: [ 'conntrack_full' ], ntp_sync: [ 'ntp_unsync', 'ntp_off' ] };
 
+/* a fault the run before this one logged (and sent), found again after Save &
+ * Apply: not sent again, but its end is - "back" never came after settings
+ * were saved during an outage */
+function notify_known(e) {
+	let n = C.cfg.notify;
+	if (!n.enabled || e.host || RECOVERY[e.type]) return;
+	if (e.lvl == 'err' || (e.lvl == 'warn' && n.min_level == 'warn'))
+		notif.open[`|${e.area}|${e.src}|${e.type}`] = true;
+}
+
 function notify_queue(e) {
 	let n = C.cfg.notify;
 	if (!n.enabled) return;
@@ -253,4 +263,4 @@ function notify_status() {
 		fetch: FETCH != null || ucl_mod() != null } : null;
 }
 
-export { RECOVERY, notify_fit, TEXT_MAX, notify_init, notify_queue, notify_flush, notify_test, notify_status };
+export { RECOVERY, notif, notify_known, notify_fit, TEXT_MAX, notify_init, notify_queue, notify_flush, notify_test, notify_status };

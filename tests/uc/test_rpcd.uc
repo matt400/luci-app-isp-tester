@@ -79,4 +79,39 @@ global.UCI_STUB = null;
 
 for (let f in fs.lsdir(dir)) fs.unlink(`${dir}/${f}`);
 fs.rmdir(dir);
+/* switches written by hand as the init script reads them */
+for (let v in [ 'on', 'true', 'yes', 'enabled', '1', '' ]) {
+	global.UCI_GET = { 'isp_tester.general.enabled': v };
+	eq(`enabled '${v}': on`, m.status.call({ args: { mt: 0 } }).enabled, true);
+}
+global.UCI_GET = { 'isp_tester.general.enabled': 'off', 'isp_tester.push.enabled': 'on', 'isp_tester.notify.enabled': 'true' };
+eq('off is off', m.status.call({ args: { mt: 0 } }).enabled, false);
+eq('push and notifications too', [ m.push_status.call().enabled, m.test_notify.call().enabled ], [ true, true ]);
+fs.unlink(`${dir}/notify_test`);
+
+/* the clock was set back during a test: not "running" for as long as the step */
+fs.writefile(`${dir}/cable_test.json`, sprintf('%J', { state: 'running', ts: time() + 7200, dev: 'lan1' }));
+eq('a cable test "from the future" is over', m.cable_test_status.call().state, 'failed');
+fs.unlink(`${dir}/cable_test.json`);
+fs.writefile(`${dir}/vlan_scan.json`, sprintf('%J', { state: 'running', ts: time() + 7200, dev: 'wan', seconds: 10 }));
+eq('a scan too', m.vlan_scan_status.call().state, 'failed');
+fs.unlink(`${dir}/vlan_scan.json`);
+
+/* the port to scan: not the CPU's port to the switch */
+let sys = `${dir}/sys`;
+fs.mkdir(sys); fs.mkdir(`${dir}/dev0`);
+let port = (d, cpu) => {
+	fs.mkdir(`${sys}/${d}`);
+	fs.symlink(`${dir}/dev0`, `${sys}/${d}/device`);
+	if (cpu) { fs.mkdir(`${sys}/${d}/dsa`); fs.writefile(`${sys}/${d}/dsa/tagging`, 'dsa\n'); }
+};
+port('eth1', true); port('lan1'); port('wan');
+global.ISPT_TEST.sysnet = sys;
+let m2 = loadfile('root/usr/share/rpcd/ucode/luci.isp_tester')()['luci.isp_tester'];
+global.UCI_GET = {};
+eq('a DSA router: "wan", not eth1', m2.vlan_scan_status.call().default, 'wan');
+global.UCI_GET = { 'network.wan.device': 'lan1.10' };
+eq('the port the WAN is on', m2.vlan_scan_status.call().default, 'lan1');
+system([ 'rm', '-rf', sys, `${dir}/dev0` ]);
+
 done('test_rpcd');

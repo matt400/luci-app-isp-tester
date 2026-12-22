@@ -169,7 +169,7 @@ return view.extend({
 			]),
 			this.vsBody
 		]);
-		callVlanScanStatus().then(function(r) { self.vlanDraw(r, true); }).catch(function() {});
+		callVlanScanStatus().then(function(r) { self.vlanDraw(r, true); self.vlanNext(r); }).catch(function() {});
 		return this.vsNode;
 	},
 
@@ -178,6 +178,9 @@ return view.extend({
 		this.vsBtn.disabled = true;
 		return callVlanScan(this.vsPort.value, +this.vsSecs.value).then(function(r) {
 			if (!r || !r.result) {
+				/* one runs already (another tab, the page opened again): its
+				 * result is waited for */
+				if (r && r.error === 'busy') { self.vlanPoll(); return; }
 				self.vsBtn.disabled = false;
 				self.vlanDraw({ state: 'failed', error: r && r.error || 'helper' });
 				return;
@@ -189,11 +192,18 @@ return view.extend({
 		});
 	},
 
+	/* asked again while a scan runs - also one found running when the page was
+	 * opened: "Listening…" stayed there for good, with the button off */
+	vlanNext: function(r) {
+		var self = this;
+		if (r && r.state === 'running') window.setTimeout(function() { self.vlanPoll(); }, 1500);
+	},
+
 	vlanPoll: function() {
 		var self = this;
 		return callVlanScanStatus().then(function(r) {
 			self.vlanDraw(r);
-			if (r && r.state === 'running') window.setTimeout(function() { self.vlanPoll(); }, 1500);
+			self.vlanNext(r);
 		}).catch(function() {
 			window.setTimeout(function() { self.vlanPoll(); }, 3000);
 		});

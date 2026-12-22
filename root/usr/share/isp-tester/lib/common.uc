@@ -79,7 +79,7 @@ function num(v, dflt) {
 
 function bool(v, dflt) {
 	if (v == null || v == '') return dflt;
-	return (v == '1' || v == 'on' || v == 'true' || v == 'yes' || v === true || v === 1);
+	return (v == '1' || v == 'on' || v == 'true' || v == 'yes' || v == 'enabled' || v === true || v === 1);
 }
 
 function aslist(v) {

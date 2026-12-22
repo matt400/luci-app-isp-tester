@@ -7,6 +7,7 @@ import { cursor } from 'uci';
 /* (global.ISPT_TEST: other folders for the unit test, tests/uc/test_rpcd.uc) */
 const RUNDIR = global.ISPT_TEST?.rundir ?? '/tmp/isp-tester';      /* timeline, history, CSV (may link to USB) */
 const VARDIR = global.ISPT_TEST?.vardir ?? '/var/run/isp-tester';  /* current state and requests to the collector */
+const SYSNET = global.ISPT_TEST?.sysnet ?? '/sys/class/net';
 const RECENT_N = 200;                       /* newest events the collector keeps in events.recent.json */
 
 function read_json(name, dflt, dir) {
@@ -52,9 +53,22 @@ function cut_text(s, n) {
 	return substr(s, 0, n);
 }
 
+/* a switch as the init script and the collector read it: "on" or "true"
+ * written by hand ran the monitor, and the page said it was off */
+function uci_on(v, dflt) {
+	if (v == null || v == '') return dflt;
+	return index([ '1', 'on', 'true', 'yes', 'enabled' ], `${v}`) >= 0;
+}
+
 function is_enabled() {
-	let v = cursor().get('isp_tester', 'general', 'enabled');
-	return v == null || v == '1';
+	return uci_on(cursor().get('isp_tester', 'general', 'enabled'), true);
+}
+
+/* started less than max s ago; not when that is in the future (the clock was
+ * set back meanwhile: "busy" for as long as the step) */
+function recent(ts, max) {
+	let a = time() - ts;
+	return a >= 0 && a < max;
 }
 
 function service_running() {
@@ -80,10 +94,10 @@ function valid_dev(d) {
  * frames carry the switch's own tag) */
 function phys_ports() {
 	let out = [];
-	for (let d in (lsdir('/sys/class/net') ?? [])) {
-		if (!valid_dev(d) || stat(`/sys/class/net/${d}/phy80211`) || stat(`/sys/class/net/${d}/wireless`)) continue;
-		if (stat(`/sys/class/net/${d}/dsa/tagging`)) continue;
-		if (readlink(`/sys/class/net/${d}/device`) != null) push(out, d);
+	for (let d in (lsdir(SYSNET) ?? [])) {
+		if (!valid_dev(d) || stat(`${SYSNET}/${d}/phy80211`) || stat(`${SYSNET}/${d}/wireless`)) continue;
+		if (stat(`${SYSNET}/${d}/dsa/tagging`)) continue;
+		if (readlink(`${SYSNET}/${d}/device`) != null) push(out, d);
 	}
 	return sort(out);
 }
@@ -107,7 +121,7 @@ function ct_command(bin, dev, tmo, ct) {
 
 /* the PHY driver of a port, null = not known */
 function phy_driver(dev) {
-	let l = readlink(`/sys/class/net/${dev}/phydev/driver`);
+	let l = readlink(`${SYSNET}/${dev}/phydev/driver`);
 	return l ? replace(l, /^.*\//, '') : null;
 }
 
@@ -127,12 +141,18 @@ function ct_unsup(add) {
 	return filter(phys_ports(), (d) => index(u.devs, d) >= 0 || index(u.drivers, phy_driver(d) ?? '') >= 0);
 }
 
-/* the port towards the ISP as set under IPTV -> Advanced, else eth1 when it exists */
+/* the port towards the ISP as set under IPTV -> Advanced, else the WAN's own
+ * port, "wan" (its name on a router with a DSA switch) or eth1 - not when
+ * that is the CPU's port to the switch, on which nothing can be heard */
 function default_port() {
 	let c = cursor();
 	for (let d in [ c.get('isp_tester', 'iptv', 'upstream'), c.get('isp_tester', 'wan', 'sfp_device') ])
-		if (valid_dev(d) && stat(`/sys/class/net/${d}`)) return d;
-	return stat('/sys/class/net/eth1') ? 'eth1' : null;
+		if (valid_dev(d) && stat(`${SYSNET}/${d}`)) return d;
+	let ports = phys_ports();
+	let wan = `${c.get('network', c.get('isp_tester', 'wan', 'interface') ?? 'wan', 'device') ?? ''}`;
+	for (let d in [ replace(wan, /\.[0-9]+$/, ''), 'wan', 'eth1' ])
+		if (index(ports, d) >= 0) return d;
+	return null;
 }
 
 
@@ -363,7 +383,7 @@ return {
 			call: function() {
 				let c = cursor();
 				return {
-					enabled: c.get('isp_tester', 'push', 'enabled') == '1',
+					enabled: uci_on(c.get('isp_tester', 'push', 'enabled'), false),
 					/* the router's clock and zone: the times below are its own */
 					now: time(), tz: router_tz(),
 					last: read_json('push.json', null, VARDIR),
@@ -412,11 +432,11 @@ return {
 			call: function(req) {
 				if (!stat(TSMON_BIN)) return { result: false, error: 'no_helper' };
 				let dev = `${req.args.device ?? ''}` || default_port();
-				if (!valid_dev(dev) || !stat(`/sys/class/net/${dev}`)) return { result: false, error: 'no_device' };
+				if (!valid_dev(dev) || !stat(`${SYSNET}/${dev}`)) return { result: false, error: 'no_device' };
 				let secs = int(+(req.args.seconds ?? 10));
 				if (!(secs >= 3 && secs <= 30)) secs = 10;
 				let meta = read_json('vlan_scan.json', null, VARDIR);
-				if (meta?.state == 'running' && stat(`${VS}.rc`) == null && time() - meta.ts < meta.seconds + 10)
+				if (meta?.state == 'running' && stat(`${VS}.rc`) == null && recent(meta.ts, meta.seconds + 10))
 					return { result: false, error: 'busy' };
 				mkdir(VARDIR);
 				for (let x in [ 'out', 'err', 'rc' ]) unlink(`${VS}.${x}`);
@@ -438,7 +458,7 @@ return {
 				if (!valid_dev(dev) || index(phys_ports(), dev) < 0) return { result: false, error: 'no_device' };
 				if (index(ct_unsup(), dev) >= 0) return { result: false, error: 'unsupported' };
 				let meta = read_json('cable_test.json', null, VARDIR);
-				if (meta?.state == 'running' && stat(`${CT}.rc`) == null && time() - meta.ts < 60)
+				if (meta?.state == 'running' && stat(`${CT}.rc`) == null && recent(meta.ts, 60))
 					return { result: false, error: 'busy' };
 				mkdir(VARDIR);
 				for (let x in [ 'out', 'rc', 'res' ]) unlink(`${CT}.${x}`);
@@ -464,7 +484,7 @@ return {
 				if (valid_dev(meta.dev) && match(txt, /not support/i) && !match(txt, /Pair [A-D] code/))
 					return { ports: phys_ports(), unsup: ct_unsup(meta.dev), missing, ts: meta.ts, dev: meta.dev, state: 'unsupported' };
 				return { ports: phys_ports(), unsup: ct_unsup(), missing, ts: meta.ts, dev: meta.dev,
-					state: res ? 'done' : (rc == null && time() - meta.ts < 60) ? 'running' : (rc == null ? 'failed' : 'reading'),
+					state: res ? 'done' : (rc == null && recent(meta.ts, 60)) ? 'running' : (rc == null ? 'failed' : 'reading'),
 					res, out: (res || rc == null) ? null : substr(txt, 0, 300) };
 			}
 		},
@@ -482,7 +502,7 @@ return {
 				r.ts = meta.ts; r.dev = meta.dev; r.seconds = meta.seconds;
 				let rc = readfile(`${VS}.rc`);
 				if (rc == null) {
-					r.state = (time() - meta.ts < meta.seconds + 10) ? 'running' : 'failed';
+					r.state = recent(meta.ts, meta.seconds + 10) ? 'running' : 'failed';
 					if (r.state == 'failed') r.error = 'timeout';
 					return r;
 				}
@@ -528,7 +548,7 @@ return {
 				/* the collector drops the test when notifications are off in
 				 * the saved settings: the page says so instead of "sent soon" */
 				return { result: true, running: service_running(),
-					enabled: cursor().get('isp_tester', 'notify', 'enabled') == '1' };
+					enabled: uci_on(cursor().get('isp_tester', 'notify', 'enabled'), false) };
 			}
 		}
 	}
