@@ -43,6 +43,37 @@ if keep_ram_data "$T/bad"; then r=0; else r=1; fi
 check "a failed copy: not done" [ "$r" = 1 ]
 check "nothing half copied is left" [ ! -e "$T/bad/ram" ]
 
+# ---- the interval as the shell takes it: "08" is an octal error, and the
+# service did not start at all
+sed -n '/config_get interval general interval/,/wd=60/p' "$HERE/../../root/etc/init.d/isp_tester" > "$T/iv"
+check "the interval code is there" [ -s "$T/iv" ]
+wd_of() { # the setting -> the watchdog's seconds
+	cat > "$T/run.sh" <<EOF
+config_get() { interval="$1"; }
+. "$T/iv"
+echo "\$wd"
+EOF
+	sh "$T/run.sh" 2>/dev/null
+}
+check "interval 08" [ "$(wd_of 08)" = 60 ]
+check "interval 030" [ "$(wd_of 030)" = 180 ]
+check "interval 30" [ "$(wd_of 30)" = 180 ]
+check "interval 0" [ "$(wd_of 0)" = 60 ]
+check "interval 10s" [ "$(wd_of 10s)" = 60 ]
+
+# ---- push.sh: a transfer ended by the time limit says so
+mkdir -p "$T/bin" "$T/run" "$T/var"
+echo '[]' > "$T/run/events.json"; echo key > "$T/key"
+cat > "$T/bin/uci" <<EOF
+#!/bin/sh
+case "\$*" in *.host) echo 192.0.2.9 ;; *.user) echo u ;; *.key) echo "$T/key" ;; *) exit 1 ;; esac
+EOF
+printf '#!/bin/sh\nexit 124\n' > "$T/bin/dbclient"
+printf '#!/bin/sh\nexit 0\n' > "$T/bin/logger"
+chmod +x "$T/bin/uci" "$T/bin/dbclient" "$T/bin/logger"
+PATH="$T/bin:$PATH" ISP_TESTER_RUNDIR="$T/run" ISP_TESTER_VARDIR="$T/var" sh "$HERE/../../root/usr/share/isp-tester/push.sh" send > "$T/push.out" 2>&1
+check "push: a timeout is a timeout ($(cat "$T/push.out"))" grep -q '"err":"timeout"' "$T/var/push.json"
+
 echo
 if [ "$FAILS" -ne 0 ]; then echo "test_data_dir: $FAILS failed"; exit 1; fi
 echo "test_data_dir: all passed"

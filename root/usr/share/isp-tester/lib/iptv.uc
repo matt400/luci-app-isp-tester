@@ -1271,8 +1271,11 @@ function chn_kinds(r) {
 			: (g?.svc?.type == 12) ? 'data' : null;
 		put(g?.grp, k);
 	}
+	/* (not one that carries TS too: a channel with an FEC stream beside it) */
+	let ts = {};
+	for (let g in (r?.groups ?? [])) if (g?.grp) ts[g.grp] = true;
 	for (let x in (r?.nonts ?? []))
-		if ((x?.idle ?? 99) <= 5) put(x.grp, 'data');
+		if ((x?.idle ?? 99) <= 5 && !ts[x?.grp]) put(x.grp, 'data');
 	if (changed) chn_save();
 }
 
@@ -2997,6 +3000,14 @@ function port_dec_gone(port, t0) {
 }
 
 function port_watch(t) {
+	/* one reading of the bridge that failed: nothing is known about this
+	 * second, what was seen before still holds (a stopped port never got its
+	 * "TV works again"). Longer: started over */
+	if (C.cfg.iptv.vlan && pw.prev != null && (vl.mdb == null || vl.error)) {
+		pw.err_m ??= mono();
+		if (mono() - pw.err_m < 30) return;
+	}
+	if (C.cfg.iptv.vlan && vl.mdb != null && !vl.error) pw.err_m = null;
 	if (!C.cfg.iptv.vlan || vl.mdb == null || vl.error) {
 		pw.prev = null; pw.first = {}; pw.cand = {}; pw.tm = {}; vl.held = {}; vl.held_since = null;
 		return;
@@ -3160,6 +3171,9 @@ function sample_iptv(devres) {
 			iptv.prev_m = m;
 			iptv.prev_w = w;
 		}
+		/* no reading this time (the device is away): the next one is not
+		 * "nothing came since the last one", a freeze as long as the gap */
+		else iptv.prev_m = iptv.prev_w = null;
 	}
 
 	/*

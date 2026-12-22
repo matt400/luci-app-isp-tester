@@ -222,11 +222,21 @@ let changed = cur != text;
  * stayed a permanent multicast router port */
 if (changed && cur != null && index(cur, MARK) >= 0) {
 	let old = {};
-	for (let k in [ 'MODE', 'BR', 'VID', 'UP' ]) old[k] = match(cur, regexp('\n' + k + "='([^']*)'"))?.[1];
+	for (let k in [ 'MODE', 'BR', 'VID', 'UP', 'OTHERS' ]) old[k] = match(cur, regexp('\n' + k + "='([^']*)'"))?.[1];
 	let ov = int(old.VID ?? 0);
 	if ((old.MODE == 'backup' || old.MODE == 'router') && ov > 0 && valid_dev(old.BR)) {
 		if (ov != vid || old.BR != br) sh(`${BRIDGE} vlan global set vid ${ov} dev ${old.BR} mcast_querier 0`);
-		if ((ov != vid || old.UP != up) && valid_dev(old.UP)) sh(`${BRIDGE} vlan set vid ${ov} dev ${old.UP} mcast_router 1`);
+		/* (switched off too: the port towards the ISP stayed a permanent router port) */
+		if ((ov != vid || old.UP != up || Q.mode == 'off') && valid_dev(old.UP)) sh(`${BRIDGE} vlan set vid ${ov} dev ${old.UP} mcast_router 1`);
+		/* "no snooping in the other VLANs" taken back (or the whole script
+		 * switched off): on again there, not only after a reboot */
+		if (old.OTHERS == '1' && (Q.mode == 'off' || !Q.others_off || old.BR != br))
+			for (let e in (bridge_json(`-d vlan global show dev ${old.BR}`) ?? []))
+				for (let v in (e?.vlans ?? [])) {
+					let lo = int(v.vlan), hi = int(v.vlanEnd ?? lo);
+					if (e.ifname != old.BR || v.mcast_snooping !== 0 || (ov >= lo && ov <= hi)) continue;
+					sh(`${BRIDGE} vlan global set vid ${lo == hi ? lo : `${lo}-${hi}`} dev ${old.BR} mcast_snooping 1`);
+				}
 	}
 }
 if (changed) {

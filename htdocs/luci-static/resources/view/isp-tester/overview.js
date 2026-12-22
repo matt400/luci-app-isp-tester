@@ -605,11 +605,17 @@ function reportTv(st, evs, count, x, row) {
 	return '<h2>' + x(_('TV stream quality')) + '</h2><table>' + rows + '</table>';
 }
 
+/* an entry that counts as a fault in the report, as in the analysis: not what
+ * the router's own start did, a cable test, or the second router restarting */
+function isFault(e) {
+	return !startEv(e) && !(e.d && (e.d.ctest || e.d.peer));
+}
+
 /* report: every watched port that was in use - link, errors, pause, use */
 function reportPorts(st, evs, count, x, row) {
 	var list = ((st.ports && st.ports.list) || []).filter(function(p) { return !p.unused; });
 	if (!list.length) return '';
-	var by = function(dev, types) { return evs.filter(function(e) { return !e.host && types.indexOf(e.type) >= 0 && (e.d && e.d.dev || e.src) === dev; }).length; };
+	var by = function(dev, types) { return evs.filter(function(e) { return !e.host && isFault(e) && types.indexOf(e.type) >= 0 && (e.d && e.d.dev || e.src) === dev; }).length; };
 	var rows = list.map(function(p) {
 		var tot = p.totals || {}, c = p.counters;
 		var v = [
@@ -908,7 +914,7 @@ function eventText0(e) {
 	case 'igmp_noquery':    return _('No IGMP query from the operator for %s (usually every %s)').format(fmtDur(d.silent), fmtDur(d.expected)) +
 		(d.router ? ' – ' + _('the router asks the decoders itself, the channels are not affected') : '');
 	case 'igmp_noquery_ok': return _('IGMP queries from the operator again after %s').format(fmtDur(d.dur));
-	case 'join_slow':       return _('The ISP started %s only %s after a decoder asked for it – slow channel start on the operator side').format(d.ch || d.grp || '?', fmtMs(d.ms));
+	case 'join_slow':       return _('The ISP started %s only %s after a decoder asked for it – slow channel start on the operator side').format(d.ch || d.grp || '?', num((d.ms || 0) / 1000, 1) + ' s');
 	case 'igmp_noanswer':   return _('No answer to the operator\'s IGMP query about %s: no report from here reached the ISP while the channel was playing').format(d.ch || d.grp || '?') +
 		(d.n > 1 ? ' (' + _('%d×').format(d.n) + ')' : '');
 	case 'igmp_querier':    return _('IGMP querier of VLAN %s: %s → %s').format(d.vlan || '?', querierName(d.from, d.prev_addr, d.prev_port), querierName(d.to, d.addr, d.port)) +
@@ -1018,16 +1024,26 @@ function gapWhy(w) {
 	}
 }
 
+/* rows of the timeline drawn at once */
+var TL_MAX = 200;
+
 /* maintenance periods [{ from, to, note }] (this router) that touch [from, to] */
 function maintIn(events, from, to, nowTs) {
 	var out = [], open = null;
 	events.filter(function(e) { return !e.host && (e.type === 'maint_start' || e.type === 'maint_end'); })
 		.sort(function(a, b) { return a.ts - b.ts; }).forEach(function(e) {
 			if (e.type === 'maint_start') {
+				/* one that has no end in the log (the router restarted during it:
+				 * it is kept in RAM) was over by its planned end: the next one,
+				 * days later, continued it, and everything between was left out */
+				if (open && !(e.d.extend && e.ts <= open.until)) {
+					out.push({ from: open.from, to: Math.min(open.until, e.ts), note: open.note });
+					open = null;
+				}
 				if (open) open.until = e.d.until;
 				else open = { from: e.ts, until: e.d.until, note: e.d.note };
 			}
-			else if (open) { out.push({ from: open.from, to: e.ts, note: open.note }); open = null; }
+			else if (open) { out.push({ from: open.from, to: Math.min(open.until, e.ts), note: open.note }); open = null; }
 		});
 	if (open) out.push({ from: open.from, to: Math.min(open.until, nowTs), note: open.note });
 	return out.filter(function(p) { return p.to >= from && p.from <= to; });
@@ -1077,7 +1093,8 @@ function bloatText(b) {
 	if (!b.load_n) return _('%s at low load; the link has not been full yet').format(fmtMs(b.idle_avg));
 	var add = b.load_avg - (b.base != null ? b.base : b.idle_avg);
 	var share = b.bloat_n / b.load_n;
-	return '%s / %s (+%s) – '.format(fmtMs(b.base != null ? b.base : b.idle_avg), fmtMs(b.load_avg), fmtMs(add)) +
+	/* (a full link may even answer faster: "-2 ms", not "+-2 ms") */
+	return '%s / %s (%s%s) – '.format(fmtMs(b.base != null ? b.base : b.idle_avg), fmtMs(b.load_avg), add < 0 ? '-' : '+', fmtMs(Math.abs(add))) +
 		(share >= 0.5 ? _('lags only when the link is full (bufferbloat)')
 			: share > 0 ? _('sometimes higher at full link')
 			: _('no extra delay at full link'));
@@ -2524,7 +2541,7 @@ return view.extend({
 
 		/* null = the port has no such counter ("no data"), not 0 */
 		var sum2 = function(a, b) { return (a == null && b == null) ? null : (a || 0) + (b || 0); };
-		var up = 0, errs = 0, drops = 0, flaps = 0, noErr = 0;
+		var up = 0, errs = 0, drops = 0, flaps = 0, noErr = 0, noDrop = 0, noFlap = 0;
 		var vals = p.list.map(function(x) {
 			var tot = x.totals || {};
 			var v = { err: sum2(tot.rx_errors, tot.tx_errors), drop: sum2(tot.rx_dropped, tot.tx_dropped),
@@ -2532,6 +2549,8 @@ return view.extend({
 				pause: sum2(tot.pause_rx, tot.pause_tx), flaps: tot.carrier_changes != null ? tot.carrier_changes : null };
 			if (x.up) up++;
 			if (v.err == null) noErr++;
+			if (v.drop == null) noDrop++;
+			if (v.flaps == null) noFlap++;
 			errs += v.err || 0; drops += v.drop || 0; flaps += v.flaps || 0;
 			return v;
 		});
@@ -2591,8 +2610,9 @@ return view.extend({
 		var kpis = E('div', { 'class': 'ispt-kpis' }, [
 			kpi(_('Links up'), num(up) + ' / ' + num(n - unusedN), '', up < n - unusedN ? lvl(p.level) : 'ok'),
 			kpi(_('Errors'), noErr === n ? '–' : num(errs), '', errs ? 'warn' : 'ok', _('Total errors since boot')),
-			kpi(_('Dropped'), num(drops), '', 'ok', _('Total dropped packets since boot')),
-			kpi(_('Link flaps'), num(flaps), '', 'ok', _('Link state changes since the router\'s start ended (the ports negotiating while it starts are not counted)'))
+			/* (no port has the counter: no data, not "0") */
+			kpi(_('Dropped'), noDrop === n ? '–' : num(drops), '', 'ok', _('Total dropped packets since boot')),
+			kpi(_('Link flaps'), noFlap === n ? '–' : num(flaps), '', 'ok', _('Link state changes since the router\'s start ended (the ports negotiating while it starts are not counted)'))
 		]);
 
 		return E('div', { 'class': 'ispt-card l-' + lvl(p.level) }, [
@@ -2980,6 +3000,7 @@ return view.extend({
 		var evs = inWin.filter(function(e) { return inHours(e.ts, hr) && !e.m; });
 		var ownAll = inWin.filter(function(e) { return !e.host; });
 		var own = evs.filter(function(e) { return !e.host; });
+		var ownLong = this.events().filter(function(e) { return !e.host && e.ts <= w.to; }).sort(function(a, b) { return a.ts - b.ts; });
 
 		/* a freeze while a decoder restarted (on either router) is not the ISP's */
 		var decR = inWin.filter(function(e) { return e.type === 'decoder_restart'; });
@@ -3008,26 +3029,31 @@ return view.extend({
 		 * counting only the time within them */
 		var sum = function(startType, endTypes) {
 			var n = 0, total = 0, longest = 0;
-			ownAll.forEach(function(e, i) {
+			/* also one that began before the period and lasted into it (a freeze
+			 * is minutes at most, and judged by what the analysis looked at) */
+			var evl = (startType === 'stream_stall') ? ownAll : ownLong;
+			evl.forEach(function(e, i) {
 				if (e.type !== startType || e.m || startEv(e)) return;
 				/* the freezes the analysis counts, no others (one that began
 				 * before the chosen hours is not in it: judged here) */
 				if (startType === 'stream_stall' && (inHours(e.ts, hr) ? r.counted.indexOf(e) < 0 : byDecoder(e))) return;
 				var d = null;
-				for (var j = i + 1; j < ownAll.length; j++)
-					if (endTypes.indexOf(ownAll[j].type) >= 0 || ownAll[j].type === 'data_gap' || ownAll[j].type === 'monitor_start') {
+				for (var j = i + 1; j < evl.length; j++)
+					if (endTypes.indexOf(evl[j].type) >= 0 || evl[j].type === 'data_gap' || evl[j].type === 'monitor_start') {
 						/* a channel change is not a freeze */
-						if (ownAll[j].d && ownAll[j].d.igmp === 'zap') return;
+						if (evl[j].d && evl[j].d.igmp === 'zap') return;
 						/* not measured any more: it lasted at least until then */
-						var cut = ownAll[j].type === 'data_gap' || ownAll[j].type === 'monitor_start';
-						d = (!cut && ownAll[j].d && ownAll[j].d.dur) || (ownAll[j].ts - e.ts);
+						var cut = evl[j].type === 'data_gap' || evl[j].type === 'monitor_start';
+						d = (!cut && evl[j].d && evl[j].d.dur) || (evl[j].ts - e.ts);
 						break;
 					}
 				/* still going at the end of the period */
 				if (d == null) d = Math.max(0, w.to - e.ts);
-				var inside = clipLen(e.ts, e.ts + Math.max(d, 1), hr);
+				if (e.ts + d <= w.from && e.ts < w.from) return;
+				var start = Math.max(e.ts, w.from);
+				var inside = clipLen(start, e.ts + Math.max(d, 1), hr);
 				if (hr && !inside) return;
-				total += hr ? inside : d;
+				total += hr ? inside : e.ts + d - start;
 				if (d > longest) longest = d;
 				n++;
 			});
@@ -3035,7 +3061,7 @@ return view.extend({
 		};
 		var net = sum('wan_down', [ 'wan_up', 'monitor_start' ]);
 		var tv = sum('stream_stall', [ 'stream_resume', 'stream_lost', 'monitor_start' ]);
-		var count = function(f) { return own.filter(f).length; };
+		var count = function(f) { return own.filter(function(e) { return isFault(e) && f(e); }).length; };
 		var hostArea = function(e) { return (e.host ? e.host + ' · ' : '') + areaName(e.area); };
 		var peerNames = ((st.peers && st.peers.list) || []).map(function(p) { return p.name; }).join(', ');
 
@@ -3106,7 +3132,7 @@ return view.extend({
 			row(_('Packet loss at the ISP gateway'), _('%d×').format(count(function(e) { return e.src === 'gateway' && (e.type === 'target_degraded' || e.type === 'target_fail') && e.d && e.d.loss > 0; }))) +
 			row(_('Packet loss to far targets'), _('%d×').format(count(function(e) { return e.area === 'wan' && e.src !== 'gateway' && e.src !== 'dns' && e.src !== 'netifd' && !(e.d && e.d.fam === 6) && (e.type === 'target_degraded' || e.type === 'target_fail') && e.d && e.d.loss > 0; }))) +
 			row(_('WAN session drops (PPPoE/DHCP)'), _('%d×').format(count(function(e) { return e.type === 'wan_reconnect' || e.type === 'wan_if_down'; }))) +
-			row(_('WAN port link drops'), _('%d×').format(count(function(e) { return e.type === 'link_down' && (e.area === 'wan' || e.src === (st.wan && st.wan.device)); }))) +
+			row(_('WAN port link drops'), _('%d×').format(count(function(e) { return (e.type === 'link_down' || e.type === 'link_flap') && (e.area === 'wan' || e.src === (st.wan && st.wan.device)); }))) +
 			(st.wan && st.wan.v6 && st.wan.v6.found ? row(_('IPv6 outages (IPv4 working)'), (function() { var v = sum('v6_down', [ 'v6_up', 'monitor_start' ]); return _('%d, total %s, longest %s').format(v.n, fmtDur(v.total), fmtDur(v.longest)); })()) +
 				row(_('IPv6 prefix lost / changed'), _('%d× / %d×').format(count(function(e) { return e.type === 'v6_pd_lost'; }), count(function(e) { return e.type === 'v6_pd_change'; }))) +
 				row(_('No IPv6 router advertisement'), _('%d×').format(count(function(e) { return e.type === 'v6_no_route'; }))) : '') +
@@ -3200,7 +3226,7 @@ return view.extend({
 		/* unfolded path snapshots stay open over the 5 s refresh (the whole
 		 * view is rebuilt, which folded them back a moment after a click) */
 		this.openedTrace = this.openedTrace || {};
-		var rows = list.slice(0, 200).map(function(e) {
+		var rows = list.slice(0, TL_MAX).map(function(e) {
 			/* a path snapshot: the hops fold out (clicks there do not move the charts) */
 			var tk = (e.type === 'trace' && e.d && (e.d.hops || []).length) ? evKey(e) : null;
 			var text = tk
@@ -3226,7 +3252,11 @@ return view.extend({
 			E('div', { 'class': 'ispt-filter' }, buttons.concat([ onlyProblems ])),
 			rows.length
 				? E('table', { 'class': 'ispt-tl' }, rows)
-				: E('div', { 'class': 'ispt-muted' }, _('No events yet.'))
+				: E('div', { 'class': 'ispt-muted' }, _('No events yet.')),
+			/* cut without a word, a whole day looked like its last hour */
+			list.length > TL_MAX
+				? E('div', { 'class': 'ispt-muted' }, _('Only the newest %d of %d entries are shown – choose a shorter period, or download the timeline.').format(TL_MAX, list.length))
+				: ''
 		]);
 	},
 
@@ -3260,7 +3290,8 @@ return view.extend({
 				no_socket_module: _('the ucode-mod-socket package is missing'),
 				socket: _('cannot open a socket'),
 				bind: _('UDP port %d is in use').format(pe.port),
-				no_ack: _('no answer – check the address, the key and that the main router receives')
+				no_ack: _('no answer – check the address, the key and that the main router receives'),
+				same_name: _('the second router (%s) has the same host name as this one (%s): its events are refused – change one of them in System → System').format(pe.same_addr || '?', st.host || '?')
 			}[pe.err];
 			if (pe.role === 'send')
 				bits.push(E('span', { 'class': perr ? 'ispt-warn-text' : '' }, perr ? _('sending events to %s: %s').format(pe.host, perr)
@@ -3315,6 +3346,9 @@ return view.extend({
 				lines.push([ isoTime(e.ts), e.lvl, e.host || me, e.area, e.src, e.type, eventText(e) ].map(csvCell).join(','));
 			});
 			download('isp-tester-events-' + stamp() + '.csv', lines.join('\n') + '\n');
+		}).catch(function(e) {
+			/* (as for the measurements: it failed without a word) */
+			ui.addNotification(null, E('p', _('Unable to read the timeline: %s').format(e.message)), 'error');
 		});
 	},
 

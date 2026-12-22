@@ -296,6 +296,8 @@ function querier_tick(vl, iq) {
 	else {
 		/* snooping off: nobody needs a querier; unreadable: start over when it can be read */
 		q.who = (q.conf?.snooping === 0) ? 'off' : null;
+		/* the one elected before is not the querier any more */
+		q.addr = q.port = q.since = null;
 		q.none_from = null;
 		if (q.none_open && q.who == 'off') {
 			/* snooping switched off: with flooding no querier is needed any more */

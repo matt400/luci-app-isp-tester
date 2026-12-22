@@ -159,7 +159,9 @@ return baseclass.extend({
 		/* e.m: logged during maintenance (the user worked on the network) */
 		/* nor what was logged while a router was starting (d.boot: ports
 		 * coming up, the first pings) - the restart itself is counted once */
-		var evAll = events.filter(function(e) { return e.ts >= from && e.ts <= to && !e.m && !startEv(e) && (!ctx.inHours || ctx.inHours(e.ts)); });
+		var evAll = events.filter(function(e) { return e.ts >= from && e.ts <= to && !e.m && !startEv(e) &&
+			/* a cable test the user started: its link drop was "the WAN port lost its link" */
+			!(e.d && e.d.ctest) && (!ctx.inHours || ctx.inHours(e.ts)); });
 		/*
 		 * Events of the second router (e.host) are evidence for the home side
 		 * only (its ports, Wi-Fi, decoders, your reports there); Internet and
@@ -434,8 +436,9 @@ return baseclass.extend({
 		add('info', 0, 'log_ppp_down', pppDown);
 		add('home', 3, 'log_nic', nicHang);
 
-		/* ---- router overloaded at the time of the problems */
-		var problemsAll = anyWan.concat(allStalls, by(function(e) { return e.area === 'ports' && e.lvl !== 'info'; }))
+		/* ---- router overloaded at the time of the problems (freezes only: a
+		 * channel changed or a decoder switched off then is no problem) */
+		var problemsAll = anyWan.concat(stalls, by(function(e) { return e.area === 'ports' && e.lvl !== 'info'; }))
 			.filter(function(e) { return e.type !== 'log'; });
 		var duringBusy = problemsAll.filter(function(e) { return inPeriods(busy, e.ts, 20); });
 		if (duringBusy.length)

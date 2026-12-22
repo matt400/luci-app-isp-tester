@@ -485,6 +485,51 @@ class TestPorts(unittest.TestCase):
 		self.assertIn('duplex_half', t)
 		self.assertIn('speed_low', t)
 
+	def test_a_port_listed_twice(self):
+		"""the expected speed stays with its own port, not the one before it"""
+		s = self.s
+		s.port('eth1', speed=100, rx_bytes=1000)
+		s.port('eth2', speed=1000, rx_bytes=1000)
+		s.cfg['ports'].insert(0, dict(s.cfg['ports'][0]))        # eth1, eth1, eth2 ...
+		s.cfg['ports'].append(dict(s.cfg['ports'][0], expect_speed=2500))   # ... eth1 again
+		s.start()
+		s.wait(7.5)
+		s.stop()
+		self.assertEqual([e for e in s.events() if e['type'] == 'speed_low'], [])
+
+	def test_speed_after_a_cable_test(self):
+		"""the link negotiates again after a cable test: no fault"""
+		s = self.s
+		s.port('eth1', speed=1000, rx_bytes=1000)
+		s.start()
+		s.wait(3.5)
+		with open(os.path.join(s.dir, 'var/cable_test.json'), 'w') as f:
+			json.dump({'state': 'running', 'ts': int(time.time()), 'dev': 'eth1'}, f)
+		s.write('eth1/speed', 100)
+		s.wait(3)
+		s.stop()
+		self.assertEqual([(e['lvl'], e['d'].get('ctest')) for e in s.events() if e['type'] == 'speed_change'], [('info', 1)])
+
+	def test_the_open_minute_is_kept(self):
+		"""a restart (Save & Apply) leaves no hole in the 24 h chart"""
+		s = self.s
+		s.port('eth1')
+		s.start()
+		s.wait(5.5)
+		s.stop()
+		p = os.path.join(s.dir, 'run/history.json')
+		self.assertTrue(os.path.exists(p), 'nothing written')
+		with open(p) as f:
+			self.assertGreaterEqual(len(json.load(f)['t']), 1)
+		# the next run goes on in the same minute: one point of both
+		s.start()
+		s.wait(5.5)
+		s.stop()
+		with open(p) as f:
+			h = json.load(f)
+		self.assertEqual(len(h['t']), len(set(h['t'])), h['t'])
+		self.assertTrue(all(len(v) == len(h['t']) for v in h['s'].values()))
+
 
 @unittest.skipUnless(have_uloop(), 'ucode without the uloop module')
 class TestWan(unittest.TestCase):
@@ -537,6 +582,17 @@ echo " backlog 3028b 2p requeues 0"
 		self.assertGreaterEqual(ev[0]['d']['n'], 100)
 		q = s.state()['wan']['qdisc']
 		self.assertEqual(q['list'][0]['kind'], 'cake')
+
+	def test_wan_cable_out_since_the_start(self):
+		"""nothing ever went through the WAN port: no empty socket, a fault"""
+		s = self.s
+		s.port('eth1', up=False)
+		s.cfg['ports'] = []
+		s.cfg['wan'] = {'enabled': True, 'device': 'eth1', 'interface': ''}
+		s.start()
+		s.wait(3.5)
+		s.stop()
+		self.assertEqual([(e['type'], e['lvl']) for e in s.events()], [('link_down', 'err')])
 
 
 LOGREAD_FAKE = r'''#!/usr/bin/env python3

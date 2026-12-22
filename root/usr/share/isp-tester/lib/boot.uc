@@ -23,7 +23,16 @@ const STARTUP_MAX = 300;
 const BOOT_TYPES = { link_down: 1, link_up: 1, link_flap: 1, speed_change: 1, dev_missing: 1, dev_present: 1,
 	wan_down: 1, wan_up: 1, wan_if_down: 1, wan_if_up: 1, wan_reconnect: 1, target_fail: 1, target_degraded: 1, trace: 1,
 	v6_down: 1, v6_up: 1, igmp_querier: 1, igmp_no_querier: 1, igmp_no_querier_ok: 1, igmp_noquery: 1, igmp_noanswer: 1,
-	stream_stall: 1, stream_resume: 1, stream_lost: 1, stream_dip: 1, port_stall: 1, port_resume: 1, errors: 1, drops: 1 };
+	stream_stall: 1, stream_resume: 1, stream_lost: 1, stream_dip: 1, port_stall: 1, port_resume: 1, errors: 1, drops: 1,
+	/* every service starts at once: the CPU is busy; the multicast proxy is
+	 * started again by each interface that comes up; the DNS servers and the
+	 * IPv6 session answer only once the WAN is there */
+	cpu_high: 1, cpu_high_ok: 1, proxy_down: 1, proxy_up: 1, proxy_restart: 1, dns_fail: 1, dns_ok: 1, dns_server_bad: 1, dns_server_ok: 1,
+	v6_if_down: 1, v6_if_up: 1, v6_no_route: 1, v6_route_back: 1, v6_pd_lost: 1, v6_pd_back: 1 };
+/* messages of the system log (log, d.kind) that are the start too: a client
+ * asking before the line is up. (Not: out of memory, a hung network card,
+ * a refused login) */
+const BOOT_LOGS = { ppp_echo: 1, ppp_discovery: 1, ppp_down: 1, dhcp_fail: 1, dhcp6_fail: 1, proxy_log: 1 };
 
 /* on = the start is going on, boot = when the router started, end = when the
  * start was over; last = the last sign of life before this boot (router_reboot) */
@@ -67,7 +76,7 @@ function startup_check() {
 
 /* an event logged now: marked as the router's start */
 function boot_mark(e) {
-	if (!su.on || !BOOT_TYPES[e.type] || su.boot == null || e.ts < su.boot - 5) return;
+	if (!su.on || !(BOOT_TYPES[e.type] || (e.type == 'log' && BOOT_LOGS[e.d?.kind])) || su.boot == null || e.ts < su.boot - 5) return;
 	e.lvl = 'info';
 	e.d.boot = 1;
 }
@@ -104,7 +113,12 @@ const STATE_FAMILY = { target_fail: 't', target_degraded: 't', target_ok: 't', l
 	/* the mode of a link: noted once per link, not again by a restarted run */
 	/* no NTP client at all: a warning again after every Save & Apply */
 	ntp_off: 'N', ntp_sync: 'N', ntp_unsync: 'N',
-	duplex_half: 'H', autoneg_off: 'A', speed_low: 'S' };
+	duplex_half: 'H', autoneg_off: 'A', speed_low: 'S',
+	/* found again by every restarted run while the fault goes on */
+	proxy_down: 'p', proxy_up: 'p', dns_fail: 'D', dns_ok: 'D', dns_server_bad: 'V', dns_server_ok: 'V',
+	v6_if_down: 'I', v6_if_up: 'I', v6_no_route: 'r', v6_route_back: 'r', v6_pd_lost: 'P', v6_pd_back: 'P',
+	mem_low: 'm', mem_low_ok: 'm', cpu_high: 'c', cpu_high_ok: 'c', conntrack_full: 'C', conntrack_full_ok: 'C',
+	sfp_los: 'L', sfp_los_ok: 'L', sfp_gone: 'G', sfp_gone_ok: 'G', sfp_rx_drop: 'R', sfp_rx_drop_ok: 'R', sfp_alarm: 'a', sfp_alarm_ok: 'a' };
 
 /* at the start of this run: prev = alive.json of the run before in this boot
  * (with why it ended), or null */

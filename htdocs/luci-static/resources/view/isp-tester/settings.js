@@ -39,6 +39,11 @@ function ipKey(g) {
 	return (g || '').split('.').map(function(x) { return ('00' + x).slice(-3); }).join('.');
 }
 
+/* a button whose request got no answer: said so (it did nothing, without a word) */
+function noAnswer(e) {
+	ui.addNotification(null, E('p', {}, [ _('The router did not answer the request.') + (e && e.message ? ' (' + e.message + ')' : '') ]), 'danger');
+}
+
 /* table of the names learned from the streams, with a button to forget them */
 function renderLearned(db) {
 	var groups = Object.keys(db || {}).sort(function(a, b) { return ipKey(a) < ipKey(b) ? -1 : 1; });
@@ -70,7 +75,7 @@ function renderLearned(db) {
 			ui.addNotification(null, E('p', r && r.running
 				? _('Learned names will be forgotten within one interval and read again from the streams.')
 				: _('Monitoring is not running.')), 'info');
-		});
+		}).catch(noAnswer);
 	}) }, _('Forget learned names')));
 	return box;
 }
@@ -386,7 +391,7 @@ function collectdNote() {
 		t = _('collectd with the Ping plugin is not installed – Internet loss and ping are not measured:') + ' <code>' +
 			wizard.installCmd(DEPS, [ 'luci-app-statistics', 'collectd-mod-ping', 'collectd-mod-unixsock' ]) + '</code>';
 	else if (!c.ping_on || !c.ping_hosts)
-		t = _('The collectd Ping plugin is off or has no hosts: Status → Statistics → Setup → Network plugins → Ping – enable it and add the ISP gateway and 1–2 far hosts (e.g. 1.1.1.1).');
+		t = _('The collectd Ping plugin is off or has no hosts: Statistics → Setup → Network plugins → Ping – enable it and add the ISP gateway and 1–2 far hosts (e.g. 1.1.1.1).');
 	else if (!c.unixsock)
 		t = _('Optional: enable the UnixSock plugin of collectd (package collectd-mod-unixsock) for live ping values.');
 	return t ? '<span class="ispt-need">⚠ ' + t + '</span>' : '';
@@ -561,6 +566,10 @@ return view.extend({
 		o = s.option(form.Value, 'interval', _('Sampling interval'), _('Seconds between measurements.'));
 		/* whole seconds: the init script needs an integer for the watchdog */
 		o.datatype = 'and(uinteger,range(2,300))';
+		/* "08" as 8 */
+		o.write = function(section_id, value) {
+			return form.Value.prototype.write.call(this, section_id, String(+value));
+		};
 		o.placeholder = '10';
 		adv(o);
 
@@ -570,6 +579,11 @@ return view.extend({
 		o.value('12', _('12 hours'));
 		o.value('24', _('24 hours'));
 		o.value('48', _('48 hours'));
+		/* another time set in the config file: offered too. Not in the list, the
+		 * browser showed the first one, and saving anything on this page cut
+		 * the measurements to 6 hours */
+		var keepH = uci.get('isp_tester', 'general', 'keep_h');
+		if (+keepH > 0 && [ '6', '12', '24', '48' ].indexOf(keepH) < 0) o.value(keepH, _('%d h').format(+keepH));
 		o.default = '24';
 		/* set before as a number of rows: shown in hours */
 		o.cfgvalue = function(section_id) {
@@ -1143,7 +1157,7 @@ return view.extend({
 					: off ? _('Notifications are switched off in the saved settings: tick “Send notifications”, Save & Apply, then test.')
 					: _('The test message will be sent within one interval. Save & Apply changed settings first.')),
 					r && r.running && !off ? 'info' : 'warning');
-			});
+			}).catch(noAnswer);
 		};
 
 		/* ---- second router */

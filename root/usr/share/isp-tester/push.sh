@@ -188,6 +188,11 @@ send() {
 	# only the exit status counts: dbclient also prints notes (new host key)
 	out=$(ssh_run "mkdir -p $DIR && cat > $DIR/$name.part && mv $DIR/$name.part $DIR/$name" "$tmp")
 	rc=$?
+	# ended by the time limit: said so (it was "failed:" and nothing after it)
+	case $rc in 124|143)
+		logger -t isp-tester "push to $USER@$HOST failed: no answer within ${SSH_TMO:-300} s"
+		fail timeout ;;
+	esac
 	if [ $rc -ne 0 ]; then
 		out=$(clean "$out" 2)
 		logger -t isp-tester "push to $USER@$HOST failed: $out"

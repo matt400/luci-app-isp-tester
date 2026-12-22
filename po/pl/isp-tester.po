@@ -3091,7 +3091,7 @@ msgid "Statistics"
 msgstr "Statystyki"
 
 msgid "Statistics → Setup → Network plugins → Ping"
-msgstr "Statystyki → Ustawienia → Wtyczki sieciowe → Ping"
+msgstr "Statystyki → Konfiguracja → Wtyczki sieciowe → Ping"
 
 msgid "Unanswered"
 msgstr "Bez odpowiedzi"
@@ -3417,14 +3417,14 @@ msgstr "Numer VLAN to 1–4094 albo puste pole, by później ręcznie ustawić u
 msgid "The VLAN number your ISP uses for IPTV. Do not know it? The tab “VLANs from the ISP” shows the VLANs that arrive on the port towards the ISP."
 msgstr "Numer VLAN, którego operator używa do IPTV. Nie znasz go? Zakładka „VLAN-y od operatora” pokazuje VLAN-y przychodzące na porcie do operatora."
 
-msgid "The collectd Ping plugin is off or has no hosts: Status → Statistics → Setup → Network plugins → Ping – enable it and add the ISP gateway and 1–2 far hosts (e.g. 1.1.1.1)."
-msgstr "Wtyczka Ping w collectd jest wyłączona albo nie ma hostów: Status → Statystyki → Konfiguracja → Wtyczki sieciowe → Ping – włącz ją i dodaj bramę operatora oraz 1–2 dalekie hosty (np. 1.1.1.1)."
+msgid "The collectd Ping plugin is off or has no hosts: Statistics → Setup → Network plugins → Ping – enable it and add the ISP gateway and 1–2 far hosts (e.g. 1.1.1.1)."
+msgstr "Wtyczka Ping w collectd jest wyłączona albo nie ma hostów: Statystyki → Konfiguracja → Wtyczki sieciowe → Ping – włącz ją i dodaj bramę operatora oraz 1–2 dalekie hosty (np. 1.1.1.1)."
 
-msgid "The collectd Ping plugin is off or has no hosts: in Status → Statistics → Setup enable it and add the ISP gateway and 1–2 far hosts (e.g. 1.1.1.1, 8.8.8.8)."
-msgstr "Wtyczka Ping w collectd jest wyłączona albo nie ma hostów: w Status → Statystyki → Konfiguracja włącz ją i dodaj bramę operatora oraz 1–2 dalekie hosty (np. 1.1.1.1, 8.8.8.8)."
+msgid "The collectd Ping plugin is off or has no hosts: in Statistics → Setup enable it and add the ISP gateway and 1–2 far hosts (e.g. 1.1.1.1, 8.8.8.8)."
+msgstr "Wtyczka Ping w collectd jest wyłączona albo nie ma hostów: w Statystyki → Konfiguracja włącz ją i dodaj bramę operatora oraz 1–2 dalekie hosty (np. 1.1.1.1, 8.8.8.8)."
 
-msgid "Then in Status → Statistics → Setup enable the Ping plugin and add the ISP gateway and 1–2 far hosts (e.g. 1.1.1.1, 8.8.8.8), and enable the UnixSock plugin."
-msgstr "Potem w Status → Statystyki → Konfiguracja włącz wtyczkę Ping, dodaj bramę operatora i 1–2 dalekie hosty (np. 1.1.1.1, 8.8.8.8) oraz włącz wtyczkę UnixSock."
+msgid "Then in Statistics → Setup enable the Ping plugin and add the ISP gateway and 1–2 far hosts (e.g. 1.1.1.1, 8.8.8.8), and enable the UnixSock plugin."
+msgstr "Potem w Statystyki → Konfiguracja włącz wtyczkę Ping, dodaj bramę operatora i 1–2 dalekie hosty (np. 1.1.1.1, 8.8.8.8) oraz włącz wtyczkę UnixSock."
 
 msgid "Three steps: the Internet connection, the IPTV VLAN if you have IPTV, and the ports to watch."
 msgstr "Trzy kroki: połączenie z Internetem, VLAN IPTV, jeśli masz IPTV, i porty do obserwacji."
@@ -3994,3 +3994,12 @@ msgstr "Interfejs IPv6 %s działa"
 
 msgid "Could not clear the logs."
 msgstr "Nie udało się wyczyścić logów."
+
+msgid "Only the newest %d of %d entries are shown – choose a shorter period, or download the timeline."
+msgstr "Pokazano tylko %d najnowszych z %d wpisów – wybierz krótszy okres albo pobierz oś czasu."
+
+msgid "Unable to read the timeline: %s"
+msgstr "Nie można odczytać osi czasu: %s"
+
+msgid "the second router (%s) has the same host name as this one (%s): its events are refused – change one of them in System → System"
+msgstr "drugi router (%s) ma tę samą nazwę hosta co ten (%s): jego zdarzenia są odrzucane – zmień jedną z nich w System → System"

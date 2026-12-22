@@ -868,6 +868,77 @@ class TestLive(unittest.TestCase):
 		self.assertEqual((g[0]['cc'], g[0]['lost'], j['drops']), (0, 0, 0))
 
 
+def igmp_v3(*recs):
+	"""an IGMPv3 report: records (type, group, number of sources)"""
+	b = b''.join(struct.pack('!BBH', t, 0, n) + ip4(g) + ip4('198.51.100.1') * n for t, g, n in recs)
+	m = struct.pack('!BBHHH', 0x22, 0, 0, 0, len(recs)) + b
+	m = m[:2] + struct.pack('!H', csum(m)) + m[4:]
+	return eth(mcast_mac('224.0.0.22'), DEC_MAC, ipv4(DEC_IP, '224.0.0.22', 2, m, opts=RA))
+
+
+class TestReview24(unittest.TestCase):
+
+	def test_ssm_leave(self):
+		"""a source-specific host leaves with BLOCK_OLD_SOURCES (RFC 3376)"""
+		fr = clean_stream(50)
+		fr.append((1000.1, igmp_v3((5, GRP, 1))))
+		fr.append((1000.5, igmp_v3((6, GRP, 1))))
+		j = run(fr, '-M')
+		m = j['members'][0]
+		self.assertEqual((m['reports'], m['leaves']), (1, 1), m)
+		self.assertEqual(m['leave']['grp'], GRP)
+
+	def test_ssm_change_of_source_is_no_leave(self):
+		fr = clean_stream(50)
+		fr.append((1000.1, igmp_v3((5, GRP, 1))))
+		fr.append((1000.5, igmp_v3((6, GRP, 1), (5, GRP, 1))))
+		self.assertEqual(run(fr, '-M')['members'][0]['leaves'], 0)
+
+	def test_ssm_leave_in_the_journal(self):
+		fr = clean_stream(50)
+		fr.append((1000.1, igmp_v3((5, GRP, 1))))
+		fr.append((1000.5, igmp_v3((6, GRP, 1))))
+		out = json.dumps(run(fr, '-Q'))
+		self.assertIn('"L"', out)
+
+	def test_ts_after_an_fec_datagram(self):
+		"""the first datagram of the group is no TS: a channel all the same"""
+		fr = [(999.9, stream_frame(b'\x80' * 200))] + clean_stream(50)
+		j = run(fr)
+		self.assertEqual([x['grp'] for x in j['nonts']], [])
+		self.assertEqual([x['grp'] for x in j['groups']], [GRP])
+
+	def test_pmt_moved_is_not_missing(self):
+		"""the PMT on another PID: the old one's silence is no error"""
+		fr, cc = [], [0, 0, 0]
+		t = 1000.0
+		for i in range(150):
+			pid = 0x1000 if i < 50 else 0        # later: a PAT without a programme
+			pkts = [psi_ts(0, pat(pid) if pid else psi_section(0, 1, b''), cc[0] & 15)]
+			cc[0] += 1
+			if pid:
+				pkts.append(psi_ts(pid, pmt([(0x1b, 0x100, b'')]), cc[1] & 15))
+				cc[1] += 1
+			while len(pkts) < 7:
+				pkts.append(ts_packet(0x100, cc[2] & 15))
+				cc[2] += 1
+			fr.append((t, stream_frame(b''.join(pkts))))
+			t += 0.02
+		g = run(fr)['groups'][0]
+		self.assertEqual(g['tr']['pmt'], 0, g['tr'])
+
+	def test_euro_in_a_channel_name(self):
+		"""0xA4 of the default DVB table is the euro sign (EN 300 468 annex A)"""
+		name = b'TV \xa4'
+		desc = bytes([0x48, 3 + len(name), 1, 0, len(name)]) + name
+		sdt = psi_section(0x42, 1, struct.pack('!HB', 1, 0xff) + struct.pack('!HBH', 1, 0xfc, 0x8000 | len(desc)) + desc)
+		s, fr = Stream(), []
+		for i in range(20):
+			d = psi_ts(0, pat(), i) + psi_ts(0x1000, pmt([(0x1b, 0x100, b'')]), i) + psi_ts(0x11, sdt, i) + s.datagram()[:4 * 188]
+			fr.append((1000 + i * 0.02, stream_frame(d)))
+		self.assertEqual(run(fr)['groups'][0]['svc']['name'], 'TV €')
+
+
 def nla(t, payload):
 	"""one netlink attribute, padded to 4 bytes"""
 	ln = 4 + len(payload)

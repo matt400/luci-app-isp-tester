@@ -94,6 +94,8 @@ start_service() {
 	config_get interval general interval 10
 	# a value like "10s" or "1.5" would stop the arithmetic (and the start)
 	case "$interval" in ''|*[!0-9]*) interval=10 ;; esac
+	# "08" is an octal number to the shell: an error, and nothing started
+	while [ "${interval#0}" != "$interval" ] && [ -n "${interval#0}" ]; do interval=${interval#0}; done
 	wd=$(( interval * 6 ))
 	[ "$wd" -lt 60 ] && wd=60
 

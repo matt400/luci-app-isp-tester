@@ -172,7 +172,8 @@ function peer_hb_clean(hb) {
  * (and always): the gap of a restart was hours away from the restart, and
  * "up since" and the span in its text kept the wrong clock.
  */
-const PEER_TIMES = { data_gap: [ 'ts', 'd.from', 'd.to' ], router_reboot: [ 'ts', 'd.boot', 'd.last' ],
+const PEER_TIMES = { data_gap: [ 'ts', 'd.from', 'd.to', 'd.boot' ], router_reboot: [ 'ts', 'd.boot', 'd.last' ],
+	/* (d.boot: only a gap over a restart has it) */
 	collector_restart: [ 'ts', 'd.last' ], igmp_noquery: [ 'ts', 'd.since' ], dhcp_expired: [ 'ts', 'd.last' ] };
 
 function peer_times(typ, d, fix) {
@@ -210,7 +211,7 @@ let peer_saved = { key: null, ts: 0 };
 
 function peer_save(force) {
 	let o = {};
-	for (let n, p in peer.peers) o[n] = { ep: p.ep, last: p.last, seen: p.seen, lost_at: p.lost_at, online: p.online };
+	for (let n, p in peer.peers) o[n] = { ep: p.ep, last: p.last, seen: p.seen, lost_at: p.lost_at, online: p.online, iv: p.iv };
 	let key = join(',', map(sort(keys(o)), (n) => `${n}:${o[n].ep}:${o[n].last}:${o[n].online}`)), t = now();
 	if (!force && key == peer_saved.key && t - peer_saved.ts < 20 && t >= peer_saved.ts) return;
 	peer_saved = { key, ts: t };
@@ -223,7 +224,10 @@ function peer_load() {
 	for (let n, p in (type(j) == 'object' ? j : {}))
 		if (type(p) == 'object')
 			peer.peers[n] = { name: n, ep: int(p.ep ?? 0), last: int(p.last ?? 0), seen: p.seen ?? 0,
-				lost_at: p.lost_at, online: !!p.online, hb: null };
+				lost_at: p.lost_at, online: !!p.online, hb: null,
+				/* how often it reports: not known until its next message, one
+				 * that reports every minute was "lost" after a restart here */
+				iv: (type(p.iv) == 'int' && p.iv > 0) ? p.iv : null };
 }
 
 /* receiver: one datagram from the second router */
@@ -428,7 +432,11 @@ function peer_reboot_mark(name, r, seen) {
 
 function peer_ingest(o, addr) {
 	let name = `${o.h ?? ''}`;
-	if (!match(name, /^[A-Za-z0-9._-]{1,32}$/) || name == C.hostname) return;
+	if (!match(name, /^[A-Za-z0-9._-]{1,32}$/)) return;
+	/* both routers called the same (OpenWrt's default name): their events could
+	 * not be told apart. Dropped without a word, and the other router said "no
+	 * answer: wrong address or key" */
+	if (name == C.hostname) { peer.same = { addr: addr?.address, ts: now() }; return; }
 	let t = now();
 	let p = peer.peers[name] ??= { name, ep: 0, last: 0, seen: 0, online: false, hb: null };
 	let ep = int(+o.ep || 0);
@@ -556,7 +564,7 @@ function peer_tick(hb) {
 	}
 	let t = now(), list = [], level = 'ok', reasons = [], changed = false;
 	for (let n, p in peer.peers) {
-		if (p.online && t - p.seen > max(60, p.iv * 4)) {
+		if (p.online && t - p.seen > max(60, (p.iv ?? 60) * 4)) {
 			p.online = false;
 			p.lost_at = p.seen;
 			changed = true;
@@ -590,6 +598,7 @@ function peer_out() {
 		/* nothing acknowledged for a while: receiver down, wrong address or key */
 		if (!o.err && peer.sk && now() - (peer.last_ack ?? C.started()) > max(60, C.cfg.interval * 6)) o.err = 'no_ack';
 	}
+	else if (!o.err && peer.same && now() - peer.same.ts < 600) { o.err = 'same_name'; o.same_addr = peer.same.addr; }
 	return o;
 }
 
@@ -600,7 +609,8 @@ function peer_shift(by) {
 	let mv = (o, ks) => { for (let k in ks) if (type(o[k]) == 'int' || type(o[k]) == 'double') o[k] += by; };
 	mv(peer, [ 'last_send', 'last_ack', 'bad_ts', 'send_err' ]);
 	for (let n, p in peer.peers) mv(p, [ 'seen', 'seen_prev', 'lost_at', 'expl_until' ]);
+	if (peer.same) peer.same.ts += by;
 	peer_saved.ts = 0;
 }
 
-export { peer_event, peer_fit, peer_zap, peer_ingest, peer_reboot_mark, reboot_explain, peer_explain, peer, peer_shift, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out };
+export { peer_event, peer_fit, peer_zap, peer_ingest, peer_reboot_mark, reboot_explain, peer_explain, peer, peer_shift, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_save, peer_load };
