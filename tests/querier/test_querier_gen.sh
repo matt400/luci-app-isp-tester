@@ -207,6 +207,19 @@ check "old VLAN: our querier off" has "$T/calls" "vlan global set vid 20 dev br-
 check "old port: no permanent router port" has "$T/calls" "vlan set vid 20 dev lan2 mcast_router 1"
 check "new VLAN in the script" has "$S" "VID='387'"
 
+# ---- off and the IPTV VLAN taken out of the settings at once
+conf router
+gen
+: > "$T/calls"
+printf '{"iptv":{"vlan":0},"querier":{"mode":"off"}}\n' > "$T/config.json"
+gen
+check "off without a VLAN: the old script is switched off" has "$S" "MODE='off'"
+check "off without a VLAN: our querier off on the old VLAN" has "$T/calls" "vlan global set vid 387 dev br-iptv mcast_querier 0"
+check "off without a VLAN: the filter goes" has "$T/calls" "delete table bridge isp_tester"
+check "off without a VLAN: no error" sh -c "grep -q '\"err\": *null' '$T/var/querier-script.json'"
+conf router
+gen
+
 # ---- off: the script stays, switched off
 conf off
 : > "$T/calls"

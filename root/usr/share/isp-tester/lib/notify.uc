@@ -83,7 +83,10 @@ function notify_line(p) {
  * down" and everything after it */
 const PEND = `${VARDIR}/notify.pending`;
 function notify_save() {
-	if (!C.cfg.notify.enabled || !length(notif.pending)) return;
+	/* also with nothing waiting: which faults were sent and still go on, or
+	 * their "back" was never sent after a Save & Apply (a WAN session or a
+	 * second router that is down is not logged again by the next run) */
+	if (!C.cfg.notify.enabled || (!length(notif.pending) && !length(notif.open))) return;
 	write_atomic(PEND, sprintf('%J', { last: notif.last, open: notif.open, skipped: notif.skipped,
 		pending: filter(notif.pending, (p) => p.e != null) }));
 }

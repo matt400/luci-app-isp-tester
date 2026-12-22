@@ -26,6 +26,37 @@ function startEv(e) {
 	return !!(e && e.d && e.d.boot === 1 && e.type !== 'router_reboot');
 }
 
+/*
+ * The devices whose link the Internet connection hangs on: the WAN device
+ * itself (eth1, pppoe-wan, br-lan.10), the port under it (wan.phys: eth1 of
+ * eth1.10 or of a PPPoE session) and, when that is a bridge, the bridge's
+ * port towards the ISP (the uplink of the IPTV VLAN on the same bridge). With
+ * only the device itself, the cable to the ISP pulled out of eth1 was "the
+ * Internet completely down while the WAN link stayed up - outage in the ISP
+ * network" on every router whose WAN is a VLAN or PPPoE.
+ */
+function wanPorts(st) {
+	var w = (st && st.wan) || {}, v = (st && st.iptv && st.iptv.vlan) || {}, out = [];
+	var add = function(x) { if (x && out.indexOf(x) < 0) out.push(x); };
+	add(w.device);
+	add(w.phys);
+	if (w.device && /\.\d+$/.test(w.device)) add(w.device.replace(/\.\d+$/, ''));
+	if (v.bridge && v.upstream && out.indexOf(v.bridge) >= 0) add(v.upstream);
+	return out;
+}
+
+/* A VLAN's link goes down with its port's: eth1.10 (WAN) and eth1 (listed
+ * under Ports) tell of the same pull of the cable - counted once, the VLAN's
+ * own entry left out. */
+function onePull(list) {
+	return list.filter(function(e) {
+		return !(/\.\d+$/.test(e.src || '') && list.some(function(o) {
+			return o.type === e.type && !o.host === !e.host && Math.abs(o.ts - e.ts) <= 10 &&
+				o.src === e.src.replace(/\.\d+$/, '');
+		}));
+	});
+}
+
 function near(list, ts, win) {
 	win = win || NEAR;
 	for (var i = 0; i < list.length; i++)
@@ -174,6 +205,8 @@ function periodicity(list) {
 return baseclass.extend({
 	/* the view counts problems per hour with the same list */
 	recovery: RECOVERY,
+	wanPorts: wanPorts,
+	onePull: onePull,
 	/* the report leaves out the same freezes as the analysis */
 	offCovers: offCovers,
 	/* and ends an outage at the same event */
@@ -212,6 +245,8 @@ return baseclass.extend({
 			.sort(function(a, b) { return a.ts - b.ts; });
 
 		var wanDev = ctx.wan_device;
+		var wanPs = ctx.wan_ports || (wanDev ? [ wanDev ] : []);
+		var onWan = function(e) { return !e.host && wanPs.indexOf(e.src) >= 0; };
 		var isJitter = function(e) { return e.type === 'target_degraded' && e.d && e.d.why === 'jitter'; };
 		/* bufferbloat periods: high ping there is the own traffic, not the ISP */
 		var bloats      = by(function(e) { return e.type === 'bufferbloat'; });
@@ -237,17 +272,23 @@ return baseclass.extend({
 		/* (not a port without link yet while the router starts) */
 		/* (also a drop shorter than one reading, link_flap: it was in no
 		 * finding, and the outage it caused was "while the WAN link stayed up") */
-		var wanLinkEv   = function(e) { return (e.type === 'link_down' || e.type === 'link_flap') && !(e.d && (e.d.boot || e.d.ctest)) && (e.area === 'wan' || (wanDev && e.src === wanDev)); };
-		var wanLinkDown = by(wanLinkEv);
+		var wanLinkEv   = function(e) { return (e.type === 'link_down' || e.type === 'link_flap') && !(e.d && (e.d.boot || e.d.ctest)) && (e.area === 'wan' || onWan(e)); };
+		var wanLinkDown = onePull(by(wanLinkEv));
+		/* the WAN's network card itself gone (USB, its driver), not the device of a
+		 * session, which goes with every drop of it: this router's fault. What
+		 * followed was "Internet down while the WAN link stayed up - ISP" */
+		var wanCardGone = function(e) { return e.type === 'dev_missing' && (e.area === 'wan' || onWan(e)) && !e.host &&
+			!/^(ppp|l2tp|pptp|3g-|4g-|wg|tun|tap|6)|\.|-wan/.test(e.src || ''); };
 		/* the times the WAN port had no link. What follows from it is seen
 		 * later: the pings are judged once per reading of collectd (30 s, two of
 		 * them with one ping each), the session comes back after the link does */
 		var linkPer = [];
 		longAgo.forEach(function(e, i) {
-			if (!wanLinkEv(e)) return;
+			var gone = wanCardGone(e);
+			if (!gone && !wanLinkEv(e)) return;
 			if (e.type === 'link_flap') { linkPer.push({ from: e.ts, to: e.ts + ((e.d && e.d.down_s) || 0) }); return; }
-			var r = faultEnd(longAgo, i, function(x) { return x.type === 'link_down' && x.src === e.src; },
-				function(x) { return x.type === 'link_up' && x.src === e.src; }, to);
+			var r = faultEnd(longAgo, i, function(x) { return x.type === e.type && x.src === e.src; },
+				function(x) { return x.type === (gone ? 'dev_present' : 'link_up') && x.src === e.src; }, to);
 			linkPer.push({ from: e.ts, to: r.ts });
 		});
 		var byWanLink = function(ts) { return linkPer.some(function(p) { return ts >= p.from - 30 && ts <= p.to + 90; }); };
@@ -255,7 +296,7 @@ return baseclass.extend({
 		var gwLoss      = by(function(e) { return isLoss(e) && e.src === 'gateway'; });
 		var farLoss     = by(function(e) { return isLoss(e) && e.src !== 'gateway'; });
 		/* the WAN L3 device vanishing (e.g. pppoe-wan when the PPP session drops) is a WAN problem */
-		var wanDevGone  = by(function(e) { return e.type === 'dev_missing' && (e.area === 'wan' || e.src === wanDev); });
+		var wanDevGone  = by(function(e) { return e.type === 'dev_missing' && (e.area === 'wan' || onWan(e)); });
 		var wanSess     = by(function(e) { return e.type === 'wan_reconnect' || e.type === 'wan_if_down'; });
 		var logOf       = function(kinds) { return by(function(e) { return e.type === 'log' && e.d && kinds.indexOf(e.d.kind) >= 0; }); };
 		var pppEcho     = logOf([ 'ppp_echo' ]);
@@ -282,10 +323,10 @@ return baseclass.extend({
 		/* a link in half duplex, or a duplex mismatch: frames lost under load */
 		var portDuplex  = byAll(function(e) { return e.type === 'duplex_half' || e.type === 'duplex_mismatch'; });
 		var portErr     = byAll(function(e) { return e.area === 'ports' && (e.type === 'errors' || e.type === 'drops'); });
-		var portMissing = byAll(function(e) { return e.type === 'dev_missing' && (e.host || (e.area !== 'wan' && e.src !== wanDev)); });
+		var portMissing = byAll(function(e) { return e.type === 'dev_missing' && (e.host || wanCardGone(e) || (e.area !== 'wan' && !onWan(e))); });
 		/* the WAN port listed under Ports too: its link and errors are the WAN
 		 * findings' (wan_link, wan_errors), not a second time "at home" */
-		var notWan      = function(e) { return e.host || !wanDev || e.src !== wanDev; };
+		var notWan      = function(e) { return !onWan(e); };
 		var wanErr      = by(function(e) { return (e.area === 'wan' || !notWan(e)) && e.type === 'errors'; });
 		var iptvDevErr  = by(function(e) { return e.area === 'iptv' && (e.type === 'errors' || e.type === 'drops' || ((e.type === 'link_down' || e.type === 'link_flap') && e.lvl !== 'info')); });
 		var anyPort     = portLink.concat(portSpeed, portErr, portDuplex);
@@ -742,9 +783,15 @@ return baseclass.extend({
 		add('home', 1, 'router_reboot', reboots);
 		/* (also one that began before the period: a router off since the evening
 		 * before was "not measured: 0") */
-		var gapLen = 0, gaps = events.filter(function(e) { return !e.host && !e.m && e.type === 'data_gap' && e.d && e.d.to > from && (e.d.from || e.d.to) < to &&
-			(!ctx.inHours || ctx.inHours(e.ts)); });
-		gaps.forEach(function(e) { gapLen += Math.max(0, Math.min(e.d.to, to) - Math.max(e.d.from || e.d.to, from)); });
+		var gapLen = 0, gaps = events.filter(function(e) { return !e.host && !e.m && e.type === 'data_gap' && e.d && e.d.to > from && (e.d.from || e.d.to) < to; });
+		/* (with hours chosen: what of it falls into them, as the report's
+		 * coverage counts - not by when it began, with its whole length) */
+		var gapIn = function(e) {
+			var a = Math.max(e.d.from || e.d.to, from), b = Math.min(e.d.to, to);
+			return ctx.clip ? ctx.clip(a, b) : Math.max(0, b - a);
+		};
+		if (ctx.clip) gaps = gaps.filter(function(e) { return gapIn(e) > 0; });
+		gaps.forEach(function(e) { gapLen += gapIn(e); });
 		add('info', 0, 'not_measured', gaps, { len: gapLen });
 
 		/* ---- verdict */

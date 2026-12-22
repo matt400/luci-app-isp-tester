@@ -158,10 +158,8 @@ Dostrajanie heurystyk nie jest na stronie ustawień; wartości domyślne pasują
 | Sekcja | Opcje |
 |---|---|
 | `general` | `max_samples` (wiersze, używane gdy nie ma `keep_h`), `max_events`, `history` (punkty wykresu; brak = jedna godzina), `warn_window`, `err_cooldown`, `drop_warn` |
-| `wan` | `device`, `jitter_warn`, `ra_after`, `trace_cooldown`, `bloat_ms`, `bloat_load`, `sfp_device`, `sfp_interval`, `sfp_drop_db`, `sfp_rx_min` |
-| `iptv` | `sample_interval`, `idle_after`, `off_after`, `dip_pct`, `svc_kbps`, `q_gap`, `df_warn` (delay factor MDI dla nierównego dostarczania), `dec_silence` |
-| `portq` | `interval` (s między odczytami liczników układu), `pause_warn` (ramki pause na interwał dla ostrzeżenia) |
-| `port` | `expect_speed` (Mbit/s; wolniej = ostrzeżenie) |
+| `wan` | `device`, `jitter_warn`, `ra_after`, `trace_cooldown`, `bloat_ms`, `bloat_load`, `sfp_device`, `sfp_interval`, `sfp_drop_db`, `sfp_rx_min`, `collectd_socket`, `rrd_dir` |
+| `iptv` | `sample_interval`, `idle_after`, `off_after`, `dip_pct`, `svc_kbps`, `q_gap`, `dec_silence` |
 | `dns` | `min_queries`, `dump` |
 
 Co robi każda z nich, opisują komentarze w `/etc/config/isp_tester`.

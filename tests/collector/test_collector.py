@@ -267,6 +267,12 @@ class TestPorts(unittest.TestCase):
 		s.stop()
 		tot = s.state()['ports']['list'][0]['totals']
 		self.assertEqual((tot['carrier_changes'], tot['boot_flaps']), (2, 3), s.log)
+		# and saved once more within a minute, before the next sign of life
+		s.start()
+		s.wait(3)
+		s.stop()
+		tot = s.state()['ports']['list'][0]['totals']
+		self.assertEqual((tot['carrier_changes'], tot['boot_flaps']), (2, 3), s.log)
 
 	def test_flaps_without_the_start_all_counted(self):
 		"""a run that did not start with the router and found nothing saved"""
@@ -433,6 +439,37 @@ class TestPorts(unittest.TestCase):
 		s.stop()
 		self.assertEqual([e['d']['err'] for e in s.events() if e['type'] == 'errors'], [5, 7])
 
+	def test_drops_waiting_when_the_device_vanishes(self):
+		"""not only the errors: the drops of a card just pulled out too"""
+		s = self.s
+		s.port('eth1', rx_bytes=1000)
+		s.cfg['err_cooldown'] = 60
+		s.start()
+		s.wait(3)
+		s.write('eth1/statistics/rx_dropped', 100)
+		s.wait(2.5)
+		s.write('eth1/statistics/rx_dropped', 300)
+		s.wait(2.5)
+		shutil.rmtree(os.path.join(s.sys, 'eth1'))
+		s.wait(2.5)
+		s.stop()
+		self.assertEqual([e['type'] for e in s.events()], ['drops', 'drops', 'dev_missing'])
+
+	def test_drops_of_the_isp_port_at_the_stop(self):
+		"""written at the end of a run they still say it is the ISP's port"""
+		s = self.s
+		s.port('eth1', rx_bytes=1000)
+		s.cfg['wan'] = {'enabled': False, 'device': 'eth1'}
+		s.cfg['err_cooldown'] = 60
+		s.start()
+		s.wait(3)
+		s.write('eth1/statistics/rx_dropped', 100)
+		s.wait(2.5)
+		s.write('eth1/statistics/rx_dropped', 300)
+		s.wait(2.5)
+		s.stop()
+		self.assertEqual([(e['d']['n'], e['d'].get('up')) for e in s.events() if e['type'] == 'drops'], [(100, 1), (200, 1)])
+
 	def request(self, name, x):
 		with open(os.path.join(self.s.dir, 'var', name), 'w') as f:
 			f.write(x if isinstance(x, str) else json.dumps(x))
@@ -459,6 +496,28 @@ class TestPorts(unittest.TestCase):
 		s.wait(3)
 		s.stop()
 		self.assertFalse(os.path.exists(os.path.join(s.dir, 'etc/maint.json')))
+
+	def test_maintenance_by_the_time_of_the_entry(self):
+		"""an entry dated before the maintenance counts, one of its time that
+		comes after its end does not"""
+		s = self.s
+		s.port('eth1')
+		s.start()
+		s.wait(2)
+		self.request('maint.pending', {'minutes': 30, 'note': 'x'})
+		s.wait(2.5)
+		t = int(time.time())
+		self.request('marks.pending', json.dumps({'ts': t - 600, 'what': 'other', 'note': 'before'}) + '\n' +
+			json.dumps({'ts': t, 'what': 'other', 'note': 'during'}) + '\n')
+		s.wait(2.5)
+		self.request('maint.pending', {'minutes': 0})
+		s.wait(2.5)
+		self.request('marks.pending', json.dumps({'ts': t, 'what': 'other', 'note': 'late'}) + '\n' +
+			json.dumps({'ts': int(time.time()), 'what': 'other', 'note': 'after'}) + '\n')
+		s.wait(2.5)
+		s.stop()
+		m = {e['d']['note']: e.get('m') for e in s.events() if e['type'] == 'user_mark'}
+		self.assertEqual(m, {'before': None, 'during': 1, 'late': 1, 'after': None})
 
 	def test_clear_during_maintenance(self):
 		s = self.s
@@ -710,6 +769,50 @@ echo " backlog 3028b 2p requeues 0"
 		s.wait(3.5)
 		s.stop()
 		self.assertEqual([(e['type'], e['lvl']) for e in s.events()], [('link_down', 'err')])
+
+	def wan_over(self, l3):
+		s = self.s
+		s.port('eth1', speed=1000)
+		s.port(l3, speed=1000)
+		s.cfg['ports'] = []
+		s.cfg['wan'] = {'enabled': True, 'interface': 'wan'}
+		s.answer('-i eth1', fixture='ethtool-i-mtk.txt')
+		s.answer('-S eth1', fixture='mtk-eth1.txt')
+		st = os.path.join(s.dir, 'wan.json')
+		with open(st, 'w') as f:
+			json.dump({'up': True, 'uptime': 1000, 'device': 'eth1' if l3 == 'pppoe-wan' else l3, 'l3_device': l3}, f)
+		s.start(env={'ISP_TESTER_WANSTATUS': st})
+		s.wait(3)
+		s.link('eth1', False)
+		if l3 != 'pppoe-wan':
+			s.link(l3, False)
+		s.wait(4)
+		s.stop()
+		return [(e['src'], e['area'], e['type'], e['lvl']) for e in s.events() if e['type'].startswith('link')]
+
+	def test_cable_out_under_pppoe(self):
+		"""the port under the session is watched: the cable to the ISP out"""
+		self.assertEqual(self.wan_over('pppoe-wan'), [('eth1', 'wan', 'link_down', 'err')])
+		w = self.s.state()['wan']
+		self.assertEqual((w['device'], w['phys'], w['level']), ('pppoe-wan', 'eth1', 'fail'))
+
+	def test_wan_never_up_since_the_start(self):
+		"""the device of a session that never came up: the cable is out"""
+		s = self.s
+		s.port('eth1', up=False)
+		s.cfg['ports'] = []
+		s.cfg['wan'] = {'enabled': True, 'interface': 'wan'}
+		st = os.path.join(s.dir, 'wan.json')
+		with open(st, 'w') as f:
+			json.dump({'up': False, 'proto': 'dhcp', 'device': 'eth1'}, f)
+		s.start(env={'ISP_TESTER_WANSTATUS': st})
+		s.wait(3.5)
+		s.stop()
+		self.assertIn(('eth1', 'wan', 'link_down', 'err'), [(e['src'], e['area'], e['type'], e['lvl']) for e in s.events()])
+		self.assertEqual(s.state()['wan']['level'], 'fail')
+
+	def test_cable_out_under_a_vlan_told_once(self):
+		self.assertEqual(self.wan_over('eth1.10'), [('eth1.10', 'wan', 'link_down', 'err')])
 
 
 LOGREAD_FAKE = r'''#!/usr/bin/env python3

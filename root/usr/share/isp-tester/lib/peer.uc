@@ -211,7 +211,9 @@ function peer_move(e, ks, by) {
 function peer_event(x, host, off) {
 	if (type(x) != 'object') return null;
 	let lvl = `${x.lvl}`, area = `${x.area}`, typ = `${x.type}`;
-	if (LEVEL[lvl] == null || !match(area, /^[a-z]{1,12}$/) || !match(typ, /^[a-z_]{1,32}$/)) return null;
+	/* (types with a digit too: v6_down, v6_pd_lost, tr290 of the second router
+	 * were thrown away without a word) */
+	if (LEVEL[lvl] == null || !match(area, /^[a-z]{1,12}$/) || !match(typ, /^[a-z][a-z0-9_]{0,31}$/)) return null;
 	let d = (type(x.d) == 'object' && length(sprintf('%J', x.d)) <= PEER_MAXPKT) ? x.d : {};
 	let e = { ts: int(+x.ts || now()), lvl, area, src: cut_text(x.src, 64), type: typ, d, host };
 	if (off) { peer_move(e, peer_times(typ, d, x._fix), off); e.skew = off; }

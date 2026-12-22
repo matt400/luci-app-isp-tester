@@ -1140,8 +1140,8 @@ function sample_dns() {
 	for (let k in keys(dns.srv)) {
 		let x = dns.srv[k];
 		/* a server that is not the WAN's (any more): gone at once */
-		if (!dns_wanted(k)) { delete dns.srv[k]; delete dns.srv_bad[k]; continue; }
-		if (t - (x.ts ?? 0) <= keep) continue;
+		/* (its warning is ended too: the entry stayed open on the timeline) */
+		if (dns_wanted(k) && t - (x.ts ?? 0) <= keep) continue;
 		if (dns.srv_bad[k]) C.emit('info', 'wan', k, 'dns_server_ok', { server: k, no_data: true });
 		delete dns.srv[k];
 		delete dns.srv_bad[k];
@@ -1184,6 +1184,10 @@ function refresh_wan6() {
 		v6_session(st);
 		return;
 	}
+	/* gone, also at the next look a minute later, and netifd does answer:
+	 * taken out of the network settings. Its session is down then - what was
+	 * open (no prefix, no route) kept the WAN card yellow for good */
+	if (!v6s.found && v6s.up && length(C.ubus_objects(/^network\.interface\./) ?? [])) v6_session({ up: false });
 	v6s.found = false;
 	v6s.next_m = mono() + 60;
 }
@@ -1196,7 +1200,12 @@ function refresh_wan_device() {
 	wan_session(st);
 
 	/* the physical port (for ethtool -m): without the VLAN, not pppoe-* */
-	if (valid_dev(st.device)) wansess.phys = replace(st.device, /\.[0-9]+$/, '');
+	if (valid_dev(st.device)) {
+		wansess.dev = st.device;
+		wansess.phys = replace(st.device, /\.[0-9]+$/, '');
+		/* a session on top of it (pppoe-wan), with a device of its own */
+		wansess.over = match(st.proto ?? '', /^ppp/) != null || (!!st.l3_device && st.l3_device != st.device);
+	}
 
 	if (st.up === false) return;      /* keep last known device / gateway while WAN is down */
 	let dev = st.l3_device ?? st.device ?? '';

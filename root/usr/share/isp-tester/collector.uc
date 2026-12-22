@@ -38,7 +38,7 @@
 
 import * as fs from 'fs';
 import * as uloop from 'uloop';
-import { RUNDIR, NO_UBUS, VARDIR, PROC, LOGREAD, MTR, TRACEROUTE, LEVEL, now, mono, num, write_atomic, round, absf, worst, kill_pids, is_collector, cut_text, csv_text, hyst_low, hyst_high } from './lib/common.uc';
+import { RUNDIR, NO_UBUS, VARDIR, SYSNET, PROC, LOGREAD, MTR, TRACEROUTE, LEVEL, now, mono, num, write_atomic, round, absf, worst, kill_pids, is_collector, cut_text, csv_text, hyst_low, hyst_high } from './lib/common.uc';
 import { parse_log_line, cable_parse } from './lib/parsers.uc';
 import { log_rule, log_again } from './lib/logrules.uc';
 import { read_dev, pid_usage, read_cpus, meminfo } from './lib/sysinfo.uc';
@@ -220,6 +220,19 @@ function maint_on() {
 	return maint.until != null && now() < maint.until;
 }
 
+/* was the network being worked on at ts? An entry may be dated back (a stop
+ * found seconds later) or come late (the second router's, kept there while the
+ * cable between the two was out): judged by the time it came in, a fault of
+ * an hour before the maintenance was left out of the analysis, and what
+ * happened during it counted when it arrived after its end.
+ * maint_last = the one that ended last; 60 s: the start of what was found
+ * just as the maintenance began */
+let maint_last = null;
+function maint_at(ts) {
+	if (maint_on() && (ts >= maint.since - 60 || now() < maint.since)) return true;
+	return maint_last != null && ts >= maint_last.since && ts < maint_last.until;
+}
+
 /* store one event (own or received from the second router). The list is
  * kept in time order: events dated back (data_gap, router_reboot, a stall
  * dated to when the data stopped, a user mark, the second router's) go to
@@ -227,7 +240,7 @@ function maint_on() {
  * (recent_level, count_events, dec_stream_hit, rpcd "newest first") see
  * everything that is newer. */
 function store_event(e) {
-	if (maint_on() && e.type != 'maint_start' && e.type != 'maint_end') e.m = 1;
+	if (e.type != 'maint_start' && e.type != 'maint_end' && maint_at(e.ts)) e.m = 1;
 	let n = length(events), i = n;
 	while (i > 0 && events[i - 1].ts > e.ts) i--;
 	if (i == n) push(events, e);
@@ -347,11 +360,16 @@ let alive_ts = 0;
  * the same for every run of one boot): a run that starts after the clock was
  * set finds a different one, and moves what the run before it noted with the
  * wrong clock (see prev_run_fix). su / su_end = the router's start period (boot.uc) */
+let su_cc = {};   /* what the run before saved (see flaps_split) */
 function alive_save(t) {
 	alive_ts = t;
-	let cc = {}, n = 0;
+	/* the ports not read yet keep what the run before noted: the first save of
+	 * a run comes before its first reading, and settings saved twice within a
+	 * minute brought the flaps of the router's start back into the totals */
+	let cc = { ...su_cc };
 	for (let dev, ds in devstate)
-		if (ds.cc_su != null) { cc[dev] = ds.cc_su; n++; }
+		if (ds.cc_su != null) cc[dev] = ds.cc_su;
+	let n = length(cc);
 	write_atomic(ALIVE, sprintf('%J', { ts: t, boot_id: BOOT_ID, started, first: first_run, host: HOSTNAME,
 		off: round(time() - mono(), 1), su: su.boot, su_on: su.on || null, su_end: su.end, ...(n ? { su_cc: cc } : {}) }));
 }
@@ -367,8 +385,6 @@ function alive_save(t) {
  * saved) still tells them apart. Unknown (a run that did not start with the
  * router and found nothing saved): all are counted, as before.
  */
-let su_cc = {};
-
 function flaps_split(ds, dev, cc) {
 	if (cc == null) return { after: null, boot: null };
 	if (su.on) ds.cc_su = cc;
@@ -622,6 +638,33 @@ function agg_add(t, vals) {
 
 /* --------------------------------------------------------------- devices */
 
+/*
+ * The port under a PPPoE session (eth1 of pppoe-wan): only the session's
+ * device was watched. With the cable to the ISP out that one just vanished,
+ * nothing told of the port, and the analysis said "the Internet completely
+ * down while the WAN link stayed up - outage in the ISP network". Not for a
+ * VLAN (eth1.10): its link goes down with the port's, every drop would be told
+ * twice. Not a bridge (its uplink is watched with the IPTV VLAN) nor Wi-Fi;
+ * kept once seen, so that a USB network card pulled out is still noticed.
+ */
+let wan_port = null;
+function wan_phys() {
+	let p = wansess.phys;
+	if (!p || (p != wansess.dev && !wansess.over)) return null;
+	if (p != wan_port && p != cfg.wan.device && fs.stat(`${SYSNET}/${p}`) &&
+	    !fs.stat(`${SYSNET}/${p}/bridge`) && !fs.stat(`${SYSNET}/${p}/wireless`) && !fs.stat(`${SYSNET}/${p}/phy80211`))
+		wan_port = p;
+	return (wan_port == p) ? wan_port : null;
+}
+
+/* The WAN's device. It is learned from a session that is up: with the cable
+ * out since before the router's start none was known, and nothing told why
+ * there is no Internet. Until then the one netifd has set up */
+function wan_dev() {
+	if (cfg.wan.device || !cfg.wan.auto_device) return cfg.wan.device;
+	return (wansess.dev && !wansess.over && fs.stat(`${SYSNET}/${wansess.dev}`)) ? wansess.dev : null;
+}
+
 /* list of monitored devices: { dev, area, label, expect_up } */
 function monitored_devices() {
 	let list = [], seen = {};
@@ -635,8 +678,10 @@ function monitored_devices() {
 	 * again, and its speed was then put on the port before it in the list) */
 	for (let p in cfg.ports)
 		add(p.device, 'ports', p.label, p.expect_up, p.expect_speed);
-	if (cfg.wan.enabled)
-		add(cfg.wan.device, 'wan', 'WAN', true);
+	if (cfg.wan.enabled) {
+		add(wan_dev(), 'wan', 'WAN', true);
+		add(wan_phys(), 'wan', 'WAN', true);
+	}
 	if (cfg.iptv.enabled)
 		add(cfg.iptv.device, 'iptv', 'IPTV', true);
 	if (cfg.iptv.enabled && cfg.iptv.vlan) {
@@ -658,10 +703,17 @@ function booting() {
 /* is the port on the way to the ISP: the WAN device, the IPTV VLAN's uplink,
  * the device the incoming IPTV is measured on (or the port under it) */
 function isp_side(dev, area) {
-	if (area == 'wan' || dev == cfg.wan.device) return true;
+	if (area == 'wan' || dev == cfg.wan.device || dev == wansess.phys) return true;
 	if (cfg.iptv.vlan) return dev == vl.upstream;
 	return !!cfg.iptv.device && cfg.iptv.direction != 'tx' &&
 		(dev == cfg.iptv.device || dev == replace(cfg.iptv.device, /\.[0-9]+$/, ''));
+}
+
+/* the port towards the ISP (the IPTV VLAN's uplink, the WAN device - also one
+ * listed under Ports, whose area is 'ports'): d.up of its entries */
+function up_port(dev, area) {
+	/* (phys: the port under a WAN on a VLAN or PPPoE) */
+	return dev == vl.upstream || area == 'wan' || dev == cfg.wan.device || dev == wansess.phys;
 }
 
 /*
@@ -799,6 +851,20 @@ function link_mode(m, ds, cur, p, d) {
 	}
 }
 
+/* what a port still has waiting for its cooldown: at the end of the run, or
+ * when the device vanishes */
+function write_acc(ds, dev, area) {
+	/* (up as in the entries of the tick: without it drops on the ISP's port
+	 * written at the end of a run were those of a home port) */
+	let a, up = up_port(dev, area) ? { up: 1 } : {}, pw = cfg.portq.pause_warn;
+	if ((a = ds.err_acc)) emit('warn', area, dev, 'errors', { dev, err: a.err, crc: a.crc, from: a.from });
+	if ((a = ds.drop_acc)) emit('warn', area, dev, 'drops', { dev, n: a.n, from: a.from,
+		...(a.room != null ? { room: a.room } : {}), ...(a.buf != null ? { buf: a.buf } : {}), ...up });
+	if ((a = ds.pause_acc)) emit((pw > 0 && a.max >= pw && !booting()) ? 'warn' : 'info', area, dev, 'port_pause',
+		{ dev, rx: a.rx, tx: a.tx, from: a.from, ...up });
+	ds.err_acc = ds.drop_acc = ds.pause_acc = null;
+}
+
 function sample_device(m, dt) {
 	let ds = devstate[m.dev] ??= { prev: null, link: null, since: now(), err_acc: null, drop_acc: null, last_err_ev: 0, last_drop_ev: 0, missing: false };
 	ds.area = m.area;
@@ -808,9 +874,9 @@ function sample_device(m, dt) {
 	if (!cur) {
 		if (!ds.missing) {
 			ds.missing = true;
-			/* the errors counted just before it vanished (a USB network
-			 * card, an SFP cage) were dropped unwritten */
-			if (ds.err_acc) emit('warn', m.area, m.dev, 'errors', { dev: m.dev, err: ds.err_acc.err, crc: ds.err_acc.crc, from: ds.err_acc.from });
+			/* what was counted just before it vanished (a USB network
+			 * card, an SFP cage) was dropped unwritten */
+			write_acc(ds, m.dev, m.area);
 			emit('err', m.area, m.dev, 'dev_missing', { dev: m.dev });
 		}
 		out.level = 'fail';
@@ -819,8 +885,6 @@ function sample_device(m, dt) {
 		/* forget the link state, so a device that comes back with link down
 		 * is reported as such and "since" restarts */
 		ds.link = null;
-		ds.err_acc = null;
-		ds.drop_acc = null;
 		return out;
 	}
 
@@ -851,9 +915,7 @@ function sample_device(m, dt) {
 	let lk = lm_take(m.dev);
 	let p = ds.prev;
 	let d = { err: 0, drop: 0, crc: 0, rx_bps: 0, tx_bps: 0 };
-	/* the port towards the ISP (the IPTV VLAN's uplink, the WAN device - also
-	 * one listed under Ports, whose area is 'ports') */
-	let up = m.dev == vl.upstream || m.area == 'wan' || m.dev == cfg.wan.device;
+	let up = up_port(m.dev, m.area);
 
 	if (p && dt > 0) {
 		let delta = (k) => { let v = cur[k] - p[k]; return v < 0 ? 0 : v; };   /* counter reset */
@@ -1239,6 +1301,7 @@ function handle_maint() {
 	if (maint.until != null && t >= maint.until) {
 		/* (dated to when it ended: the collector may have been off then) */
 		emit('info', 'system', 'user', 'maint_end', { dur: maint.until - maint.since, note: maint.note }, maint.until);
+		maint_last = { ...maint };
 		maint = { until: null, since: null, note: '' };
 		maint_save();
 	}
@@ -1252,8 +1315,10 @@ function handle_maint() {
 	if (type(r) != 'object') return;
 	let min = int(+r.minutes || 0), note = cut_text(replace(`${r.note ?? ''}`, /[[:cntrl:]]+/g, ' '), 120);
 	if (min <= 0) {
-		if (maint.until != null)
+		if (maint.until != null) {
 			emit('info', 'system', 'user', 'maint_end', { dur: t - maint.since, note: maint.note, early: true });
+			maint_last = { ...maint, until: t };
+		}
 		maint = { until: null, since: null, note: '' };
 	}
 	else if (maint.until != null) {
@@ -1619,7 +1684,7 @@ function port_full(m, r) {
 		ds.full_ev = true;
 		emit('info', m.area, m.dev, 'port_full', { dev: m.dev, speed: r.speed, pct: r.use.peak ?? r.use.avg,
 			...(r.use.peak != null ? { peak: 1 } : {}), ...(r.use.mc != null ? { mc: r.use.mc } : {}),
-			...((m.dev == vl.upstream || m.area == 'wan' || m.dev == cfg.wan.device) ? { up: 1 } : {}) });
+			...(up_port(m.dev, m.area) ? { up: 1 } : {}) });
 	}
 }
 
@@ -1742,6 +1807,13 @@ function tick() {
 			level = worst(level, wdev.level);
 			for (let r in wdev.reasons) push(reasons, r);
 		}
+		/* the port under it; the device of a WAN not up since the start */
+		for (let dev in uniq(filter([ wansess.phys, wansess.dev ], (x) => x && x != cfg.wan.device))) {
+			let pdev = res[dev];
+			if (pdev?.area != 'wan' || pdev.level == 'ok') continue;
+			level = worst(level, pdev.level);
+			for (let r in pdev.reasons) push(reasons, r);
+		}
 		/* IPv6 trouble while IPv4 works: yellow (pages are slow, not gone) */
 		if (dns_res?.bad) {
 			level = worst(level, 'warn');
@@ -1759,7 +1831,7 @@ function tick() {
 			push(reasons, { c: 'recent_events' });
 		}
 
-		wan = { level, reasons, targets: tl, device: cfg.wan.device, interface: cfg.wan.interface,
+		wan = { level, reasons, targets: tl, device: cfg.wan.device, phys: wansess.phys, interface: cfg.wan.interface,
 			/* one ping per collectd reading: the card says so (no loss %, no jitter) */
 			ping_coarse: ping_coarse() ? { per: cfg.wan.ping_per_read, read_s: cfg.wan.ping_read_s } : null,
 			trace: cfg.wan.trace ? { tool: MTR ? 'mtr' : (TRACEROUTE ? 'traceroute' : null), running: !!trace.proc, last: trace.last || null,
@@ -2039,6 +2111,7 @@ function shift_run(by) {
 	/* a maintenance started before the step would end at once (step forward)
 	 * or last for as long as the step (step back) */
 	if (maint.until != null && !maint.abs) { maint.until += by; maint.since += by; maint_save(true); }
+	if (maint_last != null && !maint_last.abs) { maint_last.until += by; maint_last.since += by; }
 	peer_shift(by);
 	wan_shift(by);
 	iptv_shift(by);
@@ -2226,14 +2299,7 @@ uloop.run();
  * messages of the system log): Save & Apply within a minute of the last entry
  * lost it - CRC errors counted and never written */
 function flush_waiting() {
-	for (let dev, ds in devstate) {
-		let area = ds.area ?? 'ports', a;
-		if ((a = ds.err_acc)) emit('warn', area, dev, 'errors', { dev, err: a.err, crc: a.crc, from: a.from });
-		if ((a = ds.drop_acc)) emit('warn', area, dev, 'drops', { dev, n: a.n, from: a.from,
-			...(a.room != null ? { room: a.room } : {}), ...(a.buf != null ? { buf: a.buf } : {}) });
-		if ((a = ds.pause_acc)) emit('info', area, dev, 'port_pause', { dev, rx: a.rx, tx: a.tx, from: a.from });
-		ds.err_acc = ds.drop_acc = ds.pause_acc = null;
-	}
+	for (let dev, ds in devstate) write_acc(ds, dev, ds.area ?? 'ports');
 	for (let k, st in logst.kinds) if (st.n > 0) log_emit(k);
 }
 try { flush_waiting(); } catch (e) {}

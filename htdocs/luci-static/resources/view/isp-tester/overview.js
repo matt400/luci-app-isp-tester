@@ -658,7 +658,7 @@ function reportPorts(st, evs, count, x, row) {
 		];
 		if (p.use && p.use.mc != null) v.push(_('multicast %s%% of what it sent').format(dnum(p.use.mc)));
 		if (c && (c.unknown || c.missing)) v.push(c.unknown ? _('unknown driver') : _('No data: %s').format(c.missing.map(counterName).join(', ')));
-		return row((p.label ? p.label + ' (' + p.dev + ')' : p.dev), v.join(' · '));
+		return row((p.label && p.label !== p.dev ? p.label + ' (' + p.dev + ')' : p.dev), v.join(' · '));
 	}).join('');
 	return '<h2>' + x(_('Ports')) + '</h2><table>' + rows + '</table>';
 }
@@ -1892,6 +1892,10 @@ return view.extend({
 			/* only these hours of every day (report), null = all */
 			inHours: hr ? function(ts) { return inHours(ts, hr); } : null,
 			wan_device: st.wan && st.wan.device,
+			/* the ports the Internet really goes through (its device may be a VLAN) */
+			wan_ports: diagnose.wanPorts(st),
+			/* s of a span within the chosen hours (report) */
+			clip: hr ? function(a, b) { return clipLen(a, b, hr); } : null,
 			iptv_direction: st.iptv && st.iptv.direction,
 			bridge: br,
 			membership_interval: br && br.membership_interval,
@@ -2383,7 +2387,9 @@ return view.extend({
 			where = [ kk(_('Device')), E('span', {}, '%s (%s)'.format(t.device, t.direction === 'tx' ? _('outgoing') : _('incoming'))) ];
 
 		/* the key numbers: state, bitrate now and usually, packets */
-		var stLvl = t.state === 'stalled' ? 'fail' : t.state === 'playing' ? 'ok' : 'unknown';
+		/* (a new channel that did not start after a channel change is yellow on the
+		 * card, not a stop of the ISP: red here beside it) */
+		var stLvl = t.state === 'stalled' ? (t.level === 'warn' ? 'warn' : 'fail') : t.state === 'playing' ? 'ok' : 'unknown';
 		var now = rateParts(t.kbps), avg = rateParts(t.avg || null);
 		var kpis = E('div', { 'class': 'ispt-kpis' }, [
 			kpi(_('Stream'), { playing: _('running'), stalled: _('STOPPED'), idle: _('none') }[t.state] || t.state || '–', '', stLvl,
@@ -2519,8 +2525,12 @@ return view.extend({
 		if (t.igmpq) {
 			var iq = t.igmpq, qtip = _('General IGMP queries sent by the operator on the IPTV VLAN, seen by the router. Without them the memberships time out.');
 			if (iq.gen > 0) {
-				qry.push(kk(_('Last query'), qtip), vv([ dot(iq.silent ? 'fail' : 'ok'), _('%s ago').format(fmtDur(iq.age)) ],
-					iq.silent ? [ _('SILENT, memberships can expire') ] : [], iq.silent ? 'ispt-warn-text' : ''));
+				/* (the router asks the decoders itself: the ISP's silence, or its
+				 * queries dropped on purpose, lets nothing expire) */
+				var silent = iq.silent && !iq.router;
+				qry.push(kk(_('Last query'), qtip), vv([ dot(silent ? 'fail' : 'ok'), _('%s ago').format(fmtDur(iq.age)) ],
+					silent ? [ _('SILENT, memberships can expire') ] : iq.silent ? [ _('the router asks the decoders itself, the channels are not affected') ] : [],
+					silent ? 'ispt-warn-text' : ''));
 				qry.push(kk(_('Interval')), E('span', {}, _('every ~%s').format(fmtDur(iq.expected))));
 				if (iq.src)
 					qry.push(kk(_('Sent by')), E('span', {}, iq.src + (iq.ver ? ' · IGMPv' + iq.ver : '')));
@@ -2641,7 +2651,7 @@ return view.extend({
 			var cn = countersNote(x.counters);
 			if (cn) link = E('span', {}, [ link, ' ', cn ]);
 			return E('tr', { 'title': (x.reasons || []).map(reasonText).concat(countersTitle(x.counters)).join('\n') }, [
-				E('td', { 'class': 'lbl' }, [ dot(x.level), x.label ? E('span', {}, [ x.label, ' ', E('span', { 'class': 'ispt-muted' }, x.dev) ]) : x.dev ]),
+				E('td', { 'class': 'lbl' }, [ dot(x.level), x.label && x.label !== x.dev ? E('span', {}, [ x.label, ' ', E('span', { 'class': 'ispt-muted' }, x.dev) ]) : x.dev ]),
 				E('td', { 'class': 'n', 'style': 'text-align:left' }, link),
 				E('td', { 'class': 'n', 'title': x.up ? fmtDur(rnow() - x.since) : null }, x.up ? fmtDurShort(rnow() - x.since) : '–')
 			].concat(cols.map(function(k) { return COLS[k].cell(vals[i], x); })));
@@ -2703,7 +2713,7 @@ return view.extend({
 					x.off ? _('switched off (%s)').format(x.port) : x.up ? _('on %s').format(x.port) : _('not visible (%s)').format(x.port) ]));
 			});
 			(hb.ports || []).forEach(function(x) {
-				kv.push(E('span', { 'class': 'k' }, x.label ? '%s (%s)'.format(x.label, x.dev) : x.dev),
+				kv.push(E('span', { 'class': 'k' }, x.label && x.label !== x.dev ? '%s (%s)'.format(x.label, x.dev) : x.dev),
 					E('span', {}, [ dot(x.lvl), x.up ? fmtSpeed(x.speed) : _('down') ]));
 			});
 			return E('div', { 'class': 'ispt-card l-' + lvl(p.level) }, [
@@ -3130,8 +3140,8 @@ return view.extend({
 			'<h2>' + x(_('Measurement coverage')) + '</h2><table>' +
 			row(_('Measured'), _('%s%% of the period').format(num(coverage, coverage >= 99.95 ? 0 : 1)) +
 				(gaps.length ? ' · ' + _('not measured: %s in %d periods (listed below)').format(fmtDur(unmeasured), gaps.length) : ' · ' + _('without interruption'))) +
-			row(_('Router restarts'), _('%d×').format(allEv.filter(function(e) { return e.type === 'router_reboot' && !e.host && e.ts >= w.from && e.ts <= w.to; }).length)) +
-			row(_('Monitor restarts (crash / watchdog)'), _('%d×').format(allEv.filter(function(e) { return e.type === 'collector_restart' && !e.host && e.ts >= w.from && e.ts <= w.to; }).length)) +
+			row(_('Router restarts'), _('%d×').format(allEv.filter(function(e) { return e.type === 'router_reboot' && !e.host && e.ts >= w.from && e.ts <= w.to && inHours(e.ts, hr); }).length)) +
+			row(_('Monitor restarts (crash / watchdog)'), _('%d×').format(allEv.filter(function(e) { return e.type === 'collector_restart' && !e.host && e.ts >= w.from && e.ts <= w.to && inHours(e.ts, hr); }).length)) +
 			(st.self && st.self.avg != null ? row(_('Load of the tester itself'), _('average %s%%, at most %s%% of the router\'s CPU, RAM %s (since %s) – the measurement does not load the router').format(
 				fmtPct((st.self.avg || 0) + (st.self.tsmon ? (st.self.tsmon.avg != null ? st.self.tsmon.avg : st.self.tsmon.cpu) || 0 : 0)), fmtPct(st.self.max + (st.self.tsmon ? st.self.tsmon.max || 0 : 0)),
 				fmtKB(st.self.rss_total), fmtTime(st.started))) : '') +
@@ -3158,7 +3168,7 @@ return view.extend({
 						'</td><td>' + x(g.why === 'before' ? _('monitoring had not started yet (or older data was deleted)') : gapWhy(g.why)) + '</td></tr>';
 				}).join('') + '</table>' : '') +
 			'<h2>' + x(_('Connection')) + '</h2><table>' +
-			row(_('WAN interface / device'), (st.wan ? st.wan.interface + ' / ' + st.wan.device : '–')) +
+			row(_('WAN interface / device'), (st.wan ? (st.wan.interface || '?') + ' / ' + (st.wan.device || '–') : '–')) +
 			(st.wan && st.wan.session ? row(_('Session'), (st.wan.session.proto || '') + ' · ' + (st.wan.session.ip || '')) : '') +
 			row(_('Ping targets'), targets || '–') +
 			(peerNames ? row(_('Second router'), _('%s (its events are included, marked with its name)').format(peerNames)) : '') +
@@ -3168,7 +3178,7 @@ return view.extend({
 			row(_('Packet loss at the ISP gateway'), _('%d×').format(count(function(e) { return e.src === 'gateway' && (e.type === 'target_degraded' || e.type === 'target_fail') && e.d && e.d.loss > 0; }))) +
 			row(_('Packet loss to far targets'), _('%d×').format(count(function(e) { return e.area === 'wan' && e.src !== 'gateway' && e.src !== 'dns' && e.src !== 'netifd' && !(e.d && e.d.fam === 6) && (e.type === 'target_degraded' || e.type === 'target_fail') && e.d && e.d.loss > 0; }))) +
 			row(_('WAN session drops (PPPoE/DHCP)'), _('%d×').format(count(function(e) { return e.type === 'wan_reconnect' || e.type === 'wan_if_down'; }))) +
-			row(_('WAN port link drops'), _('%d×').format(count(function(e) { return (e.type === 'link_down' || e.type === 'link_flap') && (e.area === 'wan' || e.src === (st.wan && st.wan.device)); }))) +
+			row(_('WAN port link drops'), _('%d×').format(diagnose.onePull(own.filter(function(e) { return isFault(e) && (e.type === 'link_down' || e.type === 'link_flap') && (e.area === 'wan' || diagnose.wanPorts(st).indexOf(e.src) >= 0); })).length)) +
 			(st.wan && st.wan.v6 && st.wan.v6.found ? row(_('IPv6 outages (IPv4 working)'), (function() { var v = sum('v6_down', [ 'v6_up' ]); return _('%d, total %s, longest %s').format(v.n, fmtDur(v.total), fmtDur(v.longest)); })()) +
 				row(_('IPv6 prefix lost / changed'), _('%d× / %d×').format(count(function(e) { return e.type === 'v6_pd_lost'; }), count(function(e) { return e.type === 'v6_pd_change'; }))) +
 				row(_('No IPv6 router advertisement'), _('%d×').format(count(function(e) { return e.type === 'v6_no_route'; }))) : '') +
