@@ -70,3 +70,20 @@ test('IPv6 trouble that came with a loss over IPv4 or a pulled cable is not coun
 	assert.deepEqual(codes(run(pull.concat(v6))), [ 'wan_link' ]);
 	assert.deepEqual(codes(run(v6)).sort(), [ 'v6_down', 'v6_no_ra', 'v6_prefix' ]);
 });
+
+test('DNS and freezes during an Internet outage belong to it', () => {
+	const out = [ ev(100, 'wan', 'wan_down', {}, { lvl: 'err' }), ev(1000, 'wan', 'wan_up', { dur: 900 }) ];
+	const dns = [ ev(500, 'wan', 'dns_fail', { pct: 100 }, { src: 'dns' }), ev(700, 'wan', 'dns_server_bad', {}, { src: '192.0.2.53' }) ];
+	assert.deepEqual(codes(run(out.concat(dns))), [ 'wan_down' ]);
+	assert.deepEqual(codes(run(dns)).sort(), [ 'dns_fail', 'dns_server' ]);
+	assert.ok(codes(run(out.concat(stall(500), resume(510)))).includes('stall_with_wan'));
+	assert.ok(codes(run(out.concat(stall(1500), resume(1510)))).includes('stall_upstream'));
+});
+
+test('one ping per reading: the outage is logged a reading after the freeze it came with', () => {
+	const one = ev(125, 'wan', 'target_degraded', { loss: 100, one: true, read_s: 30 }, { src: 'gateway' });
+	const e = [ stall(100), resume(300), one ];
+	assert.ok(codes(run(e.concat(ev(155, 'wan', 'wan_down', {}, { lvl: 'err' })))).includes('stall_with_wan'));
+	/* one lost ping alone is no Internet problem */
+	assert.ok(codes(run(e)).includes('stall_upstream'));
+});

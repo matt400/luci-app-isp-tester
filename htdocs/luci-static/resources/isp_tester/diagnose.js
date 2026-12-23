@@ -312,6 +312,12 @@ return baseclass.extend({
 		});
 		var byWanLink = function(ts) { return linkPer.some(function(p) { return ts >= p.from - 30 && ts <= p.to + 90; }); };
 		var wanDown     = by(function(e) { return e.type === 'wan_down'; });
+		/* the times the Internet was down (one that began before the period too) */
+		var downPer = [];
+		longAgo.forEach(function(e, i) {
+			if (e.type !== 'wan_down') return;
+			downPer.push({ from: e.ts, to: faultEnd(longAgo, i, function(x) { return x.type === 'wan_down'; }, function(x) { return x.type === 'wan_up'; }, to).ts });
+		});
 		var gwLoss      = by(function(e) { return isLoss(e) && e.src === 'gateway'; });
 		var farLoss     = by(function(e) { return isLoss(e) && e.src !== 'gateway'; });
 		/* the WAN L3 device vanishing (e.g. pppoe-wan when the PPP session drops) is a WAN problem */
@@ -547,8 +553,8 @@ return baseclass.extend({
 
 		/* DNS failing while the line works: the upstream DNS server; during an
 		 * outage it is just part of it */
-		var dnsFail = by(function(e) { return e.type === 'dns_fail' && !near(anyWan, e.ts, 60); });
-		var dnsSrv  = by(function(e) { return e.type === 'dns_server_bad' && !near(anyWan, e.ts, 300); });
+		var dnsFail = by(function(e) { return e.type === 'dns_fail' && !near(anyWan, e.ts, 60) && !inPeriods(downPer, e.ts, 60); });
+		var dnsSrv  = by(function(e) { return e.type === 'dns_server_bad' && !near(anyWan, e.ts, 300) && !inPeriods(downPer, e.ts, 300); });
 		add('isp', 1.5, 'dns_fail', dnsFail);
 		add('isp', 1, 'dns_server', dnsSrv, { servers: uniq(dnsSrv, 'src').join(', ') });
 
@@ -594,6 +600,13 @@ return baseclass.extend({
 			if (e.type === 'target_degraded' && e.d && !(e.d.loss > 0)) return false;
 			return !(oneHost != null && e.src === oneHost && farOnly.indexOf(e) >= 0);
 		});
+		/* (one ping per reading: the first one lost is only noted (d.one), the
+		 * outage is logged a reading later - too late for the freeze it came with,
+		 * "the ISP stopped sending while the Internet was fine") */
+		wanHard = wanHard.concat(by(function(e) {
+			return e.type === 'target_degraded' && e.d && e.d.one && !loadFull(e) &&
+				wanDown.some(function(x) { return x.ts >= e.ts && x.ts - e.ts <= (e.d.read_s || 30) + 15; });
+		}));
 		var withWan = [], withPort = [], withPause = [], withFull = [], withDev = [], withProxy = [], withNoQuery = [], withQSwitch = [], withNoQuerier = [], withNoReport = [], withIspProof = [], lonely = [];
 		/* the ISP had no report for the channel for longer than it keeps one
 		 * (d.rep_ago, d.limit: stream_stall), or a query about it went
@@ -623,7 +636,7 @@ return baseclass.extend({
 			 * the cable. Its ping loss and link drop at that moment are the same
 			 * cable - first, or they made the freeze "the ISP line" */
 			else if (byLink(s)) withPort.push(s);
-			else if (near(wanHard, s.ts)) withWan.push(s);
+			else if (near(wanHard, s.ts) || inPeriods(downPer, s.ts, 30)) withWan.push(s);
 			/* (a home port cannot stop a channel on the ISP's port: not when
 			 * the order of the messages there proved the ISP. A device that
 			 * sends pause frames all day took every freeze over) */
