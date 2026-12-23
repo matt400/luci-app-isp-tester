@@ -2929,7 +2929,13 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 			 * the decoder being switched off */
 			if (!iptv.held && svc_stream()) { iptv.held = iptv.unw = iptv.svc = true; iptv.pend = false; }
 			else if (!iptv.held && unwatched()) { iptv.held = iptv.unw = true; iptv.pend = false; }
-			else if (!iptv.held && nobody_subscribed()) { iptv.held = true; iptv.pend = false; }
+			else if (!iptv.held && nobody_subscribed()) {
+				iptv.held = true;
+				iptv.pend = false;
+				/* (its own leave too: another channel joined later, or a guide
+				 * not known as one yet, is not this one coming back) */
+				iptv.lv = leave_with_stop(iptv.low_w);
+			}
 			/* the decoder's own leave came with the stop, the bridge still
 			 * lists the channel (see leave_with_stop) */
 			else if (!iptv.held && (iptv.lv = leave_with_stop(iptv.low_w)) != null) { iptv.held = true; iptv.pend = false; }
