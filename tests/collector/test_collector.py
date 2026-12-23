@@ -1314,6 +1314,37 @@ class TestClock(unittest.TestCase):
 		s.stop()
 		self.assertEqual([e['d']['by'] for e in s.events() if e['type'] == 'clock_step'], [40], s.log)
 
+	def test_log_line_of_before_the_step(self):
+		"""a message logged seconds before the first NTP sync, read after it:
+		no entry (and no notification) of days ago"""
+		s = self.s
+		s.port('eth1')
+		s.cfg['logread'] = True
+		with open(os.path.join(s.proc_dir, 'uptime'), 'w') as f:
+			f.write('60.00 1.00\n')
+		log = os.path.join(s.dir, 'syslog')
+		line = lambda off: time.strftime('%a %b %d %H:%M:%S %Y', time.gmtime(time.time() + off)) + ' daemon.warn pppd[99]: Timeout waiting for PADO packets\n'
+		with open(log, 'w') as f:
+			f.write(line(-90000))
+		self.clock(-86400)
+		tool = s.tool('logread', '')
+		with open(tool, 'w') as f:
+			f.write(LOGREAD_FAKE.replace('@LOG@', log).replace('@CALLS@', tool + '.calls'))
+		s.start(env=dict(self.env, ISP_TESTER_LOGREAD=tool, ISP_TESTER_CLOCKFIX='1'))
+		# (a line of now is read first: the log is known)
+		s.wait(2)
+		with open(log, 'a') as f:
+			f.write(line(-86400).replace('Timeout waiting for PADO packets', 'hello'))
+		s.wait(2.5)
+		with open(log, 'a') as f:
+			f.write(line(-86400))
+		self.clock(0)
+		s.wait(3)
+		s.stop()
+		ev = [e for e in s.events() if e['type'] == 'log']
+		self.assertEqual([(e['lvl'], e['d'].get('boot')) for e in ev], [('info', 1)], (ev, s.log))
+		self.assertLess(abs(ev[0]['ts'] - time.time()), 20)
+
 
 if __name__ == '__main__':
 	unittest.main(verbosity=2)

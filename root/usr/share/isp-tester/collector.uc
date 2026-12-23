@@ -95,8 +95,9 @@ const started_m = mono();
 let first_run = started;
 let sys = { prev: null, cpu_n: 0, cpu: false, mem: false, ct: false, cpu_since: 0, mem_since: 0, ct_since: 0 };
 /* tail = the last lines of the previous read (where it ended), null before
- * the first read; min_ts = with nothing to anchor on, older lines are skipped */
-let logst = { tail: null, min_ts: null, kinds: {} };
+ * the first read; min_ts = with nothing to anchor on, older lines are skipped;
+ * step = the clock was set since the last read: { at, by } */
+let logst = { tail: null, min_ts: null, kinds: {}, step: null };
 const HOSTNAME = trim(fs.readfile(`${PROC}/sys/kernel/hostname`) ?? '') || 'OpenWrt';
 notify_init({ cfg, hostname: HOSTNAME });
 
@@ -1430,13 +1431,19 @@ function log_lines() {
 function read_log() {
 	if (!cfg.logread || !LOGREAD) return;
 	let min_ts = logst.min_ts;
-	let fresh = log_lines();
+	let fresh = log_lines(), step = logst.step;
+	logst.step = null;
 
 	/* only the new lines are parsed (the regex and timelocal were the
 	 * costly part, done for all 300 lines every tick) */
 	for (let line in fresh) {
 		let l = parse_log_line(line);
 		if (!l) continue;
+		/* logged before the clock was set, read after it: "no PPPoE server" of
+		 * the seconds before the first NTP sync was an entry of days ago, and
+		 * a fault that was sent, not the router's start. The time that is
+		 * nearer to the step is the right one, and it is not ahead */
+		if (step && l.ts + step.by <= now() + 1 && absf(l.ts + step.by - step.at) < absf(l.ts - step.at)) l.ts += step.by;
 		if (min_ts != null && l.ts < min_ts - 1) continue;
 
 		if (l.prog == 'dnsmasq' && cfg.dns.enabled && dns_log_line(l)) continue;
@@ -2173,6 +2180,7 @@ function shift_state(by) {
 	lm_shift(by);
 	for (let k in [ 'cpu_since', 'mem_since', 'ct_since' ]) if (sys[k]) sys[k] += by;
 	if (logst.min_ts != null) logst.min_ts += by;
+	logst.step = { at: now(), by: by + (logst.step?.by ?? 0) };
 	/* messages waiting for their cooldown keep the time of the first one */
 	for (let k, st in logst.kinds) { if (st.n > 0) st.ts += by; if (st.inc_ts != null) st.inc_ts += by; }
 	/* a maintenance started before the step would end at once (step forward)
