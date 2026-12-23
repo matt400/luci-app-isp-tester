@@ -151,3 +151,10 @@ test('a channel left just before the chosen hours is no freeze in the report eit
 	assert.match(freeze('isp'), /^1,/);
 	assert.match(freeze('left'), /^0,/);
 });
+
+test('a link up since before the monitor started is up for at least that long', () => {
+	const st = Object.assign({}, FULL, { started: now() - 300, interval: 10 });
+	const cell = (since) => { st.ports = { level: 'ok', list: [ { dev: 'lan1', up: true, speed: 1000, totals: {}, since } ] }; return view(st).renderPorts(st).text; };
+	assert.match(cell(st.started + 1), /≥ 4 min|≥ 5 min/);
+	assert.doesNotMatch(cell(st.started + 100), /≥/);
+});

@@ -2655,6 +2655,9 @@ return view.extend({
 		if (p.su) notes.push(_('The router is starting: link changes now are not counted as flaps.'));
 		else if (bootF.length) notes.push(_('Link changes while the router started, not counted: %s').format(bootF.join(', ')));
 
+		/* a link that was up already when the monitor (re)started, settings saved
+		 * for one: up for at least that long - it read "10 s" for a link of days */
+		var upFor = function(x, f) { return (x.since <= st.started + (st.interval || 10) ? '≥ ' : '') + f(rnow() - x.since); };
 		var rows = p.list.map(function(x, i) {
 			var link = x.unused ? E('span', { 'class': 'ispt-muted', 'title': _('No link and no traffic since the router started: not counted until something is plugged in.') }, _('not used'))
 				: !x.present ? E('span', { 'class': 'ispt-warn-text' }, _('missing'))
@@ -2667,7 +2670,7 @@ return view.extend({
 			return E('tr', { 'title': (x.reasons || []).map(reasonText).concat(countersTitle(x.counters)).join('\n') }, [
 				E('td', { 'class': 'lbl' }, [ dot(x.level), x.label && x.label !== x.dev ? E('span', {}, [ x.label, ' ', E('span', { 'class': 'ispt-muted' }, x.dev) ]) : x.dev ]),
 				E('td', { 'class': 'n', 'style': 'text-align:left' }, link),
-				E('td', { 'class': 'n', 'title': x.up ? fmtDur(rnow() - x.since) : null }, x.up ? fmtDurShort(rnow() - x.since) : '–')
+				E('td', { 'class': 'n', 'title': x.up ? upFor(x, fmtDur) : null }, x.up ? upFor(x, fmtDurShort) : '–')
 			].concat(cols.map(function(k) { return COLS[k].cell(vals[i], x); })));
 		});
 
