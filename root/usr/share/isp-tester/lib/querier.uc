@@ -14,7 +14,8 @@
  * before it asks itself - and the operator may have let the memberships
  * expire meanwhile: the stream stops for up to a minute although every
  * decoder still watches. The elected querier is read from the kernel
- * (bridge vlan global show: mcast_querier_state_ipv4) every tick; every
+ * (bridge vlan global show: mcast_querier_state_ipv4, iproute2 >= 6.17; from
+ * the queries seen on the wire where it is not printed) every tick; every
  * change is a timeline event, so a freeze can be matched to a hand-over.
  *
  * A querier on a bridge without an address in the VLAN (a second router that
@@ -135,6 +136,35 @@ function wire_querier(iq) {
 	if (type(iq) != 'object' || iq.silent || !(iq.gen > 0) || iq.age == null) return null;
 	if (iq.age > (iq.limit ?? 0)) return null;
 	return { who: 'wire', addr: iq.src || '0.0.0.0', port: null };
+}
+
+/* the elected querier is printed only by iproute2 6.17 (bridge) / 6.13 (ip);
+ * OpenWrt 24.10 has 6.11. Said nothing there, it was read as "nobody asks":
+ * "NO IGMP querier" was logged while the ISP asked, and with the router's
+ * querier on "this router" was shown whoever asked */
+let prints = {};
+function prints_querier(cmd, minor) {
+	if (prints[cmd] == null) {
+		let f = fs.popen(`${cmd} -V 2>/dev/null`, 'r');
+		let v = match(f?.read('all') ?? '', /([0-9]+)\.([0-9]+)/);
+		f?.close();
+		prints[cmd] = !v || +v[1] > 6 || (+v[1] == 6 && +v[2] >= minor);
+	}
+	return prints[cmd];
+}
+
+/* the querier when the bridge's own state cannot be read: worked out from
+ * the operator's queries on the wire (iq). null = not known (no helper, or
+ * it has seen no query yet) */
+function seen_querier(iq, own_on, up) {
+	/* the operator's queries are dropped before the bridge hears them */
+	if (own_on && q.nft_ok) return { who: 'router', addr: null, port: null };
+	let w = wire_querier(iq);
+	/* (0.0.0.0 is never elected) */
+	if (w && w.addr != '0.0.0.0') return { who: 'isp', addr: w.addr, port: up };
+	if (!w && !iq?.silent && !iq?.never) return null;
+	if (own_on) return { who: 'router', addr: null, port: null };
+	return w ?? { who: 'none', addr: null, port: null };
 }
 
 /* without per-VLAN snooping the bridge has one querier for all VLANs */
@@ -269,6 +299,12 @@ function querier_tick(vl, iq) {
 	}
 	q.br = br; q.vlan = vid;
 
+	/* (before the querier is worked out: seen_querier() asks for the filter) */
+	if (q.nft_m == null || m - q.nft_m >= 60) {
+		q.nft_m = m;
+		nft_check(t);
+	}
+
 	if (q.vsnoop_m == null || m - q.vsnoop_m >= 60) {
 		q.vsnoop = read_vsnoop(br);
 		q.vsnoop_m = m;
@@ -283,7 +319,8 @@ function querier_tick(vl, iq) {
 				membership: cs(v.mcast_membership_interval), query: cs(v.mcast_query_interval),
 				querier_after: cs(v.mcast_querier_interval), routers: map(v.router_ports ?? [], (p) => p?.port),
 				per_vlan: true };
-			el = elected(v.mcast_querier_state_ipv4, v.mcast_snooping === 1 && v.mcast_querier === 1, q.up);
+			let own = v.mcast_snooping === 1 && v.mcast_querier === 1, st = v.mcast_querier_state_ipv4;
+			el = (st == null && !prints_querier(BRIDGE, 17)) ? seen_querier(iq, own, q.up) : elected(st, own, q.up);
 		}
 		else q.conf = null;
 	}
@@ -291,7 +328,8 @@ function querier_tick(vl, iq) {
 		let b = bridge_wide(br);
 		if (b) {
 			q.conf = { ...b.conf, per_vlan: false };
-			el = elected(b.st, b.conf.snooping === 1 && b.conf.querier === 1, q.up);
+			let own = b.conf.snooping === 1 && b.conf.querier === 1;
+			el = (b.st == null && !prints_querier(IPCMD, 13)) ? seen_querier(iq, own, q.up) : elected(b.st, own, q.up);
 		}
 		else q.conf = null;
 	}
@@ -314,10 +352,6 @@ function querier_tick(vl, iq) {
 	if (q.script_m == null || m - q.script_m >= 60) {
 		q.script_m = m;
 		try { q.script = json(fs.readfile(SCRIPT_STATUS) || 'null'); } catch (e) { q.script = null; }
-	}
-	if (q.nft_m == null || m - q.nft_m >= 60) {
-		q.nft_m = m;
-		nft_check(t);
 	}
 	q.diff = mismatch(Q.mode, q.conf);
 }
