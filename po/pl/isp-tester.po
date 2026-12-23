@@ -1044,8 +1044,8 @@ msgstr "Router był przeciążony %d× (bez problemów w tych chwilach)."
 msgid "%d of %d of your reports match a measured problem."
 msgstr "%d z %d Twoich zgłoszeń pokrywa się ze zmierzonym problemem."
 
-msgid "%d of %d of your reports have nothing measured around them – the problem is not visible on this router: check the IPTV device setting, or the cause is the decoder, the TV or Wi-Fi. With a bridged IPTV VLAN the stream is measured as it comes from the ISP: when the router stops passing a channel to one port only (another decoder keeps it), that is not seen either."
-msgstr "%d z %d Twoich zgłoszeń bez żadnego pomiaru w pobliżu – problemu nie widać na routerze. Przyczyną może być dekoder, telewizor, Wi-Fi albo zła konfiguracja IPTV w ustawieniach."
+msgid "%d of %d of your reports have nothing measured around them – the problem is not visible on this router: check the IPTV device setting, or the cause is the decoder, the TV or Wi-Fi. With a bridged IPTV VLAN, a channel the router stops passing to one port only (another decoder keeps it) is seen only with the isp-tester-tsmon package."
+msgstr "%d z %d Twoich zgłoszeń bez żadnego pomiaru w pobliżu – problemu nie widać na tym routerze: sprawdź ustawienie urządzenia IPTV albo przyczyną jest dekoder, telewizor lub Wi-Fi. Gdy w mostkowanym VLAN-ie IPTV router przestaje podawać kanał tylko na jeden port (inny dekoder nadal go dostaje), widać to tylko z pakietem isp-tester-tsmon."
 
 msgid "%d of %d IPTV freezes: the router stopped sending to the decoder while everything else was fine – IGMP snooping/querier on the router."
 msgstr "%d z %d zacięć IPTV – router przestał wysyłać kanał do dekodera. Przyczyna: IGMP snooping/querier na routerze."
