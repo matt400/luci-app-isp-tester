@@ -126,3 +126,11 @@ test('per-server DNS statistics that are switched off are not waited for', () =>
 	assert.match(card({ dump: 0 }), /no per-server statistics/);
 	assert.match(card({ dump: 0, only: [] }), /the WAN has no DNS servers/);
 });
+
+test('the suggestion counts the ports that lost a channel, not the other decoder\'s reports', () => {
+	const o = view(FULL);
+	o.allEvents = [ ev(10, 'iptv', 'port_stall', { port: 'lan1', ch: 'A' }) ].concat([ 20, 30, 40 ].map((t) => ev(t, 'iptv', 'igmp_foreign', { ch: 'B' }, { host: 'r2' })));
+	const t = o.renderSuggestions({ iptv: {} }, { from: T0, to: T0 + 100 }).text;
+	assert.match(t, /1× a port lost a channel/);
+	assert.match(t, /\(lan1; A\)/);
+});
