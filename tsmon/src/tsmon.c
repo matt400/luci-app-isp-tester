@@ -2487,6 +2487,12 @@ static int run_live(const char *dev, int vid, int dir_out, const char *state)
 			groups_expire(nowm);
 			members_expire(nowm);
 			update_rates(nowm, 1);
+			/* deleted after it was set down (a network restart): the kernel
+			 * reports only the "down", which looks like a link drop above.
+			 * The socket stayed bound to nothing, the state file fresh: no
+			 * stream and no operator's query until the collector restarted */
+			if (if_nametoindex(dev) != ifindex)
+				die(6, "%s: device went away", dev);
 			if (write_state(state, nowm, nowm - t_start, dev, vid) < 0)
 				die(7, "cannot write %s: %s", state, strerror(errno));
 			if (vs_path) vs_write();

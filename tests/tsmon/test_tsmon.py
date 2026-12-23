@@ -7,6 +7,7 @@ locally administered ones, nothing from a real network.
 
     TSMON=/path/to/isp-tester-tsmon python3 tests/tsmon/test_tsmon.py
 """
+import fcntl
 import json
 import os
 import socket
@@ -996,6 +997,47 @@ class TestReview25(unittest.TestCase):
 			t += 30
 		g = one_group(run(fr))
 		self.assertEqual(g['tr']['pmt'], 0, g['tr'])
+
+
+class TestReview28(unittest.TestCase):
+
+	def test_device_deleted_while_down(self):
+		"""a network restart sets the device down, then deletes it and makes a
+		new one of the same name: the helper stayed on, deaf"""
+		def tap():
+			fd = os.open('/dev/net/tun', os.O_RDWR)
+			fcntl.ioctl(fd, 0x400454ca, struct.pack('16sH22x', dev.encode(), 0x1002))   # TUNSETIFF, tap
+			return fd
+
+		def flags(f):
+			with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+				fcntl.ioctl(s, 0x8914, struct.pack('16sH22x', dev.encode(), f))         # SIOCSIFFLAGS
+
+		dev = 'ispu%d' % (os.getpid() % 100000)
+		try:
+			fd = tap()
+		except OSError as e:
+			self.skipTest('no tap device here: %s' % e)
+		with tempfile.TemporaryDirectory() as d:
+			try:
+				flags(1)
+				p = subprocess.Popen([TSMON, '-i', dev, '-o', os.path.join(d, 'st.json')], stderr=subprocess.DEVNULL)
+				try:
+					time.sleep(0.5)
+					if p.poll() is not None:
+						self.skipTest('no packet socket here')
+					flags(0)
+					time.sleep(0.5)
+					self.assertIsNone(p.poll(), 'only down: it goes on')
+					os.close(fd)
+					fd = tap()
+					flags(1)
+					self.assertEqual(p.wait(5), 6)
+				finally:
+					p.kill()
+					p.wait()
+			finally:
+				os.close(fd)
 
 
 def nla(t, payload):
