@@ -3,7 +3,8 @@
 /* fixes of review round 28, second pass: the stream state machine (lib/iptv.uc) */
 
 import { eq, ok, done } from './t.uc';
-import { mono } from '../../root/usr/share/isp-tester/lib/common.uc';
+import { mono, VARDIR } from '../../root/usr/share/isp-tester/lib/common.uc';
+import * as fs from 'fs';
 import { iptv_init, iptv_update, iptv, igmp, tsq, chn, mem, vl, zap_seen, sample_proxy } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
 let evs = [];
@@ -94,5 +95,30 @@ run(60, (i, w) => {
 	return (i < 20) ? 9000 : 800;
 });
 eq('a guide seen for the first time: switched off, not "playing" on', map(evs, (e) => e.type), [ 'stream_start', 'stream_off' ]);
+
+/* ---- a freeze on a bridge that lists no groups, the first second back is thin */
+reset([], false);
+run(40, (i, w) => {
+	flows((i < 20 || i > 30) ? [ [ A, 9000 ] ] : [ [ A, (i == 30) ? 490 : 0, (i == 30) ? 0 : i - 19 ] ]);
+	return (i < 20 || i > 30) ? 9000 : (i == 30) ? 510 : 0;
+});
+eq('the resume names the channel', map(filter(evs, (e) => e.type == 'stream_resume'), (e) => e.d.grp), [ A ]);
+
+/* ---- the multicast proxy stopped, the settings are saved, it comes back */
+const PX = `${VARDIR}/igmpproxy`;
+fs.writefile(PX, '#!/bin/sh\nsleep 5\n:\n');
+system(`chmod +x ${PX}; ${PX} >/dev/null 2>&1 & sleep 0.3`);
+let proxy = (list) => {
+	evs = list;
+	igmp.proxy = null; igmp.proxy_seen = false; igmp.scan_ts = null; igmp.proxy_since = time();
+	sample_proxy();
+	return map(evs, (e) => [ e.type, e.d.dur ]);
+};
+{
+	let T = time(), down = (ago, host) => ({ ts: T - ago, area: 'iptv', src: 'proxy', type: 'proxy_down', lvl: 'err', host, d: { name: 'igmpproxy' } });
+	eq('stopped before this run: its return is logged, with the whole time', proxy([ down(600) ]), [ [ 'proxy_down', null ], [ 'proxy_up', 600 ] ]);
+	eq('it ran before, or stopped before the router was restarted: nothing', [ proxy([]), proxy([ down(9000) ]) ], [ [], [ [ 'proxy_down', null ] ] ]);
+	eq('nor for the second router', proxy([ down(600, 'r2') ]), [ [ 'proxy_down', null ] ]);
+}
 
 done('test_review28b_02');

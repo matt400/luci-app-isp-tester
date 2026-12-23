@@ -2276,7 +2276,7 @@ let load_hist = (name, max) => {
 };
 /* the chip counters of the ports: one ethtool call per port per this many s */
 pq_init({ iv: cfg.portq.interval || cfg.interval });
-iptv_init({ cfg, emit, recent_level, events: () => events, save_events, querier_none, querier_query, querier_router,
+iptv_init({ cfg, emit, recent_level, events: () => events, save_events, uptime_s, querier_none, querier_query, querier_router,
 	chan_noted: peer_zap });
 querier_init({ cfg, emit });
 tvport_init({ cfg });

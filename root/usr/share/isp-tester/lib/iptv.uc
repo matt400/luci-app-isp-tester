@@ -287,10 +287,27 @@ function proxy_process() {
 	return null;
 }
 
+/* the proxy stopped in the run before this one (settings saved meanwhile): when,
+ * by its last entry of this boot; null = it did not */
+function proxy_gone() {
+	let evs = C.events(), up = C.uptime_s();
+	for (let i = length(evs) - 1; i >= 0 && up != null && evs[i].ts >= now() - up - 5; i--)
+		if (!evs[i].host && evs[i].src == 'proxy' && match(evs[i].type, /^proxy_/))
+			return (evs[i].type == 'proxy_down') ? evs[i].ts : null;
+	return null;
+}
+
 function sample_proxy() {
 	if (!C.cfg.iptv.enabled || !C.cfg.iptv.igmp) return;
 	let p = proxy_process();
 	let t = now();
+
+	/* found for the first time: back, when it had stopped before this run - its
+	 * "stopped" never got an end on the timeline */
+	if (p && !igmp.proxy_seen) {
+		let ts = proxy_gone();
+		if (ts != null) { igmp.proxy_seen = true; igmp.proxy_since = ts; }
+	}
 
 	if (p && igmp.proxy == null && igmp.proxy_seen)
 		C.emit('warn', 'iptv', 'proxy', 'proxy_up', { name: p.name, dur: t - igmp.proxy_since });
@@ -2937,6 +2954,8 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 			 * sending · channel Polsat HD" - the operator stopped TVN HD */
 			let stopped = iptv.watch;
 			let f = ch_fields(chn_playing());
+			/* (no group listed and the first second of it too thin to tell) */
+			if (f.grp == null && stopped != null) f = ch_fields(stopped);
 			let other = stopped != null && f.grp != null && f.grp != stopped;
 			let ig = igmp_classify(iptv.stall_since);
 			/* (a second decoder's channel change, see watch_stayed) */
