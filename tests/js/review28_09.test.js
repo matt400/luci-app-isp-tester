@@ -1,0 +1,112 @@
+// Review round 28, area 09: the lower half of overview.js (cards, charts, report, polling).
+// Run: node --test tests/js/
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const RES = path.join(__dirname, '../../htdocs/luci-static/resources');
+const read = (f) => fs.readFileSync(path.join(RES, f), 'utf8');
+
+String.prototype.format = function() {
+	let i = 0; const a = arguments;
+	return this.replace(/%(0?\d*)(\.\d+)?([dsf%])/g, (m, w, p, c) => c === '%' ? '%' : String(a[i++]).padStart(+w || 0, '0'));
+};
+
+/* a page element: enough of the DOM for these views */
+class N {
+	constructor(tag, attr, kids) {
+		this.tag = tag; this.attr = attr || {}; this.style = {}; this.on = {};
+		this.classList = { contains: (c) => String(this.attr.class || '').split(' ').includes(c), add() {}, toggle() {} };
+		for (const k of [ 'value', 'type', 'id' ]) if (this.attr[k] != null) this[k] = this.attr[k];
+		if (typeof this.attr.click === 'function') this.on.click = this.attr.click;
+		this.kids = [].concat(kids == null ? [] : kids).filter((x) => x != null);
+		if (tag === 'select') this.kids.forEach((o) => { if (this.value == null || o.selected || (o.attr && o.attr.selected === '')) this.value = o.value; });
+		this.nodeType = 1;
+	}
+	get options() { return this.kids; }
+	get text() { return this.textContent != null ? this.textContent : this.kids.map((k) => k instanceof N ? k.text : String(k)).join(''); }
+	appendChild(k) { this.kids.push(k); if (this.tag === 'select' && this.value == null) this.value = k.value; }
+	insertBefore(k) { this.kids.unshift(k); }
+	replaceChildren(...k) { this.kids = k; }
+	addEventListener(t, f) { this.on[t] = f; }
+	setAttribute(k, v) { this.attr[k] = v; }
+	querySelector() { return null; }
+	all(f, out = []) { if (f(this)) out.push(this); this.kids.forEach((k) => k instanceof N && k.all(f, out)); return out; }
+}
+const E = (tag, attr, kids) => (attr instanceof N || typeof attr !== 'object' || Array.isArray(attr) || attr == null) && kids === undefined
+	? new N(tag, {}, attr) : new N(tag, attr, kids);
+global.Node = N;
+global.window = { E, setTimeout: () => 0 };
+global.document = { documentElement: { getAttribute: () => 'en' } };
+const _ = (s) => s;
+const ext = { extend: (o) => o };
+const diagnose = new Function('baseclass', '_', read('isp_tester/diagnose.js'))(ext, _);
+const tz = new Function('baseclass', read('isp_tester/tz.js'))(ext);
+
+/* a LuCI module as a function of its 'require's and what the test replaces */
+function load(file, mods) {
+	const src = read(file), names = [], vals = [];
+	src.replace(/^'require (\S+?)(?: as (\w+))?';$/gm, (m, mod, as) => { names.push(as || mod.split('.').pop()); });
+	const dflt = { view: ext, baseclass: ext, diagnose, tz, rpc: { declare: (o) => (mods.rpc && mods.rpc[o.method]) || (() => Promise.resolve({})) },
+		dom: { content: (n, k) => { n.kids = [].concat(k).filter((x) => x != null && x !== ''); } },
+		ui: { createHandlerFn: (t, f, ...a) => () => (typeof f === 'string' ? t[f] : f).apply(t, a) }, poll: {}, fs: {}, uci: {}, network: {}, form: {}, widgets: {}, wizard: {} };
+	names.forEach((n) => vals.push(mods[n] && n !== 'rpc' ? Object.assign({}, dflt[n], mods[n]) : dflt[n]));
+	return new Function(...names, '_', 'E', 'L', src)(...vals, _, E, { toArray: (x) => [].concat(x || []), bind: (f, t, ...a) => f.bind(t, ...a), url: (...a) => '/' + a.join('/') });
+}
+
+const T0 = 1764000000, H = 3600;
+const ev = (dt, area, type, d, more) => Object.assign({ ts: T0 + dt, lvl: 'warn', area, src: '', type, d: d || {} }, more || {});
+const FULL = { host: 'r1', ts: T0 + 10 * H, started: T0, wan: { interface: 'wan', device: 'eth1', targets: [] },
+	ports: { list: [ { dev: 'lan1', up: true, speed: 1000, totals: {} } ] } };
+
+/* the report's summary: { row: value } */
+function report(events, from, to, hours) {
+	const V = load('view/isp-tester/overview.js', {});
+	const o = Object.create(V);
+	o.last = [ { state: FULL, now: T0 + 10 * H }, { events: [] } ];
+	o.allEvents = events;
+	let html = '';
+	o.writeReport({ from: T0 + from, to: T0 + to }, { document: { open() {}, write(h) { html = h; }, close() {} } }, hours || null);
+	const rows = {};
+	html.replace(/<tr><th>([^<]*)<\/th><td>([^<]*)<\/td><\/tr>/g, (m, k, v) => { rows[k] = v; });
+	return rows;
+}
+
+const start = ev(-9 * H, 'system', 'monitor_start');
+
+const view = (st, mods) => {
+	const o = Object.create(load('view/isp-tester/overview.js', mods || {}));
+	o.last = [ { state: st, now: st.ts, enabled: true, running: true }, { events: [] } ];
+	return o;
+};
+const now = () => Math.floor(Date.now() / 1000);
+
+
+test('a router that cannot be reached is said so, not "Everything works" for good', async () => {
+	let up = true, fn = null;
+	const st = Object.assign({}, FULL, { ts: now(), interval: 10, overall: 'ok' });
+	const status = () => up ? Promise.resolve({ enabled: true, running: true, now: now(), state: st, mt: 1 }) : Promise.reject(new Error('XHR'));
+	const o = view(st, { poll: { add: (f) => { fn = f; } }, rpc: { status, events: () => Promise.resolve({ events: [], ver: 1 }) },
+		wizard: { banner: () => Promise.resolve(null) }, fs: { read_direct: () => Promise.reject(new Error('none')) } });
+	o.render([ o.last[0], o.last[1], [], null ]);
+	assert.match(o.root.text, /Everything works/);
+	up = false;
+	await fn(); await fn();
+	assert.match(o.root.text, /Everything works/, 'one lost answer is nothing yet');
+	await fn();
+	assert.match(o.root.text, /No answer from the router/);
+	assert.doesNotMatch(o.root.text, /Everything works/);
+	up = true;
+	await fn();
+	assert.match(o.root.text, /Everything works/);
+	/* a tooltip that stays open (a phone) holds the page for a minute at most */
+	let n = 0;
+	o.root.querySelector = () => ({});
+	o.redraw = () => { n++; };
+	for (let i = 0; i < 11; i++) await fn();
+	assert.equal(n, 0);
+	await fn();
+	assert.equal(n, 1);
+});

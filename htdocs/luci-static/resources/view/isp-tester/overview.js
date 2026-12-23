@@ -3482,7 +3482,7 @@ return view.extend({
 	},
 
 	render: function(data) {
-		var self = this, ticks = 0;
+		var self = this, ticks = 0, lost = 0, hover = 0;
 		this.hiddenTicks = 0;
 		this.last = [ data[0], data[1] ];
 		if (Array.isArray(data[2])) this.allEvents = data[2];
@@ -3496,9 +3496,20 @@ return view.extend({
 			if (document.hidden && ++self.hiddenTicks % 6 !== 0) return Promise.resolve();
 			var slow = (++ticks % 6 === 0) ? self.refreshSlow() : Promise.resolve();
 			return Promise.all([ callStatus(), callEvents(200, ''), slow ]).then(function(d) {
+				lost = 0;
 				self.last = [ d[0], d[1] ];
-				/* do not re-render while the user hovers a chart (tooltip would jump) */
-				if (self.root.querySelector('.ispt-tip:not([style*="none"])')) return;
+				/* do not re-render while the user hovers a chart (tooltip would jump) -
+				 * for a minute at most: a mouse left there, or a tap on a phone (it
+				 * never "leaves"), kept the old state on the page for good */
+				if (self.root.querySelector('.ispt-tip:not([style*="none"])') && ++hover < 12) return;
+				hover = 0;
+				self.redraw();
+			}).catch(function() {
+				/* the router cannot be reached at all (it restarts, the cable is
+				 * out): the call fails instead of coming back empty, and the page
+				 * went on with "Everything works, updated 3 s ago" */
+				if (++lost < 3) return;
+				self.last = [ { failed: true, enabled: null }, self.last[1] ];
 				self.redraw();
 			});
 		}, 5);
