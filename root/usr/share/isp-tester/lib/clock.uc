@@ -1,7 +1,7 @@
 'use strict';
 
 /* luci-app-isp-tester: clock / NTP tracking (see ../collector.uc); init(ctx) gives it
- * events(), history(), history_min(), agg_shift(by), shift_started(by), reset_alive(),
+ * events(), history(), history_min(), agg_shift(by), shift_started(by), shift_state(by), reset_alive(),
  * emit, save_events, uptime_s */
 
 import * as fs from 'fs';
@@ -112,6 +112,11 @@ function clk_check() {
 		/* expected: the first NTP step after a boot (not a problem) */
 		let expected = clk.on;
 		let n = clk.on ? clk_fix(by) : 0;
+		/* a trusted clock (set only more than an hour after the start: the line
+		 * was down): the log stays as it is, but the times this run counts
+		 * from move - the step read as that long a silence of the ISP's
+		 * queries, as leases run out and decoders gone */
+		if (!clk.on) C.shift_state(by);
 		if (!clk.on && by < 0) {
 			let t = now();
 			clk_trim_hist(C.history(), t);

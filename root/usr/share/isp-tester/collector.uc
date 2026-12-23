@@ -2141,13 +2141,9 @@ function tick() {
 	notify_flush(false);
 }
 
-/* the clock was stepped while not trusted (clk_fix): the wall times this
- * run noted are moved too, or durations (link up "after 3 days", the load
- * flags' "normal again after") would carry the step */
-function shift_run(by) {
-	csv_shift(min(first_run, started), by);
-	started += by;
-	first_run += by;
+/* the times still running (since when, last seen), not what was logged:
+ * also at a step of a trusted clock */
+function shift_state(by) {
 	for (let d, ds in devstate) {
 		if (type(ds.since) == 'int') ds.since += by;
 		/* since when errors, drops and pause frames are being added up */
@@ -2173,6 +2169,16 @@ function shift_run(by) {
 	iptv_shift(by);
 	querier_shift(by);
 	boot_shift(by);
+}
+
+/* the clock was stepped while not trusted (clk_fix): the wall times this
+ * run noted are moved too, or durations (link up "after 3 days", the load
+ * flags' "normal again after") would carry the step */
+function shift_run(by) {
+	csv_shift(min(first_run, started), by);
+	started += by;
+	first_run += by;
+	shift_state(by);
 }
 
 /* ------------------------------------------------------------------ main */
@@ -2267,7 +2273,7 @@ wan_init({ cfg, emit, ubus: () => (ubus_conn ??= require('ubus').connect()), ubu
 clock_init({ events: () => events, history: () => history, history_min: () => history_min,
 	/* (a minute starts at :00 also after a step of 137 s: the next point
 	 * of the same minute found another start, and the minute was written in two) */
-	agg_shift: (by) => { if (agg) { agg.t += by; agg.t -= agg.t % 60; } }, shift_started: shift_run,
+	agg_shift: (by) => { if (agg) { agg.t += by; agg.t -= agg.t % 60; } }, shift_started: shift_run, shift_state,
 	reset_alive: () => { alive_ts = 0; }, emit, save_events, uptime_s });
 peer_init({ cfg, hostname: HOSTNAME, started: () => started, maint_on, maint_until: () => maint.until,
 	store_event, save_events, emit, clock_check: clk_check, events: () => events,
