@@ -123,3 +123,21 @@ test('a decoder restart seen by both routers is one', () => {
 	assert.equal(find(run(e), 'decoder_restarts').n, 2);
 	assert.equal(diagnose.oneRestart(e).length, 2);
 });
+
+test('settings: the data folder is saved without the spaces pasted around it', () => {
+	const src = read('view/isp-tester/settings.js').replace(/^'require .*$/gm, '');
+	const opts = {}, saved = {};
+	const mk = () => ({ section: () => mk(), option(t, n) {
+		const o = { value() {}, depends() {}, render() {} };
+		opts[n] = opts[n] || o;
+		return o;
+	}, render: () => null });
+	class Value {}
+	Value.prototype.write = (id, v) => { saved[id] = v; };
+	const doc = { documentElement: { getAttribute: () => 'en' } }, rpc = { declare: () => () => Promise.resolve({}) };
+	const S = new Function('view', 'form', 'widgets', 'rpc', 'ui', 'uci', 'wizard', 'tz', 'document', '_', 'E', 'L', src)({ extend: (o) => o },
+		{ Map: { extend: () => function() { return mk(); } }, Value }, {}, rpc, {}, { get: () => null }, {}, {}, doc, (s) => s, () => ({}), { toArray: (x) => [].concat(x || []) });
+	S.render([ {}, {}, null, null ]);
+	opts.data_dir.write('general', '/mnt/sda1 ');
+	assert.equal(saved.general, '/mnt/sda1');
+});
