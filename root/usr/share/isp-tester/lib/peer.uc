@@ -590,7 +590,9 @@ function peer_tick(hb) {
 			changed = true;
 			/* it had said that it is being worked on: its silence is part of
 			 * that (it was a warning, sent, and kept the page yellow) */
-			p.maint = (type(p.hb?.maint) == 'int' && p.hb.maint > p.seen) ? p.hb.maint : null;
+			/* (a time of its own clock, p.off behind this one) */
+			let mu = (type(p.hb?.maint) == 'int') ? p.hb.maint + (p.off ?? 0) : null;
+			p.maint = (mu != null && mu > p.seen) ? mu : null;
 			C.emit(p.maint ? 'info' : 'warn', 'system', n, 'peer_lost', { last: p.seen, addr: p.addr, ...(p.maint ? { maint: 1 } : {}) });
 		}
 		if (!p.seen) continue;
@@ -631,7 +633,7 @@ function peer_out() {
 function peer_shift(by) {
 	let mv = (o, ks) => { for (let k in ks) if (type(o[k]) == 'int' || type(o[k]) == 'double') o[k] += by; };
 	mv(peer, [ 'last_send', 'last_ack', 'bad_ts', 'send_err' ]);
-	for (let n, p in peer.peers) mv(p, [ 'seen', 'seen_prev', 'lost_at', 'expl_until' ]);
+	for (let n, p in peer.peers) mv(p, [ 'seen', 'seen_prev', 'lost_at', 'expl_until', 'maint', 'off' ]);
 	if (peer.same) peer.same.ts += by;
 	peer_saved.ts = 0;
 }

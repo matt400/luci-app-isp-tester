@@ -21,7 +21,7 @@ UC = os.path.join(ROOT, 'root/usr/share/isp-tester')
 OVERVIEW = os.path.join(ROOT, 'htdocs/luci-static/resources/view/isp-tester/overview.js')
 
 # emitted only as information, never shown on their own / notified
-NO_MESSAGE = {'cleared', 'monitor_start', 'stream_start'}
+NO_MESSAGE = {'cleared', 'monitor_start'}
 
 
 def read(p):

@@ -1164,6 +1164,9 @@ msgstr "Nadawca"
 msgid "Service ID"
 msgstr "ID usługi"
 
+msgid "Learned names forgotten."
+msgstr "Zapomniano nauczone nazwy."
+
 msgid "Learned names will be forgotten within one interval and read again from the streams."
 msgstr "Odczytane nazwy zostaną zapomniane w ciągu jednego interwału i odczytane ze strumieni na nowo."
 
@@ -4018,6 +4021,12 @@ msgstr "Potrzebne do wysyłania powiadomień."
 
 msgid "An address that begins with http:// or https://."
 msgstr "Adres zaczynający się od http:// lub https://."
+
+msgid "IPv6: not measured any more – how the outage ended is not known"
+msgstr "IPv6: nie jest już mierzone – nie wiadomo, jak awaria się skończyła"
+
+msgid "still down after the router's start or the maintenance"
+msgstr "nadal nie działa po starcie routera lub pracach serwisowych"
 
 msgid "no readings any more, how it ended is not known"
 msgstr "brak dalszych pomiarów, nie wiadomo, jak się skończyło"

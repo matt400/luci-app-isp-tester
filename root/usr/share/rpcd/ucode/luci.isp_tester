@@ -373,6 +373,9 @@ return {
 				let note = cut_text(req.args.note, 200);
 				/* seconds since the click on "Problem now": the moment the problem
 				 * was noticed counts, not the moment a choice was made in the dialog */
+				/* monitoring is off: nobody reads it - and days later the start of
+				 * the monitor logged it as a problem of that moment */
+				if (!service_running()) return { result: false, error: 'not_running' };
 				let ago = int(+(req.args.ago ?? 0));
 				if (!(ago >= 0 && ago <= 3600)) ago = 0;
 				mkdir(VARDIR);
@@ -391,6 +394,9 @@ return {
 			call: function(req) {
 				let min = int(+(req.args.minutes ?? 0));
 				if (!(min >= 0 && min <= 1440)) return { result: false, error: 'bad_minutes' };
+				/* (as in mark: a maintenance nobody asked for any more began with the
+				 * next start, and its half hour was not counted) */
+				if (!service_running()) return { result: true, running: false };
 				let note = cut_text(req.args.note, 120);
 				mkdir(VARDIR);
 				/* written aside and renamed: the collector never reads half of it */
@@ -561,20 +567,28 @@ return {
 		/* forget the learned channel names (on the collector's next tick) */
 		channels_forget: {
 			call: function() {
+				/* monitoring is off: done here (as in clear), not at some later start */
+				if (!service_running()) {
+					unlink(`${RUNDIR}/channels.json`);
+					return { result: true, running: false };
+				}
 				mkdir(VARDIR);
 				writefile(`${VARDIR}/channels_forget`, '1');
-				return { result: true, running: service_running() };
+				return { result: true, running: true };
 			}
 		},
 
 		/* send a test push notification (on the collector's next tick) */
 		test_notify: {
 			call: function() {
-				mkdir(VARDIR);
-				writefile(`${VARDIR}/notify_test`, '1');
+				let running = service_running();
+				if (running) {
+					mkdir(VARDIR);
+					writefile(`${VARDIR}/notify_test`, '1');
+				}
 				/* the collector drops the test when notifications are off in
 				 * the saved settings: the page says so instead of "sent soon" */
-				return { result: true, running: service_running(),
+				return { result: true, running,
 					enabled: uci_on(cursor().get('isp_tester', 'notify', 'enabled'), false) };
 			}
 		}

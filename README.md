@@ -17,7 +17,7 @@ An OpenWrt package with a LuCI web interface that watches your Internet connecti
 - **History (up to 24 h) and timeline** – ping with loss bands, IPTV bitrate with freeze bands, interface errors; click an event to zoom in.
 - **⚑ Problem now** – mark the moment the TV freezes; the analysis tells you whether the router saw anything.
 - **Report for the ISP** – printable summary (coverage, outages, freezes, verdict, event log), filterable by days and hours; CSV export.
-- **Maintenance mode** – flag your own work on the network so it is not counted as an outage.
+- **Maintenance mode** – flag your own work on the network so it is not counted as an outage. A fault still there when it ends is logged again and counted from then on.
 - **Notifications** – ntfy, Telegram or a webhook.
 
 The package does not duplicate what OpenWrt already does: ping comes from collectd, session state from netifd, messages from the system log. Its own measurements are the 1-second IPTV bitrate and the optional picture-quality scan.

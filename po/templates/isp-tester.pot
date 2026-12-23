@@ -1161,6 +1161,9 @@ msgstr ""
 msgid "Service ID"
 msgstr ""
 
+msgid "Learned names forgotten."
+msgstr ""
+
 msgid "Learned names will be forgotten within one interval and read again from the streams."
 msgstr ""
 
@@ -4014,6 +4017,12 @@ msgid "Needed to send notifications."
 msgstr ""
 
 msgid "An address that begins with http:// or https://."
+msgstr ""
+
+msgid "IPv6: not measured any more – how the outage ended is not known"
+msgstr ""
+
+msgid "still down after the router's start or the maintenance"
 msgstr ""
 
 msgid "no readings any more, how it ended is not known"

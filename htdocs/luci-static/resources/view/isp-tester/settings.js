@@ -74,7 +74,7 @@ function renderLearned(db) {
 		return callChannelsForget().then(function(r) {
 			ui.addNotification(null, E('p', r && r.running
 				? _('Learned names will be forgotten within one interval and read again from the streams.')
-				: _('Monitoring is not running.')), 'info');
+				: _('Learned names forgotten.')), 'info');
 		}).catch(noAnswer);
 	}) }, _('Forget learned names')));
 	return box;

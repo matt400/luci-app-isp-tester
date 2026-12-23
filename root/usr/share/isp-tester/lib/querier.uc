@@ -243,7 +243,9 @@ function note(t, el) {
 
 	/* the ISP elected again while its queries should be dropped: the filter does not catch them */
 	let blocked = q.nft_ok;
-	let lvl = (blocked && (el.who == 'isp' || el.who == 'other') && t - (q.nft_since ?? t) > (q.conf?.querier_after ?? 255) + 30) ? 'warn' : 'info';
+	/* (the filter is on the port towards the ISP: another device at home that
+	 * asks is not what it is there for) */
+	let lvl = (blocked && el.who == 'isp' && t - (q.nft_since ?? t) > (q.conf?.querier_after ?? 255) + 30) ? 'warn' : 'info';
 	C.emit(lvl, 'iptv', 'igmp', 'igmp_querier', { from: q.who, to: el.who, addr: el.addr, port: el.port,
 		prev_addr: q.addr, prev_port: q.port, after: q.conf?.querier_after, held: t - (q.since ?? t), vlan: q.vlan,
 		blocked: blocked ? 1 : 0 }, t);
@@ -343,7 +345,7 @@ function membership_short() {
  * after the filter was set the bridge keeps the ISP for its "other querier
  * present" interval (255 s): only after that it means the rule misses them */
 function filter_failing(t) {
-	return q.nft_ok && (q.who == 'isp' || q.who == 'other') &&
+	return q.nft_ok && q.who == 'isp' &&
 		t - (q.nft_since ?? t) > (q.conf?.querier_after ?? 255) + 30;
 }
 

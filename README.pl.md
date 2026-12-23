@@ -17,7 +17,7 @@ Pakiet OpenWrt z interfejsem LuCI, który pilnuje łącza internetowego, strumie
 - **Historia (do 24 h) i oś czasu** – ping z pasmami strat, bitrate IPTV z pasmami zacięć, błędy interfejsów; kliknięcie zdarzenia przybliża wykresy.
 - **⚑ Problem teraz** – zaznacz moment, gdy obraz się zawiesza; analiza powie, czy router coś wtedy zmierzył.
 - **Raport dla operatora** – podsumowanie do druku (pokrycie pomiarem, awarie, zacięcia, werdykt, dziennik zdarzeń) z wyborem dni i godzin; eksport CSV.
-- **Pracuję przy sieci** – oznacz własne prace, żeby nie zostały policzone jako awaria.
+- **Pracuję przy sieci** – oznacz własne prace, żeby nie zostały policzone jako awaria. Usterka, która trwa po ich zakończeniu, jest zapisywana ponownie i liczona od tej chwili.
 - **Powiadomienia** – ntfy, Telegram albo webhook.
 
 Pakiet nie dubluje tego, co OpenWrt już robi: ping pochodzi z collectd, stan sesji z netifd, komunikaty z logu systemowego. Własne pomiary to tylko bitrate IPTV co 1 s oraz opcjonalny pomiar jakości obrazu.

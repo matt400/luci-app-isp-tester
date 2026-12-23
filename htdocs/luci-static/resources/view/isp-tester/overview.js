@@ -802,6 +802,8 @@ function eventText(e) {
 	if (d.peer) t += ' · ' + _('router %s was restarting – not a fault').format(d.peer);
 	/* (the stream events say it in their own text) */
 	if (d.main === 'reboot' && e.type !== 'stream_stall' && e.type !== 'stream_lost') t += mainNote(d.main);
+	/* logged again: it outlasted the router's start or the maintenance */
+	if (d.still) t += ' · ' + _('still down after the router\'s start or the maintenance');
 	/* the Internet line's load in the seconds of a ping loss */
 	if (d.load && (e.type === 'target_degraded' || e.type === 'target_fail')) t += ' · ' + loadNote(d.load);
 	return t;
@@ -924,7 +926,7 @@ function eventText0(e) {
 		? _('IPTV: the channel switched to did not start within %s (not in the subscription, or the ISP does not send it)').format(fmtDur(d.dur))
 		: (d.groups > 0 && !d.left && !d.main)
 		? _('IPTV stream did not come back within %s (channel still subscribed: outage)').format(fmtDur(d.dur))
-		: _('IPTV stream did not come back within %s (decoder off or outage)').format(fmtDur(d.dur))) + chNote(d.ch) + mainNote(d.main);
+		: _('IPTV stream did not come back within %s (decoder off or outage)').format(fmtDur(d.dur))) + chNote(d.ch) + mainNote(d.main) + endNote(d);
 	case 'stream_dip':      return _('IPTV bitrate dropped to %s (usual %s)').format(fmtRate(d.kbps), fmtRate(d.avg)) + chNote(d.ch) + mainNote(d.main);
 	case 'port_stall':      return _('The router stopped passing the channel to %s (%s) – it still arrives from the uplink and goes to %s').format(d.port, d.ch || d.grp || '?', (d.others || []).join(', ')) +
 		(d.expired ? ' · ' + _('no IGMP report came from that port, its membership ran out') : '');
@@ -952,7 +954,7 @@ function eventText0(e) {
 	case 'igmp_querier':    return _('IGMP querier of VLAN %s: %s → %s').format(d.vlan || '?', querierName(d.from, d.prev_addr, d.prev_port), querierName(d.to, d.addr, d.port)) +
 		(d.from === 'isp' && d.to === 'router' && d.after ? ' · ' + _('no query from the ISP for %s').format(fmtDur(d.after)) : '') +
 		(d.held ? ' · ' + _('the previous one asked for %s').format(fmtDur(d.held)) : '') +
-		((d.to === 'isp' || d.to === 'other') && d.blocked ? ' · ' + _('its queries should be blocked: the filter does not catch them') : '');
+		(d.to === 'isp' && d.blocked ? ' · ' + _('its queries should be blocked: the filter does not catch them') : '');
 	case 'igmp_no_querier': return _('NO IGMP querier on VLAN %s – the channels will expire').format(d.vlan || '?');
 	case 'igmp_no_querier_ok': return d.to === 'off'
 		? _('IGMP snooping switched off on VLAN %s – no querier needed (after %s)').format(d.vlan || '?', fmtDur(d.dur))
@@ -992,7 +994,8 @@ function eventText0(e) {
 	case 'peer_back':       return _('Router %s reports again after %s').format(e.src, fmtDur(d.dur));
 	case 'v6_down':         return _('IPv6 DOWN – no IPv6 target responds while IPv4 works (pages load slowly)');
 	/* (its outage became the whole Internet's: IPv6 is not back) */
-	case 'v6_up':           return d.all_down ? _('IPv6: after %s nothing answers at all any more, IPv4 neither – see the Internet outage').format(fmtDur(d.dur))
+	case 'v6_up':           return d.no_data ? _('IPv6: not measured any more – how the outage ended is not known')
+		: d.all_down ? _('IPv6: after %s nothing answers at all any more, IPv4 neither – see the Internet outage').format(fmtDur(d.dur))
 		: _('IPv6 works again after %s').format(fmtDur(d.dur));
 	case 'v6_if_down':      return _('IPv6 interface %s DOWN (DHCPv6 session lost)').format(d.iface);
 	case 'v6_if_up':        return d.first ? _('IPv6 interface %s is up').format(d.iface) : _('IPv6 interface %s up again after %s').format(d.iface, fmtDur(d.dur));
@@ -2029,7 +2032,7 @@ return view.extend({
 			return callMark(what, note.value || '', late).then(function(r) {
 				ui.addNotification(null, E('p', r && r.result
 					? _('Logged. It will appear in the timeline within one interval.')
-					: _('Could not log the report.')), r && r.result ? 'info' : 'error');
+					: _('Could not log the report.') + (r && r.error === 'not_running' ? ' ' + _('Monitoring is not running.') : '')), r && r.result ? 'info' : 'error');
 				setTimeout(function() { self.refreshSlow().then(function() { self.redraw(); }); }, 12000);
 			}).catch(function(e) {
 				ui.addNotification(null, E('p', _('Could not log the report.') + ' ' + e.message), 'error');
@@ -3087,9 +3090,11 @@ return view.extend({
 				 * with the settings saved in between ended there) */
 				var end = diagnose.faultEnd(evl, i, function(x) { return x.type === startType && !startEv(x); },
 					function(x) { return endTypes.indexOf(x.type) >= 0; }, w.to);
+				/* (e.d.still: counted from the end of the router's start or of the
+				 * maintenance, its end tells the whole time) */
 				/* a channel change is not a freeze */
 				if (end.end && end.end.d && end.end.d.igmp === 'zap') return;
-				var d = Math.max(0, (end.end && !end.over && end.end.d && end.end.d.dur) || (end.ts - e.ts));
+				var d = Math.max(0, (end.end && !end.over && !(e.d && e.d.still) && end.end.d && end.end.d.dur) || (end.ts - e.ts));
 				if (e.ts + d <= w.from && e.ts < w.from) return;
 				var start = Math.max(e.ts, w.from);
 				var inside = clipLen(start, e.ts + Math.max(d, 1), hr);

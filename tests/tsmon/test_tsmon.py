@@ -796,6 +796,21 @@ class TestQuality(unittest.TestCase):
 		self.assertEqual(tr['pcr_ac'], 0, tr)
 		self.assertEqual(tr['pcr_gap'], 0, tr)
 
+	def test_pcr_after_lost_packets_keeps_the_rate_constant(self):
+		"""a datagram lost right before one that starts with a PCR, while the
+		rate is being learned again after another loss"""
+		fr = self.rate_stream(5.8)
+
+		def starts_with_pcr(f):
+			p = f[-7 * 188:]
+			return p[3] & 0x20 and p[4] and p[5] & 0x10
+
+		first = next(i for i, (t, f) in enumerate(fr) if t > 1004.0)
+		pc = next(i for i, (t, f) in enumerate(fr) if t > 1004.8 and starts_with_pcr(f))
+		tr = one_group(run([x for i, x in enumerate(fr) if i not in (first, pc - 1)]))['tr']
+		self.assertEqual(tr['pcr_mode'], 'cbr', tr)
+		self.assertEqual(tr['pcr_ac'], 0, tr)
+
 	def test_pcr_accuracy_cbr_shifted_pcr_found(self):
 		"""every 5th PCR 2 us (54 ticks) off: a real accuracy error"""
 		tr = one_group(run(self.rate_stream(6, pcr_off=lambda k: 54 if k % 5 == 4 else 0)))['tr']

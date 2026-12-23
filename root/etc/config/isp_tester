@@ -30,6 +30,10 @@ config wan 'wan'
 	option enabled '1'
 	# Ping is measured by collectd: luci-app-statistics with the Ping plugin
 	# (add the ISP gateway and 1-2 far hosts) and, for live values, UnixSock.
+	# Its socket and RRD folder come from luci-app-statistics; set them only
+	# when collectd is configured some other way:
+	#option collectd_socket '/var/run/collectd.sock'
+	#option rrd_dir '/tmp/rrd'
 	# logical interface used to find the WAN device and gateway
 	option interface 'wan'
 	# which collectd ping host is the ISP gateway; empty = gateway from netifd

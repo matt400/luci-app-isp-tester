@@ -519,6 +519,96 @@ class TestPorts(unittest.TestCase):
 		m = {e['d']['note']: e.get('m') for e in s.events() if e['type'] == 'user_mark'}
 		self.assertEqual(m, {'before': None, 'during': 1, 'late': 1, 'after': None})
 
+	def test_port_still_down_after_the_maintenance(self):
+		"""it went down while being worked on and never came back: a fault
+		(also when it had been down and back shortly before)"""
+		s = self.s
+		s.port('lan1', speed=1000, rx_bytes=1000)
+		s.start()
+		s.wait(3)
+		s.link('lan1', False)
+		s.write('lan1/carrier_changes', 2)
+		s.wait(3)
+		self.request('maint.pending', {'minutes': 30})
+		s.wait(3)
+		s.link('lan1', True)
+		s.write('lan1/carrier_changes', 3)
+		s.wait(3)
+		s.link('lan1', False)
+		s.write('lan1/carrier_changes', 4)
+		s.wait(3)
+		self.request('maint.pending', {'minutes': 0})
+		s.wait(6.5)
+		s.stop()
+		downs = [(e.get('m'), e['lvl'], e['d'].get('still')) for e in s.events() if e['type'] == 'link_down']
+		self.assertEqual(downs, [(None, 'err', None), (1, 'err', None), (None, 'err', 1)])
+
+	def test_cable_test_of_before_the_start(self):
+		"""dated to when it was made"""
+		s = self.s
+		s.port('lan1')
+		t = int(time.time()) - 7200
+		v = os.path.join(s.dir, 'var')
+		for n, x in (('json', json.dumps({'state': 'running', 'ts': t, 'dev': 'lan1'})), ('out', 'Cable test started for device lan1.\nPair A code OK\n'), ('rc', '0\n')):
+			with open(os.path.join(v, 'cable_test.' + n), 'w') as f:
+				f.write(x)
+		s.start()
+		s.wait(4)
+		s.stop()
+		self.assertEqual([e['ts'] for e in s.events() if e['type'] == 'cable_test'], [t])
+
+	def test_optional_port_back_after_the_device_was_gone(self):
+		"""a port that may be unplugged: no warning"""
+		s = self.s
+		s.port('lan1', speed=1000, rx_bytes=1000, expect_up=False)
+		s.start()
+		s.wait(3)
+		s.link('lan1', False)
+		s.write('lan1/carrier_changes', 2)
+		s.wait(3)
+		p = os.path.join(s.sys, 'lan1')
+		os.rename(p, p + '_x')
+		s.wait(3)
+		os.rename(p + '_x', p)
+		s.link('lan1', True)
+		s.write('lan1/carrier_changes', 3)
+		s.wait(3)
+		s.stop()
+		self.assertEqual([e['lvl'] for e in s.events() if e['type'] == 'link_up'], ['info'])
+
+	def test_outage_of_the_routers_start_goes_on(self):
+		"""nothing answers since the boot: a fault once the start is over"""
+		s = self.s
+		rrd = os.path.join(s.dir, 'rrd')
+		s.cfg['wan'] = {'enabled': True, 'interface': '', 'rrd_dir': rrd, 'collectd_socket': '', 'trace': False}
+		tool = s.tool('rrdtool', 'cat "$2"\n')
+		d = os.path.join(rrd, 'r/ping')
+		os.makedirs(d)
+
+		def lost():
+			for h in ('192.0.2.1', '192.0.2.2'):
+				for k, v in (('ping', 'nan'), ('ping_droprate', '1')):
+					with open(f'{d}/{k}-{h}.rrd', 'w') as f:
+						f.write(f'{int(time.time())}: {v}\n')
+
+		def uptime(n):
+			with open(os.path.join(s.proc_dir, 'uptime'), 'w') as f:
+				f.write(f'{n}.00 1.00\n')
+
+		uptime(60)
+		lost()
+		s.start(env={'ISP_TESTER_RRDTOOL': tool})
+		for i in range(3):
+			s.wait(2)
+			lost()
+		uptime(400)
+		for i in range(4):
+			s.wait(2)
+			lost()
+		s.stop()
+		downs = [(e['lvl'], e['d'].get('boot'), e['d'].get('still')) for e in s.events() if e['type'] == 'wan_down']
+		self.assertEqual(downs, [('info', 1, None), ('err', None, 1)])
+
 	def test_clear_during_maintenance(self):
 		s = self.s
 		s.port('eth1')
