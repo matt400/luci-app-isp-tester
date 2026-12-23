@@ -2743,7 +2743,7 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 	 * joined its guide, which flowed on - the stop was noticed at the next tick,
 	 * a freeze, too late for the leave that came with it; and a TV switched on
 	 * was dated to when the guide had begun */
-	if (iptv.state == 'playing' && !length(igmp.groups ?? []) && iptv.avg > 0 && now() - (tsq.flow?.ts ?? 0) > 3 &&
+	if (iptv.state == 'playing' && !length(igmp.groups ?? []) && iptv.avg > 0 && now() - (tsq.flow?.ts ?? 0) > 0 &&
 	    (kbps < iptv.avg / 2.0 || kbps > iptv.avg * 2)) tsq.peek_until = mono() + PEEK_S;
 	kbps = round(kbps, 0);
 	let active = kbps >= C.cfg.iptv.min_kbps;
