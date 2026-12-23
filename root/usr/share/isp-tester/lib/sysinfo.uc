@@ -103,7 +103,10 @@ function cd_unixsock(path) {
 		if (broken) return null;
 		sk.send(cmd + '\n');
 		let lines = null, need = null;
-		for (let tries = 0; tries < 200; tries++) {
+		/* ended by time, not by the number of reads: collectd writes every line
+		 * on its own, so on a router with a few hundred values the list came in
+		 * more than 200 pieces - "cut short" on every tick */
+		for (let end = mono() + 5; mono() < end; ) {
 			let nl = index(buf, '\n');
 			while (nl >= 0) {
 				let line = substr(buf, 0, nl);
