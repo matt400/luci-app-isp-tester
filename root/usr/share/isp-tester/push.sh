@@ -170,6 +170,8 @@ send() {
 	# one at a time; checked first: a busy try must not overwrite the state
 	# of the running one (SENDING is not set yet)
 	take_lock || fail busy
+	# the archive of a send that was killed: it stayed in RAM until a reboot
+	rm -f "$VARDIR"/push.*.tar.gz
 	# global, not local: the EXIT trap runs after this function has returned
 	tmp=$VARDIR/push.$$.tar.gz
 	trap 'rm -f "$LOCK" "$tmp"' EXIT
