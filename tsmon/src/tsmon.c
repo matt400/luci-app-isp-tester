@@ -1307,6 +1307,15 @@ static void mdi_put(struct group *g, unsigned df, unsigned mlr)
 
 static void ts_datagram(uint32_t addr, const uint8_t *ts, int tlen, int rtp, int seq, int wirelen, double t);
 
+/* length of the RTP header at r (n bytes there, at least 12) */
+static int rtp_hdr(const uint8_t *r, int n)
+{
+	int hdr = 12 + 4 * (r[0] & 15);
+	if ((r[0] & 0x10) && n >= hdr + 4)
+		hdr += 4 + 4 * be16(r + hdr + 2);
+	return hdr;
+}
+
 /* frame: Ethernet frame as received (VLAN tag inline or already removed by
  * the kernel), caplen bytes of it present, wirelen its real length; rev =
  * it went the other way than the stream (a decoder's IGMP towards the ISP) */
@@ -1366,9 +1375,7 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 	if (ts[0] != 0x47 || (plen >= 2 * 188 && ts[188] != 0x47)) {
 		const uint8_t *r = ts;
 		if ((r[0] >> 6) != 2) { other++; nonts_note(addr, t); return; }
-		int hdr = 12 + 4 * (r[0] & 15);
-		if ((r[0] & 0x10) && plen >= hdr + 4)
-			hdr += 4 + 4 * be16(r + hdr + 2);
+		int hdr = rtp_hdr(r, plen);
 		/* the kernel joins datagrams that arrive together into one (GRO,
 		 * for UDP on by default since OpenWrt 24.10): all but the last of
 		 * the same length, the RTP header of each in the middle of the
@@ -1383,8 +1390,12 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 		 * of "lost" packets) */
 		if (plen <= hdr || r[hdr] != 0x47 || (dl >= hdr + 2 * 188 && r[hdr + 188] != 0x47)) { other++; nonts_note(addr, t); return; }
 		ts_datagram(addr, r + hdr, dl - hdr, 1, be16(r + 2), wirelen - (plen - dl), t);
-		for (int o = dl; o + hdr < plen; o += dl) {
+		for (int o = dl; o + 12 < plen; o += dl) {
 			int n = plen - o < dl ? plen - o : dl;
+			/* (each its own: a header extension may come in some of them
+			 * only, and the shorter one without it ends the joined frame) */
+			hdr = rtp_hdr(r + o, n);
+			if (n <= hdr) continue;
 			ts_datagram(addr, r + o + hdr, n - hdr, 1, be16(r + o + 2), pl + n, t);
 		}
 		return;
