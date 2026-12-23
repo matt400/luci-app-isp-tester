@@ -3295,6 +3295,9 @@ return view.extend({
 		/* events of the second router: '' = all routers, '-' = this one */
 		var hosts = [];
 		this.events().forEach(function(e) { if (e.host && hosts.indexOf(e.host) < 0) hosts.push(e.host); });
+		/* (its last entry is gone, the logs were cleared: the buttons vanish
+		 * with it and the timeline stayed empty) */
+		if (this.hostFilter && this.hostFilter !== '-' && hosts.indexOf(this.hostFilter) < 0) this.hostFilter = '';
 		if (this.hostFilter)
 			list = list.filter(function(e) { return self.hostFilter === '-' ? !e.host : e.host === self.hostFilter; });
 
