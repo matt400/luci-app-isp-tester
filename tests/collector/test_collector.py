@@ -326,6 +326,30 @@ class TestPorts(unittest.TestCase):
 		s.stop()
 		self.assertEqual([e for e in s.events() if e['type'] == 'errors'], [])
 
+	def test_crc_errors_sysfs_does_not_have(self):
+		"""mvneta never fills rx_crc_errors, mt7530 (6.16+) not rx_errors: the
+		number of errors and the CRC ones agree in the log and the totals"""
+		s = self.s
+		s.port('eth1', speed=1000)
+		s.answer('-i eth1', 'driver: mvneta\n')
+		s.answer('-S eth1', 'NIC statistics:\n     bad_crc_event: 0\n     good_fc_received: 0\n')
+		s.port('lan1', dsa=True)
+		s.answer('-i lan1', 'driver: dsa\n')
+		mt = 'NIC statistics:\n     TxDrop: 0\n     TxCrcErr: 0\n     RxCrcErr: %d\n     RxIngressDrop: 0\n'
+		s.answer('-S lan1', mt % 0)
+		s.start(osrelease='6.16.2')
+		s.wait(3)
+		s.answer('-S eth1', 'NIC statistics:\n     bad_crc_event: 5\n     good_fc_received: 0\n')
+		s.write('eth1/statistics/rx_errors', 5)
+		s.answer('-S lan1', mt % 4)
+		s.write('lan1/statistics/rx_crc_errors', 4)
+		s.wait(4)
+		s.stop()
+		ev = {e['d']['dev']: (e['d']['err'], e['d']['crc']) for e in s.events() if e['type'] == 'errors'}
+		self.assertEqual(ev, {'eth1': (5, 5), 'lan1': (4, 4)})
+		tot = {p['dev']: (p['totals']['rx_errors'], p['totals']['rx_crc_errors']) for p in s.state()['ports']['list']}
+		self.assertEqual(tot, {'eth1': (5, 5), 'lan1': (4, 4)})
+
 	def test_up_since_the_flap(self):
 		"""a flap between two ticks: "up for" starts again"""
 		s = self.s
