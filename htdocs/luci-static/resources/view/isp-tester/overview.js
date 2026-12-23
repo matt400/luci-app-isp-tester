@@ -1703,13 +1703,14 @@ function evKey(e) {
  * collector completed later (the channel's name, whose freeze it was, "that
  * router was restarting") was shown and counted twice until the file was read
  * again. At its first and last second the file may hold others too: matched
- * there by what does not change (evId).
+ * there by what does not change (evId; the channel of a stream's start is
+ * filled in later).
  * Newest first. Events of the same second keep the order they happened in
  * (the file is oldest first, rpcd's recent list newest first): a stable sort
  * of that mix by time alone turned them around in the exported CSV
  * (read oldest first) - "stalled" after "resumed", "link up" before "down" */
 function evId(e) {
-	return e.ts + '|' + e.type + '|' + e.src + '|' + (e.host || '') + '|' + ((e.d && e.d.grp) || '');
+	return e.ts + '|' + e.type + '|' + e.src + '|' + (e.host || '') + '|' + ((e.type !== 'stream_start' && e.d && e.d.grp) || '');
 }
 
 function mergeEvents(recent, base) {
