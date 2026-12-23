@@ -84,4 +84,15 @@ ok('a guide joined as the channel stops: the stop is dated within 3 s', (evs[1]?
 secs(1100, (i) => (i < 1003) ? [ [ G, 800 ] ] : [ [ G, 800 ], [ A, 9000 ] ], (i) => (i < 1003) ? 800 : 9800);
 eq('the TV switched on: its start is not dated to the guide before it', map(filter(evs, (e) => e.d.grp == A), (e) => [ e.type, e.ts - w0 >= 1000 ]), [ [ 'stream_start', true ] ]);
 
+/* ---- standby with a guide not known as one yet (its content is read 2 s later) */
+reset([ A ], true);
+delete chn.db[G];
+run(60, (i, w) => {
+	if (i == 20) groups(w, [ G ]);
+	if (i == 22) chn.db[G] = { kind: 'data' };
+	flows((i < 20) ? [ [ A, 9000 ] ] : [ [ A, 0, i - 19 ], [ G, 800 ] ]);
+	return (i < 20) ? 9000 : 800;
+});
+eq('a guide seen for the first time: switched off, not "playing" on', map(evs, (e) => e.type), [ 'stream_start', 'stream_off' ]);
+
 done('test_review28b_02');

@@ -20,6 +20,7 @@ let iptv = {
 	state: 'idle', since: now(), kbps: 0, pps: 0, avg: null, dip: false,
 	stall_since: null, stall_m: null,       /* wall / monotonic start of the current stall */
 	watch: null,                            /* group being watched while it played */
+	tv: null,                               /* the last one of them known to be a channel, not a guide */
 	low_w: null, low_m: null,               /* start of a below-threshold run not yet long enough */
 	low_f: null,                            /* the helper's read in the last second of it (see iptv_flag_stall) */
 	held: false, hold_def: 0,               /* stop while nobody is subscribed: decoder off or freeze? */
@@ -2802,6 +2803,7 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 			iptv.watch = chn_playing() ?? ((fl === false) ? chn_current() : fl);
 			iptv.sess_named = iptv.watch != null && chn_name(iptv.watch) != null;
 			iptv.sess_av = is_av(iptv.watch);
+			iptv.tv = (iptv.sess_named || iptv.sess_av) ? iptv.watch : null;
 			/* the next piece of a fetch (low, unnamed, soon after it), or a
 			 * group known to carry data: not logged as a channel */
 			/* no channel to name yet: logged once one shows (svc_q_end) */
@@ -2856,6 +2858,12 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 			 * when the guide had begun) */
 			else if (!length(igmp.groups ?? []))
 				iptv.watch = igmp.seen ? null : (chn_flowing() || (was_data ? iptv.watch : null));
+			/* a group just joined turns out to be a guide (known 1-3 s after it
+			 * began to flow, the first time after a boot): the channel before it
+			 * stopped, it did not become the guide - neither a switch-off nor a
+			 * freeze was logged, the guide "played" on */
+			if (iptv.tv != null && is_data(iptv.watch)) iptv.watch = iptv.tv;
+			else if (iptv.watch != null && (is_av(iptv.watch) || chn_name(iptv.watch) != null)) iptv.tv = iptv.watch;
 			if (iptv.watch != null && chn_name(iptv.watch) != null) iptv.sess_named = true;
 			if (is_av(iptv.watch)) iptv.sess_av = true;
 			start_channel();
