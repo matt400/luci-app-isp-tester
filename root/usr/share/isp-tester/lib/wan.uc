@@ -1226,6 +1226,10 @@ function refresh_wan6() {
 	}
 	if (pick) {
 		let n = pick[0], st = pick[1];
+		/* wan_6 (IPv6 over PPPoE) is gone from netifd while the session is
+		 * down, and the unused wan6 of the default config is all there is:
+		 * "wan6 went down", which never was up */
+		if (v6s.was_up && v6s.iface && st.up !== true) n = v6s.iface;
 		v6s.iface = n;
 		v6s.found = true;
 		v6_session(st);

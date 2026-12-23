@@ -109,4 +109,15 @@ feed(80, 95e6); feed(80, 95e6); feed(80, 95e6);
 let bb = filter(evs, (e) => e.type == 'bufferbloat');
 ok('bufferbloat begins after the pause, not before it', length(bb) == 1 && bb[0].ts >= back);
 
+/* ---- IPv6 over PPPoE: wan_6 comes and goes with the session, wan6 is never up */
+evs = [];
+netifd = { 'network.interface.wan6': { up: false }, 'network.interface.wan_6': { up: true } };
+refresh_wan6();
+delete netifd['network.interface.wan_6'];
+refresh_wan6(); refresh_wan6();
+eq('the interface that went down is named', [ map(evs, (e) => [ e.type, e.d.iface ]), v6s.iface ], [ [ [ 'v6_if_down', 'wan_6' ] ], 'wan_6' ]);
+netifd['network.interface.wan_6'] = { up: true };
+refresh_wan6();
+eq('and the one that is back', [ evs[1]?.type, evs[1]?.d.iface ], [ 'v6_if_up', 'wan_6' ]);
+
 done('test_review28_03');
