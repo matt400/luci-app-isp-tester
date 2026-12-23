@@ -138,14 +138,20 @@ const DRIVERS = {
 	},
 	/* OpenWrt target realtek, files-6.12/drivers/net/dsa/rtl83xx/dsa.c -
 	 * RTL838x/839x/930x/931x switches. Has get_stats64; pause only as the
-	 * standard pause statistics (ethtool -I -a, ethtool-full). Checked only
-	 * for files-6.12 */
+	 * standard pause statistics (ethtool -I -a, ethtool-full). The files-6.6
+	 * of OpenWrt 24.10 have no get_stats64 (sysfs = the DSA software counters)
+	 * and all counters, pause too, in ethtool -S (rtl83xx_mib[]) */
 	rtl83xx: {
-		name: 'rtl83xx', dsa: true, sysfs: true, pause_std: true,
+		name: 'rtl83xx', dsa: true, sysfs: false, sysfs_from: [ 6, 12 ], pause_std: true,
 		map: {
-			err_rx: [ 'tx_CRCAlignErrors', 'UndersizeOctets' ],
+			crc_rx: [ 'CRCAlignErrors' ],
+			err_rx: [ 'Fragments', 'Jabbers' ],
+			pause_rx: [ '.3InPauseFrames' ], pause_tx: [ '.3OutPauseFrames' ],
 			dropb_rx: [ 'DropEvents', 'rx_MacDiscards' ], dropb_tx: [ 'ifOutDiscards' ],
-			drop_rule: [ 'dot1dTpPortInDiscards' ]
+			drop_rule: [ 'dot1dTpPortInDiscards' ],
+			coll: [ '.3DeferredTransmissions', '.3SingleCollisionFrames', '.3MultipleCollisionFrames', '.3LateCollisions' ],
+			rx_bytes: [ 'ifInOctets' ], tx_bytes: [ 'ifOutOctets' ],
+			uc_tx: [ 'ifOutUcastPkts' ], mc_tx: [ 'ifOutMulticastPkts' ], bc_tx: [ 'ifOutBroadcastPkts' ]
 		}
 	},
 	/* drivers/net/ethernet/mediatek/mtk_eth_soc.c, mtk_ethtool_stats[] (v6.6,

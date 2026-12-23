@@ -118,7 +118,7 @@ function probe(dev) {
 		let c = counters(s.id, raw, null);
 		if (st.std) s.std_keys = filter(KEYS, (k) => c[k] == null && st.std[k] != null);
 		s.std = length(s.std_keys) > 0;
-		if (!st.full && DRIVERS[s.id]?.pause_std) s.need = 'ethtool-full';
+		if (!st.full && DRIVERS[s.id]?.pause_std && c.pause_rx == null) s.need = 'ethtool-full';
 		if (!st.full && DRIVERS[s.id]?.sysfs_from && s.sysfs) s.need = 'ethtool-full';
 	}
 	else if (st.std) { s.src = 'std'; s.std = true; s.std_keys = filter(KEYS, (k) => st.std[k] != null); }

@@ -80,11 +80,11 @@ W wielu układach przełączników liczniki interfejsów w jądrze (`/sys/class/
 | b53 DSA (`dsa/b53/b53_common.c`) | Broadcom BCM53xx, Northstar | nie | `RxFCSErrors` | `RxPausePkts` / `TxPausePkts` | `TxDropPkts`, `RxDropPkts` | `TxCollisions`, `TxLateCollision`... | `RxOctets` / `TxOctets` |
 | mv88e6xxx DSA (`dsa/mv88e6xxx/chip.c`) | Turris Omnia, Espressobin, WRT3200ACM | nie | `in_fcs_error` | `in_pause` / `out_pause` | `in_discards` | `deferred`, `collisions`, `late` | `in_good_octets` / `out_octets` |
 | rtl8365mb DSA (`dsa/realtek/rtl8365mb.c`) | RTL8365MB / RTL8367S | tak | `dot3StatsFCSErrors` | `dot3InPauseFrames` / `dot3OutPauseFrames` | `ifOutDiscards`, `etherStatsDropEvents` | `dot3StatsDeferredTransmissions`... | `ifInOctets` / `ifOutOctets` |
-| rtl83xx DSA (target OpenWrt realtek, `files-6.12`) | przełączniki RTL838x/839x/930x/931x | tak | z `/sys` | tylko `ethtool -I -a` (`ethtool-full`) | `DropEvents`, `ifOutDiscards`... | – | z `/sys` |
+| rtl83xx DSA (target OpenWrt realtek, `files-6.6`, `files-6.12`) | przełączniki RTL838x/839x/930x/931x | nie na 24.10 (6.6), tak na 25.12 (6.12) | z `/sys`; 24.10: `CRCAlignErrors` | `ethtool -I -a` (`ethtool-full`); 24.10: `.3InPauseFrames` / `.3OutPauseFrames` | `DropEvents`, `ifOutDiscards`... | – | z `/sys` |
 | mtk_eth_soc (`ethernet/mediatek/mtk_eth_soc.c`) | port SoC w stronę operatora (np. `eth1`) | tak | `rx_fcs_errors` | `rx_flow_control_packets` / – | `rx_overflow`, `tx_skip` | `tx_collisions` | z `/sys` |
 | stmmac, mvneta, mvpp2, bgmac | różne | tak | tak | tak | tak | tak | z `/sys` |
 
-Z **ethtool-full** (netlink) standardowe statystyki jądra (`ethtool -S <dev> --all-groups`, `ethtool -I -a <dev>`) uzupełniają to, czego brakuje w nazwach sterownika; jest potrzebny do ramek pause na mt7530 od jądra 6.16 i na rtl83xx oraz do testu kabla. Jeszcze niesprawdzone (pokazywane jako „nieznany sterownik”, tylko surowe liczniki, bez zdarzeń): ar8216/ar8327 (swconfig), qca-nss-dp / qca-ssdk (IPQ807x/IPQ60xx), ipqess / qca8k-ipq4019, rtl83xx na 24.10. Jedno `ethtool -S` na port na interwał (*Ustawienia → Porty → Czytaj liczniki układu co*, opcje zaawansowane).
+Z **ethtool-full** (netlink) standardowe statystyki jądra (`ethtool -S <dev> --all-groups`, `ethtool -I -a <dev>`) uzupełniają to, czego brakuje w nazwach sterownika; jest potrzebny do ramek pause na mt7530 od jądra 6.16 i na rtl83xx (25.12) oraz do testu kabla. Jeszcze niesprawdzone (pokazywane jako „nieznany sterownik”, tylko surowe liczniki, bez zdarzeń): ar8216/ar8327 (swconfig), qca-nss-dp / qca-ssdk (IPQ807x/IPQ60xx), ipqess / qca8k-ipq4019. Jedno `ethtool -S` na port na interwał (*Ustawienia → Porty → Czytaj liczniki układu co*, opcje zaawansowane).
 
 ## Instalacja
 

@@ -17,4 +17,10 @@ eq('b53: RxDiscarded in the other tables', counters('b53', { RxDiscarded: 9 }, n
 /* ---- mvneta: pause frames received */
 eq('mvneta: good_fc_received', counters('mvneta', { good_fc_received: 3, bad_fc_received: 8, fc_sent: 1 }, null).pause_rx, 3);
 
+
+/* ---- rtl83xx: OpenWrt 24.10 (files-6.6) has no get_stats64, 25.12 has */
+ok('rtl83xx: sysfs is right from 6.12 only', !sysfs_hw('rtl83xx', kver('6.6.93')) && sysfs_hw('rtl83xx', kver('6.12.60')));
+let r = counters('rtl83xx', parse_stats('     ifInOctets: 70\n     ifOutOctets: 90\n     CRCAlignErrors: 4\n     .3InPauseFrames: 5\n     .3OutPauseFrames: 6\n     Fragments: 1\n     DropEvents: 2\n     ifOutMulticastPkts: 8\n'), null);
+eq('rtl83xx 24.10: errors, pause, bytes', [ r.crc_rx, r.err_rx, r.pause_rx, r.pause_tx, r.dropb_rx, r.rx_bytes, r.tx_bytes, r.mc_tx ], [ 4, 1, 5, 6, 2, 70, 90, 8 ]);
+
 done('test_review28b_06');

@@ -80,11 +80,11 @@ On many switch chips the kernel's interface counters (`/sys/class/net/<port>/sta
 | b53 DSA (`dsa/b53/b53_common.c`) | Broadcom BCM53xx, Northstar | no | `RxFCSErrors` | `RxPausePkts` / `TxPausePkts` | `TxDropPkts`, `RxDropPkts` | `TxCollisions`, `TxLateCollision`... | `RxOctets` / `TxOctets` |
 | mv88e6xxx DSA (`dsa/mv88e6xxx/chip.c`) | Turris Omnia, Espressobin, WRT3200ACM | no | `in_fcs_error` | `in_pause` / `out_pause` | `in_discards` | `deferred`, `collisions`, `late` | `in_good_octets` / `out_octets` |
 | rtl8365mb DSA (`dsa/realtek/rtl8365mb.c`) | RTL8365MB / RTL8367S | yes | `dot3StatsFCSErrors` | `dot3InPauseFrames` / `dot3OutPauseFrames` | `ifOutDiscards`, `etherStatsDropEvents` | `dot3StatsDeferredTransmissions`... | `ifInOctets` / `ifOutOctets` |
-| rtl83xx DSA (OpenWrt target realtek, `files-6.12`) | RTL838x/839x/930x/931x switches | yes | from `/sys` | only `ethtool -I -a` (`ethtool-full`) | `DropEvents`, `ifOutDiscards`... | – | from `/sys` |
+| rtl83xx DSA (OpenWrt target realtek, `files-6.6`, `files-6.12`) | RTL838x/839x/930x/931x switches | no on 24.10 (6.6), yes on 25.12 (6.12) | from `/sys`; 24.10: `CRCAlignErrors` | `ethtool -I -a` (`ethtool-full`); 24.10: `.3InPauseFrames` / `.3OutPauseFrames` | `DropEvents`, `ifOutDiscards`... | – | from `/sys` |
 | mtk_eth_soc (`ethernet/mediatek/mtk_eth_soc.c`) | the SoC's port towards the ISP (e.g. `eth1`) | yes | `rx_fcs_errors` | `rx_flow_control_packets` / – | `rx_overflow`, `tx_skip` | `tx_collisions` | from `/sys` |
 | stmmac, mvneta, mvpp2, bgmac | various | yes | yes | yes | yes | yes | from `/sys` |
 
-With **ethtool-full** (netlink) the kernel's standard statistics (`ethtool -S <dev> --all-groups`, `ethtool -I -a <dev>`) fill what a driver's own names lack; it is needed for pause frames on mt7530 from kernel 6.16 and on rtl83xx, and for the cable test. Not checked yet (shown as "unknown driver", raw counters only, no events): ar8216/ar8327 (swconfig), qca-nss-dp / qca-ssdk (IPQ807x/IPQ60xx), ipqess / qca8k-ipq4019, rtl83xx on 24.10. One `ethtool -S` per port per interval (*Settings → Ports → Read the chip counters every*, advanced).
+With **ethtool-full** (netlink) the kernel's standard statistics (`ethtool -S <dev> --all-groups`, `ethtool -I -a <dev>`) fill what a driver's own names lack; it is needed for pause frames on mt7530 from kernel 6.16 and on rtl83xx (25.12), and for the cable test. Not checked yet (shown as "unknown driver", raw counters only, no events): ar8216/ar8327 (swconfig), qca-nss-dp / qca-ssdk (IPQ807x/IPQ60xx), ipqess / qca8k-ipq4019. One `ethtool -S` per port per interval (*Settings → Ports → Read the chip counters every*, advanced).
 
 ## Install
 
