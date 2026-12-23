@@ -32,7 +32,7 @@ let stats = (fwd, unans) => fs.writefile(f, sprintf('%J', { dns_queries_forwarde
 dns.allow = { src: 'wan', list: [] };
 if (getenv('ISP_TESTER_DNSMASQ') == null) {
 	/* (the file's name comes from the environment: this test once more) */
-	system(`ISP_TESTER_DNSMASQ=${f} ${fs.readlink('/proc/self/exe')} -L "$PWD/tests/uc/stub/*.uc" tests/uc/test_review28_08.uc`) == 0 || ok('DNS part', false);
+	system(`ISP_TESTER_DNSMASQ=${f} ${getenv('UCODE') || fs.readlink('/proc/self/exe')} -L "$PWD/tests/uc/stub/*.uc" tests/uc/test_review28_08.uc`) == 0 || ok('DNS part', false);
 }
 else {
 	f = getenv('ISP_TESTER_DNSMASQ');
