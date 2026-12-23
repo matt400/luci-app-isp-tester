@@ -87,6 +87,32 @@ check "off: the timeline on the stick is still read" is "$DATA/events.json" tl
 check "... and nothing is started" [ ! -e "$T/started" ]
 rm -f "$DATA"
 
+# ---- what a generator leaves running (tvport-gen.uc: the link watcher) must not
+# keep procd's lock of the service (rc.common / procd.sh: flock on fd 1000):
+# the next reload waited for it for ever. (dash knows no fd above 9)
+LSH=
+if command -v busybox >/dev/null 2>&1; then LSH="busybox ash"
+elif command -v bash >/dev/null 2>&1; then LSH=bash; fi
+if [ -n "$LSH" ] && command -v flock >/dev/null 2>&1; then
+	printf '#!/bin/sh\nsleep 20 < /dev/null > /dev/null 2>&1 &\necho $! >> "%s"\n' "$T/left" > "$T/gen"
+	chmod +x "$T/gen"
+	sed -n '/^start_service() {/,/^}/p' "$HERE/../../root/etc/init.d/isp_tester" |
+		sed "s|/usr/bin/ucode|$T/gen|" > "$T/fn4"
+	cat > "$T/locked.sh" <<EOF
+. "$T/fn4"
+config_load() { :; }
+config_get_bool() { eval "\$1=0"; }
+setup_data_dir() { :; }
+exec 1000>"$T/lock"
+flock 1000
+start_service
+EOF
+	$LSH "$T/locked.sh"
+	check "both generators ran" [ "$(wc -l < "$T/left")" = 2 ]
+	check "a process they leave does not hold the service's lock" flock -n "$T/lock" true
+	while read -r p; do kill "$p" 2>/dev/null; done < "$T/left"
+fi
+
 # ---- the interval as the shell takes it: "08" is an octal error, and the
 # service did not start at all
 sed -n '/config_get interval general interval/,/wd=60/p' "$HERE/../../root/etc/init.d/isp_tester" > "$T/iv"
