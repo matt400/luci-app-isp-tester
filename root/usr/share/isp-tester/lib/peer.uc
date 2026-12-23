@@ -42,6 +42,7 @@ function peer_init(ctx) { C = ctx; }
 const PEER_VER = 1;
 const PEER_MAXPKT = 1350;       /* bytes of one datagram, below the usual MTU */
 const PEER_OUTBOX = 300;        /* events kept for sending */
+const PEER_HBMAX = 1200;        /* bytes of the status */
 
 let peer = { sk: null, socket: null, h: null, err: null, ipad: null, opad: null, bad: 0, bad_addr: null, bad_ts: null,
 	/* sender */ out: [], seq: 0, ep: 0, dropped: 0, last_send: 0, last_ack: null, send_err: null, kick: null,
@@ -186,7 +187,7 @@ function peer_acked(o) {
 
 /* receiver: what the sender reports about itself, size-limited */
 function peer_hb_clean(hb) {
-	if (type(hb) != 'object' || length(sprintf('%J', hb)) > 1200) return null;
+	if (type(hb) != 'object' || length(sprintf('%J', hb)) > PEER_HBMAX) return null;
 	return { ...hb, lvl: (LEVEL[hb.lvl] != null) ? hb.lvl : 'unknown' };
 }
 
@@ -578,8 +579,10 @@ function peer_hb(overall, iptv_res, ports) {
 	let hb = { lvl: overall, up: C.started() };
 	if (C.maint_on()) hb.maint = C.maint_until();
 	if (iptv_res) hb.iptv = { state: iptv_res.state, kbps: iptv_res.kbps, lvl: iptv_res.level,
-		dec: map(slice(iptv_res.decoders ?? [], 0, 4), (x) => ({ label: x.label || x.mac, port: x.port, up: x.present, ...(x.off ? { off: 1 } : {}) })) };
+		dec: map(slice(iptv_res.decoders ?? [], 0, 4), (x) => ({ label: cut_text(x.label || x.mac, 24), port: x.port, up: x.present, ...(x.off ? { off: 1 } : {}) })) };
 	hb.ports = map(slice(ports, 0, 8), (x) => ({ dev: x.dev, label: cut_text(x.label, 24), up: x.up, speed: x.speed, lvl: x.level }));
+	/* the receiver refuses a longer one as a whole: the last ports are left out */
+	while (length(hb.ports) && length(sprintf('%J', hb)) > PEER_HBMAX) pop(hb.ports);
 	return hb;
 }
 
