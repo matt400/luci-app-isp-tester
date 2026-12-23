@@ -110,3 +110,11 @@ test('a channel this router stopped passing to the second router is counted once
 	/* another channel: lost on the way */
 	assert.ok(codes(run(e('239.1.1.2'))).includes('stall_remote_only'));
 });
+
+test('"no IGMP query from the operator" is no cause of a freeze with its own port or proxy fault', () => {
+	const ctx = { igmpq: { gen: 0, never: true, seen_for: 3600 } };
+	const r = run([ stall(100), resume(104), errs(103, 'lan2') ], ctx);
+	assert.ok(!codes(r).includes('isp_no_queries'), codes(r).join());
+	assert.equal(r.verdict, 'home');
+	assert.ok(codes(run([ stall(100), resume(104), errs(103, 'lan2'), stall(900), resume(904) ], ctx)).includes('isp_no_queries'));
+});

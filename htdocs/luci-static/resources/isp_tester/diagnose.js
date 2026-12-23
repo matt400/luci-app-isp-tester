@@ -720,7 +720,9 @@ return baseclass.extend({
 			add('info', 0, 'querier_switches', qSwitch);
 		/* the operator never asked at all while the freezes went on */
 		var iq = ctx.igmpq;
-		if (stalls.length && iq && iq.gen === 0 && iq.never)
+		/* (only for freezes it can explain: not one with a cable, port or proxy fault of its own) */
+		if (stalls.length > withPort.length + withNic.length + withPause.length + withFull.length + withDev.length + withProxy.length + withWan.length &&
+		    iq && iq.gen === 0 && iq.never)
 			findings.push({ side: 'isp', code: 'isp_no_queries', n: 1, last: 0, weight: 2, args: { mins: Math.round((iq.seen_for || 0) / 60) } });
 
 		var period = periodicity(lonely.concat(left));
