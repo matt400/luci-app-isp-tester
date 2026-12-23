@@ -94,3 +94,12 @@ test('the TV switched on again within 2 minutes: its freeze counts', () => {
 	assert.ok(codes(r).includes('stall_isp_proof'), codes(r).join());
 	assert.ok(!codes(r).includes('stall_decoder_off'), codes(r).join());
 });
+
+test('errors on a decoder\'s port or between the routers are found without a freeze', () => {
+	const r = run([ ev(100, 'iptv', 'errors', { dev: 'lan2', err: 9, crc: 9 }, { src: 'lan2' }), ev(200, 'wan', 'errors', { dev: 'eth1', err: 9, crc: 9 }, { src: 'eth1', host: 'B' }) ]);
+	assert.equal(find(r, 'port_errors') && find(r, 'port_errors').args.devs, 'lan2, B:eth1');
+	assert.equal(r.verdict, 'home');
+	/* the port towards the ISP: the WAN's finding only */
+	const w = run([ ev(100, 'iptv', 'errors', { dev: 'eth1', err: 9, crc: 9 }, { src: 'eth1' }) ]);
+	assert.deepEqual(codes(w), [ 'wan_errors' ]);
+});

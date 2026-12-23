@@ -807,7 +807,11 @@ return baseclass.extend({
 		add('home', 2, 'port_speed', portSpeed, { devs: uniq(portSpeed, 'src').join(', ') });
 		add('home', 2, 'port_duplex', portDuplex, { devs: uniq(portDuplex, 'src').join(', ') });
 		add('home', 1.5, 'port_link', portLink.filter(notWan), { devs: uniq(portLink.filter(notWan), 'src').join(', ') });
-		var homeErr = portErr.filter(function(e) { return notWan(e) || e.type !== 'errors'; });
+		/* (also a decoder's port, listed under IPTV, and the second router's port
+		 * towards this one: their errors were in no finding, "No problems in this
+		 * period") */
+		var tvErr = byAll(function(e) { return e.type === 'errors' && notWan(e) && (e.area === 'iptv' || (e.area === 'wan' && e.host)); });
+		var homeErr = portErr.filter(function(e) { return notWan(e) || e.type !== 'errors'; }).concat(tvErr);
 		add('home', 1, 'port_errors', homeErr, { devs: uniq(homeErr, 'src').join(', ') });
 		add('home', 2, 'dev_missing', portMissing, { devs: uniq(portMissing, 'src').join(', ') });
 
