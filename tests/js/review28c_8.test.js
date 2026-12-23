@@ -59,3 +59,21 @@ test('the report counts that freeze with its own length', () => {
 	assert.ok(row, 'a row of the freezes');
 	assert.match(row[2], /5 min 10 s/, row[2]);
 });
+
+test('a freeze proved at the ISP is not put down to the decoder that was restarted or switched off after it', () => {
+	/* the last frame of a decoder that only watches is from before the stop */
+	const dec = (type, d) => ev(100, 'iptv', type, Object.assign({ mac: 'aa:bb:cc:dd:ee:01', alone: true }, d), { lvl: 'info', src: 'Living room' });
+	const restart = dec('decoder_restart', { dur: 200, via: 'quiet', stream: true }), off = dec('decoder_off', { via: 'aged', left_at: T0 + 360 });
+	const isp = (dt) => stall(dt, { who: 'isp', ev: { rep: 61, gq: 65, on: 0, off: 0 } });
+	for (const x of [ restart, off ]) {
+		const r = run([ x, isp(160), resume(320, { dur: 160, igmp: 'joined' }) ]);
+		assert.equal(r.stalls, 1, codes(r).join());
+		assert.ok(codes(r).includes('stall_isp_proof'), codes(r).join());
+	}
+	/* without power: its last report is older than the ISP's last query, the channel ran out */
+	for (const d of [ { who: 'isp', ev: { rep: 259, gq: 20 } }, { who: 'isp', ev: { gq: 20 } }, { who: 'isp' }, { who: 'norep', ev: { rep: 262, gq: 20 } } ])
+		for (const x of [ restart, off ])
+			assert.equal(run([ x, stall(160, d), resume(320, { dur: 160, igmp: 'joined' }) ]).stalls, 0);
+	/* switched off, then its guide is fetched in standby and pauses */
+	assert.equal(run([ off, stall(260, { who: 'isp', ev: { rep: 4, gq: 45 } }), resume(320, { dur: 60, igmp: 'joined' }) ]).stalls, 0);
+});

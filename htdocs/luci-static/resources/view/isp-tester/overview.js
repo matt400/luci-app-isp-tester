@@ -3124,7 +3124,7 @@ return view.extend({
 		var mi = st.iptv && st.iptv.bridge && st.iptv.bridge.membership_interval;
 		var byDecoder = function(s) {
 			if (noQ.some(function(p) { return s.ts >= p.from - 30 && s.ts <= p.to + 30; })) return false;
-			return decR.some(function(r) { return !(r.d && r.d.alone === false) && s.ts >= r.ts - 15 && s.ts <= r.ts + ((r.d && r.d.dur) || 0) + 10; }) ||
+			return !diagnose.ispStopped(s) && decR.some(function(r) { return !(r.d && r.d.alone === false) && s.ts >= r.ts - 15 && s.ts <= r.ts + ((r.d && r.d.dur) || 0) + 10; }) ||
 				decO.some(function(r) { return diagnose.offCovers(r, s, again, mi); });
 		};
 

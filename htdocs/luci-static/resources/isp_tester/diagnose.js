@@ -159,6 +159,17 @@ function inPeriods(list, ts, slack) {
 }
 
 /*
+ * The ISP stopped a channel it had just been told about: proved on its port
+ * (d.who), no leave went out, and its last query was answered (d.ev, seconds
+ * before the stop). Nothing a decoder does afterwards is the reason. A decoder
+ * without power answers no query any more: its channel ends later, unanswered.
+ */
+function ispStopped(s) {
+	var d = (s && s.d) || {}, v = d.ev || {};
+	return (d.who === 'isp' || d.who === 'isp_all') && v.lv == null && v.rep != null && v.gq != null && v.rep <= v.gq;
+}
+
+/*
  * A decoder switched off that was the only one watching (decoder_off with
  * d.alone): the stream stops when its channel is gone at the operator - at
  * once after its leave, or up to a membership interval after its last report
@@ -172,6 +183,10 @@ function inPeriods(list, ts, slack) {
  */
 function offCovers(r, s, starts, mi) {
 	if (!(r.d && r.d.alone === true)) return false;
+	/* the ISP stopped it first, the viewer pulled the plug then: a decoder that
+	 * only watches is dated off by its last frame, from before the stop. (A
+	 * report after that frame is a decoder in standby fetching its guide) */
+	if (ispStopped(s) && s.ts - s.d.ev.rep <= r.ts + 5) return false;
 	/* logged by the other router: with two channels or more subscribed here
 	 * another decoder watched (as for restarts) */
 	if ((r.host || '') !== (s.host || '') && s.d && s.d.groups >= 2) return false;
@@ -228,6 +243,7 @@ return baseclass.extend({
 	oneRestart: oneRestart,
 	/* the report leaves out the same freezes as the analysis */
 	offCovers: offCovers,
+	ispStopped: ispStopped,
 	/* and ends an outage at the same event */
 	faultEnd: faultEnd,
 	periods: periods,
@@ -420,6 +436,8 @@ return baseclass.extend({
 		 * restart (the freeze was "the decoder" and left out of the analysis) */
 		var covers = function(r, s) {
 			if ((r.host || '') !== (s.host || '') && s.d && s.d.groups >= 2) return false;
+			/* (restarted because of it: its silence is dated from before the stop) */
+			if (ispStopped(s)) return false;
 			return !(r.d && r.d.alone === false) && s.ts >= r.ts - 15 && s.ts <= r.ts + ((r.d && r.d.dur) || 0) + 10;
 		};
 		var duringRestart = function(s) {
