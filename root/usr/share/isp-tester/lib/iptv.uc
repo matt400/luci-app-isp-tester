@@ -257,10 +257,12 @@ function igmp_classify(from) {
 	 * decoder switched off, or the channel itself dropped (an IGMP timeout)
 	 * while a guide stays joined read as one, and the freeze was left out */
 	let w = iptv.watch;
-	let same = w != null && index(after, w) >= 0 && !length(filter(last, (g) => index(before, g) < 0 && !is_data(g)));
+	/* (or it was still joined then: switched away from the frozen picture later) */
+	let here = w != null && index(after, w) >= 0;
+	let same = (here || (w != null && index(last, w) >= 0)) && !length(filter(last, (g) => index(before, g) < 0 && !is_data(g)));
 	if (!same && length(zap) && length(before) && length(last) && join(',', before) != join(',', last))
 		return 'zap';
-	if (same && length(filter(rel, (h) => h.ts <= lim && index(h.before, w) >= 0 && index(h.after, w) < 0))) return 'left';
+	if (same && here && length(filter(rel, (h) => h.ts <= lim && index(h.before, w) >= 0 && index(h.after, w) < 0))) return 'left';
 	if (emptied || !length(before)) return 'left';
 	/* left and joined again later: subscribed when the data stopped */
 	return length(after) ? 'joined' : null;
