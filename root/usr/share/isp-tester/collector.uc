@@ -1113,7 +1113,8 @@ function sample_device(m, dt) {
 		level = 'fail';
 		push(reasons, { c: 'link_down', dev: m.dev, since: ds.since });
 	}
-	if (ds.err_acc) { level = worst(level, 'warn'); push(reasons, { c: 'errors_now', dev: m.dev }); }
+	/* (kept until the cooldown is over: "right now" only when this reading had some) */
+	if (ds.err_acc) { level = worst(level, 'warn'); push(reasons, { c: (d.err > 0 || d.crc > 0) ? 'errors_now' : 'recent_events', dev: m.dev }); }
 	let rl = recent_level(m.area, m.dev);
 	if (rl != 'ok' && level == 'ok') { level = 'warn'; push(reasons, { c: 'recent_events', dev: m.dev }); }
 
