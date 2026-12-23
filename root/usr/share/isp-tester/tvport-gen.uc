@@ -254,10 +254,13 @@ watch_start() {
 	[ -n "$pid" ] && grep -q monitor "/proc/$pid/cmdline" 2>/dev/null && return 0
 	# the ip of busybox has no "monitor": then only interface events
 	ip -V 2>&1 | grep -q iproute2 || return 0
-	fifo=$RUN/iptv-tvport.fifo
-	rm -f "$fifo"
+	# a name of its own: a watcher just stopped removed the fifo of the new
+	# one, which then waited for ever - and, as it still held the output of
+	# this script, the start of the service with it (output closed first)
+	fifo=$RUN/iptv-tvport.$$.fifo
+	rm -f "$RUN/iptv-tvport.fifo" "$fifo"
 	mkfifo "$fifo" 2>/dev/null || return 0
-	ip -o monitor link < /dev/null > "$fifo" 2>/dev/null &
+	( exec < /dev/null > /dev/null 2>&1; exec ip -o monitor link > "$fifo" ) &
 	w=$!
 	echo $w > "$RUN/iptv-tvport.pid"
 	(
