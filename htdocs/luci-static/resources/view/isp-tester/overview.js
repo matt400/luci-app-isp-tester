@@ -612,7 +612,11 @@ function reportTv(st, evs, count, x, row) {
 	if (!t) return '';
 	var q = t.quality, rows = '';
 	var n = function(type) { return count(function(e) { return e.type === type; }); };
-	rows += row(_('Lost packets in the stream (picture errors)'), _('%d×').format(n('ts_errors')));
+	/* (an entry of a pause only, no packet lost, is none of these) */
+	var lost = function(e) { return !!(e.d.cc || e.d.tei || !e.d.gap); };
+	var paused = count(function(e) { return e.type === 'ts_errors' && !lost(e); });
+	rows += row(_('Lost packets in the stream (picture errors)'), _('%d×').format(count(function(e) { return e.type === 'ts_errors' && lost(e); })) +
+		(paused ? ' · ' + _('pauses without a loss: %d×').format(paused) : ''));
 	rows += row(_('Delivery jitter (MDI delay factor)'), _('%d×').format(n('stream_jitter')) +
 		((q && q.last && q.last.groups || []).filter(function(g) { return g.df != null; }).map(function(g) { return ' · ' + (g.ch || g.grp) + ': ' + mdiText(g); }).join('')));
 	/* (as every other row: this router's, and only what counts as a fault) */
