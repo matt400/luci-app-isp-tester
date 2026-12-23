@@ -2397,7 +2397,8 @@ return view.extend({
 		var kpis = E('div', { 'class': 'ispt-kpis' }, [
 			kpi(_('Stream'), { playing: _('running'), stalled: _('STOPPED'), idle: _('none') }[t.state] || t.state || '–', '', stLvl,
 				stateText + ' · ' + _('for %s').format(fmtDur(rnow() - t.since))),
-			kpi(_('Bitrate'), now[0], now[1], t.kbps && t.avg && t.kbps < t.avg / 2 ? 'warn' : 'ok'),
+			/* (no stream: what trickles on in standby is not a channel gone low) */
+			kpi(_('Bitrate'), now[0], now[1], t.state !== 'idle' && t.kbps && t.avg && t.kbps < t.avg / 2 ? 'warn' : 'ok'),
 			kpi(_('Usual'), avg[0], avg[1]),
 			kpi(_('Packets/s'), t.pps != null ? num(t.pps) : '–', '')
 		]);

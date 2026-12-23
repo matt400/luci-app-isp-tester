@@ -110,3 +110,11 @@ test('a router that cannot be reached is said so, not "Everything works" for goo
 	await fn();
 	assert.equal(n, 1);
 });
+
+const iptvCard = (t) => view(FULL).renderIptv({ interval: 10, iptv: Object.assign({ level: 'ok', since: now(), device: 'eth1.10', direction: 'rx', kbps: 40, avg: 8000 }, t) });
+const kpiOf = (n, label) => n.all((x) => /ispt-kpi /.test(x.attr.class) && x.kids[0].text === label)[0].attr.class;
+
+test('what trickles on in standby is no low bitrate of a channel', () => {
+	assert.match(kpiOf(iptvCard({ state: 'idle' }), 'Bitrate'), /l-ok/);
+	assert.match(kpiOf(iptvCard({ state: 'playing' }), 'Bitrate'), /l-warn/);
+});
