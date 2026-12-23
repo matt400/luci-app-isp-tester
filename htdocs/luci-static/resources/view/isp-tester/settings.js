@@ -628,6 +628,11 @@ return view.extend({
 		o.validate = function(section_id, value) {
 			return dataDirError(value) || true;
 		};
+		/* a space pasted with it: a folder that does not exist, the data stayed
+		 * in RAM */
+		o.write = function(section_id, value) {
+			return form.Value.prototype.write.call(this, section_id, value.trim());
+		};
 
 		o = s.option(form.Flag, 'logread', _('Read the system log'),
 			_('Turns messages of other services into timeline events: pppd (LCP echo timeouts, authentication, PPPoE discovery), udhcpc (lease lost), igmpproxy/mcproxy errors, kernel (network driver hang, connection table full, out of memory), dnsmasq (query limit).'));

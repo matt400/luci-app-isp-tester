@@ -57,6 +57,17 @@ function onePull(list) {
 	});
 }
 
+/* A decoder behind the second router: its restart is logged there (its link)
+ * and here (its silence) - one restart. The one of this router is kept. */
+function oneRestart(list) {
+	return list.filter(function(e) {
+		return !(e.host && e.d && e.d.mac && list.some(function(o) {
+			return !o.host && o.d && o.d.mac === e.d.mac &&
+				e.ts <= o.ts + (o.d.dur || 0) + 15 && o.ts <= e.ts + (e.d.dur || 0) + 15;
+		}));
+	});
+}
+
 function near(list, ts, win) {
 	win = win || NEAR;
 	for (var i = 0; i < list.length; i++)
@@ -207,6 +218,7 @@ return baseclass.extend({
 	recovery: RECOVERY,
 	wanPorts: wanPorts,
 	onePull: onePull,
+	oneRestart: oneRestart,
 	/* the report leaves out the same freezes as the analysis */
 	offCovers: offCovers,
 	/* and ends an outage at the same event */
@@ -363,8 +375,12 @@ return baseclass.extend({
 		var nicHang     = logOf([ 'nic_timeout' ]);
 
 		/* what IGMP did during each freeze is stored on the matching resume event */
+		var endOf = function(e) { return e.type === 'stream_resume' || e.type === 'stream_lost' || e.type === 'monitor_start' || e.type === 'data_gap'; };
 		var igmpOf = function(s) {
-			var r = nextOf(sorted, s.ts, function(e) { return e.type === 'stream_resume' || e.type === 'stream_lost' || e.type === 'monitor_start' || e.type === 'data_gap'; });
+			/* (from the freeze itself on: one that began in the second the one
+			 * before ended took that one's resume for its own) */
+			var r = null;
+			for (var i = sorted.indexOf(s) + 1; i < sorted.length && !r; i++) if (endOf(sorted[i])) r = sorted[i];
 			return (r && r.type === 'stream_resume' && r.d) ? r.d.igmp : null;
 		};
 		/* decoder restarts (both routers): a freeze while a decoder was away is the decoder, not the stream */
@@ -398,6 +414,10 @@ return baseclass.extend({
 		var streamOffs = sorted.filter(function(e) { return e.type === 'stream_off'; });
 		var decBack = sorted.filter(function(e) { return e.type === 'decoder_on' || e.type === 'decoder_restart'; });
 		var offTail = function(s) {
+			/* (a collector that notes the uplink (d.up) tells the tail itself: a
+			 * TV switched on again within 2 min, its freezes were "the only
+			 * decoder watching () was switched off") */
+			if (!s.host && s.d && s.d.up) return false;
 			return streamOffs.some(function(o) {
 				return o.ts < s.ts && s.ts - o.ts <= 120 &&
 					!decBack.some(function(b) { return b.ts > o.ts && b.ts <= s.ts; });
@@ -416,10 +436,14 @@ return baseclass.extend({
 		var qSwitch = by(function(e) { return e.type === 'igmp_querier' && e.d && (e.d.from === 'isp' || e.d.from === 'other') && e.d.to === 'router'; });
 		/* nobody asked at all on the IPTV VLAN */
 		var noQuerier = periods(longAgo, [ 'igmp_no_querier' ], to);
-		var zaps = [], stalls = [], igmpLeft = [], igmpJoined = [], decStalls = [], offStalls = [];
+		var zaps = [], noStart = [], stalls = [], igmpLeft = [], igmpJoined = [], decStalls = [], offStalls = [];
 		allStalls.forEach(function(s) {
 			var ig = igmpOf(s);
 			if (ig === 'zap') { zaps.push(s); return; }
+			/* the channel switched to did not come (d.zap): no channel being
+			 * watched stopped - it was a freeze "undetermined (a second router,
+			 * or an event from an older version)" */
+			if (s.d && s.d.zap) { noStart.push(s); return; }
 			/* a decoder here left the channel with the stop (the IGMP journal
 			 * on the ISP's port): a channel change or standby, not a freeze */
 			if (s.d && s.d.who === 'left') { zaps.push(s); return; }
@@ -493,14 +517,16 @@ return baseclass.extend({
 		/* IPv6 broken while IPv4 works: browsers try IPv6 first, so pages hang
 		 * for a while before falling back - "the Internet is slow" */
 		var v6Total = 0, v6Long = 0;
-		v6Down.forEach(function(e) {
+		/* (one that came with an outage of IPv4 too is not counted, nor its time) */
+		var v6Alone = v6Down.filter(function(e) { return !near(wanDown, e.ts, 60); });
+		v6Alone.forEach(function(e) {
 			/* still going on, or cut off by a stop of the monitor: until then
 			 * (it was "0 s in total") */
 			var r = faultEnd(longAgo, longAgo.indexOf(e), function(x) { return x.type === 'v6_down'; }, function(x) { return x.type === 'v6_up'; }, to);
 			var d = Math.max(r.ts - e.ts, (r.end && r.end.d && r.end.d.dur) || 0);
 			v6Total += d; if (d > v6Long) v6Long = d;
 		});
-		add('isp', 2, 'v6_down', v6Down.filter(function(e) { return !near(wanDown, e.ts, 60); }), { total: v6Total, longest: v6Long });
+		add('isp', 2, 'v6_down', v6Alone, { total: v6Total, longest: v6Long });
 		add('isp', 1.5, 'v6_prefix', v6Pd, { lost: v6Pd.filter(function(e) { return e.type === 'v6_pd_lost'; }).length,
 			changed: v6Pd.filter(function(e) { return e.type === 'v6_pd_change'; }).length });
 		add('isp', 1, 'v6_no_ra', v6Route);
@@ -535,7 +561,9 @@ return baseclass.extend({
 		/* ---- router overloaded at the time of the problems (freezes only: a
 		 * channel changed or a decoder switched off then is no problem) */
 		var problemsAll = anyWan.concat(stalls, by(function(e) { return e.area === 'ports' && e.lvl !== 'info'; }))
-			.filter(function(e) { return e.type !== 'log'; });
+			/* each once: the WAN port listed under Ports is in both lists, and a
+			 * link that came back is no second problem */
+			.filter(function(e, i, a) { return e.type !== 'log' && !RECOVERY[e.type] && a.indexOf(e) === i; });
 		var duringBusy = problemsAll.filter(function(e) { return inPeriods(busy, e.ts, 20); });
 		if (duringBusy.length)
 			add('home', 2, 'router_busy', duringBusy);
@@ -575,6 +603,9 @@ return baseclass.extend({
 				(!e.d || !e.d.grp || !s.d || !s.d.grp || e.d.grp === s.d.grp); });
 		};
 		var byLink = function(s) { return !!(s.d && (s.d.who === 'link' || s.d.mw === 'link')); };
+		/* (as pause frames below: a home port with errors all day took every
+		 * freeze over, also those proved on the ISP's port) */
+		var wanPort = anyPort.filter(onWan), wanDevErr = iptvDevErr.filter(onWan);
 		stalls.forEach(function(s) {
 			if (near(proxyBad, s.ts, 60)) withProxy.push(s);
 			/* the port towards the ISP had errors or lost its link then (d.who):
@@ -587,8 +618,8 @@ return baseclass.extend({
 			 * sends pause frames all day took every freeze over) */
 			else if (!ispProven(s) && near(homePause.concat(homeRoom), s.ts)) withPause.push(s);
 			else if (!ispProven(s) && near(homeFull, s.ts)) withFull.push(s);
-			else if (near(anyPort, s.ts)) withPort.push(s);
-			else if (near(iptvDevErr, s.ts)) withDev.push(s);
+			else if (near(ispProven(s) ? wanPort : anyPort, s.ts)) withPort.push(s);
+			else if (near(ispProven(s) ? wanDevErr : iptvDevErr, s.ts)) withDev.push(s);
 			/* the ISP lets the membership expire about when the router takes over: just before or after it */
 			else if (near(qSwitch, s.ts, 90)) withQSwitch.push(s);
 			else if (inPeriods(noQuerier, s.ts, 30)) withNoQuerier.push(s);
@@ -602,12 +633,14 @@ return baseclass.extend({
 		lonely = lonely.filter(function(s) { return igmpLeft.indexOf(s) < 0; });
 
 		add('info', 0, 'stall_zap', zaps, { total: allStalls.length });
+		add('info', 0, 'zap_no_start', noStart);
 		add('info', 0, 'stall_decoder', decStalls, { total: allStalls.length,
 			devs: uniq(decRestarts.filter(function(r) { return decStalls.some(function(s) { return covers(r, s); }); }), 'src').join(', ') });
 		add('info', 0, 'stall_decoder_off', offStalls, { total: allStalls.length,
 			devs: uniq(decOffs.filter(function(r) { return offStalls.some(function(s) { return offCovers(r, s, watchAgain, mi); }); }), 'src').join(', ') });
 		/* a decoder that restarts by itself: power supply, firmware, overheating */
-		add('home', 1, 'decoder_restarts', decRestarts, { devs: uniq(decRestarts, 'src').join(', ') });
+		var ownRestarts = oneRestart(decRestarts);
+		add('home', 1, 'decoder_restarts', ownRestarts, { devs: uniq(ownRestarts, 'src').join(', ') });
 
 		/* the decoders' lease at the operator */
 		var dhChange = by(function(e) { return e.type === 'dhcp_ip_change'; });
@@ -623,7 +656,7 @@ return baseclass.extend({
 		/* the ports that had a problem at the time of those freezes, not every
 		 * port with a problem somewhere in the period */
 		add('home', 2, 'stall_with_port', withPort, { total: stalls.length,
-			devs: uniq(anyPort.filter(function(p) { return near(withPort, p.ts); }), 'src')
+			devs: uniq(anyPort.filter(function(p) { return near(onWan(p) ? withPort : withPort.filter(function(s) { return !ispProven(s); }), p.ts); }), 'src')
 				.concat(withPort.map(function(s) { return byLink(s) ? (s.d.link || s.d.mlink) : null; }))
 				.filter(function(v, i, a) { return v && a.indexOf(v) === i; }).join(', ') });
 		add('edge', 1.5, 'stall_with_dev', withDev, { total: stalls.length });
@@ -717,7 +750,7 @@ return baseclass.extend({
 				var end = nextOf(remSorted, s.ts + 1, function(x) { return host(x) && (x.type === 'stream_resume' || x.type === 'stream_lost' ||
 					x.type === 'stream_off' || x.type === 'monitor_start' || x.type === 'data_gap'); });
 				if (!end || end.type !== 'stream_resume') return false;
-				if (end.d && end.d.igmp === 'zap') return false;
+				if ((end.d && end.d.igmp === 'zap') || (s.d && s.d.zap)) return false;
 				/* its collector just started (Save & Apply, reboot) or its IPTV device vanished */
 				if (remSorted.some(function(x) { return host(x) && ((x.type === 'monitor_start' && x.ts <= s.ts && s.ts - x.ts <= 300) ||
 					(x.type === 'dev_missing' && Math.abs(x.ts - s.ts) <= 300)); })) return false;
@@ -741,6 +774,23 @@ return baseclass.extend({
 		add('home', 1, 'peer_lost', peerLost, { hosts: uniq(peerLost, 'src').join(', ') });
 
 		/* ---- path snapshots: the most common hop where the loss started */
+		/* the snapshot's own loss: while the line was full it shows the own
+		 * traffic's buffer; of the one server that lost anything, with the loss
+		 * only at that server, it shows the server. Both counted against the
+		 * ISP, next to "the own traffic" and "not your connection" */
+		var lossOf = function(t, list) {
+			return /^target_/.test(t.d.trig || '') && list.some(function(e) {
+				return t.d.after != null ? Math.abs(t.ts - t.d.after - e.ts) <= 2 : e.ts <= t.ts && t.ts - e.ts <= 300;
+			});
+		};
+		var atServer = function(t) {
+			var h = t.d.hops || [], z = h[h.length - 1];
+			return !t.d.bad_ip || !!(z && z.n === t.d.first_bad);
+		};
+		var ownFull = by(function(e) { return e.area === 'wan' && (e.type === 'target_degraded' || e.type === 'target_fail') && loadFull(e); });
+		traces = traces.filter(function(t) {
+			return !lossOf(t, ownFull) && !(oneHost != null && t.src === oneHost && atServer(t) && lossOf(t, farOnly));
+		});
 		if (traces.length) {
 			var hopN = {};
 			traces.forEach(function(e) { var k = e.d.first_bad + '|' + (e.d.bad_ip || '?'); hopN[k] = (hopN[k] || 0) + 1; });
@@ -774,7 +824,11 @@ return baseclass.extend({
 		add('home', 2, 'port_speed', portSpeed, { devs: uniq(portSpeed, 'src').join(', ') });
 		add('home', 2, 'port_duplex', portDuplex, { devs: uniq(portDuplex, 'src').join(', ') });
 		add('home', 1.5, 'port_link', portLink.filter(notWan), { devs: uniq(portLink.filter(notWan), 'src').join(', ') });
-		var homeErr = portErr.filter(function(e) { return notWan(e) || e.type !== 'errors'; });
+		/* (also a decoder's port, listed under IPTV, and the second router's port
+		 * towards this one: their errors were in no finding, "No problems in this
+		 * period") */
+		var tvErr = byAll(function(e) { return e.type === 'errors' && notWan(e) && (e.area === 'iptv' || (e.area === 'wan' && e.host)); });
+		var homeErr = portErr.filter(function(e) { return notWan(e) || e.type !== 'errors'; }).concat(tvErr);
 		add('home', 1, 'port_errors', homeErr, { devs: uniq(homeErr, 'src').join(', ') });
 		add('home', 2, 'dev_missing', portMissing, { devs: uniq(portMissing, 'src').join(', ') });
 
@@ -906,7 +960,8 @@ return baseclass.extend({
 		case 'stall_upstream_joined': return _('%d of %d IPTV freezes: the router stayed subscribed to the channel but the ISP stopped sending – ISP multicast side.').format(f.n, a.total);
 		case 'stall_undetermined': return _('%d of %d IPTV freezes: undetermined whether the ISP stopped sending – the channel on the uplink could not be checked (a second router, or an event from an older version). Not counted against the ISP.').format(f.n, a.total);
 		case 'stall_zap':       return _('%d IPTV interruptions were channel changes – ignored.').format(f.n);
-		case 'stall_with_proxy': return _('%d of %d IPTV freezes happened when the multicast proxy stopped or restarted.').format(f.n, a.total);
+		case 'zap_no_start':    return _('%d× the channel switched to did not start in time after a channel change – not in the subscription, or the ISP does not send it. Not a freeze of a channel being watched.').format(f.n);
+		case 'stall_with_proxy': return _('%d of %d IPTV freezes happened when the multicast proxy stopped, restarted or logged an error.').format(f.n, a.total);
 		case 'proxy_down':      return _('Multicast proxy %s stopped or restarted (%d×) – router: check its configuration and the system log.').format(a.name || '', f.n);
 		case 'no_proxy':        return _('No multicast proxy (igmpproxy / mcproxy) is running – fine if the IPTV VLAN is bridged, otherwise IPTV cannot work reliably.');
 		case 'wan_session':     return _('WAN session dropped/restarted %d× (PPPoE/DHCP) while the cable link stayed up – ISP side (authentication, BRAS, DHCP server).').format(f.n);
