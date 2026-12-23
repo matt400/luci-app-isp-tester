@@ -2084,6 +2084,21 @@ return view.extend({
 		]);
 	},
 
+	/* start, extend or end (0) a maintenance and say what came of it (done:
+	 * '' = nothing to say) */
+	sendMaint: function(min, note, done, failed) {
+		var self = this;
+		return callMaint(min, note).then(function(r) {
+			/* a request the router refused is not "not running" */
+			var ok = r && r.result && r.running;
+			if (!ok || done)
+				ui.addNotification(null, E('p', ok ? done : (r && r.result) ? _('Monitoring is not running.') : failed), ok ? 'info' : 'warning');
+			setTimeout(function() { self.refreshNow(); }, 11000);
+		}).catch(function(e) {
+			ui.addNotification(null, E('p', failed + ' ' + e.message), 'error');
+		});
+	},
+
 	/* ---- maintenance: "I am working on the network" */
 	showMaint: function() {
 		var self = this;
@@ -2091,16 +2106,7 @@ return view.extend({
 			'placeholder': _('Optional note, e.g. replacing the switch') });
 		var go = function(min) {
 			ui.hideModal();
-			return callMaint(min, note.value || '').then(function(r) {
-				/* a request the router refused is not "not running" */
-				var ok = r && r.result && r.running;
-				ui.addNotification(null, E('p', ok
-					? (min ? _('Maintenance starts within one interval.') : _('Maintenance ends within one interval.'))
-					: (r && r.result) ? _('Monitoring is not running.') : _('Could not start the maintenance.')), ok ? 'info' : 'warning');
-				setTimeout(function() { callStatus().then(function(st) { self.last = [ st, self.last[1] ]; self.redraw(); }); }, 11000);
-			}).catch(function(e) {
-				ui.addNotification(null, E('p', _('Could not start the maintenance.') + ' ' + e.message), 'error');
-			});
+			return self.sendMaint(min, note.value || '', _('Maintenance starts within one interval.'), _('Could not start the maintenance.'));
 		};
 		ui.showModal(_('Working on the network'), [
 			E('p', _('While you re-plug cables, restart the switch or change settings, what happens is still logged, but it is not counted as a fault: it is left out of the analysis and the report, the cards do not stay yellow afterwards, and no notifications are sent.')),
@@ -2207,7 +2213,7 @@ return view.extend({
 	},
 
 	renderMaint: function(st) {
-		var m = st.maint, self = this;
+		var m = st.maint;
 		if (!m || !m.active) return '';
 		return E('div', { 'class': 'ispt-banner ispt-bg-maint', 'style': 'padding:.5em 1em' }, [
 			E('span', { 'style': 'font-size:1.4em' }, '🔧'),
@@ -2216,10 +2222,10 @@ return view.extend({
 			E('div', { 'class': 'meta' }, [
 				E('button', { 'class': 'cbi-button', 'click': ui.createHandlerFn(this, function() {
 					/* at most a day (the router refuses more): +30 near the limit did nothing */
-					return callMaint(Math.min(1440, Math.max(1, Math.round((m.until - rnow()) / 60)) + 30), m.note || '').then(function() { setTimeout(function() { self.refreshNow(); }, 11000); });
+					return this.sendMaint(Math.min(1440, Math.max(1, Math.round((m.until - rnow()) / 60)) + 30), m.note || '', '', _('Could not extend the maintenance.'));
 				}) }, _('+30 min')), ' ',
 				E('button', { 'class': 'cbi-button cbi-button-negative', 'click': ui.createHandlerFn(this, function() {
-					return callMaint(0, '').then(function() { setTimeout(function() { self.refreshNow(); }, 11000); });
+					return this.sendMaint(0, '', _('Maintenance ends within one interval.'), _('Could not end the maintenance.'));
 				}) }, _('End now'))
 			])
 		]);
@@ -2227,7 +2233,8 @@ return view.extend({
 
 	refreshNow: function() {
 		var self = this;
-		return Promise.all([ callStatus(), callEvents(200, '') ]).then(function(d) { self.last = [ d[0], d[1] ]; self.redraw(); });
+		/* (one that fails: the next poll, 5 s later) */
+		return Promise.all([ callStatus(), callEvents(200, '') ]).then(function(d) { self.last = [ d[0], d[1] ]; self.redraw(); }, function() {});
 	},
 
 	/* ---- clock: times are only worth something when it is synchronized */
