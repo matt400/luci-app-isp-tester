@@ -643,7 +643,8 @@ return baseclass.extend({
 		 * freeze over, also those proved on the ISP's port) */
 		var wanPort = anyPort.filter(onWan), wanDevErr = iptvDevErr.filter(onWan);
 		stalls.forEach(function(s) {
-			if (near(proxyBad, s.ts, 60)) withProxy.push(s);
+			/* (an error it logs stops no channel whose reports were seen going out) */
+			if (near(ispProven(s) ? proxyBad.filter(function(e) { return e.type !== 'log'; }) : proxyBad, s.ts, 60)) withProxy.push(s);
 			/* the port towards the ISP had errors or lost its link then (d.who):
 			 * the cable. Its ping loss and link drop at that moment are the same
 			 * cable - first, or they made the freeze "the ISP line" */

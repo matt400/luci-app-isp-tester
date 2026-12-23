@@ -125,3 +125,10 @@ test('dropped frames are not a bad cable, and one slower link is one fault', () 
 		ev(100, 'ports', 'speed_low', { speed: 100, expect: 1000 }, { src: 'lan3' }) ]);
 	assert.equal(find(s, 'port_speed').n, 2);
 });
+
+test('an error message of the proxy does not take over a freeze proved at the ISP', () => {
+	const log = ev(90, 'iptv', 'log', { kind: 'proxy_log', prog: 'igmpproxy', msg: 'error', n: 1 }, { src: 'proxy_log' });
+	assert.ok(codes(run([ log, stall(100, { who: 'isp' }), resume(110) ])).includes('stall_isp_proof'));
+	assert.ok(codes(run([ log, stall(100), resume(110) ])).includes('stall_with_proxy'));
+	assert.ok(codes(run([ ev(90, 'iptv', 'proxy_down', { name: 'igmpproxy' }), stall(100, { who: 'isp' }), resume(110) ])).includes('stall_with_proxy'));
+});
