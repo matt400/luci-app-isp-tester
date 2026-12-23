@@ -21,6 +21,7 @@ let iptv = {
 	stall_since: null, stall_m: null,       /* wall / monotonic start of the current stall */
 	watch: null,                            /* group being watched while it played */
 	low_w: null, low_m: null,               /* start of a below-threshold run not yet long enough */
+	low_f: null,                            /* the helper's read in the last second of it (see iptv_flag_stall) */
 	held: false, hold_def: 0,               /* stop while nobody is subscribed: decoder off or freeze? */
 	pend: false,                            /* stop with a channel still listed, waiting out leave_wait() */
 	wd_m: null, wd_w: null,                 /* first whole tick below the threshold while playing (watchdog) */
@@ -2321,11 +2322,12 @@ function zap_target() {
  * Did the channel really stop arriving from the ISP? Only then may the freeze
  * be called the operator's: 'gone' / 'flowing' / 'unknown'. A second router's
  * uplink is the main router, and an outgoing device says nothing about what
- * came in: unknown there.
+ * came in: unknown there. f: the helper's read to judge by, when not the last
+ * one (iptv.low_f: the data is back already).
  */
-function uplink_state(grp, ts) {
+function uplink_state(grp, ts, f) {
 	if (C.cfg.peer?.role == 'send' || (!C.cfg.iptv.vlan && C.cfg.iptv.direction == 'tx')) return 'unknown';
-	let f = tsq.flow;
+	f ??= tsq.flow;
 	/* the helper's view, when it is from after the data stopped */
 	if (f && grp != null && ts != null && f.ts >= ts + 2 && now() - f.ts < 30) {
 		let g = filter(f.groups, (x) => x.grp == grp)[0];
@@ -2374,7 +2376,7 @@ function home_held(grp, ts) {
  * Only on the router at the ISP's port (a second router's uplink is the main
  * router: it gets the verdict from there, see peer.uc).
  */
-function stall_ev(grp, ts, up, rep, nohome) {
+function stall_ev(grp, ts, up, rep, nohome, f) {
 	if (grp == null || ts == null || C.cfg.peer?.role == 'send' || !jrn_fresh()) return {};
 	let ev = {}, r1 = (x) => round(x, 1);
 	/* a leave after the stop, and the same channel joined again: the decoder
@@ -2386,7 +2388,8 @@ function stall_ev(grp, ts, up, rep, nohome) {
 	if (q) ev.q = r1(q.ts - ts);
 	if (rp) ev.rep = r1(ts - rp.ts);
 	if (gq) ev.gq = r1(ts - gq.ts);
-	let f = tsq.flow, on = 0, off = 0;
+	let on = 0, off = 0;
+	f ??= tsq.flow;
 	if (f && now() - f.ts <= 30)
 		for (let x in (f.groups ?? [])) {
 			if (x.grp == grp || is_data(x.grp)) continue;
@@ -2511,7 +2514,11 @@ function iptv_flag_stall(kbps, zap) {
 	 * old one alone read "the new channel did not start · HBO HD" for a zap
 	 * away from HBO HD */
 	let to = zap ? zap_target() : null;
-	let up = zap ? null : uplink_state(f.grp, iptv.low_w), rep = stall_rep(f.grp, iptv.low_w);
+	/* a stop of a few seconds is judged only when the data is back: by what
+	 * flowed during it - "the channel was still arriving on the uplink" was the
+	 * data that had just come back, and a short stop of the ISP the router's */
+	let fl = (kbps >= C.cfg.iptv.min_kbps) ? iptv.low_f : null;
+	let up = zap ? null : uplink_state(f.grp, iptv.low_w, fl), rep = stall_rep(f.grp, iptv.low_w);
 	let nh = (!zap && f.grp != null) ? home_held(f.grp, iptv.low_w) : null;
 	C.emit(zap ? 'warn' : 'err', 'iptv', 'stream', 'stream_stall', { kbps, avg: round(iptv.avg, 0),
 		groups: igmp.groups != null ? length(igmp.groups) : null, ch: f.ch, grp: f.grp, zap: zap ? 1 : null,
@@ -2519,7 +2526,7 @@ function iptv_flag_stall(kbps, zap) {
 		...(zap ? {} : { up }),
 		...(nh != null ? { nohome: nh } : {}),
 		...rep,
-		...(zap ? {} : ((ev, ln) => ln ? { ...ev, who: 'link', ...ln } : ev)(stall_ev(f.grp, iptv.low_w, up, rep, nh), uplink_fields(iptv.low_w))) }, iptv.low_w);
+		...(zap ? {} : ((ev, ln) => ln ? { ...ev, who: 'link', ...ln } : ev)(stall_ev(f.grp, iptv.low_w, up, rep, nh, fl), uplink_fields(iptv.low_w))) }, iptv.low_w);
 	iptv.state = 'stalled';
 	iptv.stall_zap = !!zap;
 	iptv.stall_to = to;
@@ -2837,6 +2844,7 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 			iptv.missing = prev_def;
 			tsq.peek_until = mono() + PEEK_S;
 		}
+		iptv.low_f = tsq.flow;
 		iptv.missing += def;
 		/* a channel change: wait for the new channel (ZAP_MAX s), no freeze;
 		 * switched off on the way (nothing joined any more): as below */
