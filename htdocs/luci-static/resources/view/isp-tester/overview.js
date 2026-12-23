@@ -2314,7 +2314,7 @@ return view.extend({
 					'title': _('Since the previous statistics: %d sent, %d retried, %d failed').format(d.sent || 0, d.retried || 0, d.failed || 0) }, bits.join(' · ') || '–'));
 			});
 			/* only the WAN's servers are judged (entered there, else the ISP's) */
-			if (dn.only && !dn.logqueries && !dn.err && !(dn.servers || []).length)
+			if (dn.only && (dn.dump !== 0 || !dn.only.length) && !dn.logqueries && !dn.err && !(dn.servers || []).length)
 				dsub.push(dn.only.length
 					? _('WAN servers %s: no statistics yet').format(dn.only.join(', '))
 					: _('the WAN has no DNS servers (none entered, none from the ISP)'));
@@ -2323,6 +2323,10 @@ return view.extend({
 			if (dn.logqueries && !dn.err)
 				dsub.push(E('span', { 'title': _('dnsmasq logs every query, so it is not asked for its per-server statistics (it would also write its whole cache to the log).') },
 					_('no per-server statistics')));
+			/* never asked for (the system log is not read, or dns.dump 0): "no
+			 * statistics yet" waited for what does not come */
+			else if (dn.dump === 0 && !dn.err && dn.only && dn.only.length && !(dn.servers || []).length)
+				dsub.push(_('no per-server statistics'));
 			if (dsub.length)
 				dnskv.push(kk(_('Servers')), E('span', { 'class': 'ispt-muted' }, dsub.reduce(function(a, x, i) {
 					/* (one flat list: LuCI's E() prints a nested one as text) */

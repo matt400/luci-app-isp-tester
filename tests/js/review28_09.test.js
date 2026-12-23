@@ -118,3 +118,11 @@ test('what trickles on in standby is no low bitrate of a channel', () => {
 	assert.match(kpiOf(iptvCard({ state: 'idle' }), 'Bitrate'), /l-ok/);
 	assert.match(kpiOf(iptvCard({ state: 'playing' }), 'Bitrate'), /l-warn/);
 });
+
+test('per-server DNS statistics that are switched off are not waited for', () => {
+	const card = (dns) => view(FULL).renderWan({ wan: { level: 'ok', device: 'eth1', targets: [], dns: Object.assign({ err: null, last: {}, servers: [], only: [ '192.0.2.1' ], only_src: 'isp' }, dns) } }).text;
+	assert.match(card({ dump: 300 }), /no statistics yet/);
+	assert.doesNotMatch(card({ dump: 0 }), /no statistics yet/);
+	assert.match(card({ dump: 0 }), /no per-server statistics/);
+	assert.match(card({ dump: 0, only: [] }), /the WAN has no DNS servers/);
+});
