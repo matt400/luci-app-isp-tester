@@ -68,6 +68,22 @@ check "folder cleared: in RAM again, with the timeline" is "$DATA/events.json" t
 check "... no link" [ ! -L "$DATA" ]
 check "... the folder keeps its copy" is "$T/b/isp-tester/events.json" tl
 
+# ---- monitoring switched off: the folder is linked all the same
+sed -n '/^start_service() {/,/^}/p' "$HERE/../../root/etc/init.d/isp_tester" |
+	sed 's|/usr/bin/ucode|:|' > "$T/fn3"
+check "the start function is there" [ -s "$T/fn3" ]
+(
+	# shellcheck disable=SC1091
+	. "$T/fn3"
+	config_load() { :; }
+	config_get_bool() { eval "$1=0"; }
+	procd_open_instance() { echo started > "$T/started"; }
+	rm -rf "$DATA"; CONF=$T/b; start_service
+)
+check "off: the timeline on the stick is still read" is "$DATA/events.json" tl
+check "... and nothing is started" [ ! -e "$T/started" ]
+rm -f "$DATA"
+
 # ---- the interval as the shell takes it: "08" is an octal error, and the
 # service did not start at all
 sed -n '/config_get interval general interval/,/wd=60/p' "$HERE/../../root/etc/init.d/isp_tester" > "$T/iv"

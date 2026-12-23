@@ -90,10 +90,13 @@ start_service() {
 
 	config_load isp_tester
 	local enabled
+	# also with monitoring switched off: after a reboot the timeline on the
+	# stick was not on the page any more, and "Clear logs" cleared nothing
+	# (and said it had)
+	setup_data_dir
+
 	config_get_bool enabled general enabled 1
 	[ "$enabled" = 1 ] || return 0
-
-	setup_data_dir
 
 	# watchdog: the collector reports every interval (ubus service watchdog);
 	# when it stops - hung in a command, stuck - procd kills and restarts it
