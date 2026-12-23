@@ -83,4 +83,13 @@ eq('snooping off, a channel change of 6 s: no freeze', wire([], false, 26), [ [ 
 eq('... the new channel never comes: yellow, as with snooping', wire([], false, 99), [ [ 'stream_start', 'info' ], [ 'stream_stall', 'warn' ] ]);
 eq('with snooping and nothing joined any more: switched off on the way', wire([ A ], true, 99), [ [ 'stream_start', 'info' ], [ 'stream_off', 'info' ] ]);
 
+/* ---- standby: the decoder leaves the channel and joins its guide (data) */
+reset([ A ], true);
+run(60, (i, w) => {
+	if (i == 0) flows([ [ A, 9000 ] ]);
+	if (i == 20) { groups(w, [ G ]); flows([]); }
+	return (i >= 20) ? 50 : 9000;
+});
+eq('the guide joined on the way to standby is no new channel', types(), [ 'stream_start', 'stream_off' ]);
+
 done('test_review28_02');

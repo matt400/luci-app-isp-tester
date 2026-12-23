@@ -2021,7 +2021,8 @@ function watch_left() {
 	let from = iptv.low_w ?? iptv.stall_since;
 	if (from != null)
 		for (let g in igmp.groups)
-			if ((igmp.joined[g] ?? 0) > 0 && igmp.joined[g] >= from - 5) return false;
+			/* (the guide a decoder joins on its way to standby is no channel) */
+			if ((igmp.joined[g] ?? 0) > 0 && igmp.joined[g] >= from - 5 && !is_data(g)) return false;
 	return true;
 }
 
@@ -2565,7 +2566,7 @@ function zap_seen(from) {
 	let w = iptv.watch, left = length(rem) > 0 || (w != null && index(igmp.groups, w) < 0);
 	if (left)
 		for (let x in add)
-			if (!rem[x] && index(igmp.groups, x) >= 0) return true;
+			if (!rem[x] && index(igmp.groups, x) >= 0 && !is_data(x)) return true;
 	return jrn_zap(w, from, step);
 }
 
