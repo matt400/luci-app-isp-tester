@@ -76,9 +76,12 @@ function notify_queue(e) {
 	}
 }
 
-/* one waiting entry as a line of the message */
+/* one waiting entry as a line of the message: its time, with the date when it is
+ * not of today (an outage over midnight, sent when it was over) */
 function notify_line(p) {
-	return p.txt ?? `${substr(tstamp(p.e.ts), 11)} ${event_msg(p.e, C.cfg.notify.lang)}`;
+	if (p.txt) return p.txt;
+	let t = tstamp(p.e.ts);
+	return `${substr(t, (substr(t, 0, 10) == substr(tstamp(now()), 0, 10)) ? 11 : 0)} ${event_msg(p.e, C.cfg.notify.lang)}`;
 }
 
 /* what waits for its cooldown (or for the Internet) at the end of a run: the

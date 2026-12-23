@@ -78,5 +78,7 @@ for (let x in [ [ 'en', 'this host, not the line' ], [ 'pl', 'to ten host, nie Å
 	ok(`only this target (${x[0]})`, index(event_msg(ev('warn', 'wan', '1.1.1.1', 'target_fail', { loss: 100, others_ok: 2 }), x[0]), x[1]) > 0);
 	ok(`every target (${x[0]})`, index(event_msg(ev('err', 'wan', '1.1.1.1', 'target_fail', { loss: 100 }), x[0]), x[1]) < 0);
 }
+ok('an entry of today: the time', match(notify_line({ e: ev('err', 'wan', 'wan', 'wan_down') }), /^[0-9]{2}:[0-9]{2}:[0-9]{2} INTERNET/));
+ok('of another day: the date too', match(notify_line({ e: { ...ev('err', 'wan', 'wan', 'wan_down'), ts: T - 86400 } }), /^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8} INTERNET/));
 
 done('test_review28b_05');
