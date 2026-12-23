@@ -99,11 +99,11 @@ function script_undo(text, nvid, nbr, nup) {
 	return true;
 }
 
-/* switched off together with the IPTV VLAN taken out of the settings: the
- * script that is there is switched off for the VLAN it was written for (it
- * ended at "no VLAN" below, and went on asking and dropping the ISP's queries
- * after every start) */
-if (Q.mode == 'off' && !cfg.iptv.vlan) {
+/* the IPTV VLAN taken out of the settings (whatever the mode): the script
+ * that is there is switched off for the VLAN it was written for (it ended at
+ * "no VLAN" below, and went on asking and dropping the ISP's queries after
+ * every start) */
+if (!cfg.iptv.vlan) {
 	let cur = fs.readfile(SCRIPT);
 	if (cur != null && index(cur, MARK) >= 0 && BRIDGE && script_undo(cur, null, null, null)) {
 		sh('nft delete table bridge isp_tester');
@@ -111,12 +111,12 @@ if (Q.mode == 'off' && !cfg.iptv.vlan) {
 		if (fs.writefile(`${SCRIPT}.tmp`, text) == null || !fs.rename(`${SCRIPT}.tmp`, SCRIPT)) st.err = 'write_failed';
 		else st.written = st.applied = true;
 	}
+	if (Q.mode != 'off') st.err ??= 'no_vlan';
 	finish();
 }
 
 /* ---- the bridge, the VLAN and the port towards the ISP, as the collector finds them */
 let vid = cfg.iptv.vlan;
-if (!vid) { st.err = 'no_vlan'; finish(); }
 if (!BRIDGE) { st.err = 'no_bridge_tool'; finish(); }
 
 let ports = [];

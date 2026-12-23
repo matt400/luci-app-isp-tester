@@ -290,6 +290,17 @@ check "VLAN changed: the new one set" [ "$(mr lan1 388)" = 2 ]
 conf '["lan1"]'
 gen
 
+# ---- the IPTV VLAN taken out of the settings: nothing goes on in the old one
+conf '["lan1"]' '' 0
+gen
+check "no VLAN: said so" [ "$(status err)" = '"no_vlan"' ]
+check "no VLAN: lan1 back to 1 in the old one" [ "$(mr lan1)" = 1 ]
+check "no VLAN: the script goes" [ ! -e "$S" ]
+check "no VLAN: its sysupgrade.conf line goes" sh -c "! grep -qxF '$S' '$SU'"
+conf '["lan1"]'
+gen
+check "the VLAN is back: set again" [ "$(mr lan1)" = 2 ]
+
 # ---- only the uplink chosen: nothing to do
 conf '["wan"]'
 gen

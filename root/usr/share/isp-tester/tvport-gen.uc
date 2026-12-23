@@ -179,8 +179,10 @@ for (let p in cfg.tvport.ports) {
 	else push(st.ports, p);
 }
 
-/* ---- nothing chosen (any more): the old ports get the default back, the script goes */
-if (!length(st.ports)) {
+/* ---- nothing chosen (any more), or the IPTV VLAN taken out of the settings
+ * (the script went on in the old one): the old ports get the default back,
+ * the script goes */
+if (!length(st.ports) || !vid) {
 	if (cur != null) {
 		watcher_stop();
 		restore(old_ports, old_vid);
@@ -188,11 +190,10 @@ if (!length(st.ports)) {
 		st.removed = true;
 	}
 	sysup_remove(SCRIPT);
-	if (length(cfg.tvport.ports)) st.err = 'no_ports';
+	if (length(cfg.tvport.ports)) st.err = length(st.ports) ? 'no_vlan' : 'no_ports';
 	finish();
 }
 
-if (!vid) { st.err = 'no_vlan'; finish(); }
 if (!BRIDGE) { st.err = 'no_bridge_tool'; finish(); }
 /* nothing found (bridge not up yet): the script that is there stays */
 if (!br || !valid_dev(br)) { st.err = 'no_bridge'; finish(); }
