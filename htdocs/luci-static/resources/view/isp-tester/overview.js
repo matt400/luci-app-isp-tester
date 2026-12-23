@@ -2435,6 +2435,9 @@ return view.extend({
 		else
 			where = [ kk(_('Device')), E('span', {}, '%s (%s)'.format(t.device, t.direction === 'tx' ? _('outgoing') : _('incoming'))) ];
 
+		/* (it was so already when the monitor (re)started: for at least that
+		 * long, as for the links under Ports) */
+		var stateFor = stateText + ' · ' + _('for %s').format((t.since <= st.started + (st.interval || 10) ? '≥ ' : '') + fmtDur(rnow() - t.since));
 		/* the key numbers: state, bitrate now and usually, packets */
 		/* (a new channel that did not start after a channel change is yellow on the
 		 * card, not a stop of the ISP: red here beside it) */
@@ -2442,7 +2445,7 @@ return view.extend({
 		var now = rateParts(t.kbps), avg = rateParts(t.avg || null);
 		var kpis = E('div', { 'class': 'ispt-kpis' }, [
 			kpi(_('Stream'), { playing: _('running'), stalled: _('STOPPED'), idle: _('none') }[t.state] || t.state || '–', '', stLvl,
-				stateText + ' · ' + _('for %s').format(fmtDur(rnow() - t.since))),
+				stateFor),
 			/* (no stream: what trickles on in standby is not a channel gone low) */
 			kpi(_('Bitrate'), now[0], now[1], t.state !== 'idle' && t.kbps && t.avg && t.kbps < t.avg / 2 ? 'warn' : 'ok'),
 			kpi(_('Usual'), avg[0], avg[1]),
@@ -2450,8 +2453,7 @@ return view.extend({
 		]);
 
 		var head = [
-			E('span', { 'class': 'k' }, _('State')), E('span', { 'class': t.state === 'stalled' ? 'ispt-warn-text' : '' },
-				stateText + ' · ' + _('for %s').format(fmtDur(rnow() - t.since)))
+			E('span', { 'class': 'k' }, _('State')), E('span', { 'class': t.state === 'stalled' ? 'ispt-warn-text' : '' }, stateFor)
 		];
 		var kv = [], igmp = [], qry = [];
 
