@@ -450,11 +450,12 @@ function sample_sfp() {
 		let recovered = !low && (base == null || r.rx > base - C.cfg.wan.sfp_drop_db / 2.0);
 
 		if (low) sfp.drop_n++; else sfp.drop_n = 0;
-		if (sfp.drop && (sfp.drop_min == null || r.rx < sfp.drop_min)) sfp.drop_min = r.rx;
+		/* (from the first weak reading on: the weakest may be that one) */
+		if (!low && !sfp.drop) sfp.drop_min = null;
+		if ((low || sfp.drop) && (sfp.drop_min == null || r.rx < sfp.drop_min)) sfp.drop_min = r.rx;
 		if (!sfp.drop && sfp.drop_n >= 2) {
 			sfp.drop = true;
 			sfp.drop_since = tn - C.cfg.wan.sfp_interval;
-			sfp.drop_min = r.rx;
 			sfp.base = base ?? sfp.base;
 			C.emit('warn', 'wan', 'sfp', 'sfp_rx_drop', { dev, rx: r.rx, base: sfp.base, why, tx: r.tx }, sfp.drop_since);
 		}

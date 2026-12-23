@@ -136,4 +136,19 @@ printf("%J", [ ls.on, length(t.replay), length(t.lines) ]);'`);
 	lp.close();
 }
 
+/* ---- the weakest signal of a fault may be its first reading */
+let q = fs.popen(`d=$(mktemp -d); printf '#!/bin/sh\ncat %s/v\n' $d > $d/ethtool; chmod +x $d/ethtool; ISP_TESTER_ETHTOOL=$d/ethtool D=$d ${UC} -e '
+import * as fs from "fs";
+import { wan_init, sfp, sample_sfp } from "${LIB}/wan.uc";
+let out = [];
+wan_init({ cfg: { wan: { enabled: true, sfp: true, sfp_device: "eth9", sfp_interval: 30, sfp_drop_db: 3 } }, emit: (l, a, s, t, d) => push(out, [ t, d.min ]) });
+for (let v in [ -10, -10, -10, -10, -10, -10, -28, -22, -10 ]) {
+	fs.writefile(getenv("D") + "/v", "Receiver signal average optical power : 0.1 mW / " + v + ".00 dBm\n");
+	sfp.next = 0;
+	sample_sfp();
+}
+printf("%J", out);'; rm -r $d`);
+eq('the weakest reading of the fault', json(q.read('all')), [ [ 'sfp_rx_drop', null ], [ 'sfp_rx_drop_ok', -28 ] ]);
+q.close();
+
 done('test_review28_03');
