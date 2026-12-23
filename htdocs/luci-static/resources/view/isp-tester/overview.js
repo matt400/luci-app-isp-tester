@@ -1918,6 +1918,8 @@ return view.extend({
 			wan_device: st.wan && st.wan.device,
 			/* the ports the Internet really goes through (its device may be a VLAN) */
 			wan_ports: diagnose.wanPorts(st),
+			/* the port the IPTV comes in on: may be another one */
+			uplink: diagnose.iptvPort(st),
 			/* s of a span within the chosen hours (report) */
 			clip: hr ? function(a, b) { return clipLen(a, b, hr); } : null,
 			iptv_direction: st.iptv && st.iptv.direction,

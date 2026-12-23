@@ -1,0 +1,62 @@
+// Review round 28, second pass (area 10): the probable cause, faults together with freezes.
+// Run: node --test tests/js/
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const RES = path.join(__dirname, '../../htdocs/luci-static/resources');
+const read = (f) => fs.readFileSync(path.join(RES, f), 'utf8');
+
+String.prototype.format = function() {
+	let i = 0; const a = arguments;
+	return this.replace(/%(\.\d+)?[dsf%]/g, (m) => m === '%%' ? '%' : String(a[i++]));
+};
+
+const diagnose = new Function('baseclass', '_', read('isp_tester/diagnose.js'))({ extend: (o) => o }, (s) => s);
+
+const T0 = 1764000000, H = 3600;
+const ev = (dt, area, type, d, more) => Object.assign({ ts: T0 + dt, lvl: 'warn', area, src: '', type, d: d || {} }, more || {});
+const run = (e, ctx) => diagnose.analyze(e, T0, T0 + H, Object.assign({ iptv_on: true, wan_device: 'eth1' }, ctx));
+const codes = (r) => r.findings.map((f) => f.code);
+const find = (r, c) => r.findings.find((f) => f.code === c);
+const stall = (dt, d, more) => ev(dt, 'iptv', 'stream_stall', Object.assign({ up: 'gone', grp: '239.1.1.1' }, d), Object.assign({ lvl: 'err', src: 'stream' }, more));
+const resume = (dt, d, more) => ev(dt, 'iptv', 'stream_resume', d, Object.assign({ src: 'stream' }, more));
+
+test('a freeze in the second the one before ended has its own end', () => {
+	/* 1: a channel change that took long; 2: the picture was there for a second and froze */
+
+const lost = (dt, d) => ev(dt, 'iptv', 'ts_errors', Object.assign({ grp: '239.1.1.1', cc: 4, lost: 20, tei: 0, gap: 100, win: 10 }, d), { src: 'quality' });
+const errs = (dt, src, more) => ev(dt, 'ports', 'errors', { dev: src, err: 5, crc: 5, from: T0 + dt - 30 }, Object.assign({ src }, more));
+
+test('a pause of the stream is no lost packet', () => {
+	const r = run([ lost(100, { cc: 0, lost: 0, gap: 700 }), lost(900, { cc: 0, lost: 0, gap: 600 }) ]);
+	assert.deepEqual(codes(r), [ 'ts_pause' ]);
+	assert.equal(r.isp, 0);
+	assert.match(diagnose.findingText(r.findings[0]), /paused 2× \(for up to 700 ms\)/);
+	/* entries with a loss, and of an older version without the fields: as before */
+	assert.equal(find(run([ lost(100), lost(900, { cc: undefined, gap: undefined }), lost(1500, { cc: 0, tei: 2, gap: 700 }) ]), 'ts_errors').n, 3);
+});
+
+test('the step a short freeze leaves in the counters is the freeze, not a loss of its own', () => {
+	const r = run([ stall(100, { who: 'q_noans' }), resume(104, { dur: 4 }), lost(108, { gap: 4000 }) ]);
+	assert.deepEqual(codes(r), [ 'stall_no_report' ]);
+	assert.equal(r.verdict, 'home');
+	/* far more than a stop leaves, or at another time: a loss */
+	assert.ok(codes(run([ stall(100, { who: 'q_noans' }), resume(104, { dur: 4 }), lost(108, { cc: 200 }) ])).includes('ts_errors'));
+	assert.ok(codes(run([ stall(100, { who: 'q_noans' }), resume(104, { dur: 4 }), lost(400) ])).includes('ts_errors'));
+});
+
+test('packets lost while the port towards the ISP had errors are the cable\'s', () => {
+	for (const ctx of [ { wan_ports: [ 'eth1' ] }, { wan_device: 'eth0', wan_ports: [ 'eth0' ], uplink: 'eth1' } ]) {
+		const r = run([ errs(400, 'eth1'), lost(395) ], ctx);
+		assert.ok(codes(r).includes('ts_line') && !codes(r).includes('ts_errors'), codes(r).join());
+	}
+	/* a home port's errors say nothing about what came in */
+	assert.ok(codes(run([ errs(400, 'lan3'), lost(395) ], { wan_ports: [ 'eth1' ], uplink: 'eth1' })).includes('ts_errors'));
+	assert.equal(diagnose.iptvPort({ iptv: { vlan: { upstream: 'eth1' }, device: 'VLAN 10', direction: 'rx' } }), 'eth1');
+	assert.equal(diagnose.iptvPort({ iptv: { vlan: {}, device: 'VLAN 10', direction: 'rx' } }), null);
+	assert.equal(diagnose.iptvPort({ iptv: { device: 'lan1', direction: 'tx' } }), null);
+});

@@ -45,6 +45,12 @@ function wanPorts(st) {
 	return out;
 }
 
+/* the port the IPTV stream comes in on, null = not known (or a port towards the decoder) */
+function iptvPort(st) {
+	var t = (st && st.iptv) || {};
+	return (t.vlan ? t.vlan.upstream : t.direction === 'rx' && t.device) || null;
+}
+
 /* A VLAN's link goes down with its port's: eth1.10 (WAN) and eth1 (listed
  * under Ports) tell of the same pull of the cable - counted once, the VLAN's
  * own entry left out. */
@@ -217,6 +223,7 @@ return baseclass.extend({
 	/* the view counts problems per hour with the same list */
 	recovery: RECOVERY,
 	wanPorts: wanPorts,
+	iptvPort: iptvPort,
 	onePull: onePull,
 	oneRestart: oneRestart,
 	/* the report leaves out the same freezes as the analysis */
@@ -800,7 +807,27 @@ return baseclass.extend({
 
 		add(ctx.iptv_direction === 'tx' ? 'info' : 'isp', 0.5, 'stream_dip', dips);
 		/* counted on the stream as it arrives, before the router: lost packets are upstream */
-		add(ctx.iptv_direction === 'tx' ? 'info' : 'isp', 1.5, 'ts_errors', tsErr);
+		/* (not those of a freeze: a stop shorter than 5 s leaves one step in the
+		 * counter of each of its PIDs, a dozen at most. That is the freeze, judged
+		 * above - a channel the router let expire was "not your home network" too) */
+		var tsFrom = function(e) { return e.ts - ((e.d && e.d.win) || 0); };
+		var tsFree = tsErr.filter(function(e) {
+			var n = allStalls.filter(function(s) { return s.ts >= tsFrom(e) - 10 && s.ts <= e.ts + 2; }).length;
+			return !n || (e.d && (e.d.cc || 0) + (e.d.tei || 0) > 16 * n);
+		});
+		/* nor those lost on the cable to the ISP: errors or a link drop of that port at the time */
+		var upPs = ctx.uplink ? wanPs.concat([ ctx.uplink ]) : wanPs;
+		var lineBad = by(function(e) { return upPs.indexOf(e.src) >= 0 && (e.type === 'errors' || e.type === 'link_down' || e.type === 'link_flap' ||
+			(e.type === 'drops' && e.d && e.d.buf > 0)); });
+		var onLine = function(e) {
+			return byWanLink(e.ts) || lineBad.some(function(b) { return ((b.d && b.d.from) || b.ts) - 15 <= e.ts && b.ts + 15 >= tsFrom(e); });
+		};
+		/* only a pause (q_gap): nothing was lost */
+		var isPause = function(e) { return !!(e.d && !e.d.cc && !e.d.tei && e.d.gap); };
+		var tsPause = tsFree.filter(function(e) { return isPause(e) && !onLine(e); });
+		add(ctx.iptv_direction === 'tx' ? 'info' : 'isp', 1.5, 'ts_errors', tsFree.filter(function(e) { return !isPause(e) && !onLine(e); }));
+		add('info', 0, 'ts_line', tsFree.filter(function(e) { return !isPause(e) && onLine(e); }));
+		add('info', 0, 'ts_pause', tsPause, { max: Math.max.apply(null, tsPause.map(function(e) { return e.d.gap; }).concat([ 0 ])) });
 		/* measured on the port towards the ISP: what the operator's network delivered */
 		add(ctx.iptv_direction === 'tx' ? 'info' : 'isp', 1, 'stream_jitter', jitter, { stalls: jitter.filter(function(e) { return near(allStalls, e.ts, 60); }).length });
 		add('isp', 1.5, 'tr290', tr290);
@@ -997,6 +1024,8 @@ return baseclass.extend({
 		case 'port_stall':      return _('%d× the router stopped passing a channel to one port (%s) while the channel kept arriving and another port got it – IGMP snooping on the router, typically report suppression between two IGMPv2 decoders. Fix: Settings → IPTV → “Always feed TV to this port” for that port. Not the ISP.').format(f.n, a.ports);
 		case 'peer_lost':       return _('Router %s stopped reporting %d× – switched off, rebooted or the cable between the routers.').format(a.hosts, f.n);
 		case 'ts_errors':       return _('Lost packets were counted in the IPTV stream (%d×) – the picture glitches come with the stream itself: ISP IPTV/multicast side, not your home network.').format(f.n);
+		case 'ts_line':         return _('Lost packets in the IPTV stream %d× while the port towards the ISP had errors or lost its link – that cable, its plug or the port, not the ISP\'s IPTV service.').format(f.n);
+		case 'ts_pause':        return _('The IPTV stream paused %d× (for up to %d ms) without losing a packet – possibly a short freeze. Not counted against the ISP.').format(f.n, a.max);
 		case 'port_speed':      return _('Link renegotiated to a lower speed (%s, %d×) – damaged cable or connector (e.g. only 2 pairs working).').format(a.devs, f.n);
 		case 'port_link':       return _('Link drops on %s (%d×) – cable, connector, power of the connected device, or switch.').format(a.devs, f.n);
 		case 'port_errors':     return _('Errors/drops on %s (%d×) – cable or connector.').format(a.devs, f.n);
