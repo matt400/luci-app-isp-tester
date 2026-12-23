@@ -51,7 +51,7 @@ import { load_config } from './lib/config.uc';
 import { tstamp_off } from './lib/messages.uc';
 import { iptv, zap_stats, link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
 import { wl_tick, wan_init, wan_shift, targets, source, wansess, wanst, trace, bloat, sfp, target_why, target_level, bloat_load_peak, bloat_tick, bloat_out, sample_sfp, sfp_out, gateway_ip, sample_pings, ping_coarse, v6s, v6_out, dns_log_line, dns_judge_servers, sample_dns, refresh_wan6, refresh_wan_device } from './lib/wan.uc';
-import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, ev_resort, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
+import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, clk_shift_hist, clk_tail, ev_resort, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
 import { peer_out_save, peer_out_load, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift, peer_zap } from './lib/peer.uc';
 import { querier_init, querier_tick, querier_out, querier_shift, querier_none, querier_query, querier_router } from './lib/querier.uc';
 import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, restated, restate_on, full_dur, prev_step, start_event, boot_shift, STARTUP_MAX } from './lib/boot.uc';
@@ -235,6 +235,17 @@ function maint_at(ts) {
 	return maint_last != null && ts >= maint_last.since && ts < maint_last.until;
 }
 
+/* the timeline cut to max_events, the oldest first. Not what waits for the
+ * clock to be set (_fix): at a start it is dated days back, before all that a
+ * full timeline on a USB stick holds, and the router's restart was thrown
+ * away as it was logged */
+function cut_events(list) {
+	let over = length(list) - cfg.max_events;
+	if (over <= 0) return list;
+	if (!length(filter(slice(list, 0, over), (x) => x?._fix != null))) return slice(list, over);
+	return filter(list, (x) => x?._fix != null || --over < 0);
+}
+
 /* store one event (own or received from the second router). The list is
  * kept in time order: events dated back (data_gap, router_reboot, a stall
  * dated to when the data stopped, a user mark, the second router's) go to
@@ -247,8 +258,7 @@ function store_event(e) {
 	while (i > 0 && events[i - 1].ts > e.ts) i--;
 	if (i == n) push(events, e);
 	else splice(events, i, 0, e);
-	if (length(events) > cfg.max_events)
-		events = slice(events, length(events) - cfg.max_events);
+	events = cut_events(events);
 	notify_queue(e);
 }
 
@@ -289,7 +299,7 @@ function emit(lvl, area, src, typ, data, ts) {
 	peer_queue(e);
 }
 
-/* rows of samples.csv written since t0 (before the step): their time moved
+/* rows of samples.csv this boot wrote from t0 to t1 (old clock): their time moved
  * too, or the first rows after a boot carried the wrong clock - a sample
  * "before" the router's own restart */
 function csv_shift(t0, by, t1) {
@@ -297,25 +307,19 @@ function csv_shift(t0, by, t1) {
 	let data = fs.readfile(path);
 	if (data == null) return;
 	let lines = split(trim(data), '\n'), n = 0;
-	for (let i = 1; i < length(lines); i++) {
+	/* from the end, up to the first row of the boot before (see clk_tail) */
+	for (let i = length(lines) - 1; i > 0; i--) {
 		/* with the UTC offset, or without it (rows from an older version) */
 		let m = match(lines[i], /^([0-9]{4})-([0-9]{2})-([0-9]{2}) ([0-9]{2}):([0-9]{2}):([0-9]{2})(([+-])([0-9]{2}):([0-9]{2}))?,/);
 		if (!m) continue;
 		let tm = { year: +m[1], mon: +m[2], mday: +m[3], hour: +m[4], min: +m[5], sec: +m[6] };
 		let ts = m[7] ? timegm(tm) - (m[8] == '-' ? -60 : 60) * (+m[9] * 60 + +m[10]) : timelocal(tm);
-		if (ts == null || ts < t0 - 1 || (t1 != null && ts > t1)) continue;
+		if (ts == null || ts < t0 - 1 || ts > t1) break;
+		t1 = ts;
 		lines[i] = tstamp_off(ts + by) + substr(lines[i], m[7] ? 25 : 19);
 		n++;
 	}
 	if (n) write_atomic(path, join('\n', lines) + '\n');
-}
-
-/* rows of a 1-minute / tick history between lo and hi moved by `by` s */
-function hist_shift_range(h, lo, hi, by) {
-	let n = 0;
-	for (let i = 0; i < length(h.t); i++)
-		if (h.t[i] >= lo && h.t[i] <= hi) { h.t[i] += by; n++; }
-	return n;
 }
 
 /* what the run before (same boot) noted before the clock was set: moved
@@ -324,8 +328,11 @@ function prev_run_fix() {
 	let st = prev_step(time() - mono());
 	if (st) {
 		let n = clk_fix_events(st.by);
-		hist_shift_range(history, st.lo, st.hi, st.by);
-		if (hist_shift_range(history_min, st.lo, st.hi, st.by))
+		clk_shift_hist(history, clk_tail(history.t, st.lo, st.hi), st.by);
+		/* (a minute is dated to its start) */
+		let nm = clk_tail(history_min.t, st.lo - st.lo % 60, st.hi);
+		clk_shift_hist(history_min, nm, st.by);
+		if (nm)
 			write_atomic(`${RUNDIR}/history.json`, sprintf('%J', history_min));
 		csv_shift(st.lo, st.by, st.hi);
 		save_events();
@@ -446,10 +453,9 @@ function gap_check() {
 			 * moved then too - only their events were */
 			first_run = ((type(a.first) == 'int') ? a.first : (type(a.started) == 'int') ? a.started : started - by) + by;
 			if (clk.on) {
-				let since_t = (h, t0) => length(filter(h.t, (x) => x >= t0));
-				clk.run_hist = since_t(history, first_run);
+				clk.run_hist = clk_tail(history.t, first_run, t);
 				/* (a minute is dated to its start) */
-				clk.run_min = since_t(history_min, first_run - first_run % 60);
+				clk.run_min = clk_tail(history_min.t, first_run - first_run % 60, t);
 			}
 		}
 		/* same boot: stopped cleanly, or ended by itself / by the watchdog.
@@ -2143,7 +2149,7 @@ function tick() {
  * run noted are moved too, or durations (link up "after 3 days", the load
  * flags' "normal again after") would carry the step */
 function shift_run(by) {
-	csv_shift(min(first_run, started), by);
+	csv_shift(min(first_run, started), by, now() - by + 2);
 	started += by;
 	first_run += by;
 	for (let d, ds in devstate) {
@@ -2198,7 +2204,7 @@ function merge_ram() {
 		for (let e in all) have[key(e)] = true;
 		for (let e in b) if (!have[key(e)]) push(all, e);
 		ev_resort(all);
-		write_atomic(`${RUNDIR}/events.json`, sprintf('%J', slice(all, -cfg.max_events)));
+		write_atomic(`${RUNDIR}/events.json`, sprintf('%J', cut_events(all)));
 	}
 	let ha = rd(`${RUNDIR}/history.json`, null), hb = rd(`${dir}/history.json`, null);
 	if (type(hb?.t) == 'array' && type(hb?.s) == 'object') {
