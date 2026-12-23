@@ -315,7 +315,8 @@ static void utf8_clean(const uint8_t *s, int n, int p, char **o, char *end)
 			continue;
 		}
 		/* DVB control codes in UTF-8 text are U+E080..U+E09F */
-		if (!(cp >= 0xe080 && cp <= 0xe09f) && *o + k + 1 <= end) {
+		if (cp == 0xe08a) put_u8(o, end, ' ');       /* a line break */
+		else if (!(cp >= 0xe080 && cp <= 0xe09f) && *o + k + 1 <= end) {
 			memcpy(*o, s + p, k + 1);
 			*o += k + 1;
 		}
@@ -340,6 +341,7 @@ static void dvb_text(const uint8_t *s, int n, char *out, size_t outsz)
 		/* UCS-2, big-endian */
 		for (p = 1; p + 1 < n; p += 2) {
 			unsigned cp = (s[p] << 8) | s[p + 1];
+			if (cp == 0xe08a) cp = ' ';      /* a line break */
 			if (cp >= 0x20 && !(cp >= 0x7f && cp <= 0x9f) && !(cp >= 0xd800 && cp <= 0xdfff) && !(cp >= 0xe080 && cp <= 0xe09f))
 				put_u8(&o, end, cp);
 		}

@@ -1062,6 +1062,11 @@ class TestReview28(unittest.TestCase):
 		"""the SDT of a whole transponder (20 services) kept on one channel"""
 		self.assertEqual(self.sdt_name([(100 + n, b'TV %d' % n) for n in range(20)], 119), 'TV 19')
 
+	def test_line_break_in_a_name(self):
+		"""U+E08A is a line break like 0x8A of the one-byte tables"""
+		for name in (b'TV\x8aHD', b'\x15TV\xee\x82\x8aHD', b'\x11' + 'TV\ue08aHD'.encode('utf-16-be')):
+			self.assertEqual(self.sdt_name([(1, name)], 1), 'TV HD')
+
 	def test_device_deleted_while_down(self):
 		"""a network restart sets the device down, then deletes it and makes a
 		new one of the same name: the helper stayed on, deaf"""
