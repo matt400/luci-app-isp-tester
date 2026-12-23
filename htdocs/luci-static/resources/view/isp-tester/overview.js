@@ -1740,7 +1740,10 @@ return view.extend({
 	evCache: null,
 
 	load: function() {
-		return Promise.all([ callStatus(), callEvents(200, ''), readJson('/tmp/isp-tester/events.json'), readJson('/tmp/isp-tester/history.json') ]);
+		/* (rpcd restarting after an update: an error page that stayed; the poll
+		 * goes on from "No answer from the router") */
+		return Promise.all([ callStatus().catch(function() { return { failed: true, enabled: null }; }),
+			callEvents(200, '').catch(function() { return {}; }), readJson('/tmp/isp-tester/events.json'), readJson('/tmp/isp-tester/history.json') ]);
 	},
 
 	/* ---- time window */
@@ -3457,11 +3460,10 @@ return view.extend({
 
 	toggleEnabled: function(on) {
 		var self = this;
+		/* (the state asked for after it fails: the switch has worked, the next
+		 * poll shows it) */
 		return callSetEnabled(on).then(function() {
-			return callStatus().then(function(st) {
-				self.last = [ st, self.last[1] ];
-				self.redraw();
-			});
+			return self.refreshNow();
 		}).catch(function(e) {
 			ui.addNotification(null, E('p', _('Unable to change monitoring state: %s').format(e.message)), 'error');
 		});
@@ -3484,7 +3486,7 @@ return view.extend({
 						if (r.done) {
 							LAST_ST = LAST_EV = null;
 							LAST_MT = 0;
-							return Promise.all([ callStatus(), callEvents(200, '') ]).then(function(d) { self.last = d; self.redraw(); });
+							return self.refreshNow();
 						}
 					}).catch(function(e) {
 						ui.addNotification(null, E('p', _('Could not clear the logs.') + ' ' + e.message), 'error');
