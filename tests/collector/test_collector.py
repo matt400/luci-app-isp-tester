@@ -1251,5 +1251,69 @@ class TestLog(unittest.TestCase):
 		self.assertEqual(sum(e['d']['n'] for e in s.events() if e['type'] == 'log'), 2, log)
 
 
+SHIM = r'''
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+#include <unistd.h>
+#include <sys/syscall.h>
+/* the wall clock of the router: this machine's, plus the seconds in $CLOCK_OFF */
+time_t time(time_t *t)
+{
+	struct timespec ts;
+	long v = 0;
+	const char *p = getenv("CLOCK_OFF");
+	FILE *f = p ? fopen(p, "r") : NULL;
+	if (f) { if (fscanf(f, "%ld", &v) != 1) v = 0; fclose(f); }
+	syscall(SYS_clock_gettime, CLOCK_REALTIME, &ts);
+	if (t) *t = ts.tv_sec + v;
+	return ts.tv_sec + v;
+}
+'''
+
+
+@unittest.skipUnless(have_uloop() and shutil.which('gcc'), 'ucode without the uloop module, or no gcc')
+class TestClock(unittest.TestCase):
+	"""the clock is set while the collector runs (time() replaced by a preloaded one)"""
+
+	def setUp(self):
+		self.s = Sim()
+		so, c = (os.path.join(self.s.dir, 'shim' + x) for x in ('.so', '.c'))
+		with open(c, 'w') as f:
+			f.write(SHIM)
+		subprocess.run(['gcc', '-D_GNU_SOURCE', '-shared', '-fPIC', '-o', so, c], check=True)
+		self.off = os.path.join(self.s.dir, 'clock.off')
+		self.env = {'LD_PRELOAD': so, 'CLOCK_OFF': self.off, 'TZ': 'UTC'}
+
+	def tearDown(self):
+		if getattr(self.s, 'proc', None) and self.s.proc.poll() is None:
+			self.s.stop()
+		self.s.close()
+
+	def clock(self, off):
+		with open(self.off + '.new', 'w') as f:
+			f.write(str(off))
+		os.rename(self.off + '.new', self.off)
+
+	def test_step_of_a_trusted_clock(self):
+		"""set right hours after the start: "running for" is no 3 days longer, and
+		a restart right after (Save & Apply) does not find the step once more"""
+		s = self.s
+		s.port('eth1')
+		self.clock(-40)
+		s.start(env=self.env)
+		s.wait(3.5)
+		self.clock(0)
+		s.wait(3)
+		st = s.state()
+		self.assertLess(st['ts'] - st['started'], 20)
+		self.assertGreaterEqual(st['ts'], st['started'])
+		s.stop()
+		s.start(env=self.env)
+		s.wait(3)
+		s.stop()
+		self.assertEqual([e['d']['by'] for e in s.events() if e['type'] == 'clock_step'], [40], s.log)
+
+
 if __name__ == '__main__':
 	unittest.main(verbosity=2)

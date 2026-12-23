@@ -2155,6 +2155,10 @@ function tick() {
 /* the times still running (since when, last seen), not what was logged:
  * also at a step of a trusted clock */
 function shift_state(by) {
+	/* ("running for 3 days" a minute after a step of 3 days, and "≥" at the
+	 * uptimes that begin with this run, whose start is moved below) */
+	started += by;
+	first_run += by;
 	for (let d, ds in devstate) {
 		if (type(ds.since) == 'int') ds.since += by;
 		/* since when errors, drops and pause frames are being added up */
@@ -2187,8 +2191,6 @@ function shift_state(by) {
  * flags' "normal again after") would carry the step */
 function shift_run(by) {
 	csv_shift(min(first_run, started), by, now() - by + 2);
-	started += by;
-	first_run += by;
 	shift_state(by);
 }
 
