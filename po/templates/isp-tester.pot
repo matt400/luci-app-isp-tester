@@ -1062,9 +1062,6 @@ msgstr ""
 msgid "Link drops on %s (%d×) – cable, connector, power of the connected device, or switch."
 msgstr ""
 
-msgid "Errors/drops on %s (%d×) – cable or connector."
-msgstr ""
-
 msgid "Network device %s disappeared (%d×) – driver, configuration or reboot."
 msgstr ""
 
@@ -4101,4 +4098,19 @@ msgid "%d of %d IPTV freezes happened when the multicast proxy stopped, restarte
 msgstr ""
 
 msgid "the bridge has no per-VLAN IGMP snooping, so it does not look at this setting: choose who asks under “IGMP querier” (it switches per-VLAN snooping on)"
+msgstr ""
+
+msgid "The IPTV stream paused %d× (for up to %d ms) without losing a packet – possibly a short freeze. Not counted against the ISP."
+msgstr ""
+
+msgid "Lost packets in the IPTV stream %d× while the port towards the ISP had errors or lost its link – that cable, its plug or the port, not the ISP's IPTV service."
+msgstr ""
+
+msgid "%d of %d IPTV freezes came when the router's network driver or switch chip hung – the router, not the ISP."
+msgstr ""
+
+msgid "Frames dropped on %s (%d×) – more traffic than the port or the router could take at that moment, not the cable."
+msgstr ""
+
+msgid "Errors on %s (%d×) – cable or connector."
 msgstr ""

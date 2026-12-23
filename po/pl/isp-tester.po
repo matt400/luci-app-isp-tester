@@ -1065,9 +1065,6 @@ msgstr "Łącze wynegocjowało niższą prędkość (%s, %d×) – uszkodzony ka
 msgid "Link drops on %s (%d×) – cable, connector, power of the connected device, or switch."
 msgstr "Zaniki łącza na %s (%d×) – kabel, wtyk, zasilanie podłączonego urządzenia albo switch."
 
-msgid "Errors/drops on %s (%d×) – cable or connector."
-msgstr "Błędy/odrzucenia na %s (%d×) – kabel lub wtyk."
-
 msgid "Network device %s disappeared (%d×) – driver, configuration or reboot."
 msgstr "Urządzenie sieciowe %s zniknęło (%d×) – sterownik, konfiguracja albo restart."
 
@@ -4105,3 +4102,18 @@ msgstr "%d z %d zacięć IPTV wystąpiło, gdy proxy multicast zatrzymało się,
 
 msgid "the bridge has no per-VLAN IGMP snooping, so it does not look at this setting: choose who asks under “IGMP querier” (it switches per-VLAN snooping on)"
 msgstr "mostek nie ma IGMP snoopingu per VLAN, więc nie uwzględnia tego ustawienia: wybierz, kto pyta, w „Querier IGMP” (włącza to snooping per VLAN)"
+
+msgid "The IPTV stream paused %d× (for up to %d ms) without losing a packet – possibly a short freeze. Not counted against the ISP."
+msgstr "Strumień IPTV zatrzymał się na chwilę %d× (do %d ms) bez utraty pakietu – możliwe krótkie zacięcie. Nie liczone na niekorzyść operatora."
+
+msgid "Lost packets in the IPTV stream %d× while the port towards the ISP had errors or lost its link – that cable, its plug or the port, not the ISP's IPTV service."
+msgstr "Zgubione pakiety w strumieniu IPTV %d×, gdy port w stronę operatora miał błędy lub stracił link – ten kabel, jego wtyk albo port, a nie usługa IPTV operatora."
+
+msgid "%d of %d IPTV freezes came when the router's network driver or switch chip hung – the router, not the ISP."
+msgstr "%d z %d zacięć IPTV wystąpiło, gdy zawiesił się sterownik sieciowy lub układ switcha routera – router, a nie operator."
+
+msgid "Frames dropped on %s (%d×) – more traffic than the port or the router could take at that moment, not the cable."
+msgstr "Odrzucone ramki na %s (%d×) – więcej ruchu, niż port lub router mógł w tej chwili przyjąć, a nie kabel."
+
+msgid "Errors on %s (%d×) – cable or connector."
+msgstr "Błędy na %s (%d×) – kabel lub wtyk."
