@@ -2706,7 +2706,7 @@ msgstr "Operator, router jako rezerwa"
 msgid "Only the router (the ISP's queries are dropped)"
 msgstr "Tylko router (zapytania operatora odrzucane)"
 
-msgid "<strong>Only the router</strong> – the ISP's queries arriving on the port towards the ISP are dropped (nftables table <code>bridge isp_tester</code>, needs <code>kmod-nft-bridge</code>), so the router asks every 125 s with no hand-overs. The router's own queries are not sent to the ISP either: towards the ISP go only the decoders' answers, as before. For an ISP that asks irregularly. The ISP's queries are still counted under “ISP IGMP queries”."
+msgid "<strong>Only the router</strong> – the ISP's queries arriving on the port towards the ISP are dropped (nftables table <code>bridge isp_tester</code>, needs <code>kmod-nft-bridge</code>), so the router asks every 125 s with no hand-overs. The router's own queries are not sent to the ISP either: towards the ISP go only the decoders' answers, as before. For an ISP that asks irregularly. The ISP's queries are still counted under “IGMP queries from the ISP”."
 msgstr "<strong>Tylko router</strong> – zapytania operatora przychodzące portem od operatora są odrzucane (tabela nftables <code>bridge isp_tester</code>, wymaga <code>kmod-nft-bridge</code>), więc router pyta co 125 s bez przejęć. Własne zapytania routera też nie trafiają do operatora: do operatora idą tylko odpowiedzi dekoderów, jak wcześniej. Dla operatora, który pyta nieregularnie. Zapytania operatora są dalej liczone w „Zapytania IGMP od operatora”."
 
 msgid "The router's own queries kept from the ISP so far: %d"
