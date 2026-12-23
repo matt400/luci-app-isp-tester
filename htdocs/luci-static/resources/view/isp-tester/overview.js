@@ -195,7 +195,7 @@ var CSS = [
 	/* a phone (~360 px): narrower labels, the cards' own padding smaller, the
 	 * banner's numbers and buttons under its text, the time over two lines */
 	'@media (max-width:480px){.ispt-kv{grid-template-columns:minmax(6em,9em) minmax(0,1fr);column-gap:.6em}.ispt-card{padding:.7em .7em}.ispt-mini td,.ispt-mini th{padding:.3em .25em}.ispt-mini .pk{display:none}' +
-		'.ispt-banner{flex-wrap:wrap}.ispt-banner>div{flex:1 1 60%;min-width:0}.ispt-banner>.meta{flex-basis:100%}.ispt-tl td.when,.ispt-tl td.area{white-space:normal}}',
+		'.ispt-banner{flex-wrap:wrap}.ispt-banner>div{flex:1 1 60%;min-width:0}.ispt-banner>.meta{flex-basis:100%}.ispt-diag .list li{flex-wrap:wrap}.ispt-diag .list li>span:nth-child(2){flex:1 1 60%}.ispt-tl td.when,.ispt-tl td.area{white-space:normal}}',
 	'.ispt-mini .zero{opacity:.4}',
 	'.ispt-mini .bad{color:#d64541;font-weight:600}',
 	'.ispt-chart{margin:.3em 0 1em 0}',
