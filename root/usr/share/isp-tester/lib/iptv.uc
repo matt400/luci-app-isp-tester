@@ -2521,7 +2521,7 @@ function link_mark(e) {
 	/* their resumes ("the channel was subscribed, the ISP stopped sending") */
 	for (let x in evs)
 		if (x.area == 'iptv' && x.type == 'stream_resume' && stalled[x.host ?? ''] != null &&
-		    x.ts >= stalled[x.host ?? ''] && x.ts - stalled[x.host ?? ''] <= 300 && x.d?.link == null) { x.d.link = dev; n++; }
+		    x.ts >= stalled[x.host ?? ''] && x.ts - stalled[x.host ?? ''] <= 300 && x.d?.link == null) { x.d.link = dev; x.d.link_why = link_why(e); n++; }
 	if (n && C.save_events) C.save_events();
 }
 
