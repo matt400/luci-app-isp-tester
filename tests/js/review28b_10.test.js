@@ -25,9 +25,6 @@ const find = (r, c) => r.findings.find((f) => f.code === c);
 const stall = (dt, d, more) => ev(dt, 'iptv', 'stream_stall', Object.assign({ up: 'gone', grp: '239.1.1.1' }, d), Object.assign({ lvl: 'err', src: 'stream' }, more));
 const resume = (dt, d, more) => ev(dt, 'iptv', 'stream_resume', d, Object.assign({ src: 'stream' }, more));
 
-test('a freeze in the second the one before ended has its own end', () => {
-	/* 1: a channel change that took long; 2: the picture was there for a second and froze */
-
 const lost = (dt, d) => ev(dt, 'iptv', 'ts_errors', Object.assign({ grp: '239.1.1.1', cc: 4, lost: 20, tei: 0, gap: 100, win: 10 }, d), { src: 'quality' });
 const errs = (dt, src, more) => ev(dt, 'ports', 'errors', { dev: src, err: 5, crc: 5, from: T0 + dt - 30 }, Object.assign({ src }, more));
 
