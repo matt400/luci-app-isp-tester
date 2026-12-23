@@ -7,6 +7,7 @@ locally administered ones, nothing from a real network.
 
     TSMON=/path/to/isp-tester-tsmon python3 tests/tsmon/test_tsmon.py
 """
+import array
 import fcntl
 import json
 import os
@@ -1120,6 +1121,88 @@ class TestReview28(unittest.TestCase):
 					p.wait()
 			finally:
 				os.close(fd)
+
+
+def udp_csum(fr):
+	"""a frame with the UDP checksum filled in (GRO joins only those)"""
+	c = csum(fr[26:34] + struct.pack('!HH', 17, len(fr) - 34) + fr[34:] + bytes(len(fr) % 2))
+	return fr[:40] + struct.pack('!H', c or 0xffff) + fr[42:]
+
+
+def gro_list_on(dev):
+	"""ethtool -K DEV rx-gro-list on (the default of OpenWrt's kernel)"""
+	def ioctl(b):
+		a = array.array('B', b)
+		with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+			fcntl.ioctl(s, 0x8946, struct.pack('16sQ16x', dev.encode(), a.buffer_info()[0]))   # SIOCETHTOOL
+		return a.tobytes()
+
+	n = struct.unpack('=IIQI', ioctl(struct.pack('=IIQI', 0x37, 0, 1 << 4, 0)))[3]       # GSSET_INFO, features
+	names = ioctl(struct.pack('=III', 0x1b, 4, n) + bytes(32 * n))[12:]                   # GSTRINGS
+	i = [names[k * 32:k * 32 + 32].rstrip(b'\0') for k in range(n)].index(b'rx-gro-list')
+	bits = [(1 << i % 32,) * 2 if k == i // 32 else (0, 0) for k in range((n + 31) // 32)]
+	ioctl(struct.pack('=II', 0x3b, len(bits)) + b''.join(struct.pack('=II', *b) for b in bits))   # SFEATURES
+
+
+class TestJoinedDatagrams(unittest.TestCase):
+	"""the kernel joins datagrams that arrive together into one frame (GRO,
+	OpenWrt's kernel by default): nothing is lost in it"""
+
+	def test_rtp_headers_in_the_middle(self):
+		s, fr = Stream(use_rtp=True), []
+		for i in range(50):
+			fr.append((1000 + i * 0.02, stream_frame(b''.join(s.datagram() for _ in range(1 + i % 5)))))
+		g = one_group(run(fr))
+		self.assertEqual((g['pkts'], g['ts_pkts']), (150, 1050))
+		self.assertEqual((g['cc'], g['lost'], g['sync'], g['rtp_lost'], g['restarts']), (0, 0, 0, 0, 0))
+
+	def test_loss_between_joined_ones(self):
+		s = Stream(use_rtp=True)
+		fr = [(1000, stream_frame(s.datagram()))]
+		a = s.datagram()
+		s.datagram()                          # lost
+		g = one_group(run(fr + [(1000.02, stream_frame(a + s.datagram()))]))
+		self.assertEqual((g['cc'], g['lost'], g['rtp_lost']), (1, 7, 1))
+
+	def test_the_kernel_joins_them(self):
+		for use_rtp in (False, True):
+			with self.subTest(rtp=use_rtp):
+				self.live(use_rtp)
+
+	def live(self, use_rtp):
+		dev = 'isp%s%d' % ('gr' if use_rtp else 'g', os.getpid() % 100000)
+		try:
+			fd = os.open('/dev/net/tun', os.O_RDWR)
+			self.addCleanup(os.close, fd)
+			fcntl.ioctl(fd, 0x400454ca, struct.pack('16sH22x', dev.encode(), 0x1012))    # TUNSETIFF, tap with NAPI
+			with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+				fcntl.ioctl(s, 0x8914, struct.pack('16sH22x', dev.encode(), 1))          # SIOCSIFFLAGS, up
+			gro_list_on(dev)
+			# what comes within 3 ms is handled together
+			for k, v in (('gro_flush_timeout', '3000000'), ('napi_defer_hard_irqs', '100')):
+				with open('/sys/class/net/%s/%s' % (dev, k), 'w') as f:
+					f.write(v)
+		except (OSError, ValueError) as e:
+			self.skipTest('no tap device with GRO here: %s' % e)
+		with tempfile.TemporaryDirectory() as d:
+			st = os.path.join(d, 'st.json')
+			p = subprocess.Popen([TSMON, '-i', dev, '-o', st], stderr=subprocess.DEVNULL)
+			try:
+				time.sleep(0.5)
+				if p.poll() is not None:
+					self.skipTest('no packet socket here')
+				s = Stream(use_rtp=use_rtp)
+				for _ in range(30):
+					for _ in range(12):
+						os.write(fd, udp_csum(stream_frame(s.datagram())))
+					time.sleep(0.03)
+				time.sleep(1.2)
+				with open(st) as f:
+					g = one_group(json.load(f))
+			finally:
+				p.kill()
+				p.wait()
+		self.assertEqual((g['ts_pkts'], g['cc'], g['lost'], g['sync'], g['rtp_lost']), (30 * 12 * 7, 0, 0, 0, 0))
 
 
 def nla(t, payload):
