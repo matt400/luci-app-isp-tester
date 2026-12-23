@@ -3609,6 +3609,14 @@ function tsm_read() {
 	if (!ours || age > 30) return;
 	tsq.err = null;
 	if (t - tsq.started > 120) tsq.fails = 0;
+	/* what flows now, for the current channel (also without the quality).
+	 * First: the unanswered queries are judged by it, and by the read before
+	 * they never were with an interval over 30 s */
+	chn_kinds(r);
+	/* (as old as the helper wrote it: read as "now", up to 30 s old data was
+	 * fresh proof that a channel still came, or was gone) */
+	tsq.flow = { ts: min(t, int(r.ts ?? t)), groups: map(filter(r.groups, (g) => valid_group(g?.grp)),
+		(g) => ({ grp: g.grp, kbps: g.kbps, idle: g.idle })) };
 	dhcp_ingest(r);
 	igmpq_ingest(r.igmp, t, r.pid);
 	mem_ingest(r, t);
@@ -3623,12 +3631,6 @@ function tsm_read() {
 		tsq.drop_ts = t;
 	}
 
-	/* what flows now, for the current channel (also without the quality) */
-	chn_kinds(r);
-	/* (as old as the helper wrote it: read as "now", up to 30 s old data was
-	 * fresh proof that a channel still came, or was gone) */
-	tsq.flow = { ts: min(t, int(r.ts ?? t)), groups: map(filter(r.groups, (g) => valid_group(g?.grp)),
-		(g) => ({ grp: g.grp, kbps: g.kbps, idle: g.idle })) };
 	/* the last reports for each group sent towards the ISP: a decoder that
 	 * joins again after a freeze sends a new one, and the one before the
 	 * freeze is what tells whether the ISP heard from here in time */
@@ -3778,7 +3780,7 @@ function tsm_read() {
 		/* the event's own level comes from what it reports (the minute's
 		 * level only decides when it is written) */
 		C.emit(worst('warn', tsq_level(p)), 'iptv', 'quality', 'ts_errors', { grp, ch: chn_name(grp), cc: p.cc, lost: p.lost, tei: p.tei,
-			gap: p.gap, win: round(t - p.since, 0), kbps: p.kbps }, t);
+			gap: p.gap, win: max(1, round(t - p.since, 0)), kbps: p.kbps }, t);
 		tsq_seen('ts_errors', t);
 		tsq.last_ev[grp] = t;
 		tsq.last_lvl[grp] = p.lvl;

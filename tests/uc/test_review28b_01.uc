@@ -5,7 +5,7 @@
 import { eq, ok, done } from './t.uc';
 import * as fs from 'fs';
 import { now, mono } from '../../root/usr/share/isp-tester/lib/common.uc';
-import { iptv_init, iptv, igmp, tsq, chn_kinds, igmp_classify, nobody_subscribed } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { iptv_init, iptv, igmp, tsq, chn_kinds, igmp_classify, nobody_subscribed, tsm_read, igq, TSQ_STATE } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
 let T = now(), out = [];
 const CFG = { interval: 60, err_cooldown: 300, warn_window: 900, iptv: { enabled: true, vlan: 0, device: 'px1', direction: 'tx', igmp: true, igmp_dev: 'upx0.20',
@@ -41,5 +41,33 @@ ok('the proxy stopped: no decoder was switched off', !sub({ proxy: null }));
 CFG.iptv.vlan = 20;
 ok('bridged VLAN: a stopped proxy says nothing', sub({ proxy: null }));
 CFG.iptv.vlan = 0;
+
+/* ---- interval 60 s, read once a tick: a query nobody answered, the channel
+ * stopped after it */
+const PID = 99999999;
+let query = { gen: 5, gen_age: 1, src: '192.0.2.1', max_resp: 100, qqic: 125, ans: { ok: 3, miss: 1 } };
+let state = (o) => fs.writefile(TSQ_STATE, sprintf('%J', { pid: PID, ts: time(), up: 900, drops: 0, groups: [], nonts: [], igmp: query, ...o }));
+tsq.proc = { pid: () => PID }; tsq.started = time() - 900;
+igq.pid = PID; igq.on = igq.ever = true; igq.gen = 5; igq.last_ts = time() - 1; igq.since = time() - 900;
+igq.ans = { ok: 3, miss: 1 };
+igmp.groups = [ A ];
+let miss = (g) => {
+	out = [];
+	tsq.flow = { ts: time() - 60, groups: [ { grp: A, kbps: 9000, idle: 0 } ] };
+	igq.ans_wait = [ { pid: PID, ts: time() - 300, due: time() - 1, d: { n: 1, grp: A } } ];
+	state({ groups: g });
+	tsm_read();
+	return map(out, (e) => e.type);
+};
+eq('the channel stopped: logged', miss([]), [ 'igmp_noanswer' ]);
+eq('it plays on: not', miss([ { grp: A, id: 1, kbps: 9000, idle: 0, age: 800 } ]), []);
+
+/* ---- errors found by two reads in the same second */
+out = [];
+state({ groups: [ { grp: A, id: 1, kbps: 9000, idle: 0, age: 800, cc: 3, lost: 9 } ] });
+tsq.read_t = time();
+igmp.hist = [];
+tsm_read();
+eq('errors within a second, not "in 0 s"', map(filter(out, (e) => e.type == 'ts_errors'), (e) => [ e.d.lost, e.d.win >= 1 ]), [ [ 9, true ] ]);
 
 done('test_review28b_01');
