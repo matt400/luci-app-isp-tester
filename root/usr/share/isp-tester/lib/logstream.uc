@@ -46,6 +46,10 @@ function ls_dead(why) {
 function ls_line(dgram) {
 	let l = log_udp_line(dgram);
 	if (l == null) return;
+	/* after a restart from its first line on, not from the start: it is
+	 * started within a tick, and one that then waited 2 s for collectd or
+	 * the SFP module read the whole replay as new messages */
+	ls.replay_until ??= mono() + REPLAY_S;
 	push((mono() < ls.replay_until) ? ls.rq : ls.q, l);
 	if (length(ls.q) > QMAX) { ls.lost += length(ls.q) - QMAX; ls.q = slice(ls.q, -QMAX); }
 	if (length(ls.rq) > QMAX) ls.rq = slice(ls.rq, -QMAX);
@@ -82,7 +86,7 @@ function ls_start() {
 	ls.pid = int(ls.proc.pid());
 	ls.sk = sk;
 	ls.port = port;
-	ls.replay_until = mono() + REPLAY_S;
+	ls.replay_until = ls.starts ? null : mono() + REPLAY_S;
 	ls.h = uloop.handle(sk, () => { try { ls_read(); } catch (e) { ls_dead('read'); } }, uloop.ULOOP_READ);
 	if (!ls.h) { ls_close(); return false; }
 	ls.on = true;

@@ -120,4 +120,20 @@ netifd['network.interface.wan_6'] = { up: true };
 refresh_wan6();
 eq('and the one that is back', [ evs[1]?.type, evs[1]?.d.iface ], [ 'v6_if_up', 'wan_6' ]);
 
+/* ---- logread started again within a tick that then waited for 3 s */
+if (uloop.run) {
+	let lp = fs.popen(`ISP_TESTER_LOGREAD=/bin/true ${UC} -e '
+import * as uloop from "uloop";
+import { ls, ls_start, ls_line, ls_take } from "${LIB}/logstream.uc";
+uloop.init();
+ls.starts = 1;
+ls_start();
+system("sleep 2.3");
+for (let i = 0; i < 3; i++) ls_line("<30>Nov 23 09:05:07 [1763884107.123] prog: line " + i);
+let t = ls_take();
+printf("%J", [ ls.on, length(t.replay), length(t.lines) ]);'`);
+	eq('its replay is still a replay', json(lp.read('all')), [ true, 3, 0 ]);
+	lp.close();
+}
+
 done('test_review28_03');
