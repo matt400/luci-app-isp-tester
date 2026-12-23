@@ -110,3 +110,9 @@ test('IPv6 outages: the time is that of the ones counted', () => {
 	const f = find(r, 'v6_down');
 	assert.deepEqual([ f.n, f.args.total, f.args.longest ], [ 1, 60, 60 ]);
 });
+
+test('one link drop while the router was busy is one problem', () => {
+	const r = run([ ev(0, 'system', 'cpu_high'), ev(10, 'ports', 'link_down', { dev: 'eth1' }, { src: 'eth1', lvl: 'err' }),
+		ev(20, 'ports', 'link_up', { dev: 'eth1', dur: 10 }, { src: 'eth1' }), ev(60, 'system', 'cpu_high_ok', { dur: 60 }, { lvl: 'info' }) ]);
+	assert.equal(find(r, 'router_busy').n, 1);
+});

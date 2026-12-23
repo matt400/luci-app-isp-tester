@@ -549,7 +549,9 @@ return baseclass.extend({
 		/* ---- router overloaded at the time of the problems (freezes only: a
 		 * channel changed or a decoder switched off then is no problem) */
 		var problemsAll = anyWan.concat(stalls, by(function(e) { return e.area === 'ports' && e.lvl !== 'info'; }))
-			.filter(function(e) { return e.type !== 'log'; });
+			/* each once: the WAN port listed under Ports is in both lists, and a
+			 * link that came back is no second problem */
+			.filter(function(e, i, a) { return e.type !== 'log' && !RECOVERY[e.type] && a.indexOf(e) === i; });
 		var duringBusy = problemsAll.filter(function(e) { return inPeriods(busy, e.ts, 20); });
 		if (duringBusy.length)
 			add('home', 2, 'router_busy', duringBusy);
