@@ -1856,7 +1856,7 @@ function tick() {
 		if (sfp_res?.alarm) { level = worst(level, 'warn'); push(reasons, { c: 'sfp_alarm', flags: sfp_res.flags }); }
 		if (bloat.active) {
 			level = worst(level, 'warn');
-			push(reasons, { c: 'bufferbloat_now', add: bloat.max_add, load: bloat.last?.load, dir: bloat.last?.dir });
+			push(reasons, { c: 'bufferbloat_now', add: bloat.max_add, load: bloat.bad?.load, dir: bloat.bad?.dir });
 		}
 		if (wdev && wdev.level != 'ok') {
 			level = worst(level, wdev.level);
@@ -1872,7 +1872,7 @@ function tick() {
 		/* IPv6 trouble while IPv4 works: yellow (pages are slow, not gone) */
 		if (dns_res?.bad) {
 			level = worst(level, 'warn');
-			push(reasons, { c: 'dns_fail_now', pct: dns_res.last?.pct, since: dns_res.since });
+			push(reasons, { c: 'dns_fail_now', pct: dns_res.bad_pct, since: dns_res.since });
 		}
 		for (let x in (dns_res?.servers ?? []))
 			if (x.bad) { level = worst(level, 'warn'); push(reasons, { c: 'dns_server_bad', server: x.server }); }
