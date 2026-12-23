@@ -74,5 +74,9 @@ eq('numbers', [ pl('drops', { n: 1 }), pl('drops', { n: 22, room: 2 }), pl('port
 	'lan2: ramki pause - odebrane: 5, wysłane: 1 (sterowanie przepływem: jedna strona nie nadąża)',
 	'lan2: własna kolejka routera (fq_codel) odrzuciła pakiety: 3' ]);
 ok('collisions', index(pl('duplex_mismatch', { n: 2 }), 'lan2: kolizje na łączu full duplex: 2 - ') == 0);
+for (let x in [ [ 'en', 'this host, not the line' ], [ 'pl', 'to ten host, nie łącze' ] ]) {
+	ok(`only this target (${x[0]})`, index(event_msg(ev('warn', 'wan', '1.1.1.1', 'target_fail', { loss: 100, others_ok: 2 }), x[0]), x[1]) > 0);
+	ok(`every target (${x[0]})`, index(event_msg(ev('err', 'wan', '1.1.1.1', 'target_fail', { loss: 100 }), x[0]), x[1]) < 0);
+}
 
 done('test_review28b_05');
