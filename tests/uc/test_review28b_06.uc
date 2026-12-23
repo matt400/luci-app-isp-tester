@@ -30,4 +30,22 @@ eq('errors from the chip: mt7530 from 6.16, rtl8365mb', [ DRIVERS.mt7530.lerr, D
 
 eq('CRC errors only in ethtool', [ DRIVERS.mvneta.lcrc, DRIVERS.mvpp2.lcrc, DRIVERS.bgmac.lcrc ], [ true, true, true ]);
 
+
+/* ---- 6.16: packets by kind and pause frames only in the standard
+ * statistics, read once a minute */
+let ans = { '-i lan1': 'driver: dsa\n', '-S lan1': 'NIC statistics:\n     TxDrop: 0\n     RxCrcErr: 0\n' };
+let std = (mc, uc, pause) => { ans['-S lan1 --all-groups'] = `Standard stats for lan1:\neth-mac-FramesTransmittedOK: ${mc + uc}\neth-mac-MulticastFramesXmittedOK: ${mc}\neth-mac-BroadcastFramesXmittedOK: 0\neth-ctrl-MACControlFramesReceived: ${pause}\n`; };
+pq_init({ run: (a) => ans[a], iv: 10, kv: kver('6.16.2'), rd: () => '0', swdrv: () => 'mt7530-mdio', phys: () => true, dsa: () => true });
+std(1000, 1000, 0);
+let p0 = pq_read('lan1', true), p1 = pq_read('lan1', true), d1 = pq_delta(p1, p0);
+eq('6.16: no share before the second minute', [ d1.mc_tx, d1.uc_tx ], [ null, null ]);
+std(1900, 1100, 60);
+pq.ports.lan1.std_m -= 60;
+let p2 = pq_read('lan1', true), d2 = pq_delta(p2, p1);
+eq('6.16: the minute: packets by kind, pause', [ d2.mc_tx, d2.uc_tx, d2.pause_rx ], [ 900, 100, 60 ]);
+ok('6.16: these pause frames came in 60 s, not in this interval', p2.pause_dt >= 60);
+let p3 = pq_read('lan1', true), d3 = pq_delta(p3, p2);
+eq('6.16: the share holds until the next minute, the pause frames are not counted again', [ d3.mc_tx, d3.uc_tx, d3.pause_rx ], [ 900, 100, 0 ]);
+eq('... and those are of this interval', p3.pause_dt, null);
+
 done('test_review28b_06');

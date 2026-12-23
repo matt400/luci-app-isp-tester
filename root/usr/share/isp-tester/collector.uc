@@ -1064,7 +1064,10 @@ function sample_device(m, dt) {
 			ds.pause_acc ??= { rx: 0, tx: 0, from: t, max: 0 };
 			ds.pause_acc.rx += d.pause_rx ?? 0;
 			ds.pause_acc.tx += d.pause_tx ?? 0;
-			ds.pause_acc.max = max(ds.pause_acc.max, (d.pause_rx ?? 0) + (d.pause_tx ?? 0));
+			/* the limit is per interval: a count read once a minute (mt7530
+			 * from 6.16, rtl83xx) was held against it whole */
+			let part = (qd && q.pause_dt > qd.dt) ? qd.dt / q.pause_dt : 1;
+			ds.pause_acc.max = max(ds.pause_acc.max, ((d.pause_rx ?? 0) + (d.pause_tx ?? 0)) * part);
 		}
 		if (ds.pause_acc && due(t, ds.last_pause_ev ?? 0, cfg.err_cooldown)) {
 			let a = ds.pause_acc, pw = cfg.portq.pause_warn;

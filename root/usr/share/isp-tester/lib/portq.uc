@@ -148,6 +148,9 @@ function sysfs_counters(dev, c) {
 	}
 }
 
+/* packets sent, by kind: the multicast share */
+const TX_KINDS = [ 'uc_tx', 'mc_tx', 'bc_tx' ];
+
 /*
  * One reading of a port: { m, c (counters, null = no data), src, id, sysfs,
  * std, unknown, need, raw (unknown drivers only) }. The same reading is
@@ -163,12 +166,20 @@ function pq_read(dev, maxage) {
 	if (!s || !s.p || (s.p.unknown && m - s.p.t >= REPROBE) || (s.p.retry && m - s.p.t >= RETRY)) {
 		s = pq.ports[dev] = { ...(s ?? {}), p: probe(dev), last: null, prev: null, std: null, std_m: null };
 	}
-	let p = s.p, raw = null, c = {};
+	let p = s.p, raw = null, c = {}, std_dt = null;
 	if (p.src == 'ethtool' || p.unknown) raw = parse_stats(pq.run(`-S ${dev}`));
 	if (p.src == 'ethtool' && raw) c = counters(p.id, raw, null);
 	if (p.std && (p.src == 'std' || s.std_m == null || m - s.std_m >= STD_EVERY)) {
+		let was = s.std, was_m = s.std_m;
 		s.std = std_read(dev).std;
 		s.std_m = m;
+		/* s the new counts cover, and the packets sent in them by kind */
+		std_dt = (was_m != null) ? m - was_m : null;
+		s.kinds = {};
+		for (let k in TX_KINDS) {
+			let a = s.std?.[k], b = was?.[k];
+			s.kinds[k] = (a != null && b != null) ? max(0, a - b) : null;
+		}
 	}
 	if (p.std && s.std)
 		for (let k in p.std_keys) c[k] ??= s.std[k];
@@ -183,6 +194,11 @@ function pq_read(dev, maxage) {
 	 * the bad checksums of that interval as port errors */
 	let r = { m, c, src: p.src, id: p.id, sysfs: p.sysfs, std: p.std, unknown: p.unknown, need: p.need ?? null,
 		lerr: !!DRIVERS[p.id]?.lerr, lcrc: !!DRIVERS[p.id]?.lcrc, missing: missing(c) };
+	/* standard statistics that only fill gaps come once in STD_EVERY s: the
+	 * multicast share (mt7530 from 6.16) holds until the next ones - it was on
+	 * the page in one reading of six; pause frames then are those of std_dt s */
+	if (p.src == 'ethtool' && index(p.std_keys, 'mc_tx') >= 0) r.kinds = s.kinds;
+	if (p.src == 'ethtool' && index(p.std_keys, 'pause_rx') >= 0) r.pause_dt = std_dt;
 	r.base = {};
 	for (let k in CARRY) r.base[k] = c[k] ?? s.last?.base?.[k];
 	if (p.unknown && raw) r.raw = raw_interesting(raw);
@@ -210,6 +226,7 @@ function pq_delta(cur, prev) {
 		let a = cur.c[k], b = prev.c[k] ?? prev.base?.[k];
 		d[k] = (a == null || b == null) ? null : (a >= b ? a - b : 0);
 	}
+	for (let k, v in (cur.kinds ?? {})) d[k] = v;
 	return d;
 }
 
