@@ -25,7 +25,7 @@ const MSG = {
 		speed_low: '%s: link at %s Mbit/s, expected %s Mbit/s - damaged cable pair or a bad plug',
 		duplex_mismatch: '%s: %d collisions on a full-duplex link - the other side runs half duplex (duplex mismatch)',
 		dev_missing: 'Device %s disappeared', dev_present: 'Device %s is back',
-		target_degraded: '%s: degraded (loss %d%%, ping %s ms, jitter %s ms)', target_fail: '%s: not responding (%d%% loss)', target_loss: '%s: heavy packet loss (%d%%)', target_ok: '%s: OK again after %s', target_ok_next: '%s: OK again at the next reading', target_gone: '%s: not measured any more - how the trouble ended is not known', target_one: '%s: 1 ping lost (collectd sends one ping per reading)',
+		target_degraded: '%s: degraded (loss %d%%, ping %s ms, jitter %s ms)', target_fail: '%s: not responding (%d%% loss)', target_loss: '%s: heavy packet loss (%d%%)', target_lone: ' - the other targets answer: this host, not the line', target_ok: '%s: OK again after %s', target_ok_next: '%s: OK again at the next reading', target_gone: '%s: not measured any more - how the trouble ended is not known', target_one: '%s: 1 ping lost (collectd sends one ping per reading)',
 		wan_down: 'INTERNET DOWN - no target responds', wan_up: 'Internet back after %s',
 		wan_if_down: 'WAN interface %s went down', wan_if_up: 'WAN interface %s up again after %s', wan_if_first: 'WAN interface %s is up', wan_reconnect: 'WAN session restarted (was up %s)',
 		wan_ip_change: 'WAN address changed %s -> %s',
@@ -77,19 +77,19 @@ const MSG = {
 	pl: {
 		link_down: '%s: BRAK ŁĄCZA', link_up: '%s: łącze wróciło po %s', link_up_first: '%s: łącze działa', link_down_boot: '%s: łącze jeszcze nie wstało (start routera)', link_flap: '%s: łącze na chwilę zanikło', link_flap_down: '%s: nadal brak łącza - wstało tylko na chwilę',
 		cable_unsup: 'ten port go nie obsługuje',
-		speed_change: '%s: prędkość łącza %s -> %s Mbit/s', errors: '%s: błędy portu: %d (CRC: %d)', drops: '%s: %d odrzuconych pakietów', drops_room: '%s: %d odrzuconych pakietów (%d z braku miejsca w przełączniku)',
-		port_pause: '%s: ramki pause %d odebrane, %d wysłane (sterowanie przepływem: jedna strona nie nadąża)',
+		speed_change: '%s: prędkość łącza %s -> %s Mbit/s', errors: '%s: błędy portu: %d (CRC: %d)', drops: '%s: odrzucone pakiety: %d', drops_room: '%s: odrzucone pakiety: %d (w tym z braku miejsca w przełączniku: %d)',
+		port_pause: '%s: ramki pause - odebrane: %d, wysłane: %d (sterowanie przepływem: jedna strona nie nadąża)',
 		port_full: '%s: łącze pełne - %s%% z %s Mbit/s',
 		duplex_half: '%s: łącze w trybie HALF duplex przy %s Mbit/s - sprawdź kabel i ustawienia urządzenia',
-		qdisc_drops: '%s: własna kolejka routera (%s) odrzuciła %d pakietów',
+		qdisc_drops: '%s: własna kolejka routera (%s) odrzuciła pakiety: %d',
 		cable_test: '%s: test kabla - %s',
 		stream_jitter: '%s: nierówne dostarczanie IPTV - dekoder potrzebował do %s ms bufora, bez strat (MDI)',
 		tr290: '%s: błąd struktury strumienia IPTV (TR 101 290 priorytet %s) - brak PAT %dx, brak PMT %dx, przerwa PCR %dx', tr290_ac: ', niedokładny PCR %dx',
 		autoneg_off: '%s: autonegocjacja wyłączona (%s Mbit/s, %s duplex)',
 		speed_low: '%s: łącze %s Mbit/s, oczekiwane %s Mbit/s - uszkodzona para w kablu lub wtyk',
-		duplex_mismatch: '%s: %d kolizji na łączu full duplex - druga strona działa w half duplex (niedopasowanie duplexu)',
+		duplex_mismatch: '%s: kolizje na łączu full duplex: %d - druga strona działa w half duplex (niedopasowanie duplexu)',
 		dev_missing: 'Urządzenie %s zniknęło', dev_present: 'Urządzenie %s wróciło',
-		target_degraded: '%s: problemy (straty %d%%, ping %s ms, jitter %s ms)', target_fail: '%s: nie odpowiada (%d%% strat)', target_loss: '%s: duże straty pakietów (%d%%)', target_ok: '%s: znów OK po %s', target_ok_next: '%s: znów OK przy następnym odczycie', target_gone: '%s: nie jest już mierzony - nie wiadomo, jak problem się skończył', target_one: '%s: zgubiony 1 ping (collectd wysyła 1 ping na odczyt)',
+		target_degraded: '%s: problemy (straty %d%%, ping %s ms, jitter %s ms)', target_fail: '%s: nie odpowiada (%d%% strat)', target_loss: '%s: duże straty pakietów (%d%%)', target_lone: ' - pozostałe cele odpowiadają: to ten host, nie łącze', target_ok: '%s: znów OK po %s', target_ok_next: '%s: znów OK przy następnym odczycie', target_gone: '%s: nie jest już mierzony - nie wiadomo, jak problem się skończył', target_one: '%s: zgubiony 1 ping (collectd wysyła 1 ping na odczyt)',
 		wan_down: 'BRAK INTERNETU - żaden cel nie odpowiada', wan_up: 'Internet wrócił po %s',
 		wan_if_down: 'Interfejs WAN %s rozłączony', wan_if_up: 'Interfejs WAN %s znów działa po %s', wan_if_first: 'Interfejs WAN %s działa', wan_reconnect: 'Sesja WAN zestawiona od nowa (trwała %s)',
 		wan_ip_change: 'Zmiana adresu WAN %s -> %s',
@@ -253,7 +253,7 @@ function event_text(e, lang) {
 	case 'duplex_mismatch': return sprintf(f, d.dev, d.n ?? 0);
 	case 'dev_missing': case 'dev_present': return sprintf(f, d.dev);
 	case 'target_degraded': return d.one ? sprintf(f, target_name(e, lang)) : sprintf(f, target_name(e, lang), d.loss, d.rtt ?? '-', d.jitter ?? '-');
-	case 'target_fail': case 'target_loss': return sprintf(f, target_name(e, lang), d.loss ?? 100);
+	case 'target_fail': case 'target_loss': return sprintf(f, target_name(e, lang), d.loss ?? 100) + (d.others_ok ? m.target_lone : '');
 	/* (read_s: the trouble was inside one reading, how long it lasted is not known) */
 	case 'target_ok': return d.no_data ? sprintf(m.target_gone, target_name(e, lang))
 		: d.read_s ? sprintf(m.target_ok_next, target_name(e, lang)) : sprintf(f, target_name(e, lang), dur_txt(d.dur));

@@ -346,7 +346,10 @@ function same_stall(e, x) {
 
 function peer_verdict(e, x) {
 	if (e.d?.mw != null || e.d?.mup != null) return false;
-	e.d = { ...e.d, ...(x.d?.who ? { mw: x.d.who } : {}), ...(x.d?.up ? { mup: x.d.up } : {}) };
+	/* (with the port and what it was: without them a full buffer of this
+	 * router's port was "cable or plug" on the second router's entry) */
+	e.d = { ...e.d, ...(x.d?.who ? { mw: x.d.who } : {}), ...(x.d?.up ? { mup: x.d.up } : {}),
+		...(x.d?.who == 'link' ? { mlink: x.d.link, mlink_why: x.d.link_why } : {}) };
 	return true;
 }
 
