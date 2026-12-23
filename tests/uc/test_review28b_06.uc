@@ -23,4 +23,8 @@ ok('rtl83xx: sysfs is right from 6.12 only', !sysfs_hw('rtl83xx', kver('6.6.93')
 let r = counters('rtl83xx', parse_stats('     ifInOctets: 70\n     ifOutOctets: 90\n     CRCAlignErrors: 4\n     .3InPauseFrames: 5\n     .3OutPauseFrames: 6\n     Fragments: 1\n     DropEvents: 2\n     ifOutMulticastPkts: 8\n'), null);
 eq('rtl83xx 24.10: errors, pause, bytes', [ r.crc_rx, r.err_rx, r.pause_rx, r.pause_tx, r.dropb_rx, r.rx_bytes, r.tx_bytes, r.mc_tx ], [ 4, 1, 5, 6, 2, 70, 90, 8 ]);
 
+
+/* ---- whose sysfs rx_errors / tx_errors are not the line errors */
+eq('errors from the chip: mt7530 from 6.16, rtl8365mb', [ DRIVERS.mt7530.lerr, DRIVERS.rtl8365mb.lerr ], [ true, true ]);
+
 done('test_review28b_06');

@@ -53,9 +53,10 @@ const DRIVERS = {
 	 * standard eth-ctrl group (MACControlFramesTransmitted/Received): read
 	 * with ethtool-full, see std_map. RxFiltering = frames outside the port's
 	 * VLANs (grows normally on an uplink): not an error, not read.
-	 * TxDeferred / TxCollision / TxLateCollision > 0 only in half duplex */
+	 * TxDeferred / TxCollision / TxLateCollision > 0 only in half duplex.
+	 * lerr: its get_stats64 fills rx_crc_errors, but never rx_errors */
 	mt7530: {
-		name: 'mt7530', dsa: true, sysfs: false, sysfs_from: [ 6, 16 ],
+		name: 'mt7530', dsa: true, sysfs: false, sysfs_from: [ 6, 16 ], lerr: true,
 		map: {
 			crc_rx: [ 'RxCrcErr' ],
 			err_rx: [ 'RxAlignErr', 'RxFragErr', 'RxJabberErr' ],
@@ -120,13 +121,14 @@ const DRIVERS = {
 		}
 	},
 	/* drivers/net/dsa/realtek/rtl8365mb.c, rtl8365mb_mib_counters[] (v6.6,
-	 * v6.12) - RTL8365MB / RTL8367S. Has get_stats64 (sysfs is right).
+	 * v6.12) - RTL8365MB / RTL8367S. Has get_stats64 (sysfs is right, but its
+	 * tx_errors holds ifOutDiscards, the drops for lack of room: lerr).
 	 * inReportSuppressionDrop: IGMP reports the chip swallowed */
 	rtl8365mb: {
-		name: 'rtl8365mb', dsa: true, sysfs: true,
+		name: 'rtl8365mb', dsa: true, sysfs: true, lerr: true,
 		map: {
 			crc_rx: [ 'dot3StatsFCSErrors' ],
-			err_rx: [ 'dot3StatsSymbolErrors', 'etherStatsFragments', 'etherStatsJabbers' ],
+			err_rx: [ 'etherStatsFragments', 'etherStatsJabbers' ],
 			pause_rx: [ 'dot3InPauseFrames' ], pause_tx: [ 'dot3OutPauseFrames' ],
 			dropb_tx: [ 'ifOutDiscards' ], dropb_rx: [ 'etherStatsDropEvents' ],
 			drop_rule: [ 'dot1dTpPortInDiscards' ],
