@@ -186,9 +186,11 @@ const DRIVERS = {
 		}
 	},
 	/* drivers/net/ethernet/marvell/mvneta.c (v6.6, v6.12) - Armada 370/38x.
-	 * bad_fc_received is a broken pause frame, not a pause */
+	 * bad_fc_received is a broken pause frame, not a pause.
+	 * lcrc (mvpp2 and bgmac too): the driver never fills rx_crc_errors in
+	 * sysfs, the CRC errors come from this map */
 	mvneta: {
-		name: 'mvneta', dsa: false, sysfs: true,
+		name: 'mvneta', dsa: false, sysfs: true, lcrc: true,
 		map: {
 			crc_rx: [ 'bad_crc_event' ],
 			err_rx: [ 'bad_frames_received' ],
@@ -200,7 +202,7 @@ const DRIVERS = {
 	/* drivers/net/ethernet/marvell/mvpp2/mvpp2_main.c (v6.6, v6.12) -
 	 * Armada 7k/8k, CN913x */
 	mvpp2: {
-		name: 'mvpp2', dsa: false, sysfs: true,
+		name: 'mvpp2', dsa: false, sysfs: true, lcrc: true,
 		map: {
 			crc_rx: [ 'bad_crc_event' ],
 			err_tx: [ 'crc_errors_sent' ],
@@ -213,7 +215,7 @@ const DRIVERS = {
 	/* drivers/net/ethernet/broadcom/bgmac.c (v6.6, v6.12). tx_defered is
 	 * spelled so in the driver */
 	bgmac: {
-		name: 'bgmac', dsa: false, sysfs: true,
+		name: 'bgmac', dsa: false, sysfs: true, lcrc: true,
 		map: {
 			crc_rx: [ 'rx_crc|rx_crc_align' ],
 			err_rx: [ 'rx_align' ],

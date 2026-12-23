@@ -182,7 +182,7 @@ function pq_read(dev, maxage) {
 	 * this time (ethtool timed out): falling back to rx_errors then logged
 	 * the bad checksums of that interval as port errors */
 	let r = { m, c, src: p.src, id: p.id, sysfs: p.sysfs, std: p.std, unknown: p.unknown, need: p.need ?? null,
-		lerr: !!DRIVERS[p.id]?.lerr, missing: missing(c) };
+		lerr: !!DRIVERS[p.id]?.lerr, lcrc: !!DRIVERS[p.id]?.lcrc, missing: missing(c) };
 	r.base = {};
 	for (let k in CARRY) r.base[k] = c[k] ?? s.last?.base?.[k];
 	if (p.unknown && raw) r.raw = raw_interesting(raw);

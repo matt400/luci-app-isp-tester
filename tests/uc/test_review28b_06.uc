@@ -27,4 +27,7 @@ eq('rtl83xx 24.10: errors, pause, bytes', [ r.crc_rx, r.err_rx, r.pause_rx, r.pa
 /* ---- whose sysfs rx_errors / tx_errors are not the line errors */
 eq('errors from the chip: mt7530 from 6.16, rtl8365mb', [ DRIVERS.mt7530.lerr, DRIVERS.rtl8365mb.lerr ], [ true, true ]);
 
+
+eq('CRC errors only in ethtool', [ DRIVERS.mvneta.lcrc, DRIVERS.mvpp2.lcrc, DRIVERS.bgmac.lcrc ], [ true, true, true ]);
+
 done('test_review28b_06');

@@ -947,6 +947,12 @@ function sample_device(m, dt) {
 			d.crc = z('crc_rx') ?? d.crc;
 			d.err = zs([ 'crc_rx', 'err_rx', 'err_tx' ]) ?? d.crc;
 		}
+		/* its rx_crc_errors is always 0 (mvneta, mvpp2, bgmac): a bad cable was
+		 * "port errors, CRC 0", or not seen at all */
+		if (!chip && q?.lcrc) {
+			d.crc = z('crc_rx') ?? d.crc;
+			d.err = max(d.err, d.crc);
+		}
 		if (chip) {
 			d.crc = z('crc_rx');
 			d.err = zs([ 'crc_rx', 'err_rx', 'err_tx' ]);
@@ -1134,9 +1140,9 @@ function sample_device(m, dt) {
 		rx_dropped: cur.rx_dropped, tx_dropped: cur.tx_dropped,
 		rx_crc_errors: cur.rx_crc_errors, carrier_changes: fl.after, boot_flaps: fl.boot
 	} : {
-		rx_errors: cur.rx_errors, tx_errors: cur.tx_errors,
+		rx_errors: q?.lcrc ? max(cur.rx_errors, q.c.crc_rx ?? 0) : cur.rx_errors, tx_errors: cur.tx_errors,
 		rx_dropped: cur.rx_dropped, tx_dropped: cur.tx_dropped,
-		rx_crc_errors: cur.rx_crc_errors, carrier_changes: fl.after, boot_flaps: fl.boot
+		rx_crc_errors: q?.lcrc ? (q.c.crc_rx ?? cur.rx_crc_errors) : cur.rx_crc_errors, carrier_changes: fl.after, boot_flaps: fl.boot
 	};
 	if (q && !q.unknown) { out.totals.pause_rx = q.c.pause_rx; out.totals.pause_tx = q.c.pause_tx; }
 	/* for the use of the port (portu.uc): its rate comes from the chip */
