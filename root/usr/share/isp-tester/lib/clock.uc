@@ -1,7 +1,7 @@
 'use strict';
 
 /* luci-app-isp-tester: clock / NTP tracking (see ../collector.uc); init(ctx) gives it
- * events(), history(), history_min(), agg_shift(by), shift_started(by), shift_state(by), reset_alive(),
+ * events(), history(), history_min(), agg_shift(by), shift_started(by), shift_state(by), step_alive(by),
  * emit, save_events, uptime_s */
 
 import * as fs from 'fs';
@@ -102,7 +102,7 @@ function clk_fix(by) {
 	clk_shift_hist(C.history_min(), clk.run_min, by);
 	C.agg_shift(by);
 	C.shift_started(by);
-	C.reset_alive();
+	C.step_alive(by);
 	return n;
 }
 
@@ -130,7 +130,7 @@ function clk_check() {
 			C.shift_state(by);
 			/* (a run started before the next sign of life found the step again,
 			 * and moved the charts and the CSV by it) */
-			C.reset_alive();
+			C.step_alive(by);
 		}
 		if (!clk.on && by < 0) {
 			let t = now();

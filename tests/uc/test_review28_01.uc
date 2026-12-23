@@ -85,7 +85,7 @@ ok('late notices are notices: no polling every second', mdbw.on);
  * times this run counts from move with it */
 let moved = [], fixed = 0;
 clock_init({ events: () => evs, history: () => ({ t: [], s: {} }), history_min: () => ({ t: [], s: {} }), agg_shift: () => null,
-	shift_started: () => { fixed++; }, shift_state: (by) => push(moved, by), reset_alive: () => null, emit: () => null, save_events: () => null, uptime_s: () => 9000 });
+	shift_started: () => { fixed++; }, shift_state: (by) => push(moved, by), step_alive: () => null, emit: () => null, save_events: () => null, uptime_s: () => 9000 });
 clk.on = false;
 clk.off = time() - mono() - 7200;
 clk_check();
