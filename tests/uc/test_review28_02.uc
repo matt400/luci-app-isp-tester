@@ -1,0 +1,64 @@
+'use strict';
+
+/* fixes of review round 28: the stream state machine (lib/iptv.uc) */
+
+import { eq, ok, done } from './t.uc';
+import { mono } from '../../root/usr/share/isp-tester/lib/common.uc';
+import { iptv_init, iptv_update, iptv, igmp, tsq, chn, mem, vl, jrn_zap, stall_ev, sample_iptv, tsm_read, TSQ_STATE } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import * as fs from 'fs';
+
+let evs = [];
+const CFG = { interval: 10, warn_window: 900, err_cooldown: 600, peer: {}, iptv: { enabled: true, dhcp: true, dec_labels: {}, channels: {}, min_kbps: 500,
+	stall_after: 2, idle_after: 60, off_after: 15, dip_pct: 40, svc_kbps: 3000, igmp: true, vlan: 10, sample_interval: 1, df_warn: 100, q_warn: 1, q_fail: 50, q_gap: 0 } };
+iptv_init({
+	cfg: CFG,
+	emit: (lvl, area, src, type, d, ts) => { push(evs, { ts: ts ?? time(), lvl, area, src, type, d: d ?? {} }); },
+	recent_level: () => 'ok', events: () => evs, save_events: () => null, querier_none: () => false, querier_query: () => null, querier_router: () => false
+});
+
+const A = '239.9.0.1', B = '239.9.0.2', G = '224.9.9.9';
+function reset(groups, seen) {
+	for (let k in [ 'svc_end', 'svc_t1', 'watch', 'typ', 'low_m', 'low_w', 'lv', 'tmin', 'start_ev', 'avg_ch', 'chan_m', 'acc' ]) iptv[k] = null;
+	for (let k in [ 'zap', 'stall_zap', 'svc', 'svc_q', 'unid', 'held', 'pend', 'unw', 'dip', 'sess_named', 'sess_av' ]) iptv[k] = false;
+	iptv.state = 'idle'; iptv.svc_until = 0;
+	igmp.hist = []; igmp.groups = groups; igmp.joined = {}; igmp.seen = seen;
+	tsq.flow = null; tsq.first = {}; tsq.jrn = []; tsq.jrn_on = false; mem.hosts = null;
+	vl.bridge = 'brt'; vl.upstream = null;
+	chn.db = { [A]: { name: 'TVA', kind: 'tv' }, [B]: { name: 'TVB', kind: 'tv' }, [G]: { kind: 'data' } };
+	evs = [];
+}
+/* list: [ group, kbit/s, idle ] */
+function flows(list) { tsq.flow = { ts: time(), groups: map(list, (x) => ({ grp: x[0], kbps: x[1], idle: x[2] ?? 0 })) }; }
+function groups(w, l) {
+	push(igmp.hist, { ts: w, before: igmp.groups, after: l });
+	for (let g in l) if (index(igmp.groups, g) < 0) igmp.joined[g] = w;
+	igmp.groups = l;
+}
+let w0;
+/* fn(i, w) sets what flows and is joined, and gives the second's bitrate */
+function run(n, fn) {
+	w0 = time() - 4000;
+	for (let i = 0; i < n; i++) {
+		let w = w0 + i + 1, k = fn(i, w);
+		iptv_update(k, i + 1, w, i, w - 1);
+	}
+}
+let types = () => map(evs, (e) => e.type);
+
+/* ---- a channel change with a moment between the leave and the join */
+let slow = (gone, data) => {
+	reset([ A ], true);
+	run(40, (i, w) => {
+		if (i == 0) flows([ [ A, 9000 ] ]);
+		if (i == 20) { flows([]); if (gone) groups(w, []); }
+		if (i == 22) groups(w, [ B ]);
+		if (i == data) flows([ [ B, 8000 ] ]);
+		return (i >= 20 && i < data) ? 0 : 9000;
+	});
+	return types();
+};
+eq('the new channel joined 2 s after the old one was left: no freeze', slow(true, 22), [ 'stream_start' ]);
+eq('... and its data 2 s later', slow(true, 24), [ 'stream_start' ]);
+eq('... the old one still listed by the bridge until then', slow(false, 22), [ 'stream_start' ]);
+
+done('test_review28_02');

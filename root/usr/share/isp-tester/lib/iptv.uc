@@ -2676,6 +2676,17 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 	let prev_def = iptv.last_def ?? 0;
 	iptv.last_def = def;
 	let was_low = iptv.state == 'stalled' || iptv.low_m != null;
+
+	/* the decoder joined the new channel only after the stop was put aside
+	 * (nobody subscribed for a moment, or the old channel still listed): a
+	 * channel change all the same, it was an err stream_stall. (Not when it
+	 * was switched off on the way: nothing is joined any more) */
+	if (iptv.state == 'playing' && (iptv.held || iptv.pend) && !iptv.unw &&
+	    !(igmp.seen && length(igmp.groups ?? [ 1 ]) == 0) && zap_seen(iptv.low_w)) {
+		iptv.zap = true;
+		iptv.held = iptv.pend = false;
+		iptv.lv = null;
+	}
 	let was_zap = !!iptv.zap;
 
 	/* a stop with nobody subscribed was not reported yet (see below): decide */
