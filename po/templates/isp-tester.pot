@@ -4114,3 +4114,15 @@ msgstr ""
 
 msgid "Errors on %s (%d×) – cable or connector."
 msgstr ""
+
+msgid "could not be measured"
+msgstr ""
+
+msgid "Could not extend the maintenance."
+msgstr ""
+
+msgid "Could not end the maintenance."
+msgstr ""
+
+msgid "Bufferbloat: not measured any more – how it ended is not known (at most +%d ms)"
+msgstr ""

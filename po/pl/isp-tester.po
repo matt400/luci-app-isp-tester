@@ -4117,3 +4117,15 @@ msgstr "Odrzucone ramki na %s (%d×) – więcej ruchu, niż port lub router mó
 
 msgid "Errors on %s (%d×) – cable or connector."
 msgstr "Błędy na %s (%d×) – kabel lub wtyk."
+
+msgid "could not be measured"
+msgstr "nie udało się zmierzyć"
+
+msgid "Could not extend the maintenance."
+msgstr "Nie udało się przedłużyć prac serwisowych."
+
+msgid "Could not end the maintenance."
+msgstr "Nie udało się zakończyć prac serwisowych."
+
+msgid "Bufferbloat: not measured any more – how it ended is not known (at most +%d ms)"
+msgstr "Bufferbloat: nie jest już mierzony – nie wiadomo, jak się skończył (najwyżej +%d ms)"
