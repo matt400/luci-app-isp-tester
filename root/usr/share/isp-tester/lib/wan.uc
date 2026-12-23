@@ -82,6 +82,9 @@ function trace_request(host, label, trig, trig_ts) {
 		trace.timer = null;
 		let txt = fs.readfile(trace_file()) ?? '';
 		fs.unlink(trace_file());
+		/* (as wan_shift moved it: a clock set while the trace ran dated the
+		 * entry by the old one, and the step was in its duration) */
+		let t0 = trace.last;
 		let hops = slice((tool == 'mtr') ? trace_parse_mtr(txt) : trace_parse_tr(txt), 0, 30);
 		if (!length(hops)) {
 			C.emit('info', 'wan', label, 'trace', { host, tool, trig, err: substr(trim(txt), 0, 120) || `exit ${code}`, hops: [] }, t0);
@@ -634,14 +637,23 @@ function ping_judge(hosts) {
 		 * new one. last_ts after now: the clock was set back) */
 		if (v.ts == t.last_ts || (t.last_ts != null && v.ts < t.last_ts && t.last_ts <= t_now + 1)) {
 			/* no new value for a long time: collectd stopped or the host vanished */
-			if (t.res && t_now - v.ts > 300) t.res = null;
+			if (t.res && t_now - t.res.ts > 300) t.res = null;
 			continue;
 		}
 		t.last_ts = v.ts;
 		/* the first reading of this run may be the last one of a collectd
 		 * that stopped hours ago (its RRD files stay): judged, a loss in it was
 		 * "not responding" and "Internet down", dated back to then */
-		if (t_now - v.ts > 300) { t.res = null; continue; }
+		if (t_now - v.ts > 300) {
+			/* (or one of the seconds before the clock was set) */
+			if (t.res && t_now - t.res.ts > 300) t.res = null;
+			t.seen ??= v.ts;
+			continue;
+		}
+		/* last_ts as collectd gave it, to know the same reading again; seen is
+		 * moved with the clock (wan_shift): a target that failed while the clock
+		 * was set at the boot was "not measured any more" */
+		t.seen = v.ts;
 		let loss = (v.ping_droprate != null) ? round(v.ping_droprate * 100, 0) : null;
 		/* a reading without a value: the one before it does not stand for ever */
 		if (loss == null && v.ping == null) {
@@ -728,10 +740,10 @@ function ping_gone() {
 	if (wanst.down != null) return;
 	let t_now = now();
 	for (let k, t in targets) {
-		if (t.state == 'ok' || (t.active && t.res) || t_now - (t.last_ts ?? t.since) <= PING_GONE) continue;
-		let from = t.bad_since ?? t.since;
-		C.emit('info', 'wan', t.bad_src ?? t.label, 'target_ok', { host: t.host, dur: max(0, (t.last_ts ?? t_now) - from),
-			fam: (t.fam == 6) ? 6 : null, no_data: true }, (t.last_ts != null) ? t.last_ts + 1 : null);
+		if (t.state == 'ok' || (t.active && t.res) || t_now - (t.seen ?? t.last_ts ?? t.since) <= PING_GONE) continue;
+		let from = t.bad_since ?? t.since, last = t.seen ?? t.last_ts;
+		C.emit('info', 'wan', t.bad_src ?? t.label, 'target_ok', { host: t.host, dur: max(0, (last ?? t_now) - from),
+			fam: (t.fam == 6) ? 6 : null, no_data: true }, (last != null) ? last + 1 : null);
 		t.state = 'ok';
 		t.since = t_now;
 		t.lost_n = 0;
@@ -1256,7 +1268,7 @@ function refresh_wan_device() {
 function wan_shift(by) {
 	let mv = (o, ks) => { for (let k in ks) if (type(o[k]) == 'int' || type(o[k]) == 'double') o[k] += by; };
 	for (let h, t in targets) {
-		mv(t, [ 'since', 'bad_since' ]);
+		mv(t, [ 'since', 'bad_since', 'seen' ]);
 		/* the last reading too: its old time beside the moved ring made the next
 		 * reading's load an average over the whole step */
 		if (t.res) mv(t.res, [ 'ts' ]);

@@ -63,4 +63,36 @@ for (let k, t in targets) t.last_ts = T + 3600;
 rd(T, 1);
 eq('after the clock was set back they are', types(), [ 'target_fail' ]);
 
+/* ---- a target in trouble while the clock is set at the boot */
+evs = [];
+for (let k in keys(targets)) delete targets[k];
+wanst.down = null;
+let bad = { '192.0.2.7': { ts: T - 7205, ping: null, ping_droprate: 1 }, '192.0.2.8': { ts: T - 7205, ping: 7, ping_droprate: 0 } };
+/* (this run's time was two hours behind until now) */
+ping_judge({ '192.0.2.7': { ts: T - 5, ping: null, ping_droprate: 1 }, '192.0.2.8': { ts: T - 5, ping: 7, ping_droprate: 0 } });
+for (let k, t in targets) { t.last_ts -= 7200; if (t.seen != null) t.seen -= 7200; t.since -= 7200; if (t.bad_since) t.bad_since -= 7200; t.res.ts -= 7200; }
+wan_shift(7200);
+ping_judge(bad); ping_gone();
+eq('the clock set forward does not end it', [ types(), targets['192.0.2.7'].res?.loss ], [ [ 'target_fail' ], 100 ]);
+for (let h, v in bad) v.ts += 4;   /* a reading of the second before the step */
+ping_judge(bad); ping_gone();
+eq('nor a reading from just before the step', types(), [ 'target_fail' ]);
+
+/* a path snapshot running at that moment (needs the real uloop) */
+if (uloop.run) {
+	let p = fs.popen(`ISP_TESTER_MTR=/bin/true ${UC} -e '
+import * as uloop from "uloop";
+import { wan_init, wan_shift, trace_request } from "${LIB}/wan.uc";
+let out;
+uloop.init();
+wan_init({ cfg: { wan: { trace: true, trace_cooldown: 600 } }, emit: (l, a, s, t, d, ts) => { out = ts; uloop.end(); } });
+trace_request("192.0.2.7", "x", "target_fail", null);
+wan_shift(7200);
+let guard = uloop.timer(5000, () => uloop.end());
+uloop.run();
+print(out);'`);
+	ok('the snapshot carries the right time', +p.read('all') >= T + 7200);
+	p.close();
+}
+
 done('test_review28_03');
