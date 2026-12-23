@@ -184,7 +184,7 @@ const DRIVERS = {
 		map: {
 			crc_rx: [ 'bad_crc_event' ],
 			err_rx: [ 'bad_frames_received' ],
-			pause_rx: [ 'fc_received' ], pause_tx: [ 'fc_sent' ],
+			pause_rx: [ 'good_fc_received' ], pause_tx: [ 'fc_sent' ],
 			dropb_rx: [ 'rx_overrun', 'rx_discard' ],
 			coll: [ 'collision', 'late_collision', 'excessive_collision' ]
 		}

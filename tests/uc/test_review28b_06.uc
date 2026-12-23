@@ -13,4 +13,8 @@ eq('b53 58xx: unicast sent, half-duplex symptoms', [ b.uc_tx, b.coll ], [ 10, 5 
 eq('b53 58xx: discarded by the forwarding process is no lack of room', [ b.dropb_rx, b.drop_rule ], [ 2, 700 ]);
 eq('b53: RxDiscarded in the other tables', counters('b53', { RxDiscarded: 9 }, null).drop_rule, 9);
 
+
+/* ---- mvneta: pause frames received */
+eq('mvneta: good_fc_received', counters('mvneta', { good_fc_received: 3, bad_fc_received: 8, fc_sent: 1 }, null).pause_rx, 3);
+
 done('test_review28b_06');
