@@ -898,6 +898,11 @@ function v6_session(st) {
 		}
 	}
 	if (length(pd) || !up) v6s.pd_miss = null;
+	/* (lost before this run began, see boot.uc left_open) */
+	if (length(pd) && !v6s.pd_seen) {
+		let was = C.left_open?.('v6_pd_lost', 'v6_pd_back', 'ipv6');
+		if (was) C.emit('info', 'wan', 'ipv6', 'v6_pd_back', { iface, dur: t - was.ts, prefix: pd, same: join(' ', pd) == join(' ', was.d?.prev ?? []) });
+	}
 	if (length(pd)) { v6s.pd_seen = true; v6s.prefixes = pd; }
 	else if (!up) {
 		/* (the session is down: that entry goes on instead; without this end
@@ -916,7 +921,8 @@ function v6_session(st) {
 		}
 	}
 	if (gw != null) {
-		if (v6s.nr_logged) C.emit('info', 'wan', 'ipv6', 'v6_route_back', { iface, dur: t - v6s.route_lost, gw });
+		let was = v6s.route_seen ? null : C.left_open?.('v6_no_route', 'v6_route_back', 'ipv6');
+		if (v6s.nr_logged || was) C.emit('info', 'wan', 'ipv6', 'v6_route_back', { iface, dur: t - (was?.ts ?? v6s.route_lost), gw });
 		v6s.route_lost = null;
 		v6s.nr_logged = false;
 		v6s.route_seen = true;
@@ -1123,7 +1129,8 @@ function dns_judge_servers() {
 			dns.srv_bad[k] = true;
 			C.emit('warn', 'wan', k, 'dns_server_bad', { server: k, ...a.d, lat: a.lat });
 		}
-		else if (!worse && dns.srv_bad[k] && a.d.sent >= 5) {
+		/* (bad before this run began: its first dumps came after it was good again) */
+		else if (!worse && a.d.sent >= 5 && (dns.srv_bad[k] || C.left_open?.('dns_server_bad', 'dns_server_ok', k))) {
 			delete dns.srv_bad[k];
 			C.emit('info', 'wan', k, 'dns_server_ok', { server: k, ...a.d, lat: a.lat });
 		}

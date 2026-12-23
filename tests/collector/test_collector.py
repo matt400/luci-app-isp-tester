@@ -862,6 +862,18 @@ class TestPorts(unittest.TestCase):
 		with open(os.path.join(run, 'history.json')) as f:
 			self.assertEqual(json.load(f)['t'][:5], want)
 
+	def test_maintenance_goes_on_when_the_clock_is_set_between_two_runs(self):
+		s = self.s
+		s.port('eth1')
+		t = self.boot_before()
+		with open(os.path.join(s.dir, 'var/maint.json'), 'w') as f:
+			json.dump({'since': t - 7200 - 100, 'until': t - 7200 + 1700, 'note': 'x'}, f)
+		s.start()
+		s.wait(4)
+		s.stop()
+		self.assertEqual(s.state()['maint']['until'], t + 1700, s.log)
+		self.assertNotIn('maint_end', self.types())
+
 	def test_full_timeline_keeps_the_start(self):
 		"""a full timeline from USB, the clock days behind until NTP: what is
 		logged at the start is older than all of it, and was thrown away"""
@@ -909,6 +921,33 @@ class TestPorts(unittest.TestCase):
 		miss = lambda d: [(e['lvl'], e['d'].get('boot'), e['d'].get('still')) for e in s.events() if e['type'] == 'dev_missing' and e['src'] == d]
 		self.assertEqual(miss('eth9'), [('info', 1, None), ('err', None, 1)], s.log)
 		self.assertEqual(miss('eth8'), [('info', 1, None)], s.log)
+
+	def test_proxy_back_after_a_restart(self):
+		"""the multicast proxy stopped, came back while the settings were saved:
+		its entry has an end"""
+		s = self.s
+		s.port('eth1')
+		s.cfg['iptv'] = {'enabled': True, 'device': 'eth1', 'quality': False, 'names': False, 'decoders': False, 'dhcp': False, 'igmp_query': False}
+		pid = os.path.join(s.proc_dir, '99999999')
+
+		def proxy(on):
+			if not on:
+				return shutil.rmtree(pid)
+			os.mkdir(pid)
+			with open(os.path.join(pid, 'comm'), 'w') as f:
+				f.write('igmpproxy\n')
+
+		proxy(True)
+		s.start()
+		s.wait(3)
+		proxy(False)
+		s.wait(3)
+		s.stop()
+		proxy(True)
+		s.start()
+		s.wait(4)
+		s.stop()
+		self.assertEqual([e['type'] for e in s.events() if e['src'] == 'proxy'], ['proxy_down', 'proxy_up'], s.log)
 
 	def test_the_open_minute_is_kept(self):
 		"""a restart (Save & Apply) leaves no hole in the 24 h chart"""
@@ -1303,6 +1342,101 @@ class TestLog(unittest.TestCase):
 		s.wait(12)
 		log = s.stop()
 		self.assertEqual(sum(e['d']['n'] for e in s.events() if e['type'] == 'log'), 2, log)
+
+
+SHIM = r'''
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+#include <unistd.h>
+#include <sys/syscall.h>
+/* the wall clock of the router: this machine's, plus the seconds in $CLOCK_OFF */
+time_t time(time_t *t)
+{
+	struct timespec ts;
+	long v = 0;
+	const char *p = getenv("CLOCK_OFF");
+	FILE *f = p ? fopen(p, "r") : NULL;
+	if (f) { if (fscanf(f, "%ld", &v) != 1) v = 0; fclose(f); }
+	syscall(SYS_clock_gettime, CLOCK_REALTIME, &ts);
+	if (t) *t = ts.tv_sec + v;
+	return ts.tv_sec + v;
+}
+'''
+
+
+@unittest.skipUnless(have_uloop() and shutil.which('gcc'), 'ucode without the uloop module, or no gcc')
+class TestClock(unittest.TestCase):
+	"""the clock is set while the collector runs (time() replaced by a preloaded one)"""
+
+	def setUp(self):
+		self.s = Sim()
+		so, c = (os.path.join(self.s.dir, 'shim' + x) for x in ('.so', '.c'))
+		with open(c, 'w') as f:
+			f.write(SHIM)
+		subprocess.run(['gcc', '-D_GNU_SOURCE', '-shared', '-fPIC', '-o', so, c], check=True)
+		self.off = os.path.join(self.s.dir, 'clock.off')
+		self.env = {'LD_PRELOAD': so, 'CLOCK_OFF': self.off, 'TZ': 'UTC'}
+
+	def tearDown(self):
+		if getattr(self.s, 'proc', None) and self.s.proc.poll() is None:
+			self.s.stop()
+		self.s.close()
+
+	def clock(self, off):
+		with open(self.off + '.new', 'w') as f:
+			f.write(str(off))
+		os.rename(self.off + '.new', self.off)
+
+	def test_step_of_a_trusted_clock(self):
+		"""set right hours after the start: "running for" is no 3 days longer, and
+		a restart right after (Save & Apply) does not find the step once more"""
+		s = self.s
+		s.port('eth1')
+		self.clock(-40)
+		s.start(env=self.env)
+		s.wait(3.5)
+		self.clock(0)
+		s.wait(3)
+		st = s.state()
+		self.assertLess(st['ts'] - st['started'], 20)
+		self.assertGreaterEqual(st['ts'], st['started'])
+		s.stop()
+		s.start(env=self.env)
+		s.wait(3)
+		s.stop()
+		self.assertEqual([e['d']['by'] for e in s.events() if e['type'] == 'clock_step'], [40], s.log)
+
+	def test_log_line_of_before_the_step(self):
+		"""a message logged seconds before the first NTP sync, read after it:
+		no entry (and no notification) of days ago"""
+		s = self.s
+		s.port('eth1')
+		s.cfg['logread'] = True
+		with open(os.path.join(s.proc_dir, 'uptime'), 'w') as f:
+			f.write('60.00 1.00\n')
+		log = os.path.join(s.dir, 'syslog')
+		line = lambda off: time.strftime('%a %b %d %H:%M:%S %Y', time.gmtime(time.time() + off)) + ' daemon.warn pppd[99]: Timeout waiting for PADO packets\n'
+		with open(log, 'w') as f:
+			f.write(line(-90000))
+		self.clock(-86400)
+		tool = s.tool('logread', '')
+		with open(tool, 'w') as f:
+			f.write(LOGREAD_FAKE.replace('@LOG@', log).replace('@CALLS@', tool + '.calls'))
+		s.start(env=dict(self.env, ISP_TESTER_LOGREAD=tool, ISP_TESTER_CLOCKFIX='1'))
+		# (a line of now is read first: the log is known)
+		s.wait(2)
+		with open(log, 'a') as f:
+			f.write(line(-86400).replace('Timeout waiting for PADO packets', 'hello'))
+		s.wait(2.5)
+		with open(log, 'a') as f:
+			f.write(line(-86400))
+		self.clock(0)
+		s.wait(3)
+		s.stop()
+		ev = [e for e in s.events() if e['type'] == 'log']
+		self.assertEqual([(e['lvl'], e['d'].get('boot')) for e in ev], [('info', 1)], (ev, s.log))
+		self.assertLess(abs(ev[0]['ts'] - time.time()), 20)
 
 
 if __name__ == '__main__':

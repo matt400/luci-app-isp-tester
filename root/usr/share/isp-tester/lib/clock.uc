@@ -126,7 +126,12 @@ function clk_check() {
 		 * was down): the log stays as it is, but the times this run counts
 		 * from move - the step read as that long a silence of the ISP's
 		 * queries, as leases run out and decoders gone */
-		if (!clk.on) C.shift_state(by);
+		if (!clk.on) {
+			C.shift_state(by);
+			/* (a run started before the next sign of life found the step again,
+			 * and moved the charts and the CSV by it) */
+			C.reset_alive();
+		}
 		if (!clk.on && by < 0) {
 			let t = now();
 			clk_trim_hist(C.history(), t);

@@ -54,7 +54,7 @@ import { wl_tick, wan_init, wan_shift, targets, source, wansess, wanst, trace, b
 import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, clk_shift_hist, clk_tail, ev_resort, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
 import { peer_out_save, peer_out_load, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift, peer_zap } from './lib/peer.uc';
 import { querier_init, querier_tick, querier_out, querier_shift, querier_none, querier_query, querier_router } from './lib/querier.uc';
-import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, restated, restate_on, full_dur, prev_step, start_event, boot_shift, STARTUP_MAX } from './lib/boot.uc';
+import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, boot_resume, restated, restate_on, full_dur, left_open, boot_step, prev_step, start_event, boot_shift, STARTUP_MAX } from './lib/boot.uc';
 import { tvport_init, tvport_tick, tvport_out } from './lib/tvport.uc';
 import { RECOVERY, notify_init, notify_known, notify_queue, notify_flush, notify_test, notify_status, notify_save, notify_load } from './lib/notify.uc';
 
@@ -235,6 +235,24 @@ function maint_at(ts) {
 	return maint_last != null && ts >= maint_last.since && ts < maint_last.until;
 }
 
+function maint_save(user) {
+	write_atomic(`${VARDIR}/maint.json`, sprintf('%J', maint));
+	if (maint.until == null) fs.unlink(MAINT_KEEP);
+	else if (user) {
+		fs.mkdir(replace(MAINT_KEEP, /\/[^\/]*$/, ''));
+		write_atomic(MAINT_KEEP, sprintf('%J', maint));
+	}
+}
+
+/* the clock was set: a maintenance started before the step would end at once
+ * (step forward) or last for as long as the step (step back) */
+function maint_shift(by) {
+	if (maint.until == null || maint.abs) return;
+	maint.until += by;
+	maint.since += by;
+	maint_save(true);
+}
+
 /* the timeline cut to max_events, the oldest first. Not what waits for the
  * clock to be set (_fix): at a start it is dated days back, before all that a
  * full timeline on a USB stick holds, and the router's restart was thrown
@@ -381,7 +399,7 @@ function alive_save(t) {
 		if (ds.cc_su != null) cc[dev] = ds.cc_su;
 	let n = length(cc);
 	write_atomic(ALIVE, sprintf('%J', { ts: t, boot_id: BOOT_ID, started, first: first_run, host: HOSTNAME,
-		off: round(time() - mono(), 1), su: su.boot, su_on: su.on || null, su_end: su.end, ...(n ? { su_cc: cc } : {}) }));
+		off: round(time() - mono(), 1), su: su.boot, su_on: su.on || null, su_end: su.end, su_last: su.last, ...(n ? { su_cc: cc } : {}) }));
 }
 
 /*
@@ -448,7 +466,8 @@ function gap_check() {
 			prev = { ...a };
 			run_start(prev);
 			let by = prev_run_fix();
-			if (by) { last += by; if (st) st.ts += by; }
+			boot_resume(by);
+			if (by) { last += by; if (st) st.ts += by; maint_shift(by); }
 			/* the clock may still be set in this run: the chart points and CSV
 			 * rows of the runs before it (same boot, same wrong clock) are to be
 			 * moved then too - only their events were */
@@ -1312,15 +1331,6 @@ function handle_marks() {
 	}
 }
 
-function maint_save(user) {
-	write_atomic(`${VARDIR}/maint.json`, sprintf('%J', maint));
-	if (maint.until == null) fs.unlink(MAINT_KEEP);
-	else if (user) {
-		fs.mkdir(replace(MAINT_KEEP, /\/[^\/]*$/, ''));
-		write_atomic(MAINT_KEEP, sprintf('%J', maint));
-	}
-}
-
 /* request from the web UI: start, extend or end the maintenance */
 function handle_maint() {
 	let t = now();
@@ -2170,6 +2180,10 @@ function tick() {
 /* the times still running (since when, last seen), not what was logged:
  * also at a step of a trusted clock */
 function shift_state(by) {
+	/* ("running for 3 days" a minute after a step of 3 days, and "≥" at the
+	 * uptimes that begin with this run, whose start is moved below) */
+	started += by;
+	first_run += by;
 	for (let d, ds in devstate) {
 		if (type(ds.since) == 'int') ds.since += by;
 		/* since when errors, drops and pause frames are being added up */
@@ -2188,9 +2202,7 @@ function shift_state(by) {
 	logst.step += by;
 	/* messages waiting for their cooldown keep the time of the first one */
 	for (let k, st in logst.kinds) { if (st.n > 0) st.ts += by; if (st.inc_ts != null) st.inc_ts += by; }
-	/* a maintenance started before the step would end at once (step forward)
-	 * or last for as long as the step (step back) */
-	if (maint.until != null && !maint.abs) { maint.until += by; maint.since += by; maint_save(true); }
+	maint_shift(by);
 	if (maint_last != null && !maint_last.abs) { maint_last.until += by; maint_last.since += by; }
 	peer_shift(by);
 	wan_shift(by);
@@ -2204,8 +2216,6 @@ function shift_state(by) {
  * flags' "normal again after") would carry the step */
 function shift_run(by) {
 	csv_shift(min(first_run, started), by, now() - by + 2);
-	started += by;
-	first_run += by;
 	shift_state(by);
 }
 
@@ -2294,14 +2304,14 @@ let load_hist = (name, max) => {
 /* the chip counters of the ports: one ethtool call per port per this many s */
 pq_init({ iv: cfg.portq.interval || cfg.interval });
 iptv_init({ cfg, emit, recent_level, events: () => events, save_events, querier_none, querier_query, querier_router,
-	chan_noted: peer_zap });
+	left_open, chan_noted: peer_zap });
 querier_init({ cfg, emit });
 tvport_init({ cfg });
-wan_init({ cfg, emit, ubus: () => (ubus_conn ??= require('ubus').connect()), ubus_drop: () => { ubus_conn = null; }, ubus_objects });
+wan_init({ cfg, emit, left_open, ubus: () => (ubus_conn ??= require('ubus').connect()), ubus_drop: () => { ubus_conn = null; }, ubus_objects });
 clock_init({ events: () => events, history: () => history, history_min: () => history_min,
 	/* (a minute starts at :00 also after a step of 137 s: the next point
 	 * of the same minute found another start, and the minute was written in two) */
-	agg_shift: (by) => { if (agg) { agg.t += by; agg.t -= agg.t % 60; } }, shift_started: shift_run, shift_state,
+	agg_shift: (by) => { if (agg) { agg.t += by; agg.t -= agg.t % 60; } }, shift_started: shift_run, shift_state: (by) => { shift_state(by); boot_step(by); },
 	reset_alive: () => { alive_ts = 0; }, emit, save_events, uptime_s });
 peer_init({ cfg, hostname: HOSTNAME, started: () => started, maint_on, maint_until: () => maint.until,
 	store_event, save_events, emit, clock_check: clk_check, events: () => events,

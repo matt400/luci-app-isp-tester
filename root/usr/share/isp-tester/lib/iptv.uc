@@ -292,7 +292,11 @@ function sample_proxy() {
 	let p = proxy_process();
 	let t = now();
 
-	if (p && igmp.proxy == null && igmp.proxy_seen)
+	/* (stopped before this run began, see boot.uc left_open) */
+	let was = (p && !igmp.proxy_seen) ? C.left_open?.('proxy_down', 'proxy_up', 'proxy') : null;
+	if (was)
+		C.emit('warn', 'iptv', 'proxy', 'proxy_up', { name: p.name, dur: t - was.ts });
+	else if (p && igmp.proxy == null && igmp.proxy_seen)
 		C.emit('warn', 'iptv', 'proxy', 'proxy_up', { name: p.name, dur: t - igmp.proxy_since });
 	else if (p && igmp.proxy != null && p.pid != igmp.pid)
 		C.emit('warn', 'iptv', 'proxy', 'proxy_restart', { name: p.name });
@@ -1755,6 +1759,12 @@ function igmpq_ingest(m, t, pid) {
 			C.emit('info', 'iptv', 'igmp', 'igmp_noquery_ok', { dur: round(ts - igq.silent_ref, 0), src: m.src,
 				router: igq.silent_router ? 1 : null }, ts);
 			igq.silent_router = false;
+		}
+		/* (they stopped before this run began) */
+		else if (!igq.ever) {
+			let was = C.left_open?.('igmp_noquery', 'igmp_noquery_ok', 'igmp');
+			if (was) C.emit('info', 'iptv', 'igmp', 'igmp_noquery_ok', { dur: round(ts - (was.d?.since ?? was.ts), 0), src: m.src,
+				router: was.d?.router }, ts);
 		}
 		igq.total += gen - igq.gen;
 		igq.gen = gen;
