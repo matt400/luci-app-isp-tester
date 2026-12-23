@@ -314,7 +314,7 @@ function csv_shift(t0, by, t1) {
 		let m = match(lines[i], /^([0-9]{4})-([0-9]{2})-([0-9]{2}) ([0-9]{2}):([0-9]{2}):([0-9]{2})(([+-])([0-9]{2}):([0-9]{2}))?,/);
 		if (!m) continue;
 		let tm = { year: +m[1], mon: +m[2], mday: +m[3], hour: +m[4], min: +m[5], sec: +m[6] };
-		let ts = m[7] ? timegm(tm) - (m[8] == '-' ? -60 : 60) * (+m[9] * 60 + +m[10]) : timelocal(tm);
+		let ts = m[7] ? timegm(tm) - (m[8] == '-' ? -60 : 60) * (+m[9] * 60 + +m[10]) : timelocal({ ...tm, isdst: -1 });
 		if (ts == null || ts < t0 - 1 || ts > t1) break;
 		t1 = ts;
 		lines[i] = tstamp_off(ts + by) + substr(lines[i], m[7] ? 25 : 19);
