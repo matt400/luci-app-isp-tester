@@ -31,6 +31,7 @@ let iptv = {
 	fw_up: 0, fw_dn: 0, fw_n: 0,            /* bytes in from the ISP / out to the home ports, last seconds of data (unwatched) */
 	fw_seen: false,                         /* this stream did reach the home ports at some point */
 	unw: false,                             /* the stop being decided is of a stream nobody at home got */
+	unseen: 0,                              /* seconds of data after a stop that the helper does not show as a channel */
 	lv: null,                               /* the stop came with a decoder's own leave of the channel (its time, see leave_with_stop) */
 	/* decoders fetching data in standby (see svc_stream): typ = the usual TV
 	 * bitrate (learned), sess_avg = highest average of this stream, svc = this
@@ -2737,6 +2738,12 @@ function no_channel() {
 
 function iptv_update(kbps, m, w, from_m, from_w) {
 	svc_flush();
+	/* data again after a stop: what it is, is read now (in a long freeze the
+	 * helper is read once a tick) */
+	if (tsq.proc && iptv_fast() && (iptv.state == 'stalled' || iptv.low_m != null) && kbps >= C.cfg.iptv.min_kbps && now() - (tsq.flow?.ts ?? 0) > 1) {
+		tsq.peek_until = mono() + PEEK_S;
+		tsm_peek();
+	}
 	/* a channel is watched: the data groups flowing beside it are no part of
 	 * it. Only where it decides (the channel's own part below min_kbps), and
 	 * only on a fresh read of the helper: a data group that just stopped
@@ -2785,6 +2792,21 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 		iptv.lv = null;
 	}
 	let was_zap = !!iptv.zap;
+
+	/* something flows again, but the helper does not show it yet, or only a
+	 * guide: a guide that began in the freeze ended it, and a second freeze
+	 * followed. The next second's read tells (two at most) */
+	let back = (active && was_low && tsq.proc && iptv_fast() && C.cfg.iptv.sample_interval <= 2 && !iptv.unw &&
+		iptv.watch != null && !is_data(iptv.watch)) ? chn_playing() : false;
+	if ((back == null || is_data(back)) && (iptv.unseen ?? 0) < 2) {
+		iptv.unseen = (iptv.unseen ?? 0) + 1;
+		tsq.peek_until = mono() + PEEK_S;
+		iptv.missing += def;
+		if (iptv.held || iptv.pend || iptv.zap) iptv.hold_def += def;
+		else if (iptv.acc) iptv.acc.stall_s += def;
+		return;
+	}
+	iptv.unseen = 0;
 
 	/* a stop with nobody subscribed was not reported yet (see below): decide */
 	if (iptv.state == 'playing' && iptv.held) {
@@ -2978,7 +3000,7 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 			let stopped = iptv.watch;
 			let f = ch_fields(chn_playing());
 			/* (no group listed and the first second of it too thin to tell) */
-			if (f.grp == null && stopped != null) f = ch_fields(stopped);
+			if ((f.grp == null || is_data(f.grp)) && stopped != null) f = ch_fields(stopped);
 			let other = stopped != null && f.grp != null && f.grp != stopped;
 			let ig = igmp_classify(iptv.stall_since);
 			/* (a second decoder's channel change, see watch_stayed) */
