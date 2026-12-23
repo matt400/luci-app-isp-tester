@@ -3096,7 +3096,7 @@ return view.extend({
 				if (e.type !== startType || e.m || startEv(e)) return;
 				/* the freezes the analysis counts, no others (one that began
 				 * before the chosen hours is not in it: judged here) */
-				if (startType === 'stream_stall' && (inHours(e.ts, hr) ? r.counted.indexOf(e) < 0 : byDecoder(e))) return;
+				if (startType === 'stream_stall' && (inHours(e.ts, hr) ? r.counted.indexOf(e) < 0 : (e.d && e.d.who === 'left') || byDecoder(e))) return;
 				/* (over a restart of the monitor too, see faultEnd: an outage
 				 * with the settings saved in between ended there) */
 				var end = diagnose.faultEnd(evl, i, function(x) { return x.type === startType && !startEv(x); },

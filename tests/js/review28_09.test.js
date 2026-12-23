@@ -143,3 +143,11 @@ test('the charts of the first minute stay when the first 1-minute point comes', 
 	o.minHist = { t: [ T0, T0 + 60 ], s: {} };
 	assert.equal(o.chartData({ history: h, interval: 10 }, { from: T0 - 3000, to: T0 + 60, live: true }).h, o.minHist);
 });
+
+test('a channel left just before the chosen hours is no freeze in the report either', () => {
+	const h = new Date((T0 + 60) * 1000).getHours(), at = (d) => (60 - new Date(T0 * 1000).getMinutes()) * 60 - new Date(T0 * 1000).getSeconds() + d;
+	const freeze = (who) => report([ start, ev(at(-20), 'iptv', 'stream_stall', { who }), ev(at(40), 'iptv', 'stream_resume', { dur: 60 }) ], 0, 4 * H,
+		{ from: (h + 1) % 24, to: (h + 2) % 24 || 24 })['IPTV freezes'];
+	assert.match(freeze('isp'), /^1,/);
+	assert.match(freeze('left'), /^0,/);
+});
