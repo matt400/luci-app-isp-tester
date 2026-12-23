@@ -2264,15 +2264,21 @@ return view.extend({
 		 * first target), the traffic */
 		var real = targets.filter(function(t) { return !t.own; });
 		var gw = real.filter(function(t) { return t.label === 'gateway'; })[0] || real[0];
+		/* a target is yellow for its loss or for its ping: each number is
+		 * coloured by its own (1 % loss was yellow for another target's ping,
+		 * a gateway's 4 ms red for its loss) */
+		var why = {};
+		(w.reasons || []).forEach(function(r) { if (r.t != null && r.why) why[r.t] = r.why; });
+		var byLoss = function(t) { return t.loss > 0 && (why[t.label] == null || why[t.label] === 'loss'); };
 		var worst = null, worstLvl = 'ok';
 		real.forEach(function(t) {
 			if (t.loss != null && (worst == null || t.loss > worst)) worst = t.loss;
-			if (t.level === 'fail' || (t.level === 'warn' && worstLvl !== 'fail')) worstLvl = t.level;
+			if (byLoss(t) && (t.level === 'fail' || (t.level === 'warn' && worstLvl !== 'fail'))) worstLvl = t.level;
 		});
 		var rx = rateParts(w.rx_kbps), tx = rateParts(w.tx_kbps);
 		var kpis = E('div', { 'class': 'ispt-kpis' }, [
 			kpi(_('Packet loss'), worst == null ? '–' : num(worst), worst == null ? '' : '%', worst ? worstLvl : 'ok', _('The highest loss of all targets')),
-			kpi(_('Ping'), gw && gw.rtt != null ? num(gw.rtt, 1) : '–', gw && gw.rtt != null ? 'ms' : '', gw ? lvl(gw.level) : 'ok', gw ? targetName(gw.label, gw.host) : ''),
+			kpi(_('Ping'), gw && gw.rtt != null ? num(gw.rtt, 1) : '–', gw && gw.rtt != null ? 'ms' : '', gw && !(gw.rtt != null && byLoss(gw)) ? lvl(gw.level) : 'ok', gw ? targetName(gw.label, gw.host) : ''),
 			kpi(_('Download'), rx[0], rx[1]),
 			kpi(_('Upload'), tx[0], tx[1])
 		]);
