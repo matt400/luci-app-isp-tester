@@ -103,3 +103,10 @@ test('errors on a decoder\'s port or between the routers are found without a fre
 	const w = run([ ev(100, 'iptv', 'errors', { dev: 'eth1', err: 9, crc: 9 }, { src: 'eth1' }) ]);
 	assert.deepEqual(codes(w), [ 'wan_errors' ]);
 });
+
+test('IPv6 outages: the time is that of the ones counted', () => {
+	const r = run([ ev(0, 'wan', 'wan_down'), ev(20, 'wan', 'wan_up', { dur: 20 }), ev(30, 'wan', 'v6_down'), ev(1230, 'wan', 'v6_up', { dur: 1200 }),
+		ev(2000, 'wan', 'v6_down'), ev(2060, 'wan', 'v6_up', { dur: 60 }) ]);
+	const f = find(r, 'v6_down');
+	assert.deepEqual([ f.n, f.args.total, f.args.longest ], [ 1, 60, 60 ]);
+});

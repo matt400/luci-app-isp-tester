@@ -505,14 +505,16 @@ return baseclass.extend({
 		/* IPv6 broken while IPv4 works: browsers try IPv6 first, so pages hang
 		 * for a while before falling back - "the Internet is slow" */
 		var v6Total = 0, v6Long = 0;
-		v6Down.forEach(function(e) {
+		/* (one that came with an outage of IPv4 too is not counted, nor its time) */
+		var v6Alone = v6Down.filter(function(e) { return !near(wanDown, e.ts, 60); });
+		v6Alone.forEach(function(e) {
 			/* still going on, or cut off by a stop of the monitor: until then
 			 * (it was "0 s in total") */
 			var r = faultEnd(longAgo, longAgo.indexOf(e), function(x) { return x.type === 'v6_down'; }, function(x) { return x.type === 'v6_up'; }, to);
 			var d = Math.max(r.ts - e.ts, (r.end && r.end.d && r.end.d.dur) || 0);
 			v6Total += d; if (d > v6Long) v6Long = d;
 		});
-		add('isp', 2, 'v6_down', v6Down.filter(function(e) { return !near(wanDown, e.ts, 60); }), { total: v6Total, longest: v6Long });
+		add('isp', 2, 'v6_down', v6Alone, { total: v6Total, longest: v6Long });
 		add('isp', 1.5, 'v6_prefix', v6Pd, { lost: v6Pd.filter(function(e) { return e.type === 'v6_pd_lost'; }).length,
 			changed: v6Pd.filter(function(e) { return e.type === 'v6_pd_change'; }).length });
 		add('isp', 1, 'v6_no_ra', v6Route);
