@@ -10,7 +10,7 @@ import { RUNDIR, VARDIR, PROC, SYSNET, BRIDGE, PROXIES, TSMON, LEVEL, now, mono,
 import { median } from './parsers.uc';
 import { rd, base, is_uplink, bridge_json, bridge_mdb, is_switch_port } from './sysinfo.uc';
 import { pq_read } from './portq.uc';
-import { have_of } from './tvport.uc';
+import { have_of, tv } from './tvport.uc';
 
 let C = null;
 
@@ -2942,9 +2942,10 @@ const PORT_GIVEUP = 60;     /* s to find the evidence in */
 const PORT_MAX = 900;       /* s a port is watched for the channel's return */
 /* tm = per port|group: the entry's last timer (s), when it was read
  * (monotonic) and when it jumped down (a leave); router: is the port a
- * permanent multicast router port of the VLAN; tx: its transmit counter */
+ * permanent multicast router port of the VLAN (without per-VLAN snooping that
+ * value does nothing); tx: its transmit counter */
 let pw = { prev: null, first: {}, cand: {}, tm: {},
-	router: (port) => have_of(port, C.cfg.iptv.vlan) == 2, tx: null };
+	router: (port) => !tv.whole && have_of(port, C.cfg.iptv.vlan) == 2, tx: null };
 
 /* a port's transmitted bytes as seen by a counter that sees the TV traffic:
  * { b, m }, null = none. A switch port's sysfs counters miss what the chip

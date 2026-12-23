@@ -239,6 +239,17 @@ readback
 check "read back: lan2 reset to 1 is a difference" has "$T/read.json" '"diff": [ "lan2" ]'
 check "read back: with what it has" has "$T/read.json" '{ "port": "lan2", "want": 2, "have": 1 }'
 echo 2 > "$T/mr.lan2.387"
+# the judge of a stopped channel (lib/iptv.uc): such a port gets every channel
+# - but not on a bridge that snoops for all VLANs together
+cat > "$T/router.uc" <<EOF
+import { iptv_init, pw } from '$SHARE/lib/iptv.uc';
+import { tv } from '$SHARE/lib/tvport.uc';
+import { load_config } from '$SHARE/lib/config.uc';
+iptv_init({ cfg: load_config(), emit: () => null });
+tv.whole = false; let a = pw.router('lan2');
+tv.whole = true; print(a, ' ', pw.router('lan2'), '\n');
+EOF
+check "a router port counts only with per-VLAN snooping" [ "$(envs $UCODE -L "$HERE/../uc/stub/*.uc" "$T/router.uc" 2>&1)" = "true false" ]
 
 # ---- lan2 taken off the list: it gets the default back, lan1 keeps 2
 conf '["lan1"]'
