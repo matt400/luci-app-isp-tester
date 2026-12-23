@@ -2796,7 +2796,10 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 			let fresh = tsq.flow && now() - tsq.flow.ts <= 3;
 			let cur = chn_playing() ?? (fresh ? null : chn_current()), was_data = is_data(iptv.watch);
 			if (cur != null) iptv.watch = cur;
-			else if (!length(igmp.groups ?? [])) iptv.watch = null;
+			/* a bridge that lists no groups (no snooping, the second router):
+			 * the channel is the one the helper saw at its last read - it was
+			 * forgotten 3 s after each read, a freeze then had no channel */
+			else if (!length(igmp.groups ?? [])) iptv.watch = igmp.seen ? null : (chn_flowing() || null);
 			if (iptv.watch != null && chn_name(iptv.watch) != null) iptv.sess_named = true;
 			if (is_av(iptv.watch)) iptv.sess_av = true;
 			start_channel();

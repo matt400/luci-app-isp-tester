@@ -110,4 +110,13 @@ run(1100, (i, w) => {
 });
 eq('the same without membership data', map(evs, (e) => [ e.type, e.ts - w0 ]), [ [ 'stream_start', 1001 ] ]);
 
+/* ---- no groups listed (snooping off), the helper read every 10 s */
+reset([], false);
+run(30, (i, w) => {
+	if (i == 0) flows([ [ A, 9000 ] ]);
+	if (i == 5) tsq.flow.ts = time() - 6;
+	return (i >= 20) ? 0 : 9000;
+});
+eq('a freeze names its channel', map(evs, (e) => [ e.type, e.d.grp ]), [ [ 'stream_start', A ], [ 'stream_stall', A ] ]);
+
 done('test_review28_02');
