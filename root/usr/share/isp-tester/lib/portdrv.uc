@@ -53,9 +53,10 @@ const DRIVERS = {
 	 * standard eth-ctrl group (MACControlFramesTransmitted/Received): read
 	 * with ethtool-full, see std_map. RxFiltering = frames outside the port's
 	 * VLANs (grows normally on an uplink): not an error, not read.
-	 * TxDeferred / TxCollision / TxLateCollision > 0 only in half duplex */
+	 * TxDeferred / TxCollision / TxLateCollision > 0 only in half duplex.
+	 * lerr: its get_stats64 fills rx_crc_errors, but never rx_errors */
 	mt7530: {
-		name: 'mt7530', dsa: true, sysfs: false, sysfs_from: [ 6, 16 ],
+		name: 'mt7530', dsa: true, sysfs: false, sysfs_from: [ 6, 16 ], lerr: true,
 		map: {
 			crc_rx: [ 'RxCrcErr' ],
 			err_rx: [ 'RxAlignErr', 'RxFragErr', 'RxJabberErr' ],
@@ -86,17 +87,21 @@ const DRIVERS = {
 		}
 	},
 	/* drivers/net/dsa/b53/b53_common.c, b53_mibs[] (v6.6, v6.12) - Broadcom
-	 * BCM53xx, Northstar. The 63xx / 58xx tables have RxGoodOctets */
+	 * BCM53xx, Northstar. Four tables, not all with the same names (58xx:
+	 * TxUnicastPKts, TxDeferredCollision, RxDiscard). RxDropPkts = no buffer;
+	 * RxDiscard(ed) = good frames the forwarding process threw away (VLAN,
+	 * port state): a rule, not an error */
 	b53: {
 		name: 'b53', dsa: true, sysfs: false,
 		map: {
 			crc_rx: [ 'RxFCSErrors' ],
 			err_rx: [ 'RxAlignmentErrors', 'RxFragments', 'RxJabbers' ],
 			pause_rx: [ 'RxPausePkts' ], pause_tx: [ 'TxPausePkts' ],
-			dropb_tx: [ 'TxDropPkts' ], dropb_rx: [ 'RxDropPkts', 'RxDiscard' ],
-			coll: [ 'TxDeferredTransmit', 'TxCollisions', 'TxLateCollision' ],
+			dropb_tx: [ 'TxDropPkts' ], dropb_rx: [ 'RxDropPkts' ],
+			drop_rule: [ 'RxDiscarded|RxDiscard' ],
+			coll: [ 'TxDeferredTransmit|TxDeferredCollision', 'TxCollisions', 'TxLateCollision' ],
 			rx_bytes: [ 'RxOctets|RxGoodOctets' ], tx_bytes: [ 'TxOctets' ],
-			uc_tx: [ 'TxUnicastPkts' ], mc_tx: [ 'TxMulticastPkts' ], bc_tx: [ 'TxBroadcastPkts' ]
+			uc_tx: [ 'TxUnicastPkts|TxUnicastPKts' ], mc_tx: [ 'TxMulticastPkts' ], bc_tx: [ 'TxBroadcastPkts' ]
 		}
 	},
 	/* drivers/net/dsa/mv88e6xxx/chip.c, mv88e6xxx_hw_stats[] (v6.6, v6.12) -
@@ -116,13 +121,14 @@ const DRIVERS = {
 		}
 	},
 	/* drivers/net/dsa/realtek/rtl8365mb.c, rtl8365mb_mib_counters[] (v6.6,
-	 * v6.12) - RTL8365MB / RTL8367S. Has get_stats64 (sysfs is right).
+	 * v6.12) - RTL8365MB / RTL8367S. Has get_stats64 (sysfs is right, but its
+	 * tx_errors holds ifOutDiscards, the drops for lack of room: lerr).
 	 * inReportSuppressionDrop: IGMP reports the chip swallowed */
 	rtl8365mb: {
-		name: 'rtl8365mb', dsa: true, sysfs: true,
+		name: 'rtl8365mb', dsa: true, sysfs: true, lerr: true,
 		map: {
 			crc_rx: [ 'dot3StatsFCSErrors' ],
-			err_rx: [ 'dot3StatsSymbolErrors', 'etherStatsFragments', 'etherStatsJabbers' ],
+			err_rx: [ 'etherStatsFragments', 'etherStatsJabbers' ],
 			pause_rx: [ 'dot3InPauseFrames' ], pause_tx: [ 'dot3OutPauseFrames' ],
 			dropb_tx: [ 'ifOutDiscards' ], dropb_rx: [ 'etherStatsDropEvents' ],
 			drop_rule: [ 'dot1dTpPortInDiscards' ],
@@ -134,14 +140,20 @@ const DRIVERS = {
 	},
 	/* OpenWrt target realtek, files-6.12/drivers/net/dsa/rtl83xx/dsa.c -
 	 * RTL838x/839x/930x/931x switches. Has get_stats64; pause only as the
-	 * standard pause statistics (ethtool -I -a, ethtool-full). Checked only
-	 * for files-6.12 */
+	 * standard pause statistics (ethtool -I -a, ethtool-full). The files-6.6
+	 * of OpenWrt 24.10 have no get_stats64 (sysfs = the DSA software counters)
+	 * and all counters, pause too, in ethtool -S (rtl83xx_mib[]) */
 	rtl83xx: {
-		name: 'rtl83xx', dsa: true, sysfs: true, pause_std: true,
+		name: 'rtl83xx', dsa: true, sysfs: false, sysfs_from: [ 6, 12 ], pause_std: true,
 		map: {
-			err_rx: [ 'tx_CRCAlignErrors', 'UndersizeOctets' ],
+			crc_rx: [ 'CRCAlignErrors' ],
+			err_rx: [ 'Fragments', 'Jabbers' ],
+			pause_rx: [ '.3InPauseFrames' ], pause_tx: [ '.3OutPauseFrames' ],
 			dropb_rx: [ 'DropEvents', 'rx_MacDiscards' ], dropb_tx: [ 'ifOutDiscards' ],
-			drop_rule: [ 'dot1dTpPortInDiscards' ]
+			drop_rule: [ 'dot1dTpPortInDiscards' ],
+			coll: [ '.3DeferredTransmissions', '.3SingleCollisionFrames', '.3MultipleCollisionFrames', '.3LateCollisions' ],
+			rx_bytes: [ 'ifInOctets' ], tx_bytes: [ 'ifOutOctets' ],
+			uc_tx: [ 'ifOutUcastPkts' ], mc_tx: [ 'ifOutMulticastPkts' ], bc_tx: [ 'ifOutBroadcastPkts' ]
 		}
 	},
 	/* drivers/net/ethernet/mediatek/mtk_eth_soc.c, mtk_ethtool_stats[] (v6.6,
@@ -174,13 +186,15 @@ const DRIVERS = {
 		}
 	},
 	/* drivers/net/ethernet/marvell/mvneta.c (v6.6, v6.12) - Armada 370/38x.
-	 * bad_fc_received is a broken pause frame, not a pause */
+	 * bad_fc_received is a broken pause frame, not a pause.
+	 * lcrc (mvpp2 and bgmac too): the driver never fills rx_crc_errors in
+	 * sysfs, the CRC errors come from this map */
 	mvneta: {
-		name: 'mvneta', dsa: false, sysfs: true,
+		name: 'mvneta', dsa: false, sysfs: true, lcrc: true,
 		map: {
 			crc_rx: [ 'bad_crc_event' ],
 			err_rx: [ 'bad_frames_received' ],
-			pause_rx: [ 'fc_received' ], pause_tx: [ 'fc_sent' ],
+			pause_rx: [ 'good_fc_received' ], pause_tx: [ 'fc_sent' ],
 			dropb_rx: [ 'rx_overrun', 'rx_discard' ],
 			coll: [ 'collision', 'late_collision', 'excessive_collision' ]
 		}
@@ -188,7 +202,7 @@ const DRIVERS = {
 	/* drivers/net/ethernet/marvell/mvpp2/mvpp2_main.c (v6.6, v6.12) -
 	 * Armada 7k/8k, CN913x */
 	mvpp2: {
-		name: 'mvpp2', dsa: false, sysfs: true,
+		name: 'mvpp2', dsa: false, sysfs: true, lcrc: true,
 		map: {
 			crc_rx: [ 'bad_crc_event' ],
 			err_tx: [ 'crc_errors_sent' ],
@@ -201,7 +215,7 @@ const DRIVERS = {
 	/* drivers/net/ethernet/broadcom/bgmac.c (v6.6, v6.12). tx_defered is
 	 * spelled so in the driver */
 	bgmac: {
-		name: 'bgmac', dsa: false, sysfs: true,
+		name: 'bgmac', dsa: false, sysfs: true, lcrc: true,
 		map: {
 			crc_rx: [ 'rx_crc|rx_crc_align' ],
 			err_rx: [ 'rx_align' ],

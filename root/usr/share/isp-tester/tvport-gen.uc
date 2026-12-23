@@ -58,6 +58,10 @@ const STATUS = `${VARDIR}/tvport.json`;
 /* the former igmpfix option */
 const FIX_SCRIPT = getenv('ISP_TESTER_FSCRIPT') || '/etc/hotplug.d/iface/98-iptv-igmpfix';
 const FIX_TABLE = 'igmpfix';
+/* s to wait for the bridge: the network saved together with this
+ * setting (or a fast boot) is still being set up, and this runs only once a
+ * start - "no bridge" stayed, the setting was not in effect */
+const WAIT = +(getenv('ISP_TESTER_BRWAIT') ?? 5);
 
 let force = index(ARGV, '--force') >= 0;
 let migrate = index(ARGV, '--migrate') >= 0;
@@ -142,21 +146,27 @@ let old_ports = filter(split(script_var(cur, 'PORTS') ?? '', ' '), valid_dev);
 
 /* ---- the bridge, the VLAN and the port towards the ISP, as the collector finds them */
 let vid = cfg.iptv.vlan || 0;
-let ports = [];
-if (vid && BRIDGE)
-	for (let e in (bridge_json(`vlan show vid ${vid}`) ?? []))
-		for (let v in (e?.vlans ?? [])) {
-			let lo = int(v.vid ?? v.vlan), hi = int(v.vlanEnd ?? lo);
-			if (vid >= lo && vid <= hi && valid_dev(e.ifname)) push(ports, e.ifname);
+let ports, br, up;
+for (let n = 0; ; n++) {
+	ports = [];
+	if (vid && BRIDGE)
+		for (let e in (bridge_json(`vlan show vid ${vid}`) ?? []))
+			for (let v in (e?.vlans ?? [])) {
+				let lo = int(v.vid ?? v.vlan), hi = int(v.vlanEnd ?? lo);
+				if (vid >= lo && vid <= hi && valid_dev(e.ifname)) push(ports, e.ifname);
+			}
+	br = cfg.iptv.bridge || null;
+	if (!br)
+		for (let p in ports) {
+			let m = base(fs.readlink(`${SYSNET}/${p}/master`));
+			if (valid_dev(m)) { br = m; break; }
 		}
-let br = cfg.iptv.bridge || null;
-if (!br)
-	for (let p in ports) {
-		let m = base(fs.readlink(`${SYSNET}/${p}/master`));
-		if (valid_dev(m)) { br = m; break; }
-	}
-ports = filter(ports, (p) => p != br);
-let up = cfg.iptv.upstream || filter(ports, is_uplink)[0] || filter(ports, (p) => match(p, /^wan/))[0] || null;
+	ports = filter(ports, (p) => p != br);
+	up = cfg.iptv.upstream || filter(ports, is_uplink)[0] || filter(ports, (p) => match(p, /^wan/))[0] || null;
+	/* (--migrate runs before the network is started at all) */
+	if (migrate || !vid || !BRIDGE || !length(cfg.tvport.ports) || valid_dev(br) || n >= WAIT) break;
+	sleep(1000);
+}
 st.br = br; st.up = up;
 
 /* mcast_router 1 (the default) on these ports of VLAN v */

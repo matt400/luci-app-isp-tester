@@ -240,6 +240,15 @@ conf router
 gen
 check "the VLAN is back: on again" grep -qx "MODE='router'" "$S"
 
+# ---- the network is still being set up when this runs (saved together): the
+# ports join the bridge a moment later
+rm -f "$S" "$T/sys/wan/master" "$T/sys/lan2/master"
+( sleep 1.5; for p in wan lan2; do ln -s ../../devices/virtual/net/br-iptv "$T/sys/$p/master"; done ) &
+gen
+check "bridge a moment later: waited for" [ "$(status err)" = null ]
+check "bridge a moment later: script written" has "$S" "BR='br-iptv'"
+wait
+
 # ---- off: the script stays, switched off
 conf off
 : > "$T/calls"
@@ -267,6 +276,57 @@ printf '#!/bin/sh\necho "BusyBox: ip: invalid option"\n' > "$T/bin/ip"
 gen
 check "no ip-full reported" [ "$(status err)" = '"no_ip_full"' ]
 check "no ip-full: exit 1" [ "$RC" = 1 ]
+
+# ---- who asks (lib/querier.uc), as the collector works it out: one process
+# per case. $FAKE_DIR/vg = "bridge -j -d vlan global show", $FAKE_DIR/ver = the
+# version of iproute2; steps = what happens between the ticks
+SHARE=$HERE/../../root/usr/share/isp-tester
+cat > "$T/bin/bridge" <<'EOF'
+#!/bin/sh
+case "$*" in
+-V) echo "bridge utility, $(cat "$FAKE_DIR/ver")" ;;
+*"vlan global show dev br-iptv") cat "$FAKE_DIR/vg" ;;
+esac
+EOF
+cat > "$T/bin/ip" <<'EOF'
+#!/bin/sh
+echo '[{"ifname":"br-iptv","linkinfo":{"info_kind":"bridge","info_data":{"mcast_snooping":1,"mcast_vlan_snooping":1}}}]'
+EOF
+cat > "$T/who.uc" <<EOF
+import * as fs from 'fs';
+import { querier_init, querier_tick, querier_out, querier_shift, querier_none } from '$SHARE/lib/querier.uc';
+let ev = [], cfg = { iptv: { enabled: true, vlan: 387, bridge: '' }, querier: { mode: 'unmanaged', igmp_version: 2 } };
+querier_init({ cfg, emit: (lvl, area, src, type, d, ts) => push(ev, \`\${type}:\${d.to ?? '-'}\`) });
+const BR = { bridge: 'br-iptv', upstream: 'wan' }, GONE = { bridge: null, upstream: null };
+const ASKS = { gen: 9, age: 20, limit: 260, silent: false, src: '192.0.2.1' };
+function vg(own, st) {
+	fs.writefile(getenv('FAKE_DIR') + '/vg', sprintf('%J', [ { ifname: 'br-iptv', vlans: [ { vlan: 387, mcast_snooping: 1, mcast_querier: own, ...(st ?? {}) } ] } ]));
+}
+let who = () => { let o = querier_out(); return \`\${o?.who} \${o?.addr}\`; };
+EOF
+who() { # name, iproute2 version, expected output, ucode statements
+	echo "$2" > "$T/ver"
+	{ cat "$T/who.uc"; echo "$4"; } > "$T/who1.uc"
+	got=$(env FAKE_DIR="$T" ISP_TESTER_SYSNET="$T/sys" ISP_TESTER_BRIDGE="$T/bin/bridge" ISP_TESTER_IP="$T/bin/ip" \
+		ISP_TESTER_NFT=/bin/false ISP_TESTER_VARDIR="$T/var" $UCODE "$T/who1.uc" 2>&1)
+	check "$1 ($got)" [ "$got" = "$3" ]
+}
+LAST='print(who(), " ", querier_none(), " ", ev, "\n");'
+OTHER="{ mcast_querier_state_ipv4: { mcast_querier_ipv4_addr: '192.0.2.1', mcast_querier_ipv4_port: 5, mcast_querier_ipv4_other_timer: '200.00' } }"
+TWICE='querier_tick(BR, iq); querier_shift(-30); querier_tick(BR, iq);'
+who "iproute2 6.18: the bridge's elected querier" 6.18.0 'isp 192.0.2.1 false [ ]' "let iq = null; vg(0, $OTHER); $TWICE $LAST"
+who "iproute2 6.18: nobody" 6.18.0 'none null true [ "igmp_no_querier:-" ]' "let iq = null; vg(0); $TWICE $LAST"
+who "iproute2 6.11 does not print it: not known, no 'NO IGMP querier'" 6.11.0 'null null false [ ]' "let iq = null; vg(0); $TWICE $LAST"
+who "6.11: the ISP is seen asking" 6.11.0 'isp 192.0.2.1 false [ ]' "let iq = ASKS; vg(0); $TWICE $LAST"
+who "6.11, our querier on: not known without the helper" 6.11.0 'null null false [ ]' "let iq = null; vg(1); $TWICE $LAST"
+who "6.11, our querier on: the ISP asks, then stops" 6.11.0 'router null false [ "igmp_querier:router" ]' \
+	"let iq = ASKS; vg(1); $TWICE iq = { ...ASKS, silent: true, age: 300 }; $TWICE $LAST"
+who "6.11: the ISP stopped, nobody asks" 6.11.0 'none null true [ "igmp_no_querier:-" ]' "let iq = { ...ASKS, silent: true, age: 300 }; vg(0); $TWICE $LAST"
+# the bridge is gone for a tick (network restart) while nobody asks
+who "no querier, the bridge gone for a tick: logged once, and ended" 6.18.0 'isp 192.0.2.1 false [ "igmp_no_querier:-", "igmp_no_querier_ok:isp" ]' \
+	"let iq = null; vg(0); $TWICE querier_tick(GONE, iq); $TWICE vg(0, $OTHER); $TWICE $LAST"
+who "... and ended also when it comes back with one" 6.18.0 'isp 192.0.2.1 false [ "igmp_no_querier:-", "igmp_no_querier_ok:isp" ]' \
+	"let iq = null; vg(0); $TWICE querier_tick(GONE, iq); vg(0, $OTHER); $TWICE $LAST"
 
 echo
 if [ "$FAILS" -ne 0 ]; then echo "test_querier_gen: $FAILS failed"; exit 1; fi

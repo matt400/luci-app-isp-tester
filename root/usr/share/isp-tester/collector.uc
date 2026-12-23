@@ -40,7 +40,7 @@ import * as fs from 'fs';
 import * as uloop from 'uloop';
 import { RUNDIR, NO_UBUS, VARDIR, SYSNET, PROC, LOGREAD, MTR, TRACEROUTE, LEVEL, now, mono, num, write_atomic, round, absf, worst, kill_pids, is_collector, cut_text, csv_text, hyst_low, hyst_high } from './lib/common.uc';
 import { parse_log_line, cable_parse } from './lib/parsers.uc';
-import { log_rule, log_again } from './lib/logrules.uc';
+import { log_rule, log_again, log_restep } from './lib/logrules.uc';
 import { read_dev, pid_usage, read_cpus, meminfo } from './lib/sysinfo.uc';
 import { pq_init, pq_read, pq_delta, pq_sum, pq_forget, pq_link, link_news } from './lib/portq.uc';
 import { pu, peak_set, peak_tick, peak_take, peak_wanted, port_use } from './lib/portu.uc';
@@ -95,9 +95,8 @@ const started_m = mono();
 let first_run = started;
 let sys = { prev: null, cpu_n: 0, cpu: false, mem: false, ct: false, cpu_since: 0, mem_since: 0, ct_since: 0 };
 /* tail = the last lines of the previous read (where it ended), null before
- * the first read; min_ts = with nothing to anchor on, older lines are skipped;
- * step = the clock was set since the last read: { at, by } */
-let logst = { tail: null, min_ts: null, kinds: {}, step: null };
+ * the first read; min_ts = with nothing to anchor on, older lines are skipped */
+let logst = { tail: null, min_ts: null, step: 0, kinds: {} };
 const HOSTNAME = trim(fs.readfile(`${PROC}/sys/kernel/hostname`) ?? '') || 'OpenWrt';
 notify_init({ cfg, hostname: HOSTNAME });
 
@@ -333,7 +332,7 @@ function csv_shift(t0, by, t1) {
 		let m = match(lines[i], /^([0-9]{4})-([0-9]{2})-([0-9]{2}) ([0-9]{2}):([0-9]{2}):([0-9]{2})(([+-])([0-9]{2}):([0-9]{2}))?,/);
 		if (!m) continue;
 		let tm = { year: +m[1], mon: +m[2], mday: +m[3], hour: +m[4], min: +m[5], sec: +m[6] };
-		let ts = m[7] ? timegm(tm) - (m[8] == '-' ? -60 : 60) * (+m[9] * 60 + +m[10]) : timelocal(tm);
+		let ts = m[7] ? timegm(tm) - (m[8] == '-' ? -60 : 60) * (+m[9] * 60 + +m[10]) : timelocal({ ...tm, isdst: -1 });
 		if (ts == null || ts < t0 - 1 || ts > t1) break;
 		t1 = ts;
 		lines[i] = tstamp_off(ts + by) + substr(lines[i], m[7] ? 25 : 19);
@@ -791,7 +790,8 @@ function ctest_tick() {
 	ctest = { dev: j.dev, until: j.ts + 60 };
 	if (j.logged || fs.readfile(`${CT}.rc`) == null) return;
 	let r = cable_parse(fs.readfile(`${CT}.out`));
-	let bad = filter(r.pairs, (x) => x.code != 'OK');
+	/* ("Unknown": the chip could not measure that pair - no fault of the cable) */
+	let bad = filter(r.pairs, (x) => x.code != 'OK' && x.code != 'Unknown');
 	emit(length(bad) ? 'warn' : 'info', 'ports', j.dev, 'cable_test', { dev: j.dev, pairs: r.pairs, ok: r.ok,
 		...(r.unsup ? { unsup: 1 } : r.err ? { err: r.err } : {}) },
 		/* made while monitoring was off: dated to the test, not to this start */
@@ -967,6 +967,12 @@ function sample_device(m, dt) {
 			d.crc = z('crc_rx') ?? d.crc;
 			d.err = zs([ 'crc_rx', 'err_rx', 'err_tx' ]) ?? d.crc;
 		}
+		/* its rx_crc_errors is always 0 (mvneta, mvpp2, bgmac): a bad cable was
+		 * "port errors, CRC 0", or not seen at all */
+		if (!chip && q?.lcrc) {
+			d.crc = z('crc_rx') ?? d.crc;
+			d.err = max(d.err, d.crc);
+		}
 		if (chip) {
 			d.crc = z('crc_rx');
 			d.err = zs([ 'crc_rx', 'err_rx', 'err_tx' ]);
@@ -1078,7 +1084,10 @@ function sample_device(m, dt) {
 			ds.pause_acc ??= { rx: 0, tx: 0, from: t, max: 0 };
 			ds.pause_acc.rx += d.pause_rx ?? 0;
 			ds.pause_acc.tx += d.pause_tx ?? 0;
-			ds.pause_acc.max = max(ds.pause_acc.max, (d.pause_rx ?? 0) + (d.pause_tx ?? 0));
+			/* the limit is per interval: a count read once a minute (mt7530
+			 * from 6.16, rtl83xx) was held against it whole */
+			let part = (qd && q.pause_dt > qd.dt) ? qd.dt / q.pause_dt : 1;
+			ds.pause_acc.max = max(ds.pause_acc.max, ((d.pause_rx ?? 0) + (d.pause_tx ?? 0)) * part);
 		}
 		if (ds.pause_acc && due(t, ds.last_pause_ev ?? 0, cfg.err_cooldown)) {
 			let a = ds.pause_acc, pw = cfg.portq.pause_warn;
@@ -1133,7 +1142,8 @@ function sample_device(m, dt) {
 		level = 'fail';
 		push(reasons, { c: 'link_down', dev: m.dev, since: ds.since });
 	}
-	if (ds.err_acc) { level = worst(level, 'warn'); push(reasons, { c: 'errors_now', dev: m.dev }); }
+	/* (kept until the cooldown is over: "right now" only when this reading had some) */
+	if (ds.err_acc) { level = worst(level, 'warn'); push(reasons, { c: (d.err > 0 || d.crc > 0) ? 'errors_now' : 'recent_events', dev: m.dev }); }
 	let rl = recent_level(m.area, m.dev);
 	if (rl != 'ok' && level == 'ok') { level = 'warn'; push(reasons, { c: 'recent_events', dev: m.dev }); }
 
@@ -1154,9 +1164,9 @@ function sample_device(m, dt) {
 		rx_dropped: cur.rx_dropped, tx_dropped: cur.tx_dropped,
 		rx_crc_errors: cur.rx_crc_errors, carrier_changes: fl.after, boot_flaps: fl.boot
 	} : {
-		rx_errors: cur.rx_errors, tx_errors: cur.tx_errors,
+		rx_errors: q?.lcrc ? max(cur.rx_errors, q.c.crc_rx ?? 0) : cur.rx_errors, tx_errors: cur.tx_errors,
 		rx_dropped: cur.rx_dropped, tx_dropped: cur.tx_dropped,
-		rx_crc_errors: cur.rx_crc_errors, carrier_changes: fl.after, boot_flaps: fl.boot
+		rx_crc_errors: q?.lcrc ? (q.c.crc_rx ?? cur.rx_crc_errors) : cur.rx_crc_errors, carrier_changes: fl.after, boot_flaps: fl.boot
 	};
 	if (q && !q.unknown) { out.totals.pause_rx = q.c.pause_rx; out.totals.pause_tx = q.c.pause_tx; }
 	/* for the use of the port (portu.uc): its rate comes from the chip */
@@ -1440,20 +1450,18 @@ function log_lines() {
 
 function read_log() {
 	if (!cfg.logread || !LOGREAD) return;
-	let min_ts = logst.min_ts;
-	let fresh = log_lines(), step = logst.step;
-	logst.step = null;
+	let min_ts = logst.min_ts, step = logst.step;
+	let fresh = log_lines();
+	logst.step = 0;
 
 	/* only the new lines are parsed (the regex and timelocal were the
 	 * costly part, done for all 300 lines every tick) */
 	for (let line in fresh) {
 		let l = parse_log_line(line);
 		if (!l) continue;
-		/* logged before the clock was set, read after it: "no PPPoE server" of
-		 * the seconds before the first NTP sync was an entry of days ago, and
-		 * a fault that was sent, not the router's start. The time that is
-		 * nearer to the step is the right one, and it is not ahead */
-		if (step && l.ts + step.by <= now() + 1 && absf(l.ts + step.by - step.at) < absf(l.ts - step.at)) l.ts += step.by;
+		/* written before the first NTP sync, read after it: "PPPoE: no answer"
+		 * of ten seconds ago was dated days back */
+		if (step) l.ts = log_restep(l.ts, step, now());
 		if (min_ts != null && l.ts < min_ts - 1) continue;
 
 		if (l.prog == 'dnsmasq' && cfg.dns.enabled && dns_log_line(l)) continue;
@@ -2190,7 +2198,8 @@ function shift_state(by) {
 	lm_shift(by);
 	for (let k in [ 'cpu_since', 'mem_since', 'ct_since' ]) if (sys[k]) sys[k] += by;
 	if (logst.min_ts != null) logst.min_ts += by;
-	logst.step = { at: now(), by: by + (logst.step?.by ?? 0) };
+	/* and the lines not read yet (read_log) */
+	logst.step += by;
 	/* messages waiting for their cooldown keep the time of the first one */
 	for (let k, st in logst.kinds) { if (st.n > 0) st.ts += by; if (st.inc_ts != null) st.inc_ts += by; }
 	maint_shift(by);

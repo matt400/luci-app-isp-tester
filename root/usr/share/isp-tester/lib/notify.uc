@@ -76,21 +76,33 @@ function notify_queue(e) {
 	}
 }
 
-/* one waiting entry as a line of the message */
+/* one waiting entry as a line of the message: its time, with the date when it is
+ * not of today (an outage over midnight, sent when it was over) */
 function notify_line(p) {
-	return p.txt ?? `${substr(tstamp(p.e.ts), 11)} ${event_msg(p.e, C.cfg.notify.lang)}`;
+	if (p.txt) return p.txt;
+	let t = tstamp(p.e.ts);
+	return `${substr(t, (substr(t, 0, 10) == substr(tstamp(now()), 0, 10)) ? 11 : 0)} ${event_msg(p.e, C.cfg.notify.lang)}`;
 }
 
 /* what waits for its cooldown (or for the Internet) at the end of a run: the
  * next one sends it. Save & Apply during an outage threw away "Internet
  * down" and everything after it */
 const PEND = `${VARDIR}/notify.pending`;
+
+/* no Internet (the usual reason): retry in a minute (or after the cooldown,
+ * when it is shorter; a time "in the future" would let the next tick send at
+ * once) */
+function retry_at() { return now() - max(0, C.cfg.notify.cooldown - 60); }
+
 function notify_save() {
 	/* also with nothing waiting: which faults were sent and still go on, or
 	 * their "back" was never sent after a Save & Apply (a WAN session or a
 	 * second router that is down is not logged again by the next run) */
 	if (!C.cfg.notify.enabled || (!length(notif.pending) && !length(notif.open))) return;
-	write_atomic(PEND, sprintf('%J', { last: notif.last, open: notif.open, skipped: notif.skipped,
+	/* (one on its way is cut or not: sent again in a minute, as after a failure,
+	 * not after the whole cooldown - during an outage one mostly is) */
+	let last = notif.busy ? retry_at() : notif.last;
+	write_atomic(PEND, sprintf('%J', { last, open: notif.open, skipped: notif.skipped,
 		pending: filter(notif.pending, (p) => p.e != null) }));
 }
 
@@ -126,12 +138,14 @@ function notify_need(n) {
  * given to uclient-fetch it stood in its command line, which every process
  * on the router can read (ps, /proc/<pid>/cmdline). With the uclient module
  * of ucode (ucode-mod-uclient) the request is made without another command,
- * so it appears nowhere. Without the module - or when it does not work as
- * expected (an HTTP error from the server on its first try, an exception) -
- * uclient-fetch is used as before, with the body in a file (--post-file).
+ * so it appears nowhere. Without the module - or when it does not work (an
+ * exception, a crash) - uclient-fetch is used as before, with the body in a
+ * file (--post-file). Not when the server refuses the message: the first "too
+ * many requests" put the secret in the command line for good, and uclient-fetch
+ * is the same library, its request is no other one.
  */
 const CA_FILE = '/etc/ssl/certs/ca-certificates.crt';
-let ucl = { mod: null, off: !!getenv('ISP_TESTER_CONFIG'), proven: false };
+let ucl = { mod: null, off: !!getenv('ISP_TESTER_CONFIG') };
 
 function ucl_mod() {
 	if (ucl.off) return null;
@@ -146,14 +160,14 @@ function ucl_mod() {
  * The request itself, in a process of its own (uloop.task): the module looks
  * the name up and connects before connect() returns - during an outage up to
  * 15 s and more, every minute, in which the collector measured nothing.
- * Returns [ ok, err, status ], or null: the module cannot do it.
+ * Returns [ ok, err ], or null: the module cannot do it.
  */
 function ucl_send(U, url, body, ctype) {
-	let status = null, res = [ false, 'timeout', null ];
+	let status = null, res = [ false, 'timeout' ];
 	uloop.init();
 	try {
 		let cl = null;
-		let end = (ok, err) => { res = [ ok, err, status ]; uloop.end(); };
+		let end = (ok, err) => { res = [ ok, err ]; uloop.end(); };
 		cl = U.new(url, null, {
 			header_done: () => { try { status = cl.status()?.status; } catch (e) {} },
 			/* the answer is not needed, but it must be read */
@@ -166,12 +180,16 @@ function ucl_send(U, url, body, ctype) {
 			error: (cb, code) => end(false, `uclient ${code}`)
 		});
 		if (!cl) return null;
+		/* (uloop's handler only ends its loop: a TERM while connect() waits was
+		 * without effect, and the next run of the collector waited 5 s for this
+		 * one to be gone) */
+		signal('TERM', 'default');
 		if (substr(url, 0, 6) == 'https:' && !cl.ssl_init({ ca_files: [ CA_FILE ], verify: true })) return null;
 		cl.set_timeout(15000);
 		/* no Internet: uclient-fetch could not connect either, and would show
 		 * the address (the secret) in its command line */
-		if (!cl.connect()) return [ false, 'connect', null ];
-		if (!cl.request('POST', { headers: { 'Content-Type': ctype }, post_data: body })) return null;
+		if (!cl.connect()) return [ false, 'connect' ];
+		if (!cl.request('POST', { headers: { 'Content-Type': ctype, 'User-Agent': 'uclient-fetch' }, post_data: body })) return null;
 		let timer = uloop.timer(30000, () => uloop.end());
 		uloop.run();
 		timer.cancel();
@@ -180,7 +198,7 @@ function ucl_send(U, url, body, ctype) {
 	return res;
 }
 
-/* POST over the uclient module; done(ok, err, status) once, unusable() instead
+/* POST over the uclient module; done(ok, err) once, unusable() instead
  * when the module cannot do it. false: not started */
 function post_ucl(url, body, ctype, done, unusable) {
 	let U = ucl_mod();
@@ -190,15 +208,23 @@ function post_ucl(url, body, ctype, done, unusable) {
 		if (over) return;
 		over = true;
 		timer?.cancel();
-		if (type(r) == 'array') { done(r[0], r[1], r[2]); return; }
+		if (type(r) == 'array') { done(r[0], r[1]); return; }
 		ucl.off = true;
 		unusable();
 	};
 	try { task = uloop.task(() => ({ r: ucl_send(U, url, body, ctype) }), (m) => end(m?.r)); }
 	catch (e) { task = null; }
 	if (!task) return false;
-	/* (longer than the look-up, the connect and the answer together) */
-	timer = uloop.timer(75000, () => { try { task.kill(); } catch (e) {} end([ false, 'timeout', null ]); });
+	/* 75 s: longer than the look-up, the connect and the answer together. A
+	 * process that ended without an answer (a crash in the module) is noticed
+	 * before that: nothing was sent for those 75 s, every time again */
+	let left = 15;
+	timer = uloop.timer(5000, () => {
+		if (task.finished() !== false) { end(null); return; }
+		if (--left > 0) { timer.set(5000); return; }
+		task.kill();
+		end([ false, 'timeout' ]);
+	});
 	return true;
 }
 
@@ -215,7 +241,7 @@ function post_fetch(url, body, ctype, done) {
 	if (ctype != 'application/x-www-form-urlencoded') splice(args, 5, 0, `--header=Content-Type: ${ctype}`);
 	let proc = uloop.process(FETCH, args, null, (code) => {
 		fs.unlink(f);
-		done(code == 0, code, null);
+		done(code == 0, code);
 	});
 	if (!proc) { fs.unlink(f); return false; }
 	return true;
@@ -308,22 +334,9 @@ function notify_flush(force) {
 	notif.force = false;
 	notif.last = now();
 	let cut0 = notif.cut, via = null;
-	/* declared first: the function passes itself on (retry with
-	 * uclient-fetch), and ucode refuses a declaration used inside its own
-	 * initializer - the whole collector did not compile */
-	let done;
-	done = (ok, err, status) => {
-		/* the module answered, but the server refused what it sent (an
-		 * older module without post_data sends no body): uclient-fetch
-		 * from now on, and at once */
-		if (!ok && via == 'uclient' && !ucl.proven && status >= 400 && status < 500 && FETCH) {
-			ucl.off = true;
-			via = 'fetch';
-			if (post_fetch(url, body, ctype, done)) return;
-		}
+	let done = (ok, err) => {
 		notif.busy = false;
 		if (ok) {
-			if (via == 'uclient') ucl.proven = true;
 			/* (what was cut from the queue meanwhile was in this message: sent,
 			 * not left out) */
 			let cut = min(count, notif.cut - cut0);
@@ -337,10 +350,7 @@ function notify_flush(force) {
 		else {
 			notif.last_fail = now();
 			notif.last_err = err;
-			/* no Internet (the usual reason): retry in a minute (or after the
-			 * cooldown, when it is shorter; a time "in the future" would let
-			 * the next tick send at once) */
-			notif.last = now() - max(0, n.cooldown - 60);
+			notif.last = retry_at();
 		}
 	};
 	let fetch = () => {

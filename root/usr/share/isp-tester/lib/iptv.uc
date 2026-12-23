@@ -257,10 +257,12 @@ function igmp_classify(from) {
 	 * decoder switched off, or the channel itself dropped (an IGMP timeout)
 	 * while a guide stays joined read as one, and the freeze was left out */
 	let w = iptv.watch;
-	let same = w != null && index(after, w) >= 0 && !length(filter(last, (g) => index(before, g) < 0 && !is_data(g)));
+	/* (or it was still joined then: switched away from the frozen picture later) */
+	let here = w != null && index(after, w) >= 0;
+	let same = (here || (w != null && index(last, w) >= 0)) && !length(filter(last, (g) => index(before, g) < 0 && !is_data(g)));
 	if (!same && length(zap) && length(before) && length(last) && join(',', before) != join(',', last))
 		return 'zap';
-	if (same && length(filter(rel, (h) => h.ts <= lim && index(h.before, w) >= 0 && index(h.after, w) < 0))) return 'left';
+	if (same && here && length(filter(rel, (h) => h.ts <= lim && index(h.before, w) >= 0 && index(h.after, w) < 0))) return 'left';
 	if (emptied || !length(before)) return 'left';
 	/* left and joined again later: subscribed when the data stopped */
 	return length(after) ? 'joined' : null;
@@ -2061,6 +2063,10 @@ function nobody_subscribed() {
 	try {
 		if (!C.cfg.iptv.igmp || !(C.cfg.iptv.off_after > 0) || !igmp.seen || igmp.groups == null || igq_expired(now()))
 			return false;
+		/* the proxy's upstream device is gone, or the proxy itself: the empty
+		 * list is the router's doing, no decoder left anything (a proxy that
+		 * crashed was logged as "decoder switched off") */
+		if (!C.cfg.iptv.vlan && (igmp.found === false || (igmp.proxy_seen && igmp.proxy == null))) return false;
 		/* nothing subscribed, or the channel that was being watched was left
 		 * (another decoder or a service group may keep other groups joined) */
 		return length(igmp.groups) == 0 || watch_left();
@@ -3613,6 +3619,14 @@ function tsm_read() {
 	if (!ours || age > 30) return;
 	tsq.err = null;
 	if (t - tsq.started > 120) tsq.fails = 0;
+	/* what flows now, for the current channel (also without the quality).
+	 * First: the unanswered queries are judged by it, and by the read before
+	 * they never were with an interval over 30 s */
+	chn_kinds(r);
+	/* (as old as the helper wrote it: read as "now", up to 30 s old data was
+	 * fresh proof that a channel still came, or was gone) */
+	tsq.flow = { ts: min(t, int(r.ts ?? t)), groups: map(filter(r.groups, (g) => valid_group(g?.grp)),
+		(g) => ({ grp: g.grp, kbps: g.kbps, idle: g.idle })) };
 	dhcp_ingest(r);
 	igmpq_ingest(r.igmp, t, r.pid);
 	mem_ingest(r, t);
@@ -3627,12 +3641,6 @@ function tsm_read() {
 		tsq.drop_ts = t;
 	}
 
-	/* what flows now, for the current channel (also without the quality) */
-	chn_kinds(r);
-	/* (as old as the helper wrote it: read as "now", up to 30 s old data was
-	 * fresh proof that a channel still came, or was gone) */
-	tsq.flow = { ts: min(t, int(r.ts ?? t)), groups: map(filter(r.groups, (g) => valid_group(g?.grp)),
-		(g) => ({ grp: g.grp, kbps: g.kbps, idle: g.idle })) };
 	/* the last reports for each group sent towards the ISP: a decoder that
 	 * joins again after a freeze sends a new one, and the one before the
 	 * freeze is what tells whether the ISP heard from here in time */
@@ -3782,7 +3790,7 @@ function tsm_read() {
 		/* the event's own level comes from what it reports (the minute's
 		 * level only decides when it is written) */
 		C.emit(worst('warn', tsq_level(p)), 'iptv', 'quality', 'ts_errors', { grp, ch: chn_name(grp), cc: p.cc, lost: p.lost, tei: p.tei,
-			gap: p.gap, win: round(t - p.since, 0), kbps: p.kbps }, t);
+			gap: p.gap, win: max(1, round(t - p.since, 0)), kbps: p.kbps }, t);
 		tsq_seen('ts_errors', t);
 		tsq.last_ev[grp] = t;
 		tsq.last_lvl[grp] = p.lvl;
