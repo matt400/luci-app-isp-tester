@@ -1018,10 +1018,19 @@ function dns_log_line(l) {
 	let m = match(l.msg, /^server ([0-9A-Fa-f.:]+)#([0-9]+): queries sent ([0-9]+), retried ([0-9]+), failed ([0-9]+)(, nxdomain replies ([0-9]+))?(, avg\. latency ([0-9]+)ms)?/);
 	let old = m ? null : match(l.msg, /^server ([0-9A-Fa-f.:]+)#([0-9]+): queries sent ([0-9]+), retried or failed ([0-9]+)/);
 	if (!m && !old) return false;
-	let k = (m ?? old)[1];
-	dns.raw[`${l.pid ?? 0}|${k}`] = m
+	let k = (m ?? old)[1], key = `${l.pid ?? 0}|${k}`, was = dns.raw[key];
+	dns.raw[key] = m
 		? { server: k, sent: +m[3], retried: +m[4], failed: +m[5], nx: m[7] != null ? +m[7] : null, lat: m[9] != null ? +m[9] : null, ts: l.ts }
 		: { server: k, sent: +old[3], retried: +old[4], failed: 0, nx: null, lat: null, ts: l.ts };
+	/* several instances in procd's jails are all "dnsmasq[1]": their lines of
+	 * one dump are added up, whatever order they come in */
+	if (was && l.pid == 1) {
+		let x = dns.raw[key], nx = max(1, x.sent), nw = max(1, was.sent);
+		if (x.lat != null && was.lat != null) x.lat = (x.lat * nx + was.lat * nw) / (1.0 * (nx + nw));
+		else x.lat ??= was.lat;
+		for (let c in [ 'sent', 'retried', 'failed' ]) x[c] += was[c];
+		if (was.nx != null) x.nx = (x.nx ?? 0) + was.nx;
+	}
 	dns.dump_got = now();
 	return true;
 }
@@ -1060,7 +1069,10 @@ function dns_judge_servers() {
 	if (length(dns.pids))
 		for (let key in keys(dns.raw_prev)) {
 			let pid = int(split(key, '|')[0]);
-			if (pid && index(dns.pids, pid) < 0) delete dns.raw_prev[key];
+			/* (1: procd runs dnsmasq in a jail with its own pid numbers. It was
+			 * never among the router's pids, so the dump before was always
+			 * forgotten, and a bad server was never found) */
+			if (pid > 1 && index(dns.pids, pid) < 0) delete dns.raw_prev[key];
 		}
 	for (let k, a in by) {
 		a.lat = a.lw ? round(a.ls / (a.lw * 1.0), 0) : null;
