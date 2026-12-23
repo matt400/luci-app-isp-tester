@@ -119,4 +119,17 @@ run(30, (i, w) => {
 });
 eq('a freeze names its channel', map(evs, (e) => [ e.type, e.d.grp ]), [ [ 'stream_start', A ], [ 'stream_stall', A ] ]);
 
+/* ---- the ISP stops the channel, the decoder leaves and joins it again */
+let JT = time(), jrn = (l) => {
+	tsq.jrn_on = true; tsq.jrn_t = time(); tsq.jrn_out = JT;
+	tsq.jrn = map(l, (x) => ({ ts: JT + x[0], k: x[1], grp: x[2] }));
+	tsq.flow = { ts: time(), groups: [] };
+	return stall_ev(A, JT, 'gone', {}, null).who;
+};
+eq('a retry after the stop is not why it stopped', jrn([ [ -40, 'R', A ], [ 2, 'L', A ], [ 2.1, 'R', A ] ]), 'isp');
+eq('nor is the query of the ISP that follows the leave', jrn([ [ -40, 'R', A ], [ 2, 'L', A ], [ 2.05, 'Q', A ], [ 2.3, 'R', A ] ]), 'isp');
+eq('a leave with the stop still is', jrn([ [ -40, 'R', A ], [ -0.5, 'L', A ], [ 2.1, 'R', A ] ]), 'left');
+eq('a leave after it, not taken back, too', jrn([ [ -40, 'R', A ], [ 2, 'L', A ] ]), 'left');
+eq('a query before the stop, not answered', jrn([ [ -40, 'R', A ], [ -1.5, 'Q', A ] ]), 'q_noans');
+
 done('test_review28_02');

@@ -2363,6 +2363,9 @@ function home_held(grp, ts) {
 function stall_ev(grp, ts, up, rep, nohome) {
 	if (grp == null || ts == null || C.cfg.peer?.role == 'send' || !jrn_fresh()) return {};
 	let ev = {}, r1 = (x) => round(x, 1);
+	/* a leave after the stop, and the same channel joined again: the decoder
+	 * retrying because the data stopped, not the reason why it did */
+	let retry = (x) => x.ts > ts + 1.5 && jrn_last('R', grp, x.ts + 0.001, now() + 5) != null;
 	let lv = jrn_last('L', grp, ts - 10, ts + 3), q = jrn_last('Q', grp, ts - 10, ts + 3);
 	let rp = jrn_last('R', grp, ts - JRN_KEEP, ts + 1), gq = jrn_last('G', null, ts - JRN_KEEP, ts);
 	if (lv) ev.lv = r1(lv.ts - ts);
@@ -2382,9 +2385,10 @@ function stall_ev(grp, ts, up, rep, nohome) {
 	/* an answer to its query about the channel: a report after it */
 	let ans = q && jrn_last('R', grp, q.ts, ts + 1) != null;
 	let who = null;
-	if (lv) who = 'left';
+	if (lv && !retry(lv)) who = 'left';
 	else if (!jrn_out_seen()) who = 'blind';
-	else if (q && !ans) who = 'q_noans';
+	/* (a query after the stop, the ISP's reaction to such a leave, stopped nothing) */
+	else if (q && !ans && q.ts <= ts + 1.5) who = 'q_noans';
 	else if (nohome != null && up != 'flowing') who = 'norep';
 	else if (rep?.limit && rep.rep_ago != null && rep.rep_ago > rep.limit) who = 'norep';
 	else if (up == 'gone' && off > 0 && on == 0) who = 'isp_all';
