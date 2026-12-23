@@ -1322,7 +1322,9 @@ function chn_current() {
 				if (is_data(e.grp)) { if (bd == null || (e.kbps ?? 0) > (bd.kbps ?? 0)) bd = e; }
 				else if (best == null || (e.kbps ?? 0) > (best.kbps ?? 0)) best = e;
 			}
-		if (best ?? bd) return (best ?? bd).grp;
+		/* (during a freeze the guide that flows on is not the channel: it was
+		 * named in the CSV rows of the freeze and as the channel "switched to") */
+		if (best || (bd && iptv.state != 'stalled')) return (best ?? bd).grp;
 	}
 
 	let best = null;
@@ -1332,6 +1334,7 @@ function chn_current() {
 		if (t > 0 && !is_data(g) && (best == null || t > igmp.joined[best])) best = g;
 	}
 	if (best) return best;
+	if (iptv.state == 'stalled' && iptv.watch != null && index(gs, iptv.watch) >= 0) return iptv.watch;
 	return length(gs) == 1 ? gs[0] : null;
 }
 
