@@ -3492,7 +3492,7 @@ return view.extend({
 						if (r.done) {
 							LAST_ST = LAST_EV = null;
 							LAST_MT = 0;
-							return self.refreshNow();
+							return Promise.all([ callStatus(), callEvents(200, '') ]).then(function(d) { self.last = d; self.redraw(); }, function() {});
 						}
 					}).catch(function(e) {
 						ui.addNotification(null, E('p', _('Could not clear the logs.') + ' ' + e.message), 'error');
