@@ -266,7 +266,7 @@ function tvportErr(e) {
 	case 'no_bridge':      return _('the bridge of the IPTV VLAN was not found');
 	case 'not_ours':       return _('a script of the same name that ISP Tester did not write is in the way: /etc/hotplug.d/iface/98-iptv-tvport');
 	case 'write_failed':   return _('the file cannot be written');
-	case 'no_vlan_snooping': return _('the bridge has no per-VLAN IGMP snooping, so it does not look at this setting: choose who asks under “IGMP querier” (it switches per-VLAN snooping on)');
+	case 'no_vlan_snooping': return _('the bridge has no per-VLAN IGMP snooping, so it does not look at this setting: choose “The ISP, the router as a backup” or “Only the router” under “IGMP querier” (they switch per-VLAN snooping on)');
 	case 'apply_failed':   return _('the value could not be set (port not in the IPTV VLAN? see the system log, tag iptv-tvport)');
 	default:               return e;
 	}

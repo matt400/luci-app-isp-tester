@@ -4100,8 +4100,8 @@ msgstr "%d× kanał, na który przełączono, nie ruszył na czas po zmianie kan
 msgid "%d of %d IPTV freezes happened when the multicast proxy stopped, restarted or logged an error."
 msgstr "%d z %d zacięć IPTV wystąpiło, gdy proxy multicast zatrzymało się, zrestartowało lub zgłosiło błąd."
 
-msgid "the bridge has no per-VLAN IGMP snooping, so it does not look at this setting: choose who asks under “IGMP querier” (it switches per-VLAN snooping on)"
-msgstr "mostek nie ma IGMP snoopingu per VLAN, więc nie uwzględnia tego ustawienia: wybierz, kto pyta, w „Querier IGMP” (włącza to snooping per VLAN)"
+msgid "the bridge has no per-VLAN IGMP snooping, so it does not look at this setting: choose “The ISP, the router as a backup” or “Only the router” under “IGMP querier” (they switch per-VLAN snooping on)"
+msgstr "mostek nie ma IGMP snoopingu per VLAN, więc nie uwzględnia tego ustawienia: wybierz „Operator, router jako rezerwa” albo „Tylko router” w „Querier IGMP” (te tryby włączają snooping per VLAN)"
 
 msgid "The IPTV stream paused %d× (for up to %d ms) without losing a packet – possibly a short freeze. Not counted against the ISP."
 msgstr "Strumień IPTV zatrzymał się na chwilę %d× (do %d ms) bez utraty pakietu – możliwe krótkie zacięcie. Nie liczone na niekorzyść operatora."
