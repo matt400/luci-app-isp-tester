@@ -124,7 +124,7 @@ function notify_need(n) {
  * The address holds the secret (the Telegram bot token, the ntfy topic):
  * given to uclient-fetch it stood in its command line, which every process
  * on the router can read (ps, /proc/<pid>/cmdline). With the uclient module
- * of ucode (ucode-mod-uclient) the request is made inside the collector,
+ * of ucode (ucode-mod-uclient) the request is made without another command,
  * so it appears nowhere. Without the module - or when it does not work as
  * expected (an HTTP error from the server on its first try, an exception) -
  * uclient-fetch is used as before, with the body in a file (--post-file).
@@ -141,20 +141,18 @@ function ucl_mod() {
 	return ucl.mod;
 }
 
-/* POST over the uclient module; done(ok, err) once. false: not started */
-function post_ucl(url, body, ctype, done) {
-	let U = ucl_mod();
-	if (!U) return false;
-	let cl = null, timer = null, status = null, over = false;
-	let end = (ok, err) => {
-		if (over) return;
-		over = true;
-		timer?.cancel();
-		/* freed outside its own callback */
-		ucl.free_t = uloop.timer(1, () => { ucl.free_t = null; try { cl?.free(); } catch (e) {} });
-		done(ok, err, status);
-	};
+/*
+ * The request itself, in a process of its own (uloop.task): the module looks
+ * the name up and connects before connect() returns - during an outage up to
+ * 15 s and more, every minute, in which the collector measured nothing.
+ * Returns [ ok, err, status ], or null: the module cannot do it.
+ */
+function ucl_send(U, url, body, ctype) {
+	let status = null, res = [ false, 'timeout', null ];
+	uloop.init();
 	try {
+		let cl = null;
+		let end = (ok, err) => { res = [ ok, err, status ]; uloop.end(); };
 		cl = U.new(url, null, {
 			header_done: () => { try { status = cl.status()?.status; } catch (e) {} },
 			/* the answer is not needed, but it must be read */
@@ -166,21 +164,40 @@ function post_ucl(url, body, ctype, done) {
 			/* the module passes the callback object first, then the value */
 			error: (cb, code) => end(false, `uclient ${code}`)
 		});
-		if (!cl) return false;
-		if (substr(url, 0, 6) == 'https:' &&
-		    !cl.ssl_init({ ca_files: [ CA_FILE ], verify: true })) { cl.free(); return false; }
+		if (!cl) return null;
+		if (substr(url, 0, 6) == 'https:' && !cl.ssl_init({ ca_files: [ CA_FILE ], verify: true })) return null;
 		cl.set_timeout(15000);
-		if (!cl.connect() || !cl.request('POST', { headers: { 'Content-Type': ctype }, post_data: body })) {
-			cl.free();
-			return false;
-		}
+		/* no Internet: uclient-fetch could not connect either, and would show
+		 * the address (the secret) in its command line */
+		if (!cl.connect()) return [ false, 'connect', null ];
+		if (!cl.request('POST', { headers: { 'Content-Type': ctype }, post_data: body })) return null;
+		let timer = uloop.timer(30000, () => uloop.end());
+		uloop.run();
+		timer.cancel();
 	}
-	catch (e) {
-		try { cl?.free(); } catch (e2) {}
+	catch (e) { return null; }
+	return res;
+}
+
+/* POST over the uclient module; done(ok, err, status) once, unusable() instead
+ * when the module cannot do it. false: not started */
+function post_ucl(url, body, ctype, done, unusable) {
+	let U = ucl_mod();
+	if (!U) return false;
+	let task = null, timer = null, over = false;
+	let end = (r) => {
+		if (over) return;
+		over = true;
+		timer?.cancel();
+		if (type(r) == 'array') { done(r[0], r[1], r[2]); return; }
 		ucl.off = true;
-		return false;
-	}
-	timer = uloop.timer(30000, () => end(false, 'timeout'));
+		unusable();
+	};
+	try { task = uloop.task(() => ({ r: ucl_send(U, url, body, ctype) }), (m) => end(m?.r)); }
+	catch (e) { task = null; }
+	if (!task) return false;
+	/* (longer than the look-up, the connect and the answer together) */
+	timer = uloop.timer(75000, () => { try { task.kill(); } catch (e) {} end([ false, 'timeout', null ]); });
 	return true;
 }
 
@@ -289,11 +306,12 @@ function notify_flush(force) {
 			notif.last = now() - max(0, n.cooldown - 60);
 		}
 	};
+	let fetch = () => {
+		via = 'fetch';
+		if (!post_fetch(url, body, ctype, done)) notif.busy = false;
+	};
 	via = 'uclient';
-	if (post_ucl(url, body, ctype, done)) return;
-	via = 'fetch';
-	if (post_fetch(url, body, ctype, done)) return;
-	notif.busy = false;
+	if (!post_ucl(url, body, ctype, done, fetch)) fetch();
 }
 
 /* request from the web UI: send a test message */
