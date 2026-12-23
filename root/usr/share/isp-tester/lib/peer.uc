@@ -240,7 +240,7 @@ let peer_saved = { key: null, ts: 0 };
 
 function peer_save(force) {
 	let o = {};
-	for (let n, p in peer.peers) o[n] = { ep: p.ep, last: p.last, seen: p.seen, lost_at: p.lost_at, online: p.online, iv: p.iv };
+	for (let n, p in peer.peers) o[n] = { ep: p.ep, last: p.last, seen: p.seen, lost_at: p.lost_at, online: p.online, iv: p.iv, maint: p.maint };
 	let key = join(',', map(sort(keys(o)), (n) => `${n}:${o[n].ep}:${o[n].last}:${o[n].online}`)), t = now();
 	if (!force && key == peer_saved.key && t - peer_saved.ts < 20 && t >= peer_saved.ts) return;
 	peer_saved = { key, ts: t };
@@ -254,6 +254,8 @@ function peer_load() {
 		if (type(p) == 'object')
 			peer.peers[n] = { name: n, ep: int(p.ep ?? 0), last: int(p.last ?? 0), seen: p.seen ?? 0,
 				lost_at: p.lost_at, online: !!p.online, hb: null,
+				/* silent because of its maintenance: no warning after a restart here */
+				maint: (type(p.maint) == 'int') ? p.maint : null,
 				/* how often it reports: not known until its next message, one
 				 * that reports every minute was "lost" after a restart here */
 				iv: (type(p.iv) == 'int' && p.iv > 0) ? p.iv : null };
