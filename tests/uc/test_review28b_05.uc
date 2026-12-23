@@ -8,6 +8,7 @@ import { eq, ok, done } from './t.uc';
 import { VARDIR } from '../../root/usr/share/isp-tester/lib/common.uc';
 import { event_msg } from '../../root/usr/share/isp-tester/lib/messages.uc';
 import { notif, notify_init, notify_queue, notify_flush, notify_save, notify_load, notify_line } from '../../root/usr/share/isp-tester/lib/notify.uc';
+import { peer_init, peer_explain } from '../../root/usr/share/isp-tester/lib/peer.uc';
 
 let T = time();
 let ev = (lvl, area, src, type, d, more) => ({ ts: T, lvl, area, src, type, d: d ?? {}, ...(more ?? {}) });
@@ -80,5 +81,13 @@ for (let x in [ [ 'en', 'this host, not the line' ], [ 'pl', 'to ten host, nie Å
 }
 ok('an entry of today: the time', match(notify_line({ e: ev('err', 'wan', 'wan', 'wan_down') }), /^[0-9]{2}:[0-9]{2}:[0-9]{2} INTERNET/));
 ok('of another day: the date too', match(notify_line({ e: { ...ev('err', 'wan', 'wan', 'wan_down'), ts: T - 86400 } }), /^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8} INTERNET/));
+
+/* ---- a freeze both routers saw, this one's port overflowing: the same reason on both */
+let mine = ev('err', 'iptv', 'stream', 'stream_stall', { who: 'link', link: 'wan', link_why: 'overflow' });
+peer_init({ cfg: { peer: { role: 'receive' } }, hostname: 'r', events: () => [ mine ], save_events: () => null });
+let its = ev('err', 'iptv', 'stream', 'stream_stall', {}, { host: 'r2' });
+peer_explain(its);
+eq('the port and what it was', [ its.d.mw, its.d.mlink, its.d.mlink_why ], [ 'link', 'wan', 'overflow' ]);
+ok('not "cable or plug"', index(event_msg(its, 'en'), 'cable') < 0);
 
 done('test_review28b_05');
