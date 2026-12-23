@@ -202,7 +202,10 @@ function left_open(type, end, src) {
 	for (let i = length(evs) - 1; i >= 0 && evs[i].ts >= now() - up - 5; i--) {
 		let x = evs[i];
 		if (x.host || x.src != src || (x.type != type && x.type != end)) continue;
-		return (x.type == type) ? x : null;
+		if (x.type != type) return null;
+		/* (when it began, in the clock set since: see boot_step) */
+		let known = run.open[`${STATE_FAMILY[type]}|${src}`];
+		return (known != null) ? { ...x, ts: known } : x;
 	}
 	return null;
 }

@@ -949,6 +949,32 @@ class TestPorts(unittest.TestCase):
 		s.stop()
 		self.assertEqual([e['type'] for e in s.events() if e['src'] == 'proxy'], ['proxy_down', 'proxy_up'], s.log)
 
+	def test_low_ram_over_after_a_restart(self):
+		"""RAM low, settings saved while it is above the limit but not yet well
+		again: the entry has its end"""
+		s = self.s
+		s.port('eth1')
+		s.cfg['system'] = {'enabled': True, 'mem_warn': 10, 'cpu_warn': 0, 'conntrack_warn': 0}
+		mem = os.path.join(s.proc_dir, 'meminfo')
+		os.unlink(mem)
+
+		def free(pct):
+			with open(mem + '.new', 'w') as f:
+				f.write(f'MemTotal: 100000 kB\nMemFree: {pct}000 kB\nMemAvailable: {pct}000 kB\n')
+			os.rename(mem + '.new', mem)
+
+		free(8)
+		s.start()
+		s.wait(4)
+		s.stop()
+		free(12)
+		s.start()
+		s.wait(4)
+		free(40)
+		s.wait(4)
+		s.stop()
+		self.assertEqual([e['type'] for e in s.events() if e['src'] == 'router'], ['mem_low', 'mem_low_ok'], s.log)
+
 	def test_the_open_minute_is_kept(self):
 		"""a restart (Save & Apply) leaves no hole in the 24 h chart"""
 		s = self.s

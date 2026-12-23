@@ -1233,8 +1233,23 @@ function sample_self() {
 
 /* ---------------------------------------------------------- router load */
 
+/* a fault left open by the run before (boot.uc left_open): its end is sent too,
+ * also when that run crashed and could not leave what it had sent */
+function open_before(typ, end, src) {
+	let e = left_open(typ, end, src);
+	if (e) notify_known(e);
+	return e;
+}
+
 /* raise/clear a load condition with hysteresis */
 function load_flag(key, on, off, typ, data) {
+	/* the run before this one logged it: it goes on. Below the limit but not yet
+	 * well again (or with another limit saved) this run saw no fault, nor its end */
+	if (!sys[key + '_asked']) {
+		sys[key + '_asked'] = true;
+		let was = open_before(typ, typ + '_ok', 'router');
+		if (was) { sys[key] = true; sys[key + '_since'] = was.ts; }
+	}
 	if (!sys[key] && on) {
 		sys[key] = true;
 		sys[key + '_since'] = now();
@@ -2304,10 +2319,10 @@ let load_hist = (name, max) => {
 /* the chip counters of the ports: one ethtool call per port per this many s */
 pq_init({ iv: cfg.portq.interval || cfg.interval });
 iptv_init({ cfg, emit, recent_level, events: () => events, save_events, querier_none, querier_query, querier_router,
-	left_open, chan_noted: peer_zap });
-querier_init({ cfg, emit });
+	left_open: open_before, chan_noted: peer_zap });
+querier_init({ cfg, emit, left_open: open_before });
 tvport_init({ cfg });
-wan_init({ cfg, emit, left_open, ubus: () => (ubus_conn ??= require('ubus').connect()), ubus_drop: () => { ubus_conn = null; }, ubus_objects });
+wan_init({ cfg, emit, left_open: open_before, ubus: () => (ubus_conn ??= require('ubus').connect()), ubus_drop: () => { ubus_conn = null; }, ubus_objects });
 clock_init({ events: () => events, history: () => history, history_min: () => history_min,
 	/* (a minute starts at :00 also after a step of 137 s: the next point
 	 * of the same minute found another start, and the minute was written in two) */
