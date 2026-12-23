@@ -3637,6 +3637,9 @@ function tsm_read() {
 	 * an outage - still counts). With two decoders, one zapping hides the
 	 * other one's errors of these seconds. */
 	let zj = {}, zfrom = (tsq.read_t ?? t) - 5;
+	/* since when new errors are: the last read (with a long interval the helper
+	 * is read more often than once a tick: 10 s of errors were "in 5 min") */
+	let from = max(tsq.read_t ?? t - C.cfg.interval, tsq.started);
 	for (let h in igmp.hist)
 		if (h.ts >= zfrom && h.ts <= t)
 			for (let x in (h.after ?? [])) if (index(h.before ?? [], x) < 0) zj[x] = true;
@@ -3731,7 +3734,7 @@ function tsm_read() {
 		let g = x.g, d = x.d, s = sum[g.grp];
 		let lvl = tsq_level(s);
 		if (lvl == 'ok') continue;
-		let p = tsq.pend[g.grp] ??= { cc: 0, lost: 0, tei: 0, gaps: 0, gap: 0, since: t - C.cfg.interval, lvl: 'ok' };
+		let p = tsq.pend[g.grp] ??= { cc: 0, lost: 0, tei: 0, gaps: 0, gap: 0, since: min(from, t), lvl: 'ok' };
 		p.cc += d.cc;
 		p.tei += d.tei;
 		p.lost += d.lost;

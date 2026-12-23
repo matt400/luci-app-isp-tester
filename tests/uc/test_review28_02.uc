@@ -145,4 +145,21 @@ ok('a report for a channel that flows: a refresh, none', !jrn_zap(B, JT, 1));
 flows([ [ A, 0, 3 ], [ B, 0, 3 ] ]);
 ok('nor when both stopped together', !jrn_zap(B, JT, 1));
 
+/* ---- interval 300 s, the helper read every 10 s: the errors are of 10 s */
+reset([ A ], true);
+CFG.interval = 300; CFG.iptv.quality = true;
+{
+	let t = time(), rd = (cc) => {
+		fs.writefile(TSQ_STATE, sprintf('%J', { pid: 77, ts: t, up: 900, drops: 0, groups: [ { grp: A, id: 1, age: 900, idle: 0, kbps: 9000, cc, lost: cc, av: 'video' } ] }));
+		tsm_read();
+	};
+	tsq.proc = { pid: () => 77 }; tsq.started = t - 900;
+	rd(0);
+	tsq.read_t = t - 10;
+	rd(5);
+	eq('lost packets: in the time since the last read', map(filter(evs, (e) => e.type == 'ts_errors'), (e) => e.d.win), [ 10 ]);
+	tsq.proc = null;
+}
+CFG.interval = 10; CFG.iptv.quality = false;
+
 done('test_review28_02');
