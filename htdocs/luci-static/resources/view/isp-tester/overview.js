@@ -194,7 +194,7 @@ var CSS = [
 	'.ispt-qc{margin-top:.2em}.ispt-qc .ispt-stat{white-space:normal}',
 	/* a phone (~360 px): narrower labels, the cards' own padding smaller, the
 	 * banner's numbers and buttons under its text, the time over two lines */
-	'@media (max-width:480px){.ispt-kv{grid-template-columns:minmax(6em,9em) minmax(0,1fr);column-gap:.6em}.ispt-card{padding:.7em .7em}.ispt-mini td,.ispt-mini th{padding:.3em .25em}.ispt-mini .pk{display:none}' +
+	'@media (max-width:480px){.ispt-kv{grid-template-columns:minmax(6em,9em) minmax(0,1fr);column-gap:.6em}.ispt-card{padding:.7em .7em}.ispt-mini td,.ispt-mini th{padding:.3em .25em}.ispt-mini .pk{display:none}.ispt-kpis{gap:.3em}.ispt-kpi{padding:.4em .35em}' +
 		'.ispt-banner{flex-wrap:wrap}.ispt-banner>div{flex:1 1 60%;min-width:0}.ispt-banner>.meta{flex-basis:100%}.ispt-diag .list li{flex-wrap:wrap}.ispt-diag .list li>span:nth-child(2){flex:1 1 60%}.ispt-tl td.when,.ispt-tl td.area{white-space:normal}}',
 	'.ispt-mini .zero{opacity:.4}',
 	'.ispt-mini .bad{color:#d64541;font-weight:600}',
@@ -1682,10 +1682,11 @@ function csvCell(v) {
 
 var RANGES = [ [ 3600, _('1 h') ], [ 6 * 3600, _('6 h') ], [ 24 * 3600, _('24 h') ] ];
 
+/* null = there is no such file, undefined = it could not be read now */
 function readJson(path) {
 	return fs.read_direct(path).then(function(t) {
 		try { return JSON.parse(t); } catch (e) { return null; }
-	}).catch(function() { return null; });
+	}).catch(function(e) { return (e && e.name === 'NotFoundError') ? null : undefined; });
 }
 
 /* the details too: picture errors of two channels in one tick (both from
@@ -1702,13 +1703,14 @@ function evKey(e) {
  * collector completed later (the channel's name, whose freeze it was, "that
  * router was restarting") was shown and counted twice until the file was read
  * again. At its first and last second the file may hold others too: matched
- * there by what does not change (evId).
+ * there by what does not change (evId; the channel of a stream's start is
+ * filled in later).
  * Newest first. Events of the same second keep the order they happened in
  * (the file is oldest first, rpcd's recent list newest first): a stable sort
  * of that mix by time alone turned them around in the exported CSV
  * (read oldest first) - "stalled" after "resumed", "link up" before "down" */
 function evId(e) {
-	return e.ts + '|' + e.type + '|' + e.src + '|' + (e.host || '') + '|' + ((e.d && e.d.grp) || '');
+	return e.ts + '|' + e.type + '|' + e.src + '|' + (e.host || '') + '|' + ((e.type !== 'stream_start' && e.d && e.d.grp) || '');
 }
 
 function mergeEvents(recent, base) {
@@ -3533,8 +3535,10 @@ return view.extend({
 		return Promise.all([ readJson('/tmp/isp-tester/events.json'), readJson('/tmp/isp-tester/history.json') ]).then(function(d) {
 			if (Array.isArray(d[0])) self.allEvents = d[0];
 			/* (gone after "Clear logs", also one asked for in another tab: the old
-			 * chart stayed until the page was opened again) */
-			self.minHist = (d[1] && d[1].t) ? d[1] : null;
+			 * chart stayed until the page was opened again. A read that failed -
+			 * Wi-Fi lost for a moment, uhttpd restarting - is not "gone": the
+			 * charts were "Collecting data…" for the next half minute) */
+			if (d[1] !== undefined) self.minHist = (d[1] && d[1].t) ? d[1] : null;
 		});
 	},
 
