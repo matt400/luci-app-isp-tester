@@ -3256,7 +3256,8 @@ function sample_iptv(devres) {
 	/* judged on whole ticks below the threshold, not on low_m: a lost
 	 * start of the stop is exactly what would leave it undecided */
 	if (ok && iptv.state == 'playing' && kbps < C.cfg.iptv.min_kbps) {
-		let m = mono(), lim = max(C.cfg.iptv.off_after, C.cfg.iptv.stall_after) + C.cfg.interval * 2 + 5;
+		/* (nor before a channel change had its ZAP_MAX) */
+		let m = mono(), lim = max(C.cfg.iptv.off_after, C.cfg.iptv.stall_after, ZAP_MAX) + C.cfg.interval * 2 + 5;
 		iptv.wd_m ??= m - (iptv.tick ? C.cfg.interval : 0);
 		iptv.wd_w ??= now() - (iptv.tick ? C.cfg.interval : 0);
 		if (m - iptv.wd_m > lim) {

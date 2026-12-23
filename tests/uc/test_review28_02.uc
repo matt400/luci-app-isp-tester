@@ -162,4 +162,13 @@ CFG.interval = 300; CFG.iptv.quality = true;
 }
 CFG.interval = 10; CFG.iptv.quality = false;
 
+/* ---- interval 2 s, no waiting for a switch-off: a channel change still has its 15 s */
+reset([ B ], true);
+CFG.interval = 2; CFG.iptv.off_after = 0; CFG.iptv.vlan = null; CFG.iptv.device = 'test0';
+iptv.state = 'playing'; iptv.zap = true; iptv.watch = A; iptv.avg = 9000; iptv.since = time() - 900;
+iptv.low_m = mono() - 12; iptv.low_w = time() - 12; iptv.wd_m = mono() - 12; iptv.wd_w = time() - 12;
+iptv.acc = { bytes: 100, pkts: 1, dt: 2, min: null, stall_s: 0, stalls: 0, n: 2 };
+sample_iptv(null);
+eq('12 s into a channel change: not decided yet', types(), []);
+
 done('test_review28_02');
