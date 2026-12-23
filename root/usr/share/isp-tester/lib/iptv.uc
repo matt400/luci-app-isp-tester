@@ -2535,6 +2535,10 @@ function jrn_zap(w, from, step) {
 		if (e.k != 'R' || e.grp == w || e.ts < from - 3 || e.ts > from + step + 2 || is_data(e.grp)) continue;
 		let fl = tsq.first?.[e.grp];
 		if (fl == null || fl.from >= from - 5) return true;
+		/* zapped back to a channel left a moment ago: it had stopped before
+		 * this one did (it counts as the same session for 2 min) */
+		let g = filter(tsq.flow?.groups ?? [], (x) => x.grp == e.grp)[0];
+		if (tsq.flow && now() - tsq.flow.ts <= 5 && (!g || tsq.flow.ts - (g.idle ?? 0) < from - 3)) return true;
 	}
 	return false;
 }

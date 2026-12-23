@@ -132,4 +132,17 @@ eq('a leave with the stop still is', jrn([ [ -40, 'R', A ], [ -0.5, 'L', A ], [ 
 eq('a leave after it, not taken back, too', jrn([ [ -40, 'R', A ], [ 2, 'L', A ] ]), 'left');
 eq('a query before the stop, not answered', jrn([ [ -40, 'R', A ], [ -1.5, 'Q', A ] ]), 'q_noans');
 
+/* ---- zapped away and back, seen on the wire only */
+reset([], false);
+JT = time() - 3;
+tsq.first = { [A]: { from: JT - 600, last: JT }, [B]: { from: JT - 20, last: JT } };
+tsq.jrn_on = true; tsq.jrn_t = time();
+tsq.jrn = [ { ts: JT - 0.5, k: 'L', grp: B }, { ts: JT - 0.4, k: 'R', grp: A } ];
+flows([ [ A, 0, 20 ], [ B, 0, 3 ] ]);
+ok('back to a channel left 20 s ago: a channel change', jrn_zap(B, JT, 1));
+flows([ [ A, 9000, 0 ], [ B, 0, 3 ] ]);
+ok('a report for a channel that flows: a refresh, none', !jrn_zap(B, JT, 1));
+flows([ [ A, 0, 3 ], [ B, 0, 3 ] ]);
+ok('nor when both stopped together', !jrn_zap(B, JT, 1));
+
 done('test_review28_02');
