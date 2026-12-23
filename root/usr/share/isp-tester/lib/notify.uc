@@ -46,7 +46,7 @@ function notify_queue(e) {
 	if (!n.enabled) return;
 	let key = `${e.host ?? ''}|${e.area}|${e.src}`;
 	/* (decoders fetching data in standby are no channel that is back) */
-	let ends = (e.type == 'stream_start' && e.d?.svc) ? null : RECOVERY[e.type], want = false;
+	let ends = ((e.type == 'stream_start' || e.type == 'stream_off') && e.d?.svc) ? null : RECOVERY[e.type], want = false;
 	if (ends) {
 		for (let t in ends) {
 			if (notif.open[`${key}|${t}`]) want = true;
@@ -290,8 +290,11 @@ function notify_flush(force) {
 		notif.busy = false;
 		if (ok) {
 			if (via == 'uclient') ucl.proven = true;
-			notif.pending = slice(notif.pending, max(0, count - (notif.cut - cut0)));
-			notif.skipped = max(0, notif.skipped - skipped);
+			/* (what was cut from the queue meanwhile was in this message: sent,
+			 * not left out) */
+			let cut = min(count, notif.cut - cut0);
+			notif.pending = slice(notif.pending, count - cut);
+			notif.skipped = max(0, notif.skipped - skipped - cut);
 			notif.last_ok = now();
 			/* the rest of a long list: on the next tick, not after the cooldown */
 			if (more) notif.force = true;
