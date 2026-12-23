@@ -168,6 +168,7 @@ struct group {
 	int pat_miss, pmt_miss, pcr_pid;
 	uint64_t tr_pat, tr_pmt, tr_pcr_gap, tr_pcr_ac, tr_pcr_n;
 	uint64_t pcr_last, pcr_lost, pcr_tei, nulls;
+	int pcr_held;            /* the stream paused since the last PCR */
 	int npcr;
 	/* PCR accuracy: an anchor PCR and the stream time / packets since it */
 	int pcr_mode;            /* PCRM_UNKNOWN, PCRM_CBR, PCRM_VBR */
@@ -1255,7 +1256,7 @@ static void pcr_note(struct group *g, const uint8_t *q, int pid)
 	 * the PCRs between them were lost on the way, not missing in the stream.
 	 * Every loss and every short outage was a "PCR gap", made at the source */
 	int lc = g->last_cc[pid], cc = q[3] & 15;
-	int lossy = g->pcr_lost != g->lost || g->pcr_tei != g->tei ||
+	int lossy = g->pcr_held || g->pcr_lost != g->lost || g->pcr_tei != g->tei ||
 		(lc != CC_NONE && cc != lc && cc != ((lc + 1) & 15));
 	uint64_t base = ((uint64_t)q[6] << 25) | ((uint64_t)q[7] << 17) | ((uint64_t)q[8] << 9) | ((uint64_t)q[9] << 1) | (q[10] >> 7);
 	uint64_t pcr = base * 300 + (((q[10] & 1) << 8) | q[11]);
@@ -1275,6 +1276,7 @@ static void pcr_note(struct group *g, const uint8_t *q, int pid)
 	g->pcr_last = pcr;
 	g->pcr_lost = g->lost;
 	g->pcr_tei = g->tei;
+	g->pcr_held = 0;
 	g->npcr = 1;
 }
 
@@ -1449,6 +1451,9 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 		if (g->t_pat >= 0) g->t_pat = t;
 		if (g->t_pmt >= 0) g->t_pmt = t;
 	}
+	/* nor a missing PCR: when a PCR is the first packet after an outage, the
+	 * counters do not show the loss yet (never on a PID with PCRs only) */
+	if (gap > 0.1) g->pcr_held = 1;
 
 	g->t_last = t;
 	g->pkts++;

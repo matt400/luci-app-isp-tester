@@ -1027,6 +1027,21 @@ class TestReview28(unittest.TestCase):
 		self.assertEqual(g['restarts'], 1)
 		self.assertEqual((g['lost'], g['tr']['pcr_gap']), (0, 0), g)
 
+	def test_outage_before_a_pcr_only_packet_is_no_pcr_gap(self):
+		"""PCRs on a PID of their own (no payload, no counter): the first
+		packet after an outage is one of them"""
+		s, fr = Stream(pid=0x101), []
+		for i in range(200):
+			t = 1000 + i * 0.02
+			d = pcr_ts(0x1ff, 0, int(round(i * 0.02 * 27000000)), payload=False)
+			d += psi_ts(0, pat(), i) + psi_ts(0x1000, pmt([(0x1b, 0x101, b'')], pcr=0x1ff), i) + s.datagram()[:4 * 188]
+			s.cc = (s.cc - 3) & 15
+			if not 1002.0 <= t < 1002.3:
+				fr.append((t, stream_frame(d)))
+		g = one_group(run(fr))
+		self.assertGreater(g['lost'], 0)
+		self.assertEqual(g['tr']['pcr_gap'], 0, g['tr'])
+
 	def test_device_deleted_while_down(self):
 		"""a network restart sets the device down, then deletes it and makes a
 		new one of the same name: the helper stayed on, deaf"""
