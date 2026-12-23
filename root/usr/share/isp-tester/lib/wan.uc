@@ -629,7 +629,10 @@ function ping_judge(hosts) {
 		t.own = own_host(host);
 
 		/* collectd reports once per its interval: only new values count */
-		if (v.ts == t.last_ts) {
+		/* (nor an older one: the socket failed once and the RRD files, which lag
+		 * behind, were read instead - a loss from two minutes ago was logged as a
+		 * new one. last_ts after now: the clock was set back) */
+		if (v.ts == t.last_ts || (t.last_ts != null && v.ts < t.last_ts && t.last_ts <= t_now + 1)) {
 			/* no new value for a long time: collectd stopped or the host vanished */
 			if (t.res && t_now - v.ts > 300) t.res = null;
 			continue;

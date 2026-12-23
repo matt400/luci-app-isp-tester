@@ -51,4 +51,16 @@ for (let i = 0; i < 100 && !fs.stat(sock); i++) system('sleep 0.1');
 eq('a list in 300 pieces is read to its end', cd_unixsock(sock), { hosts: { '192.0.2.7': { ts: T, ping_droprate: 1 } } });
 fs.unlink(sock); fs.unlink(`${sock}.py`);
 
+/* ---- the socket failed once: the RRD files are two minutes behind */
+evs = [];
+let rd = (ts, loss) => ping_judge({ '192.0.2.7': { ts, ping: loss == 1 ? null : 8, ping_droprate: loss }, '192.0.2.8': { ts, ping: 7, ping_droprate: 0 } });
+rd(T - 60, 0);
+rd(T - 120, 1);
+eq('an older reading is not judged again', [ types(), targets['192.0.2.7'].last_ts ], [ [], T - 60 ]);
+rd(T - 30, 0);
+/* the clock set back: collectd's times are before the last one, and new */
+for (let k, t in targets) t.last_ts = T + 3600;
+rd(T, 1);
+eq('after the clock was set back they are', types(), [ 'target_fail' ]);
+
 done('test_review28_03');
