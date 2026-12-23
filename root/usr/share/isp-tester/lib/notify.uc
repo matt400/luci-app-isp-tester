@@ -126,12 +126,14 @@ function notify_need(n) {
  * given to uclient-fetch it stood in its command line, which every process
  * on the router can read (ps, /proc/<pid>/cmdline). With the uclient module
  * of ucode (ucode-mod-uclient) the request is made without another command,
- * so it appears nowhere. Without the module - or when it does not work as
- * expected (an HTTP error from the server on its first try, an exception) -
- * uclient-fetch is used as before, with the body in a file (--post-file).
+ * so it appears nowhere. Without the module - or when it does not work (an
+ * exception, a crash) - uclient-fetch is used as before, with the body in a
+ * file (--post-file). Not when the server refuses the message: the first "too
+ * many requests" put the secret in the command line for good, and uclient-fetch
+ * is the same library, its request is no other one.
  */
 const CA_FILE = '/etc/ssl/certs/ca-certificates.crt';
-let ucl = { mod: null, off: !!getenv('ISP_TESTER_CONFIG'), proven: false };
+let ucl = { mod: null, off: !!getenv('ISP_TESTER_CONFIG') };
 
 function ucl_mod() {
 	if (ucl.off) return null;
@@ -146,14 +148,14 @@ function ucl_mod() {
  * The request itself, in a process of its own (uloop.task): the module looks
  * the name up and connects before connect() returns - during an outage up to
  * 15 s and more, every minute, in which the collector measured nothing.
- * Returns [ ok, err, status ], or null: the module cannot do it.
+ * Returns [ ok, err ], or null: the module cannot do it.
  */
 function ucl_send(U, url, body, ctype) {
-	let status = null, res = [ false, 'timeout', null ];
+	let status = null, res = [ false, 'timeout' ];
 	uloop.init();
 	try {
 		let cl = null;
-		let end = (ok, err) => { res = [ ok, err, status ]; uloop.end(); };
+		let end = (ok, err) => { res = [ ok, err ]; uloop.end(); };
 		cl = U.new(url, null, {
 			header_done: () => { try { status = cl.status()?.status; } catch (e) {} },
 			/* the answer is not needed, but it must be read */
@@ -170,8 +172,8 @@ function ucl_send(U, url, body, ctype) {
 		cl.set_timeout(15000);
 		/* no Internet: uclient-fetch could not connect either, and would show
 		 * the address (the secret) in its command line */
-		if (!cl.connect()) return [ false, 'connect', null ];
-		if (!cl.request('POST', { headers: { 'Content-Type': ctype }, post_data: body })) return null;
+		if (!cl.connect()) return [ false, 'connect' ];
+		if (!cl.request('POST', { headers: { 'Content-Type': ctype, 'User-Agent': 'uclient-fetch' }, post_data: body })) return null;
 		let timer = uloop.timer(30000, () => uloop.end());
 		uloop.run();
 		timer.cancel();
@@ -180,7 +182,7 @@ function ucl_send(U, url, body, ctype) {
 	return res;
 }
 
-/* POST over the uclient module; done(ok, err, status) once, unusable() instead
+/* POST over the uclient module; done(ok, err) once, unusable() instead
  * when the module cannot do it. false: not started */
 function post_ucl(url, body, ctype, done, unusable) {
 	let U = ucl_mod();
@@ -190,7 +192,7 @@ function post_ucl(url, body, ctype, done, unusable) {
 		if (over) return;
 		over = true;
 		timer?.cancel();
-		if (type(r) == 'array') { done(r[0], r[1], r[2]); return; }
+		if (type(r) == 'array') { done(r[0], r[1]); return; }
 		ucl.off = true;
 		unusable();
 	};
@@ -198,7 +200,7 @@ function post_ucl(url, body, ctype, done, unusable) {
 	catch (e) { task = null; }
 	if (!task) return false;
 	/* (longer than the look-up, the connect and the answer together) */
-	timer = uloop.timer(75000, () => { try { task.kill(); } catch (e) {} end([ false, 'timeout', null ]); });
+	timer = uloop.timer(75000, () => { try { task.kill(); } catch (e) {} end([ false, 'timeout' ]); });
 	return true;
 }
 
@@ -215,7 +217,7 @@ function post_fetch(url, body, ctype, done) {
 	if (ctype != 'application/x-www-form-urlencoded') splice(args, 5, 0, `--header=Content-Type: ${ctype}`);
 	let proc = uloop.process(FETCH, args, null, (code) => {
 		fs.unlink(f);
-		done(code == 0, code, null);
+		done(code == 0, code);
 	});
 	if (!proc) { fs.unlink(f); return false; }
 	return true;
@@ -308,22 +310,9 @@ function notify_flush(force) {
 	notif.force = false;
 	notif.last = now();
 	let cut0 = notif.cut, via = null;
-	/* declared first: the function passes itself on (retry with
-	 * uclient-fetch), and ucode refuses a declaration used inside its own
-	 * initializer - the whole collector did not compile */
-	let done;
-	done = (ok, err, status) => {
-		/* the module answered, but the server refused what it sent (an
-		 * older module without post_data sends no body): uclient-fetch
-		 * from now on, and at once */
-		if (!ok && via == 'uclient' && !ucl.proven && status >= 400 && status < 500 && FETCH) {
-			ucl.off = true;
-			via = 'fetch';
-			if (post_fetch(url, body, ctype, done)) return;
-		}
+	let done = (ok, err) => {
 		notif.busy = false;
 		if (ok) {
-			if (via == 'uclient') ucl.proven = true;
 			/* (what was cut from the queue meanwhile was in this message: sent,
 			 * not left out) */
 			let cut = min(count, notif.cut - cut0);

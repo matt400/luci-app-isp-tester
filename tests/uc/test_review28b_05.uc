@@ -1,0 +1,57 @@
+'use strict';
+
+/* review round 28, second pass: notifications and their texts */
+
+import * as fs from 'fs';
+import * as uloop from 'uloop';
+import { eq, ok, done } from './t.uc';
+import { VARDIR } from '../../root/usr/share/isp-tester/lib/common.uc';
+import { event_msg } from '../../root/usr/share/isp-tester/lib/messages.uc';
+import { notif, notify_init, notify_queue, notify_flush, notify_save, notify_load, notify_line } from '../../root/usr/share/isp-tester/lib/notify.uc';
+
+let T = time();
+let ev = (lvl, area, src, type, d, more) => ({ ts: T, lvl, area, src, type, d: d ?? {}, ...(more ?? {}) });
+let reset = () => { notif.pending = []; notif.open = {}; notif.cut = notif.skipped = notif.last = 0; notif.busy = notif.force = false; notif.via = null; };
+
+/* a stand-in for ucode-mod-uclient: what it does is in the file "how" - an
+ * HTTP status, "crash" or "hang" (needs the real uloop) */
+let F = (n) => `${VARDIR}/uclb.${n}`;
+fs.writefile(`${VARDIR}/uclient.uc`, `let fs = require('fs'), how = () => trim(fs.readfile('${F('how')}'));
+return { new: (url, auth, cb) => ({ ssl_init: () => true, set_timeout: () => true,
+	connect: () => {
+		fs.writefile('${F('pid')}', fs.readlink('/proc/self'));
+		if (how() == 'crash') system('kill -9 $PPID');
+		if (how() == 'hang') for (let i = 0; i < 40; i++) sleep(100);
+		return true;
+	},
+	free: () => null, status: () => ({ status: +how() }), read: () => null,
+	request: (m, o) => { global.ucl_t = require('uloop').timer(20, () => { cb.header_done(); cb.data_eof(); }); return true; } }) };`);
+push(REQUIRE_SEARCH_PATH, `${VARDIR}/*.uc`);
+let N = { enabled: true, service: 'webhook', url: 'http://127.0.0.1:9/secret', min_level: 'warn', cooldown: 300, lang: 'en' };
+notify_init({ cfg: { notify: N }, hostname: 'r' });
+let wait = (ms, until) => {
+	let n = 0, t;
+	t = uloop.timer(20, () => { n += 20; if (n < ms && !until()) t.set(20); else uloop.end(); });
+	uloop.run();
+	return n;
+};
+let send = (how) => {
+	reset();
+	fs.unlink(F('pid'));
+	fs.writefile(F('how'), how);
+	notify_queue(ev('err', 'wan', 'wan', 'wan_down'));
+	notify_flush(true);
+};
+if (type(uloop.task) == 'function' && !getenv('ISP_TESTER_CONFIG')) {
+	uloop.init();
+	/* "too many requests" on the first try: not again with uclient-fetch, whose
+	 * command line shows the token or the topic */
+	send('429');
+	wait(5000, () => !notif.busy);
+	eq('refused by the server: waits for the next try', [ notif.last_err, length(notif.pending) ], [ 429, 1 ]);
+	send('200');
+	wait(5000, () => !notif.busy);
+	eq('... with the module', [ notif.via, length(notif.pending) ], [ 'uclient', 0 ]);
+}
+
+done('test_review28b_05');
