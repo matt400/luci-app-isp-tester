@@ -7,6 +7,7 @@ locally administered ones, nothing from a real network.
 
     TSMON=/path/to/isp-tester-tsmon python3 tests/tsmon/test_tsmon.py
 """
+import fcntl
 import json
 import os
 import socket
@@ -996,6 +997,129 @@ class TestReview25(unittest.TestCase):
 			t += 30
 		g = one_group(run(fr))
 		self.assertEqual(g['tr']['pmt'], 0, g['tr'])
+
+
+class TestReview28(unittest.TestCase):
+
+	def test_data_group_that_begins_like_ts(self):
+		"""raw data (no TS, no RTP): every 256th datagram begins with 0x47,
+		and the group stayed listed as a stream instead of as data"""
+		fr = [(1000 + i * 0.0125, stream_frame(bytes([i & 0xff]) + b'\x11' * 1315, grp='224.2.2.9')) for i in range(1000)]
+		j = run(fr)
+		self.assertEqual(j['groups'], [])
+		self.assertEqual([x['grp'] for x in j['nonts']], ['224.2.2.9'])
+
+	def test_new_rtp_sequence_is_no_pcr_gap(self):
+		"""the sender restarts (new sequence and PCR base): the PCRs of the
+		two runs have nothing to do with each other"""
+		fr, cc, i = [], 0, 0
+		for run_, base in ((0, 0), (1, 60)):
+			for k in range(150):
+				t = 1000 + i * 0.02
+				d = psi_ts(0, pat(), i) + psi_ts(0x1000, pmt([(0x1b, 0x100, b'')]), i)
+				d += pcr_ts(0x100, cc, int(round((k * 0.02 + base) * 27000000)))
+				for n in range(1, 5):
+					d += ts_packet(0x100, cc + n)
+				cc += 5
+				fr.append((t, stream_frame(rtp(100 + k + run_ * 20000, d))))
+				i += 1
+		g = one_group(run(fr))
+		self.assertEqual(g['restarts'], 1)
+		self.assertEqual((g['lost'], g['tr']['pcr_gap']), (0, 0), g)
+
+	def test_outage_before_a_pcr_only_packet_is_no_pcr_gap(self):
+		"""PCRs on a PID of their own (no payload, no counter): the first
+		packet after an outage is one of them"""
+		s, fr = Stream(pid=0x101), []
+		for i in range(200):
+			t = 1000 + i * 0.02
+			d = pcr_ts(0x1ff, 0, int(round(i * 0.02 * 27000000)), payload=False)
+			d += psi_ts(0, pat(), i) + psi_ts(0x1000, pmt([(0x1b, 0x101, b'')], pcr=0x1ff), i) + s.datagram()[:4 * 188]
+			s.cc = (s.cc - 3) & 15
+			if not 1002.0 <= t < 1002.3:
+				fr.append((t, stream_frame(d)))
+		g = one_group(run(fr))
+		self.assertGreater(g['lost'], 0)
+		self.assertEqual(g['tr']['pcr_gap'], 0, g['tr'])
+
+	def sdt_name(self, services, prog):
+		"""the name read from a stream whose SDT lists services = [(sid, name)]"""
+		body = struct.pack('!HB', 1, 0xff)
+		for sid, name in services:
+			desc = bytes([0x48, 3 + len(name), 1, 0, len(name)]) + name
+			body += struct.pack('!HBH', sid, 0xfc, 0x8000 | len(desc)) + desc
+		sec = b'\0' + psi_section(0x42, 1, body)
+		s, fr, cc = Stream(), [], 0
+		for i in range(20):
+			d = psi_ts(0, pat(prog=prog), i) + psi_ts(0x1000, pmt([(0x1b, 0x100, b'')]), i)
+			for o in range(0, len(sec), 184):
+				d += bytes([0x47, 0 if o else 0x40, 0x11, 0x10 | (cc & 15)]) + sec[o:o + 184].ljust(184, b'\xff')
+				cc += 1
+			fr.append((1000 + i * 0.02, stream_frame(d)))
+		return (run(fr)['groups'][0]['svc'] or {}).get('name')
+
+	def test_name_among_more_services_than_the_table_holds(self):
+		"""the SDT of a whole transponder (20 services) kept on one channel"""
+		self.assertEqual(self.sdt_name([(100 + n, b'TV %d' % n) for n in range(20)], 119), 'TV 19')
+
+	def test_renamed_channel_in_the_second_sdt_section(self):
+		"""the tables are read again (here after a pause): done with the
+		first section of the SDT, the old name of the second one stayed"""
+		def sdt(sid, name):
+			desc = bytes([0x48, 3 + len(name), 1, 0, len(name)]) + name
+			return psi_section(0x42, 1, struct.pack('!HB', 1, 0xff) + struct.pack('!HBH', sid, 0xfc, 0x8000 | len(desc)) + desc)
+
+		s, fr = Stream(), []
+		for i in range(60):
+			name = b'Old' if i < 30 else b'New'
+			sec = sdt(2, b'Other') if i % 2 == 0 else sdt(1, name)
+			d = psi_ts(0, pat(), i) + psi_ts(0x1000, pmt([(0x1b, 0x100, b'')]), i) + psi_ts(0x11, sec, i) + s.datagram()[:4 * 188]
+			s.cc = (s.cc - 3) & 15
+			fr.append((1000 + i * 0.02 + (6 if i >= 30 else 0), stream_frame(d)))
+		self.assertEqual(one_group(run(fr))['svc']['name'], 'New')
+
+	def test_line_break_in_a_name(self):
+		"""U+E08A is a line break like 0x8A of the one-byte tables"""
+		for name in (b'TV\x8aHD', b'\x15TV\xee\x82\x8aHD', b'\x11' + 'TV\ue08aHD'.encode('utf-16-be')):
+			self.assertEqual(self.sdt_name([(1, name)], 1), 'TV HD')
+
+	def test_device_deleted_while_down(self):
+		"""a network restart sets the device down, then deletes it and makes a
+		new one of the same name: the helper stayed on, deaf"""
+		def tap():
+			fd = os.open('/dev/net/tun', os.O_RDWR)
+			fcntl.ioctl(fd, 0x400454ca, struct.pack('16sH22x', dev.encode(), 0x1002))   # TUNSETIFF, tap
+			return fd
+
+		def flags(f):
+			with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+				fcntl.ioctl(s, 0x8914, struct.pack('16sH22x', dev.encode(), f))         # SIOCSIFFLAGS
+
+		dev = 'ispu%d' % (os.getpid() % 100000)
+		try:
+			fd = tap()
+		except OSError as e:
+			self.skipTest('no tap device here: %s' % e)
+		with tempfile.TemporaryDirectory() as d:
+			try:
+				flags(1)
+				p = subprocess.Popen([TSMON, '-i', dev, '-o', os.path.join(d, 'st.json')], stderr=subprocess.DEVNULL)
+				try:
+					time.sleep(0.5)
+					if p.poll() is not None:
+						self.skipTest('no packet socket here')
+					flags(0)
+					time.sleep(0.5)
+					self.assertIsNone(p.poll(), 'only down: it goes on')
+					os.close(fd)
+					fd = tap()
+					flags(1)
+					self.assertEqual(p.wait(5), 6)
+				finally:
+					p.kill()
+					p.wait()
+			finally:
+				os.close(fd)
 
 
 def nla(t, payload):

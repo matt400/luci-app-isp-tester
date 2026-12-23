@@ -3572,6 +3572,12 @@ function tsm_read() {
 	 * helper is stopped and started again */
 	let ours = type(r?.groups) == 'array' && r.pid == tsq.proc.pid();
 	let age = t - max(ours ? (r.ts ?? 0) : 0, tsq.started);
+	/* written since the last read, only dated before a step of the clock (up to
+	 * 1 s ago): no helper that hangs - it was stopped, and the picture quality
+	 * and the operator's queries were not watched for the next 10-20 s */
+	let moved = ours && tsq.r_ts != null && r.ts != tsq.r_ts;
+	tsq.r_ts = ours ? r.ts : null;
+	if (age > 30 && moved) return;
 	if (age > 90) {
 		warn(`isp-tester: ${TSMON} does not update ${TSQ_STATE}, restarting it\n`);
 		tsm_stop();
