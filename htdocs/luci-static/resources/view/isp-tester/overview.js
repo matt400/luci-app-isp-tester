@@ -1510,7 +1510,10 @@ function lineChart(t, series, opts) {
 	series.forEach(function(s) { s.data.forEach(function(v, i) { if (v != null && v > max && t[i] >= t0 && t[i] <= t1) max = v; }); });
 	var lead = max / Math.pow(10, Math.floor(Math.log10(max)));
 	max = niceMax(max);
-	var divs = (Math.round(max / Math.pow(10, Math.floor(Math.log10(max)))) === 5 || lead > 5) ? 5 : 4;
+	/* (1 and 10 too: in quarters they read 0.3, 0.8 and 3, 8) */
+	var divs = (Math.round(max / Math.pow(10, Math.floor(Math.log10(max)))) === 5 || lead > 5 || max === 1 || max === 10) ? 5 : 4;
+	/* counts: whole numbers only ("0 0 1 1 1" beside one CRC error) */
+	if (!opts.fmt && max < 4) divs = max;
 
 	var span = Math.max(1, t1 - t0);
 	var step = medianStep(t);
@@ -1547,11 +1550,12 @@ function lineChart(t, series, opts) {
 			var val = s.data[k];
 			if (val == null || (k > 0 && t[k] - t[k - 1] > step * 3)) pen = false;
 			if (val == null || t[k] < t0 || t[k] > t1) { pen = false; continue; }
-			path += (pen ? 'L' : 'M') + x(t[k]).toFixed(1) + ' ' + y(val).toFixed(1);
+			/* (h0: a value alone between two without one is a dot, not nothing) */
+			path += (pen ? 'L' : 'M') + x(t[k]).toFixed(1) + ' ' + y(val).toFixed(1) + (pen ? '' : 'h0');
 			pen = true;
 		}
 		if (path)
-			svg += '<path d="' + path + '" fill="none" stroke="' + s.color + '" stroke-width="1.6" stroke-linejoin="round"/>';
+			svg += '<path d="' + path + '" fill="none" stroke="' + s.color + '" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>';
 	});
 
 	svg += '</svg>';
