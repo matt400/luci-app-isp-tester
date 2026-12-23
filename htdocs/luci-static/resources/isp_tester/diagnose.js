@@ -420,10 +420,14 @@ return baseclass.extend({
 		var qSwitch = by(function(e) { return e.type === 'igmp_querier' && e.d && (e.d.from === 'isp' || e.d.from === 'other') && e.d.to === 'router'; });
 		/* nobody asked at all on the IPTV VLAN */
 		var noQuerier = periods(longAgo, [ 'igmp_no_querier' ], to);
-		var zaps = [], stalls = [], igmpLeft = [], igmpJoined = [], decStalls = [], offStalls = [];
+		var zaps = [], noStart = [], stalls = [], igmpLeft = [], igmpJoined = [], decStalls = [], offStalls = [];
 		allStalls.forEach(function(s) {
 			var ig = igmpOf(s);
 			if (ig === 'zap') { zaps.push(s); return; }
+			/* the channel switched to did not come (d.zap): no channel being
+			 * watched stopped - it was a freeze "undetermined (a second router,
+			 * or an event from an older version)" */
+			if (s.d && s.d.zap) { noStart.push(s); return; }
 			/* a decoder here left the channel with the stop (the IGMP journal
 			 * on the ISP's port): a channel change or standby, not a freeze */
 			if (s.d && s.d.who === 'left') { zaps.push(s); return; }
@@ -609,6 +613,7 @@ return baseclass.extend({
 		lonely = lonely.filter(function(s) { return igmpLeft.indexOf(s) < 0; });
 
 		add('info', 0, 'stall_zap', zaps, { total: allStalls.length });
+		add('info', 0, 'zap_no_start', noStart);
 		add('info', 0, 'stall_decoder', decStalls, { total: allStalls.length,
 			devs: uniq(decRestarts.filter(function(r) { return decStalls.some(function(s) { return covers(r, s); }); }), 'src').join(', ') });
 		add('info', 0, 'stall_decoder_off', offStalls, { total: allStalls.length,
@@ -724,7 +729,7 @@ return baseclass.extend({
 				var end = nextOf(remSorted, s.ts + 1, function(x) { return host(x) && (x.type === 'stream_resume' || x.type === 'stream_lost' ||
 					x.type === 'stream_off' || x.type === 'monitor_start' || x.type === 'data_gap'); });
 				if (!end || end.type !== 'stream_resume') return false;
-				if (end.d && end.d.igmp === 'zap') return false;
+				if ((end.d && end.d.igmp === 'zap') || (s.d && s.d.zap)) return false;
 				/* its collector just started (Save & Apply, reboot) or its IPTV device vanished */
 				if (remSorted.some(function(x) { return host(x) && ((x.type === 'monitor_start' && x.ts <= s.ts && s.ts - x.ts <= 300) ||
 					(x.type === 'dev_missing' && Math.abs(x.ts - s.ts) <= 300)); })) return false;
@@ -930,6 +935,7 @@ return baseclass.extend({
 		case 'stall_upstream_joined': return _('%d of %d IPTV freezes: the router stayed subscribed to the channel but the ISP stopped sending – ISP multicast side.').format(f.n, a.total);
 		case 'stall_undetermined': return _('%d of %d IPTV freezes: undetermined whether the ISP stopped sending – the channel on the uplink could not be checked (a second router, or an event from an older version). Not counted against the ISP.').format(f.n, a.total);
 		case 'stall_zap':       return _('%d IPTV interruptions were channel changes – ignored.').format(f.n);
+		case 'zap_no_start':    return _('%d× the channel switched to did not start in time after a channel change – not in the subscription, or the ISP does not send it. Not a freeze of a channel being watched.').format(f.n);
 		case 'stall_with_proxy': return _('%d of %d IPTV freezes happened when the multicast proxy stopped or restarted.').format(f.n, a.total);
 		case 'proxy_down':      return _('Multicast proxy %s stopped or restarted (%d×) – router: check its configuration and the system log.').format(a.name || '', f.n);
 		case 'no_proxy':        return _('No multicast proxy (igmpproxy / mcproxy) is running – fine if the IPTV VLAN is bridged, otherwise IPTV cannot work reliably.');

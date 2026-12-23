@@ -77,3 +77,13 @@ test('a path snapshot of the one server that lost pings blames that server only'
 		trace(2004, '203.0.113.9', 2, null, { trig: 'target_fail' }) ]);
 	assert.ok(codes(r).includes('trace_hop'), codes(r).join());
 });
+
+test('a channel that did not start after a change is no freeze of undetermined cause', () => {
+	const lost = ev(160, 'iptv', 'stream_lost', { dur: 60, zap: 1 });
+	const r = run([ stall(100, { zap: 1, up: undefined }), lost ]);
+	assert.deepEqual(codes(r), [ 'zap_no_start' ]);
+	assert.equal(r.stalls, 0);
+	/* nor "lost between the routers" when the second router says so */
+	const b = run([ stall(100, { zap: 1, up: 'unknown' }, { host: 'B' }), resume(130, { dur: 30, igmp: 'joined' }, { host: 'B' }) ]);
+	assert.ok(!codes(b).includes('stall_remote_only'), codes(b).join());
+});
