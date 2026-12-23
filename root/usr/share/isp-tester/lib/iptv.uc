@@ -2806,7 +2806,9 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 		/* a channel change: wait for the new channel (ZAP_MAX s), no freeze;
 		 * switched off on the way (nothing joined any more): as below */
 		if (iptv.zap) {
-			if (length(igmp.groups ?? [ 1 ]) == 0) { iptv.zap = false; iptv.held = true; }
+			/* (a bridge that does not snoop never lists a group: the change was
+			 * seen on the wire, an empty list says nothing) */
+			if (igmp.seen && length(igmp.groups ?? [ 1 ]) == 0) { iptv.zap = false; iptv.held = true; }
 			else {
 				if (m - iptv.low_m >= ZAP_MAX - 0.05) iptv_flag_stall(kbps, true);
 				break;

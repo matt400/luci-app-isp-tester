@@ -61,4 +61,26 @@ eq('the new channel joined 2 s after the old one was left: no freeze', slow(true
 eq('... and its data 2 s later', slow(true, 24), [ 'stream_start' ]);
 eq('... the old one still listed by the bridge until then', slow(false, 22), [ 'stream_start' ]);
 
+/* ---- the change seen on the wire only: the bridge does not snoop, its list
+ * of groups is always empty */
+let wire = (grps, seen, data) => {
+	reset(grps, seen);
+	run(50, (i, w) => {
+		if (i == 0) flows([ [ A, 9000 ] ]);
+		if (i == 19) flows([ [ A, 9000 ] ]);
+		if (i == 20) {
+			flows([]);
+			tsq.jrn_on = true; tsq.jrn_t = time();
+			tsq.jrn = [ { ts: w - 0.9, k: 'L', grp: A }, { ts: w - 0.8, k: 'R', grp: B } ];
+			if (seen) groups(w, []);
+		}
+		if (i == data) flows([ [ B, 8000 ] ]);
+		return (i >= 20 && i < data) ? 0 : 9000;
+	});
+	return map(evs, (e) => [ e.type, e.lvl ]);
+};
+eq('snooping off, a channel change of 6 s: no freeze', wire([], false, 26), [ [ 'stream_start', 'info' ] ]);
+eq('... the new channel never comes: yellow, as with snooping', wire([], false, 99), [ [ 'stream_start', 'info' ], [ 'stream_stall', 'warn' ] ]);
+eq('with snooping and nothing joined any more: switched off on the way', wire([ A ], true, 99), [ [ 'stream_start', 'info' ], [ 'stream_off', 'info' ] ]);
+
 done('test_review28_02');
