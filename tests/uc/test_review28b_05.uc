@@ -67,4 +67,12 @@ if (type(uloop.task) == 'function' && !getenv('ISP_TESTER_CONFIG')) {
 	eq('nothing is lost', notif.pending[0]?.e?.type, 'wan_down');
 }
 
+/* ---- texts: right for every number, and as much as the web UI says */
+let pl = (type, d) => event_msg(ev('warn', 'ports', 'lan2', type, { dev: 'lan2', ...d }), 'pl');
+eq('numbers', [ pl('drops', { n: 1 }), pl('drops', { n: 22, room: 2 }), pl('port_pause', { rx: 5, tx: 1 }), pl('qdisc_drops', { kind: 'fq_codel', n: 3 }) ],
+	[ 'lan2: odrzucone pakiety: 1', 'lan2: odrzucone pakiety: 22 (w tym z braku miejsca w przełączniku: 2)',
+	'lan2: ramki pause - odebrane: 5, wysłane: 1 (sterowanie przepływem: jedna strona nie nadąża)',
+	'lan2: własna kolejka routera (fq_codel) odrzuciła pakiety: 3' ]);
+ok('collisions', index(pl('duplex_mismatch', { n: 2 }), 'lan2: kolizje na łączu full duplex: 2 - ') == 0);
+
 done('test_review28b_05');
