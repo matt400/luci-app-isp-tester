@@ -337,7 +337,7 @@ gen
 kill "$(watcher)" 2>/dev/null
 rm -f "$T/run/iptv-tvport.pid"
 sed 's|done < "$fifo"|done < /dev/null|; s|^\t\trm -f "$fifo"$|\t\t:|' "$S" > "$T/noreader"
-{ envs sh "$T/noreader" apply | cat > /dev/null; echo done > "$T/noreader.end"; } &
+{ envs sh "$T/noreader" apply | cat > /dev/null; echo "done" > "$T/noreader.end"; } &
 i=0; while [ ! -e "$T/noreader.end" ] && [ $i -lt 30 ]; do sleep 0.1; i=$((i + 1)); done
 check "watcher without a reader: the script's output is closed" [ -e "$T/noreader.end" ]
 kill "$(watcher)" 2>/dev/null
