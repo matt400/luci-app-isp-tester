@@ -18,7 +18,8 @@ let reset = () => { notif.pending = []; notif.open = {}; notif.cut = notif.skipp
 
 /* ---- the request is made by a process of its own: its connect() waits for the
  * name and the connection, and the collector measured nothing meanwhile.
- * (a stand-in for ucode-mod-uclient; needs the real uloop) */
+ * (a stand-in for ucode-mod-uclient; needs the real uloop. The address is
+ * this machine: when uclient-fetch / wget is taken instead, nothing leaves it) */
 let F = (n) => `${VARDIR}/ucl.${n}`;
 fs.writefile(`${VARDIR}/uclient.uc`, `let fs = require('fs');
 return { new: (url, auth, cb) => ({ ssl_init: () => true, set_timeout: () => true,
@@ -26,7 +27,7 @@ return { new: (url, auth, cb) => ({ ssl_init: () => true, set_timeout: () => tru
 	free: () => null, status: () => ({ status: 200 }), read: () => null,
 	request: (m, o) => { fs.writefile('${F('body')}', o.post_data); global.ucl_t = require('uloop').timer(20, () => { cb.header_done(); cb.data_eof(); }); return true; } }) };`);
 push(REQUIRE_SEARCH_PATH, `${VARDIR}/*.uc`);
-let N = { enabled: true, service: 'telegram', token: 'x', chat_id: '1', min_level: 'warn', cooldown: 30, lang: 'en' };
+let N = { enabled: true, service: 'webhook', url: 'http://127.0.0.1:9/', min_level: 'warn', cooldown: 30, lang: 'en' };
 notify_init({ cfg: { notify: N }, hostname: 'r' });
 let me = fs.readlink('/proc/self'), real = type(uloop.task) == 'function' && !getenv('ISP_TESTER_CONFIG');
 let wait = () => {
