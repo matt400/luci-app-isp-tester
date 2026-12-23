@@ -150,7 +150,7 @@ const GAP_WHY_PL = { reboot: 'restart routera', stopped: 'monitorowanie wyłącz
 const MARK_EN = { tv_freeze: 'TV froze', tv_pixel: 'TV picture breaks up', net_slow: 'Internet is slow',
 	net_down: 'Internet does not work', other: 'something else' };
 
-const MARK_PL = { tv_freeze: 'obraz TV zamarzł', tv_pixel: 'obraz TV się rozpada', net_slow: 'Internet działa wolno',
+const MARK_PL = { tv_freeze: 'obraz TV stanął', tv_pixel: 'obraz TV się rozsypuje', net_slow: 'Internet działa wolno',
 	net_down: 'Internet nie działa', other: 'coś innego' };
 
 /* what ethtool says of a pair */
