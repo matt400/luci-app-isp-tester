@@ -976,11 +976,15 @@ function eventText0(e) {
 	case 'trace':           return traceText(e);
 	case 'sfp_rx_drop':     return _('OPTICAL SIGNAL WEAKER: RX %s dBm, usually %s dBm (%s dB less) on %s').format(dnum(d.rx), dnum(d.base),
 		d.base != null ? num(d.base - d.rx, 1) : '?', d.dev) + (d.why === 'module' ? ' · ' + _('the module itself warns') : d.why === 'min' ? ' · ' + _('below the set limit') : '');
-	case 'sfp_rx_drop_ok':  return _('Optical signal back to %s dBm after %s (weakest %s dBm)').format(dnum(d.rx), fmtDur(d.dur), dnum(d.min)) + endNote(d);
+	/* (no_data: another port or module is watched now - it was "Light is back
+	 * after ... (RX ? dBm)" for a light nobody saw come back) */
+	case 'sfp_rx_drop_ok':  return d.no_data ? _('SFP module on %s: another module is watched now').format(d.dev) : _('Optical signal back to %s dBm after %s (weakest %s dBm)').format(dnum(d.rx), fmtDur(d.dur), dnum(d.min));
 	case 'sfp_los':         return _('NO LIGHT from the line on %s (SFP RX) – the fibre, the connector or the ISP\'s side').format(d.dev);
-	case 'sfp_los_ok':      return _('Light is back after %s (RX %s dBm)').format(fmtDur(d.dur), dnum(d.rx)) + endNote(d);
+	case 'sfp_los_ok':      return d.no_data ? _('SFP module on %s: another module is watched now').format(d.dev)
+		: _('Light is back after %s (RX %s dBm)').format(fmtDur(d.dur), dnum(d.rx));
 	case 'sfp_alarm':       return _('SFP module alarm: %s').format((d.flags || []).join(', ')) + (d.temp != null ? ' · %s °C'.format(dnum(d.temp)) : '');
-	case 'sfp_alarm_ok':    return _('SFP module alarm over after %s').format(fmtDur(d.dur)) + endNote(d);
+	case 'sfp_alarm_ok':    return d.no_data ? _('SFP module on %s: another module is watched now').format(d.dev)
+		: _('SFP module alarm over after %s').format(fmtDur(d.dur));
 	case 'sfp_gone':        return _('SFP module on %s does not answer any more (taken out, or it hung)').format(d.dev);
 	case 'sfp_gone_ok':     return d.no_data ? _('SFP module on %s: another module is watched now').format(d.dev)
 		: _('SFP module on %s answers again after %s').format(d.dev, fmtDur(d.dur));
