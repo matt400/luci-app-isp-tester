@@ -1826,7 +1826,8 @@ function tick() {
 			if (!r || t.own) continue;
 			n_active++;
 			if (lv == 'fail') n_fail++;
-			if (lv != 'ok') push(reasons, { c: lv == 'fail' ? 'target_fail' : 'target_degraded', t: t.label, loss: r.loss, rtt: r.rtt, jitter: r.jitter, why: target_why(r) });
+			if (lv != 'ok') push(reasons, { c: lv == 'fail' ? 'target_fail' : 'target_degraded', t: t.label, loss: r.loss, rtt: r.rtt, jitter: r.jitter, why: target_why(r),
+				...(r.one ? { one: true, read_s: cfg.wan.ping_read_s ?? 30 } : {}) });
 			level = worst(level, lv == 'fail' ? 'warn' : lv);
 		}
 		if (n_active > 0 && n_fail == n_active) level = 'fail';

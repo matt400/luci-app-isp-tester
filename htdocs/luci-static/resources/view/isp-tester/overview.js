@@ -723,7 +723,10 @@ function reasonText(r) {
 	case 'target_fail':     return (r.loss != null && r.loss < 100)
 		? _('%s: heavy packet loss (%d%%)').format(targetName(r.t), r.loss)
 		: _('%s: no response (%d%% loss)').format(targetName(r.t), r.loss != null ? r.loss : 100);
-	case 'target_degraded': return (r.loss > 0)
+	/* (one ping per collectd reading: one lost is 100 % of it, as in the timeline) */
+	case 'target_degraded': return r.one
+		? _('%s: 1 ping lost (collectd sends one ping every %s)').format(targetName(r.t), fmtDur(r.read_s || 30))
+		: (r.loss > 0)
 		? _('%s: %d%% packet loss').format(targetName(r.t), r.loss)
 		: (r.why === 'jitter')
 		? _('%s: high jitter %s').format(targetName(r.t), fmtMs(r.jitter))
