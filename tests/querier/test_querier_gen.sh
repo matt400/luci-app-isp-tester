@@ -313,6 +313,11 @@ who "6.11, our querier on: not known without the helper" 6.11.0 'null null false
 who "6.11, our querier on: the ISP asks, then stops" 6.11.0 'router null false [ "igmp_querier:router" ]' \
 	"let iq = ASKS; vg(1); $TWICE iq = { ...ASKS, silent: true, age: 300 }; $TWICE $LAST"
 who "6.11: the ISP stopped, nobody asks" 6.11.0 'none null true [ "igmp_no_querier:-" ]' "let iq = { ...ASKS, silent: true, age: 300 }; vg(0); $TWICE $LAST"
+# the bridge is gone for a tick (network restart) while nobody asks
+who "no querier, the bridge gone for a tick: logged once, and ended" 6.18.0 'isp 192.0.2.1 false [ "igmp_no_querier:-", "igmp_no_querier_ok:isp" ]' \
+	"let iq = null; vg(0); $TWICE querier_tick(GONE, iq); $TWICE vg(0, $OTHER); $TWICE $LAST"
+who "... and ended also when it comes back with one" 6.18.0 'isp 192.0.2.1 false [ "igmp_no_querier:-", "igmp_no_querier_ok:isp" ]' \
+	"let iq = null; vg(0); $TWICE querier_tick(GONE, iq); vg(0, $OTHER); $TWICE $LAST"
 
 echo
 if [ "$FAILS" -ne 0 ]; then echo "test_querier_gen: $FAILS failed"; exit 1; fi

@@ -57,7 +57,7 @@ let q = {
 	none_from: null, none_open: false, none_since: null, /* "no querier" pending / logged */
 	conf: null,                                          /* the VLAN's own settings, as the kernel has them */
 	vsnoop: null, vsnoop_m: null,                        /* per-VLAN snooping of the bridge (ip link), null = unknown */
-	br: null, vlan: null, up: null,
+	br: null, vlan: null, up: null, key: null,           /* key = bridge|VLAN of the last reading */
 	script: null, script_m: null, diff: null,            /* the hotplug script's outcome, what differs from the mode */
 	nft_m: null, nft_ok: false, nft_since: null, drops: null, drop_ts: null, out_ok: false, out: null,
 	iq: null,                                            /* the operator's queries as the helper saw them (igmpq_out) */
@@ -238,7 +238,9 @@ function take(t, el) { q.who = el.who; q.addr = el.addr; q.port = el.port; q.sin
 
 function note(t, el) {
 	let Q = C.cfg.querier;
-	if (q.who == null) {
+	/* (read again after the bridge was gone for a moment: "no querier" that
+	 * is still open gets its end below) */
+	if (q.who == null && !(q.none_open && el.who != 'none')) {
 		/* the first reading: what it is, no event */
 		take(t, el);
 		q.none_from = (el.who == 'none') ? t : null;
@@ -294,10 +296,13 @@ function querier_tick(vl, iq) {
 	q.iq = iq;
 	if (!C.cfg.iptv.enabled || !br || !valid_dev(br) || !BRIDGE) { q.br = null; return; }
 	if (q.br != br || q.vlan != vid) {
-		/* other bridge / VLAN (first tick): start over */
-		q.who = null; q.none_open = false; q.none_from = null; q.vsnoop_m = null;
+		/* other bridge / VLAN (first tick), or the same one back after a
+		 * network restart: start over. "No querier" already logged for this one
+		 * stays open: it was logged a second time, and the first never ended */
+		q.who = null; q.none_from = null; q.vsnoop_m = null;
+		if (q.key != `${br}|${vid}`) q.none_open = false;
 	}
-	q.br = br; q.vlan = vid;
+	q.br = br; q.vlan = vid; q.key = `${br}|${vid}`;
 
 	/* (before the querier is worked out: seen_querier() asks for the filter) */
 	if (q.nft_m == null || m - q.nft_m >= 60) {
