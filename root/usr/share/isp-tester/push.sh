@@ -78,7 +78,7 @@ pubkey() {
 	printf '%s' "$key" | grep -Eq '^/[A-Za-z0-9._/-]{1,120}$' || fail bad_key
 	ensure_key "$key"
 	local pub
-	pub=$("$DBKEY" -y -f "$key" 2>/dev/null | grep '^ssh-')
+	pub=$("$DBKEY" -y -f "$key" 2>/dev/null | grep -E '^(ssh|ecdsa)-')
 	[ -n "$pub" ] || fail no_pubkey
 	printf '{"result":true,"pubkey":"%s","path":"%s"}\n' "$pub" "$key"
 }
