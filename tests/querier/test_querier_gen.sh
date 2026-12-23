@@ -240,6 +240,15 @@ conf router
 gen
 check "the VLAN is back: on again" grep -qx "MODE='router'" "$S"
 
+# ---- the network is still being set up when this runs (saved together): the
+# ports join the bridge a moment later
+rm -f "$S" "$T/sys/wan/master" "$T/sys/lan2/master"
+( sleep 1.5; for p in wan lan2; do ln -s ../../devices/virtual/net/br-iptv "$T/sys/$p/master"; done ) &
+gen
+check "bridge a moment later: waited for" [ "$(status err)" = null ]
+check "bridge a moment later: script written" has "$S" "BR='br-iptv'"
+wait
+
 # ---- off: the script stays, switched off
 conf off
 : > "$T/calls"

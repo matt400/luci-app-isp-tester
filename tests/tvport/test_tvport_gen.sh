@@ -312,6 +312,16 @@ conf '["lan1"]'
 gen
 check "the VLAN is back: set again" [ "$(mr lan1)" = 2 ]
 
+# ---- the network is still being set up when this runs (saved together): the
+# ports join the bridge a moment later
+rm -f "$S"; rm "$T/sys/"*/master
+( sleep 1.5; for p in wan lan1 lan2 lan3; do ln -s ../../devices/virtual/net/br-iptv "$T/sys/$p/master"; done ) &
+LATE=$!
+gen
+wait $LATE
+check "bridge a moment later: waited for" [ "$(status err)" = null ]
+check "bridge a moment later: script written" has "$S" "BR='br-iptv'"
+
 # ---- only the uplink chosen: nothing to do
 conf '["wan"]'
 gen
