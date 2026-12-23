@@ -138,15 +138,6 @@ if (cur != null && index(cur, MARK) < 0) {
 let old_vid = int(script_var(cur, 'VID') ?? 0);
 let old_ports = filter(split(script_var(cur, 'PORTS') ?? '', ' '), valid_dev);
 
-/* mcast_router 1 (the default) on these ports of VLAN vid */
-function restore(ports, vid) {
-	if (!BRIDGE || !(vid > 0)) return;
-	for (let p in ports) {
-		if (!fs.stat(`${SYSNET}/${p}`)) continue;
-		let r = sh(`${BRIDGE} vlan set vid ${vid} dev ${p} mcast_router 1`);
-		if (r.code == 0) push(st.restored, p);
-	}
-}
 
 /* ---- the bridge, the VLAN and the port towards the ISP, as the collector finds them */
 let vid = cfg.iptv.vlan || 0;
@@ -166,6 +157,20 @@ if (!br)
 ports = filter(ports, (p) => p != br);
 let up = cfg.iptv.upstream || filter(ports, is_uplink)[0] || filter(ports, (p) => match(p, /^wan/))[0] || null;
 st.br = br; st.up = up;
+
+/* mcast_router 1 (the default) on these ports of VLAN v */
+function restore(ports, v) {
+	if (!BRIDGE || !(v > 0)) return;
+	for (let p in ports) {
+		if (!fs.stat(`${SYSNET}/${p}`)) continue;
+		/* a TV port that is the port towards the ISP now: the querier's script
+		 * (run just before) needs it as a permanent router port - taken back
+		 * here, it was missing until the next interface came up */
+		if (p == up && v == vid && (cfg.querier.mode == 'backup' || cfg.querier.mode == 'router')) continue;
+		let r = sh(`${BRIDGE} vlan set vid ${v} dev ${p} mcast_router 1`);
+		if (r.code == 0) push(st.restored, p);
+	}
+}
 
 /* the port towards the ISP is never set; without it known, no "wan*" port either */
 for (let p in cfg.tvport.ports) {

@@ -255,6 +255,15 @@ gen
 check "upstream set by hand: left out" has "$S" "PORTS='lan2'"
 check "upstream set by hand: it gets the default back" [ "$(mr lan1)" = 1 ]
 
+# ... unless the querier's script (run just before) made it a router port
+conf '["lan1","lan2"]'
+gen
+printf '{"iptv":{"vlan":387,"upstream":"lan1"},"querier":{"mode":"backup"},"tvport":{"ports":["lan1","lan2"]}}\n' > "$T/config.json"
+echo 2 > "$T/mr.lan1.387"
+gen
+check "upstream set by hand, managed querier: it stays a router port" [ "$(mr lan1)" = 2 ]
+check "... and is no TV port any more" has "$S" "PORTS='lan2'"
+
 # ---- another IPTV VLAN: the old one's ports get the default back
 conf '["lan1"]' '' 387
 gen
