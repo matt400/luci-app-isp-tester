@@ -808,6 +808,18 @@ class TestPorts(unittest.TestCase):
 		with open(os.path.join(run, 'history.json')) as f:
 			self.assertEqual(json.load(f)['t'][:5], want)
 
+	def test_maintenance_goes_on_when_the_clock_is_set_between_two_runs(self):
+		s = self.s
+		s.port('eth1')
+		t = self.boot_before()
+		with open(os.path.join(s.dir, 'var/maint.json'), 'w') as f:
+			json.dump({'since': t - 7200 - 100, 'until': t - 7200 + 1700, 'note': 'x'}, f)
+		s.start()
+		s.wait(4)
+		s.stop()
+		self.assertEqual(s.state()['maint']['until'], t + 1700, s.log)
+		self.assertNotIn('maint_end', self.types())
+
 	def test_full_timeline_keeps_the_start(self):
 		"""a full timeline from USB, the clock days behind until NTP: what is
 		logged at the start is older than all of it, and was thrown away"""

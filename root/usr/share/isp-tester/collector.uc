@@ -236,6 +236,24 @@ function maint_at(ts) {
 	return maint_last != null && ts >= maint_last.since && ts < maint_last.until;
 }
 
+function maint_save(user) {
+	write_atomic(`${VARDIR}/maint.json`, sprintf('%J', maint));
+	if (maint.until == null) fs.unlink(MAINT_KEEP);
+	else if (user) {
+		fs.mkdir(replace(MAINT_KEEP, /\/[^\/]*$/, ''));
+		write_atomic(MAINT_KEEP, sprintf('%J', maint));
+	}
+}
+
+/* the clock was set: a maintenance started before the step would end at once
+ * (step forward) or last for as long as the step (step back) */
+function maint_shift(by) {
+	if (maint.until == null || maint.abs) return;
+	maint.until += by;
+	maint.since += by;
+	maint_save(true);
+}
+
 /* the timeline cut to max_events, the oldest first. Not what waits for the
  * clock to be set (_fix): at a start it is dated days back, before all that a
  * full timeline on a USB stick holds, and the router's restart was thrown
@@ -450,7 +468,7 @@ function gap_check() {
 			run_start(prev);
 			let by = prev_run_fix();
 			boot_resume(by);
-			if (by) { last += by; if (st) st.ts += by; }
+			if (by) { last += by; if (st) st.ts += by; maint_shift(by); }
 			/* the clock may still be set in this run: the chart points and CSV
 			 * rows of the runs before it (same boot, same wrong clock) are to be
 			 * moved then too - only their events were */
@@ -1300,15 +1318,6 @@ function handle_marks() {
 		let what = match(`${m.what ?? ''}`, /^[a-z_]{1,20}$/) ? m.what : 'other';
 		emit('warn', 'user', 'user', 'user_mark', { what, /* (as the maintenance's: a line break split the row of the CSV) */
 			note: cut_text(trim(replace(`${m.note ?? ''}`, /[[:cntrl:]]+/g, ' ')), 200) }, ts);
-	}
-}
-
-function maint_save(user) {
-	write_atomic(`${VARDIR}/maint.json`, sprintf('%J', maint));
-	if (maint.until == null) fs.unlink(MAINT_KEEP);
-	else if (user) {
-		fs.mkdir(replace(MAINT_KEEP, /\/[^\/]*$/, ''));
-		write_atomic(MAINT_KEEP, sprintf('%J', maint));
 	}
 }
 
@@ -2184,9 +2193,7 @@ function shift_state(by) {
 	logst.step = { at: now(), by: by + (logst.step?.by ?? 0) };
 	/* messages waiting for their cooldown keep the time of the first one */
 	for (let k, st in logst.kinds) { if (st.n > 0) st.ts += by; if (st.inc_ts != null) st.inc_ts += by; }
-	/* a maintenance started before the step would end at once (step forward)
-	 * or last for as long as the step (step back) */
-	if (maint.until != null && !maint.abs) { maint.until += by; maint.since += by; maint_save(true); }
+	maint_shift(by);
 	if (maint_last != null && !maint_last.abs) { maint_last.until += by; maint_last.since += by; }
 	peer_shift(by);
 	wan_shift(by);
