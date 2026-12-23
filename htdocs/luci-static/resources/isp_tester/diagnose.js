@@ -748,6 +748,23 @@ return baseclass.extend({
 		add('home', 1, 'peer_lost', peerLost, { hosts: uniq(peerLost, 'src').join(', ') });
 
 		/* ---- path snapshots: the most common hop where the loss started */
+		/* the snapshot's own loss: while the line was full it shows the own
+		 * traffic's buffer; of the one server that lost anything, with the loss
+		 * only at that server, it shows the server. Both counted against the
+		 * ISP, next to "the own traffic" and "not your connection" */
+		var lossOf = function(t, list) {
+			return /^target_/.test(t.d.trig || '') && list.some(function(e) {
+				return t.d.after != null ? Math.abs(t.ts - t.d.after - e.ts) <= 2 : e.ts <= t.ts && t.ts - e.ts <= 300;
+			});
+		};
+		var atServer = function(t) {
+			var h = t.d.hops || [], z = h[h.length - 1];
+			return !t.d.bad_ip || !!(z && z.n === t.d.first_bad);
+		};
+		var ownFull = by(function(e) { return e.area === 'wan' && (e.type === 'target_degraded' || e.type === 'target_fail') && loadFull(e); });
+		traces = traces.filter(function(t) {
+			return !lossOf(t, ownFull) && !(oneHost != null && t.src === oneHost && atServer(t) && lossOf(t, farOnly));
+		});
 		if (traces.length) {
 			var hopN = {};
 			traces.forEach(function(e) { var k = e.d.first_bad + '|' + (e.d.bad_ip || '?'); hopN[k] = (hopN[k] || 0) + 1; });

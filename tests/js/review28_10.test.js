@@ -48,3 +48,32 @@ test('errors on a home port all day do not take over the freezes proved on the I
 	const w = run([ ev(0, 'ports', 'errors', { dev: 'eth1', err: 4, crc: 4 }, { src: 'eth1' }), e[0], stall(20, { who: 'isp' }) ]);
 	assert.equal(find(w, 'stall_with_port').args.devs, 'eth1');
 });
+
+const loss = (dt, src, d) => ev(dt, 'wan', 'target_degraded', Object.assign({ loss: 10 }, d), { src });
+const trace = (dt, src, first_bad, bad_ip, more) => ev(dt, 'wan', 'trace', Object.assign({ trig: 'target_degraded', after: 4, first_bad, bad_ip,
+	hops: [ { n: 1, ip: '192.0.2.1', loss: 0 }, { n: 2, ip: '198.51.100.1', loss: 0 }, { n: 3, ip: '203.0.113.9', loss: 50 } ] }, more), { src });
+
+test('a path snapshot of a loss from the own traffic is not evidence against the ISP', () => {
+	const full = { load: { max: 98, full: true, idle: false } };
+	const r = run([ loss(100, 'gateway', full), loss(100, '203.0.113.9', full), trace(104, '203.0.113.9', 1, '192.0.2.1') ]);
+	assert.ok(codes(r).includes('loss_full'));
+	assert.ok(!codes(r).includes('trace_first_hop'), codes(r).join());
+	assert.equal(r.verdict, 'home');
+	/* a loss on a line that was not full: counted */
+	assert.ok(codes(run([ loss(100, 'gateway'), loss(100, '203.0.113.9'), trace(104, '203.0.113.9', 1, '192.0.2.1') ])).includes('trace_first_hop'));
+});
+
+test('a path snapshot of the one server that lost pings blames that server only', () => {
+	const one = (hop, ip) => run([ loss(100, '203.0.113.9'), trace(104, '203.0.113.9', hop, ip), loss(1000, '203.0.113.9'), trace(1004, '203.0.113.9', hop, ip) ]);
+	for (const r of [ one(3, '203.0.113.9'), one(3, null) ]) {
+		assert.ok(codes(r).includes('one_target'));
+		assert.ok(!codes(r).includes('trace_hop'), codes(r).join());
+		assert.equal(r.verdict, 'minor');
+	}
+	/* lost from a router on the way on: evidence */
+	assert.ok(codes(one(2, '198.51.100.1')).includes('trace_hop'));
+	/* a real outage later traced to the same host: evidence too */
+	const r = run([ loss(100, '203.0.113.9'), ev(2000, 'wan', 'target_fail', { loss: 100 }, { src: 'gateway' }), ev(2000, 'wan', 'target_fail', { loss: 100 }, { src: '203.0.113.9' }),
+		trace(2004, '203.0.113.9', 2, null, { trig: 'target_fail' }) ]);
+	assert.ok(codes(r).includes('trace_hop'), codes(r).join());
+});
