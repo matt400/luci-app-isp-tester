@@ -776,6 +776,86 @@ class TestPorts(unittest.TestCase):
 		s.stop()
 		self.assertEqual([(e['lvl'], e['d'].get('ctest')) for e in s.events() if e['type'] == 'speed_change'], [('info', 1)])
 
+	def boot_before(self, step=7200, ago=30):
+		"""alive.json of a run of this boot, with a clock `step` s behind"""
+		with open('/proc/sys/kernel/random/boot_id') as f:
+			boot = f.read().strip()
+		t = int(time.time())
+		with open(os.path.join(self.s.dir, 'run/alive.json'), 'w') as f:
+			json.dump({'ts': t - step - ago, 'boot_id': boot, 'started': t - step - ago - 60, 'first': t - step - ago - 60,
+				'off': t - time.clock_gettime(time.CLOCK_MONOTONIC) - step}, f)
+		return t
+
+	def test_clock_step_leaves_the_boot_before_alone(self):
+		"""data on a USB stick, the router starts 2 h behind: only what this boot
+		noted is moved, not the rows and points of 2 h ago the stick holds"""
+		s = self.s
+		s.port('eth1')
+		t = self.boot_before()
+		row = lambda x: time.strftime('%Y-%m-%d %H:%M:%S+00:00', time.gmtime(x))
+		run = os.path.join(s.dir, 'run')
+		before, this = [ t - 7260, t - 7215, t - 600 ], [ t - 7250, t - 7220 ]
+		with open(os.path.join(run, 'samples.csv'), 'w') as f:
+			f.write('time,overall\n' + ''.join(row(x) + ',ok\n' for x in before + this))
+		with open(os.path.join(run, 'history.json'), 'w') as f:
+			json.dump({'t': before + this, 's': {'lvl': [0] * 5}}, f)
+		s.start(env={'TZ': 'UTC'})
+		s.wait(4)
+		s.stop()
+		want = before + [ x + 7200 for x in this ]
+		with open(os.path.join(run, 'samples.csv')) as f:
+			self.assertEqual([l.split(',')[0] for l in f.read().splitlines()[1:6]], [row(x) for x in want], s.log)
+		with open(os.path.join(run, 'history.json')) as f:
+			self.assertEqual(json.load(f)['t'][:5], want)
+
+	def test_full_timeline_keeps_the_start(self):
+		"""a full timeline from USB, the clock days behind until NTP: what is
+		logged at the start is older than all of it, and was thrown away"""
+		s = self.s
+		s.port('eth1')
+		s.cfg['max_events'] = 50
+		t = int(time.time()) + 86400
+		with open(os.path.join(s.dir, 'run/events.json'), 'w') as f:
+			json.dump([{'ts': t + i, 'lvl': 'info', 'area': 'system', 'src': 'x', 'type': 'cleared', 'd': {}} for i in range(50)], f)
+		s.start(env={'ISP_TESTER_CLOCKFIX': '1'})
+		s.wait(3)
+		s.stop()
+		with open(os.path.join(s.dir, 'run/events.json')) as f:
+			ev = json.load(f)
+		self.assertIn('monitor_start', [e['type'] for e in ev])
+		self.assertEqual((len(ev), ev[-1]['ts']), (50, t + 49))
+
+	def test_link_gone_after_a_cable_test(self):
+		"""the link did not come back after the test: a fault, once its minute is over"""
+		s = self.s
+		s.port('eth1', speed=1000, rx_bytes=1000)
+		s.start()
+		s.wait(3.5)
+		with open(os.path.join(s.dir, 'var/cable_test.json'), 'w') as f:
+			json.dump({'state': 'running', 'ts': int(time.time()) - 55, 'dev': 'eth1'}, f)
+		s.link('eth1', False)
+		s.wait(9)
+		s.link('eth1', True)
+		s.wait(2.5)
+		s.stop()
+		self.assertEqual([(e['type'], e['lvl'], e['d'].get('ctest')) for e in s.events()],
+			[('link_down', 'info', 1), ('link_down', 'err', None), ('link_up', 'warn', None)], s.log)
+
+	def test_device_missing_since_the_start(self):
+		"""a device that did not appear after a router restart: a fault once the start is over"""
+		s = self.s
+		s.port('eth1')
+		s.cfg['ports'] += [{'device': 'eth9', 'label': '', 'expect_up': True}, {'device': 'eth8', 'label': '', 'expect_up': False}]
+		self.uptime(60)
+		s.start()
+		s.wait(3)
+		self.uptime(400)
+		s.wait(5)
+		s.stop()
+		miss = lambda d: [(e['lvl'], e['d'].get('boot'), e['d'].get('still')) for e in s.events() if e['type'] == 'dev_missing' and e['src'] == d]
+		self.assertEqual(miss('eth9'), [('info', 1, None), ('err', None, 1)], s.log)
+		self.assertEqual(miss('eth8'), [('info', 1, None)], s.log)
+
 	def test_the_open_minute_is_kept(self):
 		"""a restart (Save & Apply) leaves no hole in the 24 h chart"""
 		s = self.s

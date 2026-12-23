@@ -39,6 +39,16 @@ function clk_shift_hist(h, n, by) {
 	for (let i = max(0, len - n); i < len; i++) h.t[i] += by;
 }
 
+/* how many times at the end of the list `ts` this boot noted, with its clock
+ * not set yet: since t0, up to t1. By their place too, not by the time alone:
+ * the router starts with the time of its newest file, and what the boot before
+ * left on the USB stick (dated right, days later than that) was moved along */
+function clk_tail(ts, t0, t1) {
+	let i = length(ts), next = t1;
+	while (i > 0 && ts[i - 1] >= t0 && ts[i - 1] <= next) next = ts[--i];
+	return length(ts) - i;
+}
+
 /* points dated after `t` (the clock was set back while it was trusted, so
  * they were not moved): dropped, the charts expect the times in order and
  * would draw a line back across the hour. The events stay (kept in order by
@@ -225,4 +235,4 @@ function clk_init() {
 }
 
 
-export { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, ev_resort, ntp_poll, ntp_out, clk_init };
+export { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, clk_shift_hist, clk_tail, ev_resort, ntp_poll, ntp_out, clk_init };

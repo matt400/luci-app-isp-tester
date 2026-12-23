@@ -128,7 +128,10 @@ stop_service() {
 }
 
 service_triggers() {
-	procd_add_reload_trigger isp_tester
+	# (luci_statistics: the ping hosts, their interval and the socket of collectd
+	# are read at the start. Changed in Statistics, the page went on with the old
+	# ones: "one ping per reading" after the interval had been put right)
+	procd_add_reload_trigger isp_tester luci_statistics
 	# the stick mounted (or plugged in) only after the start: the data moves to
 	# it then, not at the next restart. Without this a router whose USB came up
 	# late kept everything in RAM until somebody saved the settings
