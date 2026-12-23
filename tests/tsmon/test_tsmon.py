@@ -1009,6 +1009,24 @@ class TestReview28(unittest.TestCase):
 		self.assertEqual(j['groups'], [])
 		self.assertEqual([x['grp'] for x in j['nonts']], ['224.2.2.9'])
 
+	def test_new_rtp_sequence_is_no_pcr_gap(self):
+		"""the sender restarts (new sequence and PCR base): the PCRs of the
+		two runs have nothing to do with each other"""
+		fr, cc, i = [], 0, 0
+		for run_, base in ((0, 0), (1, 60)):
+			for k in range(150):
+				t = 1000 + i * 0.02
+				d = psi_ts(0, pat(), i) + psi_ts(0x1000, pmt([(0x1b, 0x100, b'')]), i)
+				d += pcr_ts(0x100, cc, int(round((k * 0.02 + base) * 27000000)))
+				for n in range(1, 5):
+					d += ts_packet(0x100, cc + n)
+				cc += 5
+				fr.append((t, stream_frame(rtp(100 + k + run_ * 20000, d))))
+				i += 1
+		g = one_group(run(fr))
+		self.assertEqual(g['restarts'], 1)
+		self.assertEqual((g['lost'], g['tr']['pcr_gap']), (0, 0), g)
+
 	def test_device_deleted_while_down(self):
 		"""a network restart sets the device down, then deletes it and makes a
 		new one of the same name: the helper stayed on, deaf"""

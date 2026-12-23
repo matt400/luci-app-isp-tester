@@ -617,6 +617,7 @@ static void cc_reset(struct group *g)
 	g->rtp_seq = -1;
 	g->rtp_back = 0;
 	g->tei_open = 0;
+	g->npcr = 0;             /* a new time base: its first PCR has none before it */
 }
 
 /* the last report sent towards the ISP per group, kept apart from the
@@ -1387,7 +1388,6 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 			g->t_psi = t;
 			psi_reset(g);
 			g->vb_skip = 2;
-			g->npcr = 0;
 			g->pcr_mode = PCRM_UNKNOWN;
 		}
 		else if (gap > 0) {
