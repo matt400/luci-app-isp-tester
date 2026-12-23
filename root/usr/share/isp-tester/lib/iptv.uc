@@ -558,7 +558,9 @@ function mdb_listen() {
 	try { rt = mdbw.rt ?? require('rtnl'); } catch (e) { return false; }
 	if (type(rt?.listener) != 'function' || rt.const?.RTNLGRP_MDB == null) return false;
 	try {
-		mdbw.l = rt.listener(() => { mdbw.dirty = true; }, [ rt.const.RTM_NEWMDB, rt.const.RTM_DELMDB ], [ rt.const.RTNLGRP_MDB ]);
+		/* (a change read just before its notice was dispatched is no proof that
+		 * none come: two of those in all the weeks of a run ended the listening) */
+		mdbw.l = rt.listener(() => { mdbw.dirty = true; mdbw.miss = 0; }, [ rt.const.RTM_NEWMDB, rt.const.RTM_DELMDB ], [ rt.const.RTNLGRP_MDB ]);
 	} catch (e) { mdbw.l = null; }
 	mdbw.on = mdbw.l != null;
 	return mdbw.on;
