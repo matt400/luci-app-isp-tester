@@ -264,6 +264,10 @@ watch_start() {
 	w=$!
 	echo $w > "$RUN/iptv-tvport.pid"
 	(
+		exec < "$fifo"
+		# both ends are open now, the name is not needed any more (removed at
+		# the end, it stayed when the reader left at "exit" below)
+		rm -f "$fifo"
 		while read -r l; do
 			case "$l" in Deleted*) continue ;; *"state UP"*) ;; *) continue ;; esac
 			for p in $PORTS; do
@@ -274,8 +278,7 @@ watch_start() {
 				set_ports
 				break
 			done
-		done < "$fifo"
-		rm -f "$fifo"
+		done
 	) < /dev/null > /dev/null 2>&1 &
 }
 
