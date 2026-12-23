@@ -44,7 +44,6 @@ function run(n, fn) {
 		iptv_update(k, i + 1, w, i, w - 1);
 	}
 }
-let types = () => map(evs, (e) => e.type);
 
 /* ---- a stop of 4 s, judged when the data is back */
 reset([ A ], true);
@@ -67,5 +66,22 @@ let outage = (left) => {
 };
 eq('an outage while a second decoder zaps: logged', outage(false), [ [ 'stream_start', 'info', null ], [ 'stream_stall', 'err', null ], [ 'stream_resume', 'warn', 'joined' ] ]);
 eq('the channel itself left with it: a channel change as before', outage(true), [ [ 'stream_start', 'info', null ] ]);
+
+/* ---- a second router without snooping: no group is ever listed, the helper
+ * is read every 10 s and every second only when asked to */
+let secs = (n, what, rate) => {
+	reset([], false);
+	let bare = 0;
+	run(n, (i, w) => {
+		/* (the clock stands still in this test: the age of the read is set) */
+		if (i % 10 == 0 || tsq.peek_until > mono()) { flows(what(i)); bare = 0; tsq.peek_until = 0; }
+		else tsq.flow.ts = time() - ++bare;
+		return rate(i);
+	});
+};
+secs(60, (i) => (i < 23) ? [ [ A, 9000 ] ] : [ [ A, 0, i - 22 ], [ G, 800 ] ], (i) => (i < 23) ? 9000 : 800);
+ok('a guide joined as the channel stops: the stop is dated within 3 s', (evs[1]?.ts ?? 0) - w0 <= 26);
+secs(1100, (i) => (i < 1003) ? [ [ G, 800 ] ] : [ [ G, 800 ], [ A, 9000 ] ], (i) => (i < 1003) ? 800 : 9800);
+eq('the TV switched on: its start is not dated to the guide before it', map(filter(evs, (e) => e.d.grp == A), (e) => [ e.type, e.ts - w0 >= 1000 ]), [ [ 'stream_start', true ] ]);
 
 done('test_review28b_02');

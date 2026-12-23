@@ -2720,6 +2720,13 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 			if (now() - (tsq.flow?.ts ?? 0) > 3) tsq.peek_until = mono() + PEEK_S;
 		}
 	}
+	/* a bridge that lists no groups gives no sign of a channel change: the
+	 * helper is asked when the bitrate changes a lot. A decoder going to standby
+	 * joined its guide, which flowed on - the stop was noticed at the next tick,
+	 * a freeze, too late for the leave that came with it; and a TV switched on
+	 * was dated to when the guide had begun */
+	if (iptv.state == 'playing' && !length(igmp.groups ?? []) && iptv.avg > 0 && now() - (tsq.flow?.ts ?? 0) > 3 &&
+	    (kbps < iptv.avg / 2.0 || kbps > iptv.avg * 2)) tsq.peek_until = mono() + PEEK_S;
 	kbps = round(kbps, 0);
 	let active = kbps >= C.cfg.iptv.min_kbps;
 	let off = false;
@@ -2844,8 +2851,11 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 			if (cur != null) iptv.watch = cur;
 			/* a bridge that lists no groups (no snooping, the second router):
 			 * the channel is the one the helper saw at its last read - it was
-			 * forgotten 3 s after each read, a freeze then had no channel */
-			else if (!length(igmp.groups ?? [])) iptv.watch = igmp.seen ? null : (chn_flowing() || null);
+			 * forgotten 3 s after each read, a freeze then had no channel (nor
+			 * is a guide that flows alone: a TV switched on after it was dated to
+			 * when the guide had begun) */
+			else if (!length(igmp.groups ?? []))
+				iptv.watch = igmp.seen ? null : (chn_flowing() || (was_data ? iptv.watch : null));
 			if (iptv.watch != null && chn_name(iptv.watch) != null) iptv.sess_named = true;
 			if (is_av(iptv.watch)) iptv.sess_av = true;
 			start_channel();
