@@ -1682,10 +1682,11 @@ function csvCell(v) {
 
 var RANGES = [ [ 3600, _('1 h') ], [ 6 * 3600, _('6 h') ], [ 24 * 3600, _('24 h') ] ];
 
+/* null = there is no such file, undefined = it could not be read now */
 function readJson(path) {
 	return fs.read_direct(path).then(function(t) {
 		try { return JSON.parse(t); } catch (e) { return null; }
-	}).catch(function() { return null; });
+	}).catch(function(e) { return (e && e.name === 'NotFoundError') ? null : undefined; });
 }
 
 /* the details too: picture errors of two channels in one tick (both from
@@ -3532,8 +3533,10 @@ return view.extend({
 		return Promise.all([ readJson('/tmp/isp-tester/events.json'), readJson('/tmp/isp-tester/history.json') ]).then(function(d) {
 			if (Array.isArray(d[0])) self.allEvents = d[0];
 			/* (gone after "Clear logs", also one asked for in another tab: the old
-			 * chart stayed until the page was opened again) */
-			self.minHist = (d[1] && d[1].t) ? d[1] : null;
+			 * chart stayed until the page was opened again. A read that failed -
+			 * Wi-Fi lost for a moment, uhttpd restarting - is not "gone": the
+			 * charts were "Collecting data…" for the next half minute) */
+			if (d[1] !== undefined) self.minHist = (d[1] && d[1].t) ? d[1] : null;
 		});
 	},
 
