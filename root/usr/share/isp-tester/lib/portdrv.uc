@@ -86,17 +86,21 @@ const DRIVERS = {
 		}
 	},
 	/* drivers/net/dsa/b53/b53_common.c, b53_mibs[] (v6.6, v6.12) - Broadcom
-	 * BCM53xx, Northstar. The 63xx / 58xx tables have RxGoodOctets */
+	 * BCM53xx, Northstar. Four tables, not all with the same names (58xx:
+	 * TxUnicastPKts, TxDeferredCollision, RxDiscard). RxDropPkts = no buffer;
+	 * RxDiscard(ed) = good frames the forwarding process threw away (VLAN,
+	 * port state): a rule, not an error */
 	b53: {
 		name: 'b53', dsa: true, sysfs: false,
 		map: {
 			crc_rx: [ 'RxFCSErrors' ],
 			err_rx: [ 'RxAlignmentErrors', 'RxFragments', 'RxJabbers' ],
 			pause_rx: [ 'RxPausePkts' ], pause_tx: [ 'TxPausePkts' ],
-			dropb_tx: [ 'TxDropPkts' ], dropb_rx: [ 'RxDropPkts', 'RxDiscard' ],
-			coll: [ 'TxDeferredTransmit', 'TxCollisions', 'TxLateCollision' ],
+			dropb_tx: [ 'TxDropPkts' ], dropb_rx: [ 'RxDropPkts' ],
+			drop_rule: [ 'RxDiscarded|RxDiscard' ],
+			coll: [ 'TxDeferredTransmit|TxDeferredCollision', 'TxCollisions', 'TxLateCollision' ],
 			rx_bytes: [ 'RxOctets|RxGoodOctets' ], tx_bytes: [ 'TxOctets' ],
-			uc_tx: [ 'TxUnicastPkts' ], mc_tx: [ 'TxMulticastPkts' ], bc_tx: [ 'TxBroadcastPkts' ]
+			uc_tx: [ 'TxUnicastPkts|TxUnicastPKts' ], mc_tx: [ 'TxMulticastPkts' ], bc_tx: [ 'TxBroadcastPkts' ]
 		}
 	},
 	/* drivers/net/dsa/mv88e6xxx/chip.c, mv88e6xxx_hw_stats[] (v6.6, v6.12) -
