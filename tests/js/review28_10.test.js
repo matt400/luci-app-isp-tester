@@ -32,3 +32,19 @@ test('a freeze in the second the one before ended has its own end', () => {
 	assert.equal(r.stalls, 1);
 	assert.ok(codes(r).includes('stall_upstream_joined'), codes(r).join());
 });
+
+test('errors on a home port all day do not take over the freezes proved on the ISP\'s port', () => {
+	const e = [];
+	for (let i = 0; i < 3; i++) {
+		e.push(ev(i * 600 + 10, 'ports', 'errors', { dev: 'lan3', err: 4, crc: 4 }, { src: 'lan3' }));
+		e.push(ev(i * 600 + 12, 'iptv', 'errors', { dev: 'lan2', err: 4, crc: 4 }, { src: 'lan2' }));
+		e.push(stall(i * 600 + 20, { who: 'isp' }));
+	}
+	const r = run(e);
+	assert.equal(find(r, 'stall_isp_proof') && find(r, 'stall_isp_proof').n, 3, codes(r).join());
+	assert.ok(!codes(r).includes('stall_with_port') && !codes(r).includes('stall_with_dev'), codes(r).join());
+	/* not proved: the port, as before; and the port towards the ISP always */
+	assert.ok(codes(run([ e[0], stall(20) ])).includes('stall_with_port'));
+	const w = run([ ev(0, 'ports', 'errors', { dev: 'eth1', err: 4, crc: 4 }, { src: 'eth1' }), e[0], stall(20, { who: 'isp' }) ]);
+	assert.equal(find(w, 'stall_with_port').args.devs, 'eth1');
+});

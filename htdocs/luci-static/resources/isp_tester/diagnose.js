@@ -579,6 +579,9 @@ return baseclass.extend({
 				(!e.d || !e.d.grp || !s.d || !s.d.grp || e.d.grp === s.d.grp); });
 		};
 		var byLink = function(s) { return !!(s.d && (s.d.who === 'link' || s.d.mw === 'link')); };
+		/* (as pause frames below: a home port with errors all day took every
+		 * freeze over, also those proved on the ISP's port) */
+		var wanPort = anyPort.filter(onWan), wanDevErr = iptvDevErr.filter(onWan);
 		stalls.forEach(function(s) {
 			if (near(proxyBad, s.ts, 60)) withProxy.push(s);
 			/* the port towards the ISP had errors or lost its link then (d.who):
@@ -591,8 +594,8 @@ return baseclass.extend({
 			 * sends pause frames all day took every freeze over) */
 			else if (!ispProven(s) && near(homePause.concat(homeRoom), s.ts)) withPause.push(s);
 			else if (!ispProven(s) && near(homeFull, s.ts)) withFull.push(s);
-			else if (near(anyPort, s.ts)) withPort.push(s);
-			else if (near(iptvDevErr, s.ts)) withDev.push(s);
+			else if (near(ispProven(s) ? wanPort : anyPort, s.ts)) withPort.push(s);
+			else if (near(ispProven(s) ? wanDevErr : iptvDevErr, s.ts)) withDev.push(s);
 			/* the ISP lets the membership expire about when the router takes over: just before or after it */
 			else if (near(qSwitch, s.ts, 90)) withQSwitch.push(s);
 			else if (inPeriods(noQuerier, s.ts, 30)) withNoQuerier.push(s);
@@ -627,7 +630,7 @@ return baseclass.extend({
 		/* the ports that had a problem at the time of those freezes, not every
 		 * port with a problem somewhere in the period */
 		add('home', 2, 'stall_with_port', withPort, { total: stalls.length,
-			devs: uniq(anyPort.filter(function(p) { return near(withPort, p.ts); }), 'src')
+			devs: uniq(anyPort.filter(function(p) { return near(onWan(p) ? withPort : withPort.filter(function(s) { return !ispProven(s); }), p.ts); }), 'src')
 				.concat(withPort.map(function(s) { return byLink(s) ? (s.d.link || s.d.mlink) : null; }))
 				.filter(function(v, i, a) { return v && a.indexOf(v) === i; }).join(', ') });
 		add('edge', 1.5, 'stall_with_dev', withDev, { total: stalls.length });
