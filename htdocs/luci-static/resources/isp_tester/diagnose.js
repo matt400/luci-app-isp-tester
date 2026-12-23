@@ -921,6 +921,10 @@ return baseclass.extend({
 		var homeDrop = portErr.filter(function(e) { return e.type === 'drops'; });
 		add('home', 1, 'port_errors', homeErr, { devs: uniq(homeErr, 'src').join(', ') });
 		add('home', 1, 'port_drops', homeDrop, { devs: uniq(homeDrop, 'src').join(', ') });
+		/* (on the WAN or an IPTV port, not one listed under Ports: a note - the
+		 * timeline had the warnings, the answer was "No problems in this period") */
+		var lineDrop = byAll(function(e) { return e.type === 'drops' && e.area !== 'ports'; });
+		add('info', 0, 'port_drops', lineDrop, { devs: uniq(lineDrop, 'src').join(', ') });
 		add('home', 2, 'dev_missing', portMissing, { devs: uniq(portMissing, 'src').join(', ') });
 
 		/* ---- what is not known: the router was off or did not measure */

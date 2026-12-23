@@ -77,3 +77,12 @@ test('a freeze proved at the ISP is not put down to the decoder that was restart
 	/* switched off, then its guide is fetched in standby and pauses */
 	assert.equal(run([ off, stall(260, { who: 'isp', ev: { rep: 4, gq: 45 } }), resume(320, { dur: 60, igmp: 'joined' }) ]).stalls, 0);
 });
+
+test('dropped frames on the WAN port are told, without blaming anybody', () => {
+	const r = run([ ev(100, 'wan', 'drops', { dev: 'eth1', n: 500 }, { src: 'eth1' }) ]);
+	assert.equal(r.verdict, 'minor');
+	assert.equal(r.home + r.isp, 0);
+	assert.match(diagnose.findingText(r.findings[0]), /Frames dropped on eth1 \(1×\)/);
+	/* a port listed under Ports: as before */
+	assert.equal(run([ ev(100, 'ports', 'drops', { dev: 'lan3', n: 500 }, { src: 'lan3' }) ]).verdict, 'home');
+});
