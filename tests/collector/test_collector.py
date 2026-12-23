@@ -1439,5 +1439,37 @@ class TestClock(unittest.TestCase):
 		self.assertLess(abs(ev[0]['ts'] - time.time()), 20)
 
 
+	def test_restart_between_the_step_and_the_next_tick(self):
+		"""the 1 s IPTV sampler finds the first NTP step; a restart (the stick
+		mounted, Save & Apply) before the next main tick found it once more: a
+		second entry, and a maintenance longer by the step"""
+		s = self.s
+		s.port('eth1')
+		s.cfg['interval'] = 6
+		s.cfg['iptv'] = {'enabled': True, 'device': 'eth1', 'sample_interval': 1}
+		with open(os.path.join(s.proc_dir, 'uptime'), 'w') as f:
+			f.write('60.00 1.00\n')
+		self.clock(-86400)
+		with open(os.path.join(s.dir, 'var/maint.pending'), 'w') as f:
+			f.write('{"minutes":30}')
+		env = dict(self.env, ISP_TESTER_CLOCKFIX='1')
+		s.start(env=env)
+		# main ticks at 1, 7 and 13 s
+		s.wait(9)
+		self.clock(0)
+		s.wait(2.2)
+		s.stop()
+		s.start(env=env)
+		s.wait(3)
+		s.stop()
+		ev, now = s.events(), time.time()
+		self.assertEqual([e['d']['by'] for e in ev if e['type'] == 'clock_step'], [86400], s.log)
+		self.assertLess(s.state()['maint']['until'] - now, 1900)
+		# the last hour's chart of the run before is in the new clock too
+		t = s.state()['history']['t']
+		self.assertGreaterEqual(len(t), 1)
+		self.assertLess(now - t[0], 60)
+
+
 if __name__ == '__main__':
 	unittest.main(verbosity=2)

@@ -389,6 +389,10 @@ let alive_ts = 0;
  * set finds a different one, and moves what the run before it noted with the
  * wrong clock (see prev_run_fix). su / su_end = the router's start period (boot.uc) */
 let su_cc = {};   /* what the run before saved (see flaps_split) */
+/* a step of the clock this run has seen, while state.json (written at the end
+ * of a tick) still has the times of before it: a run started in between moves
+ * them. The 1 s sampler finds a step up to an interval before the next tick */
+let moved = 0;
 function alive_save(t) {
 	alive_ts = t;
 	/* the ports not read yet keep what the run before noted: the first save of
@@ -399,7 +403,7 @@ function alive_save(t) {
 		if (ds.cc_su != null) cc[dev] = ds.cc_su;
 	let n = length(cc);
 	write_atomic(ALIVE, sprintf('%J', { ts: t, boot_id: BOOT_ID, started, first: first_run, host: HOSTNAME,
-		off: round(time() - mono(), 1), su: su.boot, su_on: su.on || null, su_end: su.end, su_last: su.last, ...(n ? { su_cc: cc } : {}) }));
+		off: round(time() - mono(), 1), su: su.boot, su_on: su.on || null, su_end: su.end, su_last: su.last, ...(moved ? { moved } : {}), ...(n ? { su_cc: cc } : {}) }));
 }
 
 /*
@@ -430,6 +434,10 @@ function gap_check() {
 	/* a state without a time (damaged, half written by an older version) is
 	 * no sign of life: t - null was taken as "silent since 1970" ('hung') */
 	if (type(st?.ts) != 'int') st = null;
+	if (type(a?.moved) == 'int' && a.boot_id == BOOT_ID) {
+		clk_shift_hist(history, length(history.t), a.moved);
+		if (st) st.ts += a.moved;
+	}
 	let stop = num(trim(fs.readfile(STOPPED) ?? ''), null);
 	fs.unlink(STOPPED);
 
@@ -2170,6 +2178,7 @@ function tick() {
 		notify: notify_status()
 	};
 	write_atomic(`${VARDIR}/state.json`, sprintf('%J', state));
+	if (moved) { moved = 0; alive_save(now()); }
 	/* only after a whole tick: one that fails every time (state.json never
 	 * written) must not keep procd's watchdog satisfied */
 	watchdog_ping();
@@ -2312,7 +2321,7 @@ clock_init({ events: () => events, history: () => history, history_min: () => hi
 	/* (a minute starts at :00 also after a step of 137 s: the next point
 	 * of the same minute found another start, and the minute was written in two) */
 	agg_shift: (by) => { if (agg) { agg.t += by; agg.t -= agg.t % 60; } }, shift_started: shift_run, shift_state: (by) => { shift_state(by); boot_step(by); },
-	reset_alive: () => { alive_ts = 0; }, emit, save_events, uptime_s });
+	step_alive: (by) => { moved += by; alive_save(now()); }, emit, save_events, uptime_s });
 peer_init({ cfg, hostname: HOSTNAME, started: () => started, maint_on, maint_until: () => maint.until,
 	store_event, save_events, emit, clock_check: clk_check, events: () => events,
 	isp_side, own_restart, untrusted: () => clk.on, chan_changed: () => iptv.chan_t, STARTUP_MAX });
