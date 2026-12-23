@@ -733,7 +733,8 @@ function reasonText(r) {
 	/* (one ping per collectd reading: one lost is 100 % of it, as in the timeline) */
 	case 'target_degraded': return r.one
 		? _('%s: 1 ping lost (collectd sends one ping every %s)').format(targetName(r.t), fmtDur(r.read_s || 30))
-		: (r.loss > 0)
+		/* (3 % lost, under the limit: not why the target is yellow) */
+		: (r.loss > 0 && (r.why == null || r.why === 'loss'))
 		? _('%s: %d%% packet loss').format(targetName(r.t), r.loss)
 		: (r.why === 'jitter')
 		? _('%s: high jitter %s').format(targetName(r.t), fmtMs(r.jitter))
@@ -882,7 +883,7 @@ function eventText0(e) {
 	 * 30 s): one lost ping is 100 % of that reading - no outage of 30 s */
 	case 'target_degraded': return d.one
 		? _('%s: 1 ping lost (collectd sends one ping every %s)').format(targetName(e.src, d.host), fmtDur(d.read_s || 30))
-		: (d.loss > 0)
+		: (d.loss > 0 && (d.why == null || d.why === 'loss'))
 		? _('%s: %d%% packet loss (avg %s)').format(targetName(e.src, d.host), d.loss, fmtMs(d.rtt))
 		: (d.why === 'jitter')
 		? _('%s: high jitter %s (ping %s)').format(targetName(e.src, d.host), fmtMs(d.jitter), fmtMs(d.rtt))
