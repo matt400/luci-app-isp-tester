@@ -796,7 +796,8 @@ function ctest_shift(by) {
 
 /* a link event of a port under a cable test */
 function ctest_on(dev) {
-	return ctest.dev == dev && now() <= ctest.until;
+	/* (its start lies ahead after the clock was set back: long over) */
+	return ctest.dev == dev && now() <= ctest.until && now() >= ctest.until - 65;
 }
 
 /*
@@ -1725,6 +1726,9 @@ function still_down(devs, res) {
 		let r = res[d.dev];
 		if (d.expect_up && r?.present && !r.up && !r.unused && !ctest_on(d.dev))
 			push(list, [ 'link_down', 'link_up', d.area, d.dev, { dev: d.dev } ]);
+		/* the device itself did not appear (a USB network card, an SFP cage) */
+		else if (d.expect_up && r && !r.present)
+			push(list, [ 'dev_missing', 'dev_present', d.area, d.dev, { dev: d.dev } ]);
 	}
 	if (wansess.up === false) push(list, [ 'wan_if_down', 'wan_if_up', 'wan', 'netifd', { iface: cfg.wan.interface } ]);
 	if (wanst.down != null) push(list, [ 'wan_down', 'wan_up', 'wan', 'wan', {} ]);
@@ -1736,8 +1740,9 @@ function still_down(devs, res) {
 		for (let i = length(events) - 1; i >= 0; i--) {
 			let e = events[i];
 			if (e.host || e.src != x[3] || (e.type != x[0] && e.type != x[1])) continue;
-			if (e.type == x[0] && (e.m || e.d?.boot === 1)) {
-				emit('err', x[2], x[3], x[0], { ...x[4], still: 1 });
+			/* (nor did the link come back after a cable test) */
+			if (e.type == x[0] && (e.m || e.d?.boot === 1 || e.d?.ctest)) {
+				emit('err', x[2], x[3], x[0], { ...x[4], ...((e.m || e.d?.boot === 1) ? { still: 1 } : {}) });
 				/* its end is a recovery then, not "link up" for the first time */
 				if (x[0] == 'link_down') devstate[x[3]].down_ev = true;
 			}

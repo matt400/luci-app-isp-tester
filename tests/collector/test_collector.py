@@ -825,6 +825,37 @@ class TestPorts(unittest.TestCase):
 		self.assertIn('monitor_start', [e['type'] for e in ev])
 		self.assertEqual((len(ev), ev[-1]['ts']), (50, t + 49))
 
+	def test_link_gone_after_a_cable_test(self):
+		"""the link did not come back after the test: a fault, once its minute is over"""
+		s = self.s
+		s.port('eth1', speed=1000, rx_bytes=1000)
+		s.start()
+		s.wait(3.5)
+		with open(os.path.join(s.dir, 'var/cable_test.json'), 'w') as f:
+			json.dump({'state': 'running', 'ts': int(time.time()) - 55, 'dev': 'eth1'}, f)
+		s.link('eth1', False)
+		s.wait(9)
+		s.link('eth1', True)
+		s.wait(2.5)
+		s.stop()
+		self.assertEqual([(e['type'], e['lvl'], e['d'].get('ctest')) for e in s.events()],
+			[('link_down', 'info', 1), ('link_down', 'err', None), ('link_up', 'warn', None)], s.log)
+
+	def test_device_missing_since_the_start(self):
+		"""a device that did not appear after a router restart: a fault once the start is over"""
+		s = self.s
+		s.port('eth1')
+		s.cfg['ports'] += [{'device': 'eth9', 'label': '', 'expect_up': True}, {'device': 'eth8', 'label': '', 'expect_up': False}]
+		self.uptime(60)
+		s.start()
+		s.wait(3)
+		self.uptime(400)
+		s.wait(5)
+		s.stop()
+		miss = lambda d: [(e['lvl'], e['d'].get('boot'), e['d'].get('still')) for e in s.events() if e['type'] == 'dev_missing' and e['src'] == d]
+		self.assertEqual(miss('eth9'), [('info', 1, None), ('err', None, 1)], s.log)
+		self.assertEqual(miss('eth8'), [('info', 1, None)], s.log)
+
 	def test_the_open_minute_is_kept(self):
 		"""a restart (Save & Apply) leaves no hole in the 24 h chart"""
 		s = self.s
