@@ -612,7 +612,11 @@ function reportTv(st, evs, count, x, row) {
 	if (!t) return '';
 	var q = t.quality, rows = '';
 	var n = function(type) { return count(function(e) { return e.type === type; }); };
-	rows += row(_('Lost packets in the stream (picture errors)'), _('%d×').format(n('ts_errors')));
+	/* (an entry of a pause only, no packet lost, is none of these) */
+	var lost = function(e) { return !!(e.d.cc || e.d.tei || !e.d.gap); };
+	var paused = count(function(e) { return e.type === 'ts_errors' && !lost(e); });
+	rows += row(_('Lost packets in the stream (picture errors)'), _('%d×').format(count(function(e) { return e.type === 'ts_errors' && lost(e); })) +
+		(paused ? ' · ' + _('pauses without a loss: %d×').format(paused) : ''));
 	rows += row(_('Delivery jitter (MDI delay factor)'), _('%d×').format(n('stream_jitter')) +
 		((q && q.last && q.last.groups || []).filter(function(g) { return g.df != null; }).map(function(g) { return ' · ' + (g.ch || g.grp) + ': ' + mdiText(g); }).join('')));
 	/* (as every other row: this router's, and only what counts as a fault) */
@@ -723,7 +727,10 @@ function reasonText(r) {
 	case 'target_fail':     return (r.loss != null && r.loss < 100)
 		? _('%s: heavy packet loss (%d%%)').format(targetName(r.t), r.loss)
 		: _('%s: no response (%d%% loss)').format(targetName(r.t), r.loss != null ? r.loss : 100);
-	case 'target_degraded': return (r.loss > 0)
+	/* (one ping per collectd reading: one lost is 100 % of it, as in the timeline) */
+	case 'target_degraded': return r.one
+		? _('%s: 1 ping lost (collectd sends one ping every %s)').format(targetName(r.t), fmtDur(r.read_s || 30))
+		: (r.loss > 0)
 		? _('%s: %d%% packet loss').format(targetName(r.t), r.loss)
 		: (r.why === 'jitter')
 		? _('%s: high jitter %s').format(targetName(r.t), fmtMs(r.jitter))
@@ -973,11 +980,15 @@ function eventText0(e) {
 	case 'trace':           return traceText(e);
 	case 'sfp_rx_drop':     return _('OPTICAL SIGNAL WEAKER: RX %s dBm, usually %s dBm (%s dB less) on %s').format(dnum(d.rx), dnum(d.base),
 		d.base != null ? num(d.base - d.rx, 1) : '?', d.dev) + (d.why === 'module' ? ' · ' + _('the module itself warns') : d.why === 'min' ? ' · ' + _('below the set limit') : '');
-	case 'sfp_rx_drop_ok':  return _('Optical signal back to %s dBm after %s (weakest %s dBm)').format(dnum(d.rx), fmtDur(d.dur), dnum(d.min)) + endNote(d);
+	/* (no_data: another port or module is watched now - it was "Light is back
+	 * after ... (RX ? dBm)" for a light nobody saw come back) */
+	case 'sfp_rx_drop_ok':  return d.no_data ? _('SFP module on %s: another module is watched now').format(d.dev) : _('Optical signal back to %s dBm after %s (weakest %s dBm)').format(dnum(d.rx), fmtDur(d.dur), dnum(d.min));
 	case 'sfp_los':         return _('NO LIGHT from the line on %s (SFP RX) – the fibre, the connector or the ISP\'s side').format(d.dev);
-	case 'sfp_los_ok':      return _('Light is back after %s (RX %s dBm)').format(fmtDur(d.dur), dnum(d.rx)) + endNote(d);
+	case 'sfp_los_ok':      return d.no_data ? _('SFP module on %s: another module is watched now').format(d.dev)
+		: _('Light is back after %s (RX %s dBm)').format(fmtDur(d.dur), dnum(d.rx));
 	case 'sfp_alarm':       return _('SFP module alarm: %s').format((d.flags || []).join(', ')) + (d.temp != null ? ' · %s °C'.format(dnum(d.temp)) : '');
-	case 'sfp_alarm_ok':    return _('SFP module alarm over after %s').format(fmtDur(d.dur)) + endNote(d);
+	case 'sfp_alarm_ok':    return d.no_data ? _('SFP module on %s: another module is watched now').format(d.dev)
+		: _('SFP module alarm over after %s').format(fmtDur(d.dur));
 	case 'sfp_gone':        return _('SFP module on %s does not answer any more (taken out, or it hung)').format(d.dev);
 	case 'sfp_gone_ok':     return d.no_data ? _('SFP module on %s: another module is watched now').format(d.dev)
 		: _('SFP module on %s answers again after %s').format(d.dev, fmtDur(d.dur));
@@ -1291,9 +1302,13 @@ function suppressHint(events, w, st, closed) {
 	if (!occ.length) return null;
 	var last = occ.reduce(function(a, e) { return e.ts > a.ts ? e : a; });
 	if (closed && last.ts <= closed) return null;
-	var ports = [], local = [], chs = [];
+	/* (n, chs: of the ports that lost a channel; the reports of other
+	 * decoders were counted as "a port lost a channel" too) */
+	var ports = [], local = [], chs = [], n = 0;
 	occ.forEach(function(e) {
-		if (e.type === 'port_stall' && e.d.port) {
+		if (e.type !== 'port_stall') return;
+		n++;
+		if (e.d.port) {
 			var p = (e.host ? e.host + ':' : '') + e.d.port;
 			if (ports.indexOf(p) < 0) ports.push(p);
 			if (!e.host && local.indexOf(e.d.port) < 0) local.push(e.d.port);
@@ -1307,7 +1322,7 @@ function suppressHint(events, w, st, closed) {
 	var tv = st && st.iptv && st.iptv.tvport;
 	var on = (tv && tv.active) || [];
 	if (local.length ? local.every(function(p) { return on.indexOf(p) >= 0; }) : on.length > 0) return null;
-	return { last: last.ts, n: occ.length, ports: ports, local: local, chs: chs,
+	return { last: last.ts, n: n, ports: ports, local: local, chs: chs,
 		missing: local.filter(function(p) { return on.indexOf(p) < 0; }),
 		foreign: occ.some(function(e) { return e.type === 'igmp_foreign'; }) };
 }
@@ -1499,7 +1514,10 @@ function lineChart(t, series, opts) {
 	series.forEach(function(s) { s.data.forEach(function(v, i) { if (v != null && v > max && t[i] >= t0 && t[i] <= t1) max = v; }); });
 	var lead = max / Math.pow(10, Math.floor(Math.log10(max)));
 	max = niceMax(max);
-	var divs = (Math.round(max / Math.pow(10, Math.floor(Math.log10(max)))) === 5 || lead > 5) ? 5 : 4;
+	/* (1 and 10 too: in quarters they read 0.3, 0.8 and 3, 8) */
+	var divs = (Math.round(max / Math.pow(10, Math.floor(Math.log10(max)))) === 5 || lead > 5 || max === 1 || max === 10) ? 5 : 4;
+	/* counts: whole numbers only ("0 0 1 1 1" beside one CRC error) */
+	if (!opts.fmt && max < 4) divs = max;
 
 	var span = Math.max(1, t1 - t0);
 	var step = medianStep(t);
@@ -1536,11 +1554,12 @@ function lineChart(t, series, opts) {
 			var val = s.data[k];
 			if (val == null || (k > 0 && t[k] - t[k - 1] > step * 3)) pen = false;
 			if (val == null || t[k] < t0 || t[k] > t1) { pen = false; continue; }
-			path += (pen ? 'L' : 'M') + x(t[k]).toFixed(1) + ' ' + y(val).toFixed(1);
+			/* (h0: a value alone between two without one is a dot, not nothing) */
+			path += (pen ? 'L' : 'M') + x(t[k]).toFixed(1) + ' ' + y(val).toFixed(1) + (pen ? '' : 'h0');
 			pen = true;
 		}
 		if (path)
-			svg += '<path d="' + path + '" fill="none" stroke="' + s.color + '" stroke-width="1.6" stroke-linejoin="round"/>';
+			svg += '<path d="' + path + '" fill="none" stroke="' + s.color + '" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>';
 	});
 
 	svg += '</svg>';

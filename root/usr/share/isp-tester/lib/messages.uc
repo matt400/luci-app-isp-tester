@@ -217,7 +217,7 @@ function event_text(e, lang) {
 	if (e.type == 'v6_up' && d.no_data) return m.v6_gone;
 	if ((e.type == 'v6_pd_back' || e.type == 'v6_route_back') && d.down) return sprintf(m.v6_down_goes_on, dur_txt(d.dur));
 	if (e.type == 'dns_ok' && d.no_data) return m.dns_quiet;
-	if (e.type == 'sfp_gone_ok' && d.no_data) return sprintf(m.sfp_other, d.dev);
+	if (match(e.type, /^sfp_.*_ok$/) && d.no_data) return sprintf(m.sfp_other, d.dev);
 	if (!f) return e.type;
 	switch (e.type) {
 	case 'link_flap': return sprintf(d.down ? m.link_flap_down : f, d.dev);
@@ -262,8 +262,8 @@ function event_text(e, lang) {
 	case 'sfp_rx_drop': return sprintf(f, d.rx, d.base ?? '?');
 	case 'sfp_los': case 'sfp_gone': return sprintf(f, d.dev);
 	case 'sfp_alarm': return sprintf(f, join(', ', d.flags ?? []));
-	case 'sfp_rx_drop_ok': return sprintf(f, d.rx ?? '?', dur_txt(d.dur)) + end_note(d, lang);
-	case 'sfp_los_ok': return sprintf(f, dur_txt(d.dur), d.rx ?? '?') + end_note(d, lang);
+	case 'sfp_rx_drop_ok': return sprintf(f, d.rx ?? '?', dur_txt(d.dur));
+	case 'sfp_los_ok': return sprintf(f, dur_txt(d.dur), d.rx ?? '?');
 	case 'sfp_gone_ok': return sprintf(f, d.dev, dur_txt(d.dur));
 	case 'sfp_alarm_ok': case 'cpu_high_ok': case 'mem_low_ok': case 'conntrack_full_ok':
 		return sprintf(f, dur_txt(d.dur)) + end_note(d, lang);

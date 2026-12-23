@@ -30,6 +30,17 @@ function read_hints() {
 	return out;
 }
 
+/* a time zone set by hand (uci set system...timezone=CET-1CEST,...) leaves
+ * the name at "UTC": every time was shown in UTC, the samples and the log
+ * being an hour or two ahead */
+function zone_name(name, posix) {
+	/* LuCI saves "America/New York"; the zone (and the browser) has "_" */
+	if (type(name) == 'string') name = replace(name, / /g, '_');
+	if (type(name) != 'string' || !match(name, /^[A-Za-z0-9_+\/-]{1,64}$/)) return null;
+	if (match(name, /^(Etc\/)?(UTC|GMT|UCT)$/) && posix && !match(posix, /^(UTC|GMT|UCT|<[+-]?00>)?[+-]?0*$/)) return null;
+	return name;
+}
+
 /* the router's time zone (System -> Time zone): the web UI shows and exports
  * every time in it, the router's own local time, as its samples are written.
  * name = IANA zone (zonename), off = the UTC offset now (s), for a browser
@@ -37,11 +48,8 @@ function read_hints() {
 function router_tz() {
 	let c = cursor(), name = null;
 	c.foreach('system', 'system', (s) => { name ??= s.zonename; });
-	/* LuCI saves "America/New York"; the zone (and the browser) has "_" */
-	if (type(name) == 'string') name = replace(name, / /g, '_');
-	if (type(name) != 'string' || !match(name, /^[A-Za-z0-9_+\/-]{1,64}$/)) name = null;
-	let t = time();
-	return { name, off: timegm(localtime(t)) - t, posix: trim(readfile('/tmp/TZ') ?? readfile('/etc/TZ') ?? '') || null };
+	let t = time(), posix = trim(readfile('/tmp/TZ') ?? readfile('/etc/TZ') ?? '') || null;
+	return { name: zone_name(name, posix), off: timegm(localtime(t)) - t, posix };
 }
 
 /* at most n bytes, not cut inside a UTF-8 character (as cut_text in
@@ -249,7 +257,10 @@ function ct_result(txt) {
 }
 
 /* for the unit test */
-if (global.ISPT_TEST) global.ISPT_TEST.ct_command = ct_command;
+if (global.ISPT_TEST) {
+	global.ISPT_TEST.ct_command = ct_command;
+	global.ISPT_TEST.zone_name = zone_name;
+}
 
 return {
 	'luci.isp_tester': {

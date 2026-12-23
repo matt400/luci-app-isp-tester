@@ -241,6 +241,9 @@ function bloat_tick(t, rx, tx) {
 	if (bad) {
 		bloat.ok_n = 0;
 		bloat.bad_n++;
+		/* the load it was seen at: the card named the last reading's, "the
+		 * link is 3% full" once the download had ended */
+		bloat.bad = { load: bloat.last.load, dir };
 		bloat.first ??= { ts: prev, rtt, add, load: bloat.last.load, dir };
 		if (bloat.active) bloat.max_add = max(bloat.max_add, add);
 		else if (bloat.bad_n >= 2) {
@@ -1116,11 +1119,12 @@ function sample_dns() {
 			/* from the first interval with unanswered queries */
 			dns.since = (filter(dns.win, (x) => x.unans > 0)[0] ?? dns.win[0]).ts - C.cfg.interval;
 
-			dns.max_pct = pct;
+			dns.max_pct = dns.bad_pct = pct;
 			C.emit('warn', 'wan', 'dns', 'dns_fail', { pct, fwd: s.fwd, unans: s.unans, win: DNS_WIN }, dns.since);
 		}
 		else if (dns.bad) {
 			if (pct > dns.max_pct) dns.max_pct = pct;
+			if (s.fwd > 0) dns.bad_pct = pct;
 			/* a minute without a query shows nothing: "DNS works again" at
 			 * night, and a new failure with the next query. Ended after
 			 * DNS_QUIET without any, said so */
@@ -1170,7 +1174,9 @@ function sample_dns() {
 	/* without statistics for a minute (dnsmasq's ubus object gone) a DNS
 	 * failure in progress cannot end: not shown as going on for good; it is
 	 * ended (dns_ok) by the first statistics again */
-	return { err: dns.err, unans: dns.has_unans, bad: dns.bad && s.n > 0, since: dns.since, last: dns.last, servers: srv,
+	return { err: dns.err, unans: dns.has_unans, bad: dns.bad && s.n > 0,
+		/* of the last minute with queries: a quiet one read "0% get no answer" */
+		bad_pct: dns.bad ? dns.bad_pct : null, since: dns.since, last: dns.last, servers: srv,
 		dump: dump_on ? C.cfg.dns.dump : 0, logqueries: !!C.cfg.dns.logqueries, warn_pct: C.cfg.dns.warn_pct,
 		only: dns.allow?.list, only_src: dns.allow?.src };
 }

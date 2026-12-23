@@ -1826,7 +1826,8 @@ function tick() {
 			if (!r || t.own) continue;
 			n_active++;
 			if (lv == 'fail') n_fail++;
-			if (lv != 'ok') push(reasons, { c: lv == 'fail' ? 'target_fail' : 'target_degraded', t: t.label, loss: r.loss, rtt: r.rtt, jitter: r.jitter, why: target_why(r) });
+			if (lv != 'ok') push(reasons, { c: lv == 'fail' ? 'target_fail' : 'target_degraded', t: t.label, loss: r.loss, rtt: r.rtt, jitter: r.jitter, why: target_why(r),
+				...(r.one ? { one: true, read_s: cfg.wan.ping_read_s ?? 30 } : {}) });
 			level = worst(level, lv == 'fail' ? 'warn' : lv);
 		}
 		if (n_active > 0 && n_fail == n_active) level = 'fail';
@@ -1855,7 +1856,7 @@ function tick() {
 		if (sfp_res?.alarm) { level = worst(level, 'warn'); push(reasons, { c: 'sfp_alarm', flags: sfp_res.flags }); }
 		if (bloat.active) {
 			level = worst(level, 'warn');
-			push(reasons, { c: 'bufferbloat_now', add: bloat.max_add, load: bloat.last?.load, dir: bloat.last?.dir });
+			push(reasons, { c: 'bufferbloat_now', add: bloat.max_add, load: bloat.bad?.load, dir: bloat.bad?.dir });
 		}
 		if (wdev && wdev.level != 'ok') {
 			level = worst(level, wdev.level);
@@ -1871,7 +1872,7 @@ function tick() {
 		/* IPv6 trouble while IPv4 works: yellow (pages are slow, not gone) */
 		if (dns_res?.bad) {
 			level = worst(level, 'warn');
-			push(reasons, { c: 'dns_fail_now', pct: dns_res.last?.pct, since: dns_res.since });
+			push(reasons, { c: 'dns_fail_now', pct: dns_res.bad_pct, since: dns_res.since });
 		}
 		for (let x in (dns_res?.servers ?? []))
 			if (x.bad) { level = worst(level, 'warn'); push(reasons, { c: 'dns_server_bad', server: x.server }); }
