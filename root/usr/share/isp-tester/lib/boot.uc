@@ -192,6 +192,21 @@ function full_dur(e) {
 	return (d > e.d.dur) ? d : null;
 }
 
+/* a fault this run cannot see (the multicast proxy that is not there, the
+ * operator's queries that stopped, a lost IPv6 prefix are missed only once they
+ * were seen): the entry of the run before, when it has no end yet, else null.
+ * Its end was never logged after a Save & Apply, and "back" never sent */
+function left_open(type, end, src) {
+	let evs = C.events(), up = C.uptime_s();
+	if (run.prev == null || up == null) return null;
+	for (let i = length(evs) - 1; i >= 0 && evs[i].ts >= now() - up - 5; i--) {
+		let x = evs[i];
+		if (x.host || x.src != src || (x.type != type && x.type != end)) continue;
+		return (x.type == type) ? x : null;
+	}
+	return null;
+}
+
 /*
  * A trusted clock was set by `by` s: the entries keep their old time, so a
  * fault of the run before that still goes on would last the step longer ("back
@@ -246,4 +261,4 @@ function boot_shift(by) {
 }
 
 export { boot_init, STARTUP_MAX, REFILL_S, BOOT_TYPES, STATE_FAMILY, su, run, startup_init, wan_read, startup_check, boot_mark,
-	own_restart, run_start, boot_resume, restate_on, restated, full_dur, boot_step, prev_step, start_event, boot_shift };
+	own_restart, run_start, boot_resume, restate_on, restated, full_dur, left_open, boot_step, prev_step, start_event, boot_shift };

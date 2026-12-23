@@ -54,7 +54,7 @@ import { wl_tick, wan_init, wan_shift, targets, source, wansess, wanst, trace, b
 import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, clk_shift_hist, clk_tail, ev_resort, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
 import { peer_out_save, peer_out_load, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift, peer_zap } from './lib/peer.uc';
 import { querier_init, querier_tick, querier_out, querier_shift, querier_none, querier_query, querier_router } from './lib/querier.uc';
-import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, boot_resume, restated, restate_on, full_dur, boot_step, prev_step, start_event, boot_shift, STARTUP_MAX } from './lib/boot.uc';
+import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, boot_resume, restated, restate_on, full_dur, left_open, boot_step, prev_step, start_event, boot_shift, STARTUP_MAX } from './lib/boot.uc';
 import { tvport_init, tvport_tick, tvport_out } from './lib/tvport.uc';
 import { RECOVERY, notify_init, notify_known, notify_queue, notify_flush, notify_test, notify_status, notify_save, notify_load } from './lib/notify.uc';
 
@@ -2288,10 +2288,10 @@ let load_hist = (name, max) => {
 /* the chip counters of the ports: one ethtool call per port per this many s */
 pq_init({ iv: cfg.portq.interval || cfg.interval });
 iptv_init({ cfg, emit, recent_level, events: () => events, save_events, querier_none, querier_query, querier_router,
-	chan_noted: peer_zap });
+	left_open, chan_noted: peer_zap });
 querier_init({ cfg, emit });
 tvport_init({ cfg });
-wan_init({ cfg, emit, ubus: () => (ubus_conn ??= require('ubus').connect()), ubus_drop: () => { ubus_conn = null; }, ubus_objects });
+wan_init({ cfg, emit, left_open, ubus: () => (ubus_conn ??= require('ubus').connect()), ubus_drop: () => { ubus_conn = null; }, ubus_objects });
 clock_init({ events: () => events, history: () => history, history_min: () => history_min,
 	/* (a minute starts at :00 also after a step of 137 s: the next point
 	 * of the same minute found another start, and the minute was written in two) */

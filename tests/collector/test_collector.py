@@ -856,6 +856,33 @@ class TestPorts(unittest.TestCase):
 		self.assertEqual(miss('eth9'), [('info', 1, None), ('err', None, 1)], s.log)
 		self.assertEqual(miss('eth8'), [('info', 1, None)], s.log)
 
+	def test_proxy_back_after_a_restart(self):
+		"""the multicast proxy stopped, came back while the settings were saved:
+		its entry has an end"""
+		s = self.s
+		s.port('eth1')
+		s.cfg['iptv'] = {'enabled': True, 'device': 'eth1', 'quality': False, 'names': False, 'decoders': False, 'dhcp': False, 'igmp_query': False}
+		pid = os.path.join(s.proc_dir, '99999999')
+
+		def proxy(on):
+			if not on:
+				return shutil.rmtree(pid)
+			os.mkdir(pid)
+			with open(os.path.join(pid, 'comm'), 'w') as f:
+				f.write('igmpproxy\n')
+
+		proxy(True)
+		s.start()
+		s.wait(3)
+		proxy(False)
+		s.wait(3)
+		s.stop()
+		proxy(True)
+		s.start()
+		s.wait(4)
+		s.stop()
+		self.assertEqual([e['type'] for e in s.events() if e['src'] == 'proxy'], ['proxy_down', 'proxy_up'], s.log)
+
 	def test_the_open_minute_is_kept(self):
 		"""a restart (Save & Apply) leaves no hole in the 24 h chart"""
 		s = self.s
