@@ -95,4 +95,18 @@ print(out);'`);
 	p.close();
 }
 
+/* ---- collectd was stopped for an hour, and the link is full when it is back */
+evs = [];
+for (let k in keys(targets)) delete targets[k];
+let g = targets['192.0.2.1'] = { host: '192.0.2.1', label: 'gateway', active: true, fam: 4, state: 'ok', res: null };
+let bt = T - 9000;
+let feed = (rtt, bps) => { for (let j = 0; j < 3; j++) { bt += 10; if (j == 2 && rtt != null) g.res = { ts: bt, rtt, loss: 0 }; bloat_tick(bt, bps, 1e6); } };
+g.res = { ts: bt, rtt: 5, loss: 0 };
+for (let i = 0; i < 8; i++) feed(5, 1e6);
+for (let i = 0; i < 120; i++) feed(null, 95e6);
+let back = bt;
+feed(80, 95e6); feed(80, 95e6); feed(80, 95e6);
+let bb = filter(evs, (e) => e.type == 'bufferbloat');
+ok('bufferbloat begins after the pause, not before it', length(bb) == 1 && bb[0].ts >= back);
+
 done('test_review28_03');

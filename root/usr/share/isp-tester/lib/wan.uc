@@ -208,7 +208,10 @@ function bloat_tick(t, rx, tx) {
 	let ts = tg.res.ts, prev = bloat.seen[tg.host];
 	if (ts == prev) return;
 	bloat.seen[tg.host] = ts;
-	if (prev == null || tg.res.rtt == null || tg.res.loss >= 100) return;
+	/* (prev long ago: collectd was stopped meanwhile. The traffic of all that
+	 * time says nothing about this ping, and a bufferbloat found with it was
+	 * dated back to before the pause) */
+	if (prev == null || ts - prev > 300 || tg.res.rtt == null || tg.res.loss >= 100) return;
 
 	/* average traffic over the same interval as the ping value */
 	let cr = 0, ct = 0, m = 0;
