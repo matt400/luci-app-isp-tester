@@ -54,4 +54,18 @@ run(30, (i, w) => {
 });
 eq('a short stop: the channel was gone on the uplink, whatever flows now', map(filter(evs, (e) => e.type == 'stream_stall'), (e) => e.d.up), [ 'gone' ]);
 
+/* ---- every channel stops, a second decoder zaps in the same seconds */
+let outage = (left) => {
+	reset([ A, B ], true);
+	run(40, (i, w) => {
+		let up = i < 20 || i >= 30;
+		flows(up ? [ [ A, 9000 ], [ i < 20 ? B : D, 8000 ] ] : [ [ A, 0, i - 19 ], [ B, 0, i - 19 ] ]);
+		if (i == 21) groups(w, left ? [ D ] : [ A, D ]);
+		return up ? 17000 : 0;
+	});
+	return map(evs, (e) => [ e.type, e.lvl, e.d.igmp ]);
+};
+eq('an outage while a second decoder zaps: logged', outage(false), [ [ 'stream_start', 'info', null ], [ 'stream_stall', 'err', null ], [ 'stream_resume', 'warn', 'joined' ] ]);
+eq('the channel itself left with it: a channel change as before', outage(true), [ [ 'stream_start', 'info', null ] ]);
+
 done('test_review28b_02');

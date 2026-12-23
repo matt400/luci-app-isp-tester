@@ -2564,6 +2564,23 @@ function jrn_zap(w, from, step) {
 	return false;
 }
 
+/*
+ * The channel that stopped was not left: the bridge listed it all along and no
+ * decoder sent a leave of it. Another one leaving and joining then is a second
+ * decoder's channel change - an outage of all channels in the same seconds was
+ * not logged at all, or as "the new channel did not start". Only for a channel
+ * known by its content or name and with the helper read (without it the
+ * watched one is only a guess).
+ */
+function watch_stayed(from) {
+	let w = iptv.watch;
+	if (w == null || !(is_av(w) || chn_name(w) != null) || index(igmp.groups ?? [], w) < 0) return false;
+	if (!tsq.flow || now() - tsq.flow.ts > 30) return false;
+	for (let h in igmp.hist)
+		if (h.ts >= from - 3 && index(h.after ?? [], w) < 0) return false;
+	return jrn_left(w, from - 3, now() + 1) == null && leave_with_stop(from) == null;
+}
+
 /* s a channel change may take before "the new channel did not start" */
 const ZAP_MAX = 15;
 
@@ -2593,7 +2610,7 @@ function zap_seen(from) {
 		for (let x in (h.after ?? [])) if (index(h.before ?? [], x) < 0) add[x] = true;
 	}
 	let w = iptv.watch, left = length(rem) > 0 || (w != null && index(igmp.groups, w) < 0);
-	if (left)
+	if (left && !watch_stayed(from))
 		for (let x in add)
 			if (!rem[x] && index(igmp.groups, x) >= 0 && !is_data(x)) return true;
 	return jrn_zap(w, from, step);
@@ -2903,9 +2920,12 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 			let stopped = iptv.watch;
 			let f = ch_fields(chn_playing());
 			let other = stopped != null && f.grp != null && f.grp != stopped;
+			let ig = igmp_classify(iptv.stall_since);
+			/* (a second decoder's channel change, see watch_stayed) */
+			if (ig == 'zap' && !iptv.stall_zap && watch_stayed(iptv.stall_since)) ig = 'joined';
 			let ln = iptv.stall_zap ? null : uplink_fields(iptv.stall_since);
 			C.emit('warn', 'iptv', 'stream', 'stream_resume', { dur: dur < 1 ? 1 : dur, kbps, ...(ln ?? {}),
-				igmp: igmp_classify(iptv.stall_since), ch: other ? chn_label(stopped) : f.ch, grp: other ? stopped : f.grp,
+				igmp: ig, ch: other ? chn_label(stopped) : f.ch, grp: other ? stopped : f.grp,
 				...(other ? { to_ch: f.ch, to_grp: f.grp } : {}) });
 			iptv.state = 'playing';
 			iptv.stall_zap = false;
