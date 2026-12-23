@@ -255,12 +255,16 @@ return baseclass.extend({
 		var remote = evAll.filter(function(e) { return !!e.host; });
 		var by = function(f) { return ev.filter(f); };
 		var byAll = function(f) { return evAll.filter(f); };
+		/* oldest first. The page's list is newest first: sorted by time alone, the
+		 * entries of one second stayed turned around - a freeze that began in the
+		 * second the one before ended took that one's end for its own */
+		var old1st = (events.length && events[0].ts > events[events.length - 1].ts) ? events.slice().reverse() : events;
 		/* resume / "_ok" events can come after the window end; look a bit further */
-		var sorted = events.filter(function(e) { return !e.host && e.ts >= from - 3600 && e.ts <= to + 3600; })
+		var sorted = old1st.filter(function(e) { return !e.host && e.ts >= from - 3600 && e.ts <= to + 3600; })
 			.sort(function(a, b) { return a.ts - b.ts; });
 		/* what began hours before the period and went on into it (a link full
 		 * all evening, no IGMP queries since noon): from the whole timeline */
-		var longAgo = events.filter(function(e) { return !e.host && e.ts <= to + 3600 && !startEv(e); })
+		var longAgo = old1st.filter(function(e) { return !e.host && e.ts <= to + 3600 && !startEv(e); })
 			.sort(function(a, b) { return a.ts - b.ts; });
 
 		var wanDev = ctx.wan_device;
@@ -781,7 +785,7 @@ return baseclass.extend({
 			 * router measured at the time: a decoder (or a TV) switched off or
 			 * going to standby behind it, a channel change, its own restart or
 			 * settings being saved were "lost between the routers" */
-			var remSorted = events.filter(function(e) { return !!e.host && e.ts >= from - 3600 && e.ts <= to + 3600; })
+			var remSorted = old1st.filter(function(e) { return !!e.host && e.ts >= from - 3600 && e.ts <= to + 3600; })
 				.sort(function(a, b) { return a.ts - b.ts; });
 			/* this router saw the stream stop too: a stall at the same moment,
 			 * or the end of the stream a bit later - with nobody else watching

@@ -3102,13 +3102,14 @@ return view.extend({
 	writeReport: function(w, win, hr) {
 		var res = this.last && this.last[0], st = res && res.state;
 		var r = this.analyze(st, w, hr);
-		var inWin = this.events().filter(function(e) { return e.ts >= w.from && e.ts <= w.to; }).sort(function(a, b) { return a.ts - b.ts; });
+		/* (turned around first: the entries of one second in the order they came) */
+		var inWin = this.events().filter(function(e) { return e.ts >= w.from && e.ts <= w.to; }).reverse().sort(function(a, b) { return a.ts - b.ts; });
 		/* events of the chosen hours; start/end pairs below use all of them */
 		/* what happened during maintenance is not counted (e.m) */
 		var evs = inWin.filter(function(e) { return inHours(e.ts, hr) && !e.m; });
 		var ownAll = inWin.filter(function(e) { return !e.host; });
 		var own = evs.filter(function(e) { return !e.host; });
-		var ownLong = this.events().filter(function(e) { return !e.host && e.ts <= w.to; }).sort(function(a, b) { return a.ts - b.ts; });
+		var ownLong = this.events().filter(function(e) { return !e.host && e.ts <= w.to; }).reverse().sort(function(a, b) { return a.ts - b.ts; });
 
 		/* a freeze while a decoder restarted (on either router) is not the ISP's */
 		var decR = inWin.filter(function(e) { return e.type === 'decoder_restart'; });
