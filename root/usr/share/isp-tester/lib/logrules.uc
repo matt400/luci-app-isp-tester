@@ -3,6 +3,8 @@
 /* luci-app-isp-tester: which messages of the system log become timeline
  * entries (see ../collector.uc read_log) */
 
+import { absf } from './common.uc';
+
 /*
  * Messages from other OpenWrt services that explain a fault. Each entry:
  * program regex, message regex, kind, level, area.
@@ -54,4 +56,11 @@ function log_again(st, kind, l) {
 	return again;
 }
 
-export { LOG_RULES, log_rule, log_again };
+/* the time of a message read just after the clock was stepped by `by` s: one
+ * written before the step carries the old clock. Told by which of the two is
+ * nearer to now (all of them were written within the last tick) */
+function log_restep(ts, by, t) {
+	return (absf(ts + by - t) < absf(ts - t)) ? ts + by : ts;
+}
+
+export { LOG_RULES, log_rule, log_again, log_restep };
