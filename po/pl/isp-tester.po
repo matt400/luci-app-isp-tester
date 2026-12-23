@@ -126,7 +126,7 @@ msgid "%s: %d port errors, of them CRC/frame: %d"
 msgstr "%s: błędy portu: %d, w tym CRC/ramki: %d"
 
 msgid "%s: %d dropped packets"
-msgstr "%s: %d odrzuconych pakietów"
+msgstr "%s: odrzucone pakiety: %d"
 
 msgid "%s: %d%% packet loss (avg %s)"
 msgstr "%s: %d%% utraconych pakietów (śr. %s)"
@@ -306,10 +306,10 @@ msgid "Router / home %d%%"
 msgstr "Router / dom %d%%"
 
 msgid "%d problems, %d IPTV freezes"
-msgstr "%d problemów, %d zacięć IPTV"
+msgstr "problemy: %d, zacięcia IPTV: %d"
 
 msgid "%d channel changes ignored"
-msgstr "pominięto %d zmian kanału"
+msgstr "pominięte zmiany kanału: %d"
 
 msgid "Nothing was logged that points at a fault."
 msgstr "Nie zalogowano nic, co wskazywałoby na awarię."
@@ -351,10 +351,10 @@ msgid "Internet, IPTV and ports look healthy."
 msgstr "Internet, IPTV i porty wyglądają zdrowo."
 
 msgid "Last hour: %d errors, %d warnings"
-msgstr "Ostatnia godzina: %d błędów, %d ostrzeżeń"
+msgstr "Ostatnia godzina – błędy: %d, ostrzeżenia: %d"
 
 msgid "Last 24 h: %d errors, %d warnings"
-msgstr "Ostatnie 24 h: %d błędów, %d ostrzeżeń"
+msgstr "Ostatnie 24 h – błędy: %d, ostrzeżenia: %d"
 
 msgid "Updated %s ago · running for %s"
 msgstr "Aktualizacja %s temu · działa od %s"
@@ -411,7 +411,7 @@ msgid "Address"
 msgstr "Adres"
 
 msgid "%d reconnects since start"
-msgstr "%d ponownych połączeń od startu"
+msgstr "ponowne połączenia od startu: %d"
 
 msgid "Target"
 msgstr "Cel"
@@ -553,7 +553,7 @@ msgid "Problems per hour of the day (%s). A peak in the evening points at an ove
 msgstr "Problemy wg godziny dnia (%s). Szczyt wieczorem wskazuje na przeciążoną sieć operatora."
 
 msgid "%02d:00–%02d:59: %d problems"
-msgstr "%02d:00–%02d:59: %d problemów"
+msgstr "%02d:00–%02d:59 – problemy: %d"
 
 msgid "Connection fault report"
 msgstr "Raport usterek łącza"
@@ -607,7 +607,7 @@ msgid "IPTV freezes"
 msgstr "Zamrożenia IPTV"
 
 msgid "%d channel changes not counted"
-msgstr "nie liczono %d zmian kanału"
+msgstr "niepoliczone zmiany kanału: %d"
 
 msgid "Router overloaded"
 msgstr "Przeciążenie routera"
@@ -1009,7 +1009,7 @@ msgid "%d of %d IPTV freezes: the router stayed subscribed to the channel but th
 msgstr "%d z %d zacięć IPTV – kanał był zamówiony, a operator przestał go nadawać. Przyczyna: operator."
 
 msgid "%d IPTV interruptions were channel changes – ignored."
-msgstr "%d przerw IPTV to zmiany kanału – pominięte."
+msgstr "Przerwy IPTV przy zmianie kanału: %d – pominięte."
 
 msgid "%d of %d IPTV freezes happened when the multicast proxy stopped or restarted."
 msgstr "%d z %d zacięć IPTV wystąpiło, gdy proxy multicast zatrzymało się lub zrestartowało."
@@ -1039,7 +1039,7 @@ msgid "Network driver / switch chip hung (%d×, kernel \"transmit timed out\") �
 msgstr "Sterownik sieci / układ switcha się zawiesił (%d×, jądro „transmit timed out”) – sprzęt lub sterownik routera."
 
 msgid "%d problems happened while the router was overloaded (CPU / RAM / connection table) – the router itself may be dropping packets."
-msgstr "%d problemów wystąpiło, gdy router był przeciążony (CPU / RAM / tablica połączeń) – sam router mógł gubić pakiety."
+msgstr "Problemy w czasie przeciążenia routera (CPU / RAM / tablica połączeń): %d – sam router mógł gubić pakiety."
 
 msgid "The router was overloaded %d× (no problems at those moments)."
 msgstr "Router był przeciążony %d× (bez problemów w tych chwilach)."
@@ -1201,10 +1201,10 @@ msgid "unknown"
 msgstr "nieznany"
 
 msgid "%d lost-packet gaps (~%d packets) in the last minute"
-msgstr "%d przerw w pakietach (~%d pakietów) w ostatniej minucie"
+msgstr "przerwy w pakietach w ostatniej minucie: %d (pakiety: ~%d)"
 
 msgid "%d packets the router was too busy to count (last %s ago) – errors at that time are not logged"
-msgstr "%d pakietów, których router nie zdążył policzyć (ostatnio %s temu) – błędy z tego czasu nie są zapisywane"
+msgstr "pakiety, których router nie zdążył policzyć: %d (ostatnio %s temu) – błędy z tego czasu nie są zapisywane"
 
 msgid "%d since the channel started"
 msgstr "%d od włączenia kanału"
@@ -1372,7 +1372,7 @@ msgid "receiving events of the second router on UDP port %d"
 msgstr "odbiór zdarzeń drugiego routera na porcie UDP %d"
 
 msgid "%d messages with a wrong key (last from %s)"
-msgstr "%d wiadomości ze złym kluczem (ostatnia z %s)"
+msgstr "wiadomości ze złym kluczem: %d (ostatnia z %s)"
 
 msgid "Two routers, one timeline: a router behind this one (e.g. an access point with a decoder, a phone or the TV behind it) sends every event it logs to the main router, which shows them on its timeline marked with the sender's name and uses them in the analysis. Install the package on both, choose “Send” on the second one and “Receive” on the main one, with the same key. Over UDP, signed with the key (HMAC-SHA256); events that cannot be delivered are sent again."
 msgstr "Dwa routery, jedna oś czasu: router za tym (np. punkt dostępowy z dekoderem, telefonem lub telewizorem) wysyła każde swoje zdarzenie do głównego routera, który pokazuje je na swojej osi czasu z nazwą nadawcy i uwzględnia w analizie. Zainstaluj pakiet na obu, na drugim wybierz „Wysyła”, na głównym „Odbiera”, z tym samym kluczem. Przez UDP, podpisane kluczem (HMAC-SHA256); niedostarczone zdarzenia są wysyłane ponownie."
@@ -1465,7 +1465,7 @@ msgid "download and upload"
 msgstr "pobieranie i wysyłanie"
 
 msgid "%d high-ping warnings at those times are not counted against the ISP."
-msgstr "%d ostrzeżeń o wysokim pingu w tych chwilach nie liczy się przeciw operatorowi."
+msgstr "Ostrzeżenia o wysokim pingu w tych chwilach (%d) nie liczą się przeciw operatorowi."
 
 msgid "Ping is up by %d ms while the link is %d%% full (%s) – bufferbloat, not an outage"
 msgstr "Ping wyższy o %d ms przy łączu zajętym w %d%% (%s) – bufferbloat, nie awaria"
@@ -1786,13 +1786,13 @@ msgid "Clock set by %s%s"
 msgstr "Zegar przestawiony o %s%s"
 
 msgid "%d earlier entries of this boot moved to the right time"
-msgstr "%d wcześniejszych wpisów z tego uruchomienia przesunięto na właściwy czas"
+msgstr "wcześniejsze wpisy z tego uruchomienia przesunięte na właściwy czas: %d"
 
 msgid "%s MB"
 msgstr "%s MB"
 
 msgid "Share of the router's whole CPU (%d cores) used by the tester:"
-msgstr "Udział całego CPU routera (%d rdzeni) używany przez tester:"
+msgstr "Część całego CPU routera (rdzenie: %d) zajmowana przez tester:"
 
 msgid "collector (with logread, bridge, rrdtool it runs): now %s%%, average %s%%, at most %s%%, RAM %s"
 msgstr "collector (z uruchamianymi logread, bridge, rrdtool): teraz %s%%, średnio %s%%, najwyżej %s%%, RAM %s"
@@ -1933,7 +1933,7 @@ msgid "%d%% unanswered"
 msgstr "%d%% bez odpowiedzi"
 
 msgid "Since the previous statistics: %d sent, %d retried, %d failed"
-msgstr "Od poprzednich statystyk: %d wysłanych, %d ponowionych, %d nieudanych"
+msgstr "Od poprzednich statystyk – wysłane: %d, ponowione: %d, nieudane: %d"
 
 msgid "%d%% bad"
 msgstr "%d%% złych"
@@ -1948,7 +1948,7 @@ msgid "renewed %s ago"
 msgstr "odnowiona %s temu"
 
 msgid "%d renewals"
-msgstr "%d odnowień"
+msgstr "odnowienia: %d"
 
 msgid "IP changed %d×"
 msgstr "zmiana IP %d×"
@@ -2017,7 +2017,7 @@ msgid "%s%% of the period"
 msgstr "%s%% okresu"
 
 msgid "not measured: %s in %d periods (listed below)"
-msgstr "brak pomiarów: %s w %d okresach (lista poniżej)"
+msgstr "brak pomiarów: %s, okresy: %d (lista poniżej)"
 
 msgid "without interruption"
 msgstr "bez przerw"
@@ -2722,7 +2722,7 @@ msgid "Channel changes"
 msgstr "Zmiany kanału"
 
 msgid "%d errors right after a channel change not counted (zapping away and back restarts the stream at the operator)"
-msgstr "%d błędów tuż po zmianie kanału nie liczonych (szybkie przełączenie tam i z powrotem uruchamia strumień u operatora od nowa)"
+msgstr "błędy tuż po zmianie kanału, nie liczone: %d (szybkie przełączenie tam i z powrotem uruchamia strumień u operatora od nowa)"
 
 msgid "the ip command of busybox knows no bridge options: install ip-full"
 msgstr "polecenie ip z busyboksa nie zna opcji mostka: zainstaluj ip-full"
@@ -2920,10 +2920,10 @@ msgid "The port could not be put in promiscuous mode: VLANs not set up on the ro
 msgstr "Nie udało się przełączyć portu w tryb promiscuous: może brakować VLAN-ów, których router nie ma skonfigurowanych."
 
 msgid "%d frames of further VLANs were not listed."
-msgstr "%d ramek kolejnych VLAN-ów nie zostało wypisanych."
+msgstr "Ramki kolejnych VLAN-ów, które nie zostały wypisane: %d."
 
 msgid "%d frames were missed (router busy): the counts are a little low."
-msgstr "%d ramek pominięto (router zajęty): liczby są nieco zaniżone."
+msgstr "Pominięte ramki: %d (router zajęty) – liczby są nieco zaniżone."
 
 msgid "Some switch chips drop VLANs that are not set up on the router before they can be seen; a VLAN missing here may still be sent by the ISP."
 msgstr "Niektóre układy switcha odrzucają VLAN-y nieskonfigurowane na routerze, zanim da się je zobaczyć; VLAN, którego tu brak, operator może mimo to wysyłać."
@@ -3574,7 +3574,7 @@ msgid "ethtool is not installed – the switch ports' errors, pause frames and t
 msgstr "ethtool nie jest zainstalowany – błędów, ramek pause portów przełącznika ani przepływności ruchu przełączanego sprzętowo nie da się odczytać:"
 
 msgid "%s: %d dropped packets, %d of them for lack of room in the switch"
-msgstr "%s: %d odrzuconych pakietów, w tym %d z braku miejsca w przełączniku"
+msgstr "%s: odrzucone pakiety: %d, w tym %d z braku miejsca w przełączniku"
 
 msgid "port towards the ISP"
 msgstr "port w stronę operatora"
@@ -3661,7 +3661,7 @@ msgid "%s: link at %s, expected %s – a damaged pair in the cable, a bad plug, 
 msgstr "%s: łącze %s, oczekiwane %s – uszkodzona para w kablu, zły wtyk albo urządzenie przełączyło się na niższą prędkość"
 
 msgid "%s: %d collisions / deferred frames on a link that reports full duplex – the other side runs half duplex (duplex mismatch): frames are lost under load"
-msgstr "%s: %d kolizji / opóźnionych ramek na łączu zgłaszającym full duplex – druga strona działa w half duplex (niedopasowanie duplexu): ramki giną pod obciążeniem"
+msgstr "%s: kolizje / opóźnione ramki (%d) na łączu zgłaszającym full duplex – druga strona działa w half duplex (niedopasowanie duplexu): ramki giną pod obciążeniem"
 
 msgid "the other side does not negotiate"
 msgstr "druga strona nie negocjuje"
@@ -3676,7 +3676,7 @@ msgid "not used"
 msgstr "nieużywany"
 
 msgid "%s: the router's own queue (%s) dropped %d packets – a shaper (SQM) does this on purpose under load; together with ping loss it is the router or the home line, not the ISP"
-msgstr "%s: własna kolejka routera (%s) odrzuciła %d pakietów – ogranicznik (SQM) robi to celowo pod obciążeniem; razem ze stratą pingów to router lub łącze domowe, nie operator"
+msgstr "%s: własna kolejka routera (%s) odrzuciła pakiety (%d) – ogranicznik (SQM) robi to celowo pod obciążeniem; razem ze stratą pingów to router lub łącze domowe, nie operator"
 
 msgid "up to %d packets waiting"
 msgstr "do %d pakietów w kolejce"
@@ -3860,7 +3860,7 @@ msgid "Channel change time (median, 95th percentile)"
 msgstr "Czas zmiany kanału (mediana, 95. percentyl)"
 
 msgid "%s to the first packet, %s to the picture, %d changes"
-msgstr "%s do pierwszego pakietu, %s do obrazu, %d zmian"
+msgstr "%s do pierwszego pakietu, %s do obrazu, zmiany kanału: %d"
 
 msgid "Channel started slowly at the ISP (over 3 s)"
 msgstr "Kanał wolno uruchomiony u operatora (ponad 3 s)"
@@ -3902,7 +3902,7 @@ msgid "%s to the first packet, %s to the picture"
 msgstr "%s do pierwszego pakietu, %s do obrazu"
 
 msgid "%d channel changes"
-msgstr "%d zmian kanału"
+msgstr "zmiany kanału: %d"
 
 msgid "Use of the ports (% of the link speed) – shown when a port was at least half full"
 msgstr "Wykorzystanie portów (% prędkości łącza) – pokazane, gdy port był zajęty co najmniej w połowie"
@@ -3999,7 +3999,7 @@ msgid "Could not clear the logs."
 msgstr "Nie udało się wyczyścić logów."
 
 msgid "Only the newest %d of %d entries are shown – choose a shorter period, or download the timeline."
-msgstr "Pokazano tylko %d najnowszych z %d wpisów – wybierz krótszy okres albo pobierz oś czasu."
+msgstr "Pokazano tylko najnowsze wpisy: %d z %d – wybierz krótszy okres albo pobierz oś czasu."
 
 msgid "Unable to read the timeline: %s"
 msgstr "Nie można odczytać osi czasu: %s"
@@ -4080,7 +4080,7 @@ msgid "No such events in this period."
 msgstr "Brak takich zdarzeń w tym okresie."
 
 msgid "%d older events never reached the main router (the queue was full)"
-msgstr "%d starszych zdarzeń nie dotarło do głównego routera (kolejka była pełna)"
+msgstr "starsze zdarzenia, które nie dotarły do głównego routera: %d (kolejka była pełna)"
 
 msgid "the bot token is missing"
 msgstr "brak tokenu bota"
