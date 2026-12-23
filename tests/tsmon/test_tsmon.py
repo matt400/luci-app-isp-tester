@@ -1062,6 +1062,22 @@ class TestReview28(unittest.TestCase):
 		"""the SDT of a whole transponder (20 services) kept on one channel"""
 		self.assertEqual(self.sdt_name([(100 + n, b'TV %d' % n) for n in range(20)], 119), 'TV 19')
 
+	def test_renamed_channel_in_the_second_sdt_section(self):
+		"""the tables are read again (here after a pause): done with the
+		first section of the SDT, the old name of the second one stayed"""
+		def sdt(sid, name):
+			desc = bytes([0x48, 3 + len(name), 1, 0, len(name)]) + name
+			return psi_section(0x42, 1, struct.pack('!HB', 1, 0xff) + struct.pack('!HBH', sid, 0xfc, 0x8000 | len(desc)) + desc)
+
+		s, fr = Stream(), []
+		for i in range(60):
+			name = b'Old' if i < 30 else b'New'
+			sec = sdt(2, b'Other') if i % 2 == 0 else sdt(1, name)
+			d = psi_ts(0, pat(), i) + psi_ts(0x1000, pmt([(0x1b, 0x100, b'')]), i) + psi_ts(0x11, sec, i) + s.datagram()[:4 * 188]
+			s.cc = (s.cc - 3) & 15
+			fr.append((1000 + i * 0.02 + (6 if i >= 30 else 0), stream_frame(d)))
+		self.assertEqual(one_group(run(fr))['svc']['name'], 'New')
+
 	def test_line_break_in_a_name(self):
 		"""U+E08A is a line break like 0x8A of the one-byte tables"""
 		for name in (b'TV\x8aHD', b'\x15TV\xee\x82\x8aHD', b'\x11' + 'TV\ue08aHD'.encode('utf-16-be')):

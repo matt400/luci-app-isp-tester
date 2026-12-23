@@ -102,6 +102,7 @@ struct psibuf {
 
 struct service {
 	int sid, type;
+	int fresh;               /* read since the last psi_reset() */
 	char name[NAME_MAX_LEN * 3 + 1];
 	char provider[NAME_MAX_LEN * 3 + 1];
 };
@@ -530,6 +531,7 @@ static void parse_section(struct group *g, const uint8_t *s, int n)
 								struct service *sv = &g->svc[i];
 								sv->sid = sid;
 								sv->type = st;
+								sv->fresh = 1;
 								strcpy(sv->name, name);
 								dvb_text(s + d + 4, pl, sv->provider, sizeof(sv->provider));
 								clean_name(sv->provider);
@@ -546,11 +548,12 @@ static void parse_section(struct group *g, const uint8_t *s, int n)
 	 * every 100 ms) comes long before the SDT (every 2 s), and the service
 	 * known from the last read matched it at once, so a renamed channel
 	 * kept its old name for good */
+	/* (the service itself, not only the SDT: it may be in a later section) */
 	/* (and the PMT read again: what the stream carries is wanted too) */
 	if (g->pat_new && g->sdt_new && g->nsvc && (g->pmt_new || !g->pmt_pid)) {
 		for (int i = 0; i < g->npat; i++)
 			for (int j = 0; j < g->nsvc; j++)
-				if (g->svc[j].sid == g->pat[i]) { g->psi_done = 1; return; }
+				if (g->svc[j].sid == g->pat[i] && g->svc[j].fresh) { g->psi_done = 1; return; }
 	}
 }
 
@@ -622,6 +625,7 @@ static void psi_reset(struct group *g)
 {
 	g->psi_done = 0;
 	g->pat_new = g->sdt_new = g->pmt_new = 0;
+	for (int i = 0; i < g->nsvc; i++) g->svc[i].fresh = 0;
 	g->psi[0].len = g->psi[1].len = g->psi[2].len = -1;
 }
 
