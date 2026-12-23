@@ -2021,7 +2021,8 @@ function watch_left() {
 	let from = iptv.low_w ?? iptv.stall_since;
 	if (from != null)
 		for (let g in igmp.groups)
-			if ((igmp.joined[g] ?? 0) > 0 && igmp.joined[g] >= from - 5) return false;
+			/* (the guide a decoder joins on its way to standby is no channel) */
+			if ((igmp.joined[g] ?? 0) > 0 && igmp.joined[g] >= from - 5 && !is_data(g)) return false;
 	return true;
 }
 
@@ -2362,6 +2363,9 @@ function home_held(grp, ts) {
 function stall_ev(grp, ts, up, rep, nohome) {
 	if (grp == null || ts == null || C.cfg.peer?.role == 'send' || !jrn_fresh()) return {};
 	let ev = {}, r1 = (x) => round(x, 1);
+	/* a leave after the stop, and the same channel joined again: the decoder
+	 * retrying because the data stopped, not the reason why it did */
+	let retry = (x) => x.ts > ts + 1.5 && jrn_last('R', grp, x.ts + 0.001, now() + 5) != null;
 	let lv = jrn_last('L', grp, ts - 10, ts + 3), q = jrn_last('Q', grp, ts - 10, ts + 3);
 	let rp = jrn_last('R', grp, ts - JRN_KEEP, ts + 1), gq = jrn_last('G', null, ts - JRN_KEEP, ts);
 	if (lv) ev.lv = r1(lv.ts - ts);
@@ -2381,9 +2385,10 @@ function stall_ev(grp, ts, up, rep, nohome) {
 	/* an answer to its query about the channel: a report after it */
 	let ans = q && jrn_last('R', grp, q.ts, ts + 1) != null;
 	let who = null;
-	if (lv) who = 'left';
+	if (lv && !retry(lv)) who = 'left';
 	else if (!jrn_out_seen()) who = 'blind';
-	else if (q && !ans) who = 'q_noans';
+	/* (a query after the stop, the ISP's reaction to such a leave, stopped nothing) */
+	else if (q && !ans && q.ts <= ts + 1.5) who = 'q_noans';
 	else if (nohome != null && up != 'flowing') who = 'norep';
 	else if (rep?.limit && rep.rep_ago != null && rep.rep_ago > rep.limit) who = 'norep';
 	else if (up == 'gone' && off > 0 && on == 0) who = 'isp_all';
@@ -2530,6 +2535,10 @@ function jrn_zap(w, from, step) {
 		if (e.k != 'R' || e.grp == w || e.ts < from - 3 || e.ts > from + step + 2 || is_data(e.grp)) continue;
 		let fl = tsq.first?.[e.grp];
 		if (fl == null || fl.from >= from - 5) return true;
+		/* zapped back to a channel left a moment ago: it had stopped before
+		 * this one did (it counts as the same session for 2 min) */
+		let g = filter(tsq.flow?.groups ?? [], (x) => x.grp == e.grp)[0];
+		if (tsq.flow && now() - tsq.flow.ts <= 5 && (!g || tsq.flow.ts - (g.idle ?? 0) < from - 3)) return true;
 	}
 	return false;
 }
@@ -2565,7 +2574,7 @@ function zap_seen(from) {
 	let w = iptv.watch, left = length(rem) > 0 || (w != null && index(igmp.groups, w) < 0);
 	if (left)
 		for (let x in add)
-			if (!rem[x] && index(igmp.groups, x) >= 0) return true;
+			if (!rem[x] && index(igmp.groups, x) >= 0 && !is_data(x)) return true;
 	return jrn_zap(w, from, step);
 }
 
@@ -2606,10 +2615,19 @@ function svc_late() {
 }
 
 /* a quiet piece (taken for the next piece of a data fetch) that is a
- * channel after all: its start is logged now, with the time it began */
-function svc_q_end() {
+ * channel after all: its start is logged now, with the time it began.
+ * The guide may have flowed for hours before the channel was switched on:
+ * then the channel began when it was joined, or (from: the traffic before it
+ * was data) now - its start was dated to when the guide began */
+function svc_q_end(kbps, from) {
 	iptv.svc_q = iptv.unid = false;
 	svc_flush(true);
+	let jt = igmp.joined[iptv.watch ?? ''] ?? 0;
+	if (jt > iptv.since) from = jt;
+	if (from != null && from > iptv.since) {
+		iptv.since = from;
+		iptv.avg = iptv.sess_avg = kbps;
+	}
 	iptv.svc_t0 = iptv.since;
 	let f = ch_fields(iptv.watch);
 	C.emit('info', 'iptv', 'stream', 'stream_start', { kbps: round(iptv.avg, 0), ch: f.ch, grp: f.grp }, iptv.since);
@@ -2676,6 +2694,17 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 	let prev_def = iptv.last_def ?? 0;
 	iptv.last_def = def;
 	let was_low = iptv.state == 'stalled' || iptv.low_m != null;
+
+	/* the decoder joined the new channel only after the stop was put aside
+	 * (nobody subscribed for a moment, or the old channel still listed): a
+	 * channel change all the same, it was an err stream_stall. (Not when it
+	 * was switched off on the way: nothing is joined any more) */
+	if (iptv.state == 'playing' && (iptv.held || iptv.pend) && !iptv.unw &&
+	    !(igmp.seen && length(igmp.groups ?? [ 1 ]) == 0) && zap_seen(iptv.low_w)) {
+		iptv.zap = true;
+		iptv.held = iptv.pend = false;
+		iptv.lv = null;
+	}
 	let was_zap = !!iptv.zap;
 
 	/* a stop with nobody subscribed was not reported yet (see below): decide */
@@ -2773,14 +2802,17 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 			 * freeze: the group the data flows on when the helper was just
 			 * read (a joined group may already be the next channel) */
 			let fresh = tsq.flow && now() - tsq.flow.ts <= 3;
-			let cur = chn_playing() ?? (fresh ? null : chn_current());
+			let cur = chn_playing() ?? (fresh ? null : chn_current()), was_data = is_data(iptv.watch);
 			if (cur != null) iptv.watch = cur;
-			else if (!length(igmp.groups ?? [])) iptv.watch = null;
+			/* a bridge that lists no groups (no snooping, the second router):
+			 * the channel is the one the helper saw at its last read - it was
+			 * forgotten 3 s after each read, a freeze then had no channel */
+			else if (!length(igmp.groups ?? [])) iptv.watch = igmp.seen ? null : (chn_flowing() || null);
 			if (iptv.watch != null && chn_name(iptv.watch) != null) iptv.sess_named = true;
 			if (is_av(iptv.watch)) iptv.sess_av = true;
 			start_channel();
 			if (iptv.unid && is_data(iptv.watch)) iptv.unid = false;
-			if (iptv.svc_q && (iptv.sess_named || iptv.sess_av || (iptv.unid && iptv.watch != null))) svc_q_end();
+			if (iptv.svc_q && (iptv.sess_named || iptv.sess_av || (iptv.unid && iptv.watch != null))) svc_q_end(kbps, was_data ? w : null);
 			else svc_late();
 			break;
 		}
@@ -2795,7 +2827,9 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 		/* a channel change: wait for the new channel (ZAP_MAX s), no freeze;
 		 * switched off on the way (nothing joined any more): as below */
 		if (iptv.zap) {
-			if (length(igmp.groups ?? [ 1 ]) == 0) { iptv.zap = false; iptv.held = true; }
+			/* (a bridge that does not snoop never lists a group: the change was
+			 * seen on the wire, an empty list says nothing) */
+			if (igmp.seen && length(igmp.groups ?? [ 1 ]) == 0) { iptv.zap = false; iptv.held = true; }
 			else {
 				if (m - iptv.low_m >= ZAP_MAX - 0.05) iptv_flag_stall(kbps, true);
 				break;
@@ -3223,7 +3257,8 @@ function sample_iptv(devres) {
 	/* judged on whole ticks below the threshold, not on low_m: a lost
 	 * start of the stop is exactly what would leave it undecided */
 	if (ok && iptv.state == 'playing' && kbps < C.cfg.iptv.min_kbps) {
-		let m = mono(), lim = max(C.cfg.iptv.off_after, C.cfg.iptv.stall_after) + C.cfg.interval * 2 + 5;
+		/* (nor before a channel change had its ZAP_MAX) */
+		let m = mono(), lim = max(C.cfg.iptv.off_after, C.cfg.iptv.stall_after, ZAP_MAX) + C.cfg.interval * 2 + 5;
 		iptv.wd_m ??= m - (iptv.tick ? C.cfg.interval : 0);
 		iptv.wd_w ??= now() - (iptv.tick ? C.cfg.interval : 0);
 		if (m - iptv.wd_m > lim) {
@@ -3338,7 +3373,7 @@ function sample_iptv(devres) {
 			iptv.sess_avg = max(iptv.sess_avg ?? kbps, iptv.avg, (iptv.tick && !(iptv.tick.stall_s > 0) && !iptv.low_m) ? kbps : 0);
 		/* a quiet piece that turned out to be a channel after all: now logged */
 		/* (not one known to carry data: a nightly update runs at TV bitrates) */
-		if (iptv.svc_q && !iptv.unid && !(iptv.sess_avg < C.cfg.iptv.svc_kbps) && !is_data(iptv.watch)) svc_q_end();
+		if (iptv.svc_q && !iptv.unid && !(iptv.sess_avg < C.cfg.iptv.svc_kbps) && !is_data(iptv.watch)) svc_q_end(kbps);
 		if (!iptv.svc && !iptv.svc_q && now() - iptv.since >= 120 && !iptv.dip && iptv.avg >= C.cfg.iptv.svc_kbps && !is_data(iptv.watch))
 			iptv.typ = (iptv.typ == null) ? iptv.avg : max(iptv.typ * 0.9995, iptv.avg);
 	}
@@ -3604,6 +3639,9 @@ function tsm_read() {
 	 * an outage - still counts). With two decoders, one zapping hides the
 	 * other one's errors of these seconds. */
 	let zj = {}, zfrom = (tsq.read_t ?? t) - 5;
+	/* since when new errors are: the last read (with a long interval the helper
+	 * is read more often than once a tick: 10 s of errors were "in 5 min") */
+	let from = max(tsq.read_t ?? t - C.cfg.interval, tsq.started);
 	for (let h in igmp.hist)
 		if (h.ts >= zfrom && h.ts <= t)
 			for (let x in (h.after ?? [])) if (index(h.before ?? [], x) < 0) zj[x] = true;
@@ -3698,7 +3736,7 @@ function tsm_read() {
 		let g = x.g, d = x.d, s = sum[g.grp];
 		let lvl = tsq_level(s);
 		if (lvl == 'ok') continue;
-		let p = tsq.pend[g.grp] ??= { cc: 0, lost: 0, tei: 0, gaps: 0, gap: 0, since: t - C.cfg.interval, lvl: 'ok' };
+		let p = tsq.pend[g.grp] ??= { cc: 0, lost: 0, tei: 0, gaps: 0, gap: 0, since: min(from, t), lvl: 'ok' };
 		p.cc += d.cc;
 		p.tei += d.tei;
 		p.lost += d.lost;
