@@ -125,6 +125,17 @@ PATH="$T/bin:$PATH" ISP_TESTER_RUNDIR="$T/run" ISP_TESTER_VARDIR="$T/var" sh "$H
 check "push: a stale lock is taken over ($(cat "$T/push.out"))" [ -s "$T/var/push.json" ]
 kill "$other" 2>/dev/null
 
+# ---- the archive of a send that was killed does not stay in RAM
+echo x > "$T/var/push.1.tar.gz"
+PATH="$T/bin:$PATH" ISP_TESTER_RUNDIR="$T/run" ISP_TESTER_VARDIR="$T/var" sh "$HERE/../../root/usr/share/isp-tester/push.sh" send > "$T/push.out" 2>&1
+check "push: the archive of a killed send is removed" [ ! -e "$T/var/push.1.tar.gz" ]
+
+# ---- the user's own key may be an ECDSA one
+printf '#!/bin/sh\necho "Public key portion is:"\necho "ecdsa-sha2-nistp256 AAAA root@r"\necho "Fingerprint: SHA256:x"\n' > "$T/bin/dropbearkey"
+chmod +x "$T/bin/dropbearkey"
+PATH="$T/bin:$PATH" ISP_TESTER_VARDIR="$T/var" sh "$HERE/../../root/usr/share/isp-tester/push.sh" pubkey > "$T/push.out" 2>&1
+check "push: an ECDSA public key ($(cat "$T/push.out"))" grep -q '"pubkey":"ecdsa-sha2-nistp256 AAAA root@r"' "$T/push.out"
+
 echo
 if [ "$FAILS" -ne 0 ]; then echo "test_data_dir: $FAILS failed"; exit 1; fi
 echo "test_data_dir: all passed"

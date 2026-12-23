@@ -138,18 +138,19 @@ function restate_on() {
 	return run.prev != null && run.m0 != null && mono() - run.m0 < 180;
 }
 
-/* logged already by the run before: the same state of the same source */
+/* logged already by the run before: the same state of the same source. Its
+ * entry, or null */
 function restated(e) {
 	let f = STATE_FAMILY[e.type];
-	if (!f || !restate_on()) return false;
+	if (!f || !restate_on()) return null;
 	let up = C.uptime_s(), boot = (up != null) ? now() - up - 5 : 0, evs = C.events();
 	for (let i = length(evs) - 1; i >= 0; i--) {
 		let x = evs[i];
 		if (x.ts < boot) break;
 		if (x.host || x.src != e.src || STATE_FAMILY[x.type] != f) continue;
-		return x.type == e.type;
+		return (x.type == e.type) ? x : null;
 	}
-	return false;
+	return null;
 }
 
 /* the end of a fault that the run before this one had logged: this run found

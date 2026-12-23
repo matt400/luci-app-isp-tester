@@ -33,10 +33,11 @@ const RECOVERY = { wan_up: [ 'wan_down' ], stream_resume: [ 'stream_stall' ], po
 
 /* a fault the run before this one logged (and sent), found again after Save &
  * Apply: not sent again, but its end is - "back" never came after settings
- * were saved during an outage */
+ * were saved during an outage. e: the entry of that run - one logged during a
+ * maintenance or the router's start was not sent, and "back" alone was */
 function notify_known(e) {
 	let n = C.cfg.notify;
-	if (!n.enabled || e.host || RECOVERY[e.type]) return;
+	if (!n.enabled || e.host || e.m || RECOVERY[e.type]) return;
 	if (e.lvl == 'err' || (e.lvl == 'warn' && n.min_level == 'warn'))
 		notif.open[`|${e.area}|${e.src}|${e.type}`] = true;
 }
@@ -46,7 +47,7 @@ function notify_queue(e) {
 	if (!n.enabled) return;
 	let key = `${e.host ?? ''}|${e.area}|${e.src}`;
 	/* (decoders fetching data in standby are no channel that is back) */
-	let ends = (e.type == 'stream_start' && e.d?.svc) ? null : RECOVERY[e.type], want = false;
+	let ends = ((e.type == 'stream_start' || e.type == 'stream_off') && e.d?.svc) ? null : RECOVERY[e.type], want = false;
 	if (ends) {
 		for (let t in ends) {
 			if (notif.open[`${key}|${t}`]) want = true;
@@ -124,7 +125,7 @@ function notify_need(n) {
  * The address holds the secret (the Telegram bot token, the ntfy topic):
  * given to uclient-fetch it stood in its command line, which every process
  * on the router can read (ps, /proc/<pid>/cmdline). With the uclient module
- * of ucode (ucode-mod-uclient) the request is made inside the collector,
+ * of ucode (ucode-mod-uclient) the request is made without another command,
  * so it appears nowhere. Without the module - or when it does not work as
  * expected (an HTTP error from the server on its first try, an exception) -
  * uclient-fetch is used as before, with the body in a file (--post-file).
@@ -141,20 +142,18 @@ function ucl_mod() {
 	return ucl.mod;
 }
 
-/* POST over the uclient module; done(ok, err) once. false: not started */
-function post_ucl(url, body, ctype, done) {
-	let U = ucl_mod();
-	if (!U) return false;
-	let cl = null, timer = null, status = null, over = false;
-	let end = (ok, err) => {
-		if (over) return;
-		over = true;
-		timer?.cancel();
-		/* freed outside its own callback */
-		ucl.free_t = uloop.timer(1, () => { ucl.free_t = null; try { cl?.free(); } catch (e) {} });
-		done(ok, err, status);
-	};
+/*
+ * The request itself, in a process of its own (uloop.task): the module looks
+ * the name up and connects before connect() returns - during an outage up to
+ * 15 s and more, every minute, in which the collector measured nothing.
+ * Returns [ ok, err, status ], or null: the module cannot do it.
+ */
+function ucl_send(U, url, body, ctype) {
+	let status = null, res = [ false, 'timeout', null ];
+	uloop.init();
 	try {
+		let cl = null;
+		let end = (ok, err) => { res = [ ok, err, status ]; uloop.end(); };
 		cl = U.new(url, null, {
 			header_done: () => { try { status = cl.status()?.status; } catch (e) {} },
 			/* the answer is not needed, but it must be read */
@@ -166,21 +165,40 @@ function post_ucl(url, body, ctype, done) {
 			/* the module passes the callback object first, then the value */
 			error: (cb, code) => end(false, `uclient ${code}`)
 		});
-		if (!cl) return false;
-		if (substr(url, 0, 6) == 'https:' &&
-		    !cl.ssl_init({ ca_files: [ CA_FILE ], verify: true })) { cl.free(); return false; }
+		if (!cl) return null;
+		if (substr(url, 0, 6) == 'https:' && !cl.ssl_init({ ca_files: [ CA_FILE ], verify: true })) return null;
 		cl.set_timeout(15000);
-		if (!cl.connect() || !cl.request('POST', { headers: { 'Content-Type': ctype }, post_data: body })) {
-			cl.free();
-			return false;
-		}
+		/* no Internet: uclient-fetch could not connect either, and would show
+		 * the address (the secret) in its command line */
+		if (!cl.connect()) return [ false, 'connect', null ];
+		if (!cl.request('POST', { headers: { 'Content-Type': ctype }, post_data: body })) return null;
+		let timer = uloop.timer(30000, () => uloop.end());
+		uloop.run();
+		timer.cancel();
 	}
-	catch (e) {
-		try { cl?.free(); } catch (e2) {}
+	catch (e) { return null; }
+	return res;
+}
+
+/* POST over the uclient module; done(ok, err, status) once, unusable() instead
+ * when the module cannot do it. false: not started */
+function post_ucl(url, body, ctype, done, unusable) {
+	let U = ucl_mod();
+	if (!U) return false;
+	let task = null, timer = null, over = false;
+	let end = (r) => {
+		if (over) return;
+		over = true;
+		timer?.cancel();
+		if (type(r) == 'array') { done(r[0], r[1], r[2]); return; }
 		ucl.off = true;
-		return false;
-	}
-	timer = uloop.timer(30000, () => end(false, 'timeout'));
+		unusable();
+	};
+	try { task = uloop.task(() => ({ r: ucl_send(U, url, body, ctype) }), (m) => end(m?.r)); }
+	catch (e) { task = null; }
+	if (!task) return false;
+	/* (longer than the look-up, the connect and the answer together) */
+	timer = uloop.timer(75000, () => { try { task.kill(); } catch (e) {} end([ false, 'timeout', null ]); });
 	return true;
 }
 
@@ -219,6 +237,36 @@ function notify_fit(lines, room) {
 	return n;
 }
 
+/*
+ * A fault still waiting (for the cooldown, for the Internet) that was found to
+ * be none meanwhile - the second router's freeze was the decoder switched off,
+ * the port that went down was the second router restarting: its level is
+ * information now, and neither it nor its end is sent. One that was sent
+ * already keeps its end.
+ */
+function notify_unneeded() {
+	let gone = {}, kept = {};
+	notif.pending = filter(notif.pending, (p) => {
+		if (!p.e) return true;
+		let key = `${p.e.host ?? ''}|${p.e.area}|${p.e.src}`, ends = RECOVERY[p.e.type];
+		if (!ends) {
+			let none = p.e.lvl == 'info';
+			(none ? gone : kept)[`${key}|${p.e.type}`] = true;
+			return !none;
+		}
+		let of_gone = false, of_kept = false;
+		for (let t in ends) {
+			if (gone[`${key}|${t}`]) of_gone = true;
+			if (kept[`${key}|${t}`]) of_kept = true;
+			delete gone[`${key}|${t}`];
+			delete kept[`${key}|${t}`];
+		}
+		return !of_gone || of_kept;
+	});
+	/* (its end still to come) */
+	for (let k in gone) if (!kept[k]) delete notif.open[k];
+}
+
 function notify_flush(force) {
 	let n = C.cfg.notify;
 	/* a test asked for while another message was on its way: sent as soon
@@ -227,6 +275,9 @@ function notify_flush(force) {
 	force = force || notif.force;
 	if (!n.enabled || notif.busy || !length(notif.pending) || (!FETCH && !ucl_mod()) || notify_need(n)) return;
 	if (!force && now() - notif.last < n.cooldown && now() >= notif.last) return;
+
+	notify_unneeded();
+	if (!length(notif.pending)) return;
 
 	/* more than 25 entries waited: said, not only left out */
 	let skipped = notif.skipped;
@@ -273,8 +324,11 @@ function notify_flush(force) {
 		notif.busy = false;
 		if (ok) {
 			if (via == 'uclient') ucl.proven = true;
-			notif.pending = slice(notif.pending, max(0, count - (notif.cut - cut0)));
-			notif.skipped = max(0, notif.skipped - skipped);
+			/* (what was cut from the queue meanwhile was in this message: sent,
+			 * not left out) */
+			let cut = min(count, notif.cut - cut0);
+			notif.pending = slice(notif.pending, count - cut);
+			notif.skipped = max(0, notif.skipped - skipped - cut);
 			notif.last_ok = now();
 			/* the rest of a long list: on the next tick, not after the cooldown */
 			if (more) notif.force = true;
@@ -289,11 +343,12 @@ function notify_flush(force) {
 			notif.last = now() - max(0, n.cooldown - 60);
 		}
 	};
+	let fetch = () => {
+		via = 'fetch';
+		if (!post_fetch(url, body, ctype, done)) notif.busy = false;
+	};
 	via = 'uclient';
-	if (post_ucl(url, body, ctype, done)) return;
-	via = 'fetch';
-	if (post_fetch(url, body, ctype, done)) return;
-	notif.busy = false;
+	if (!post_ucl(url, body, ctype, done, fetch)) fetch();
 }
 
 /* request from the web UI: send a test message */
