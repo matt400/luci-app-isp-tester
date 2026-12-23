@@ -54,7 +54,7 @@ import { wl_tick, wan_init, wan_shift, targets, source, wansess, wanst, trace, b
 import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, clk_shift_hist, clk_tail, ev_resort, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
 import { peer_out_save, peer_out_load, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift, peer_zap } from './lib/peer.uc';
 import { querier_init, querier_tick, querier_out, querier_shift, querier_none, querier_query, querier_router } from './lib/querier.uc';
-import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, boot_resume, restated, restate_on, full_dur, prev_step, start_event, boot_shift, STARTUP_MAX } from './lib/boot.uc';
+import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, boot_resume, restated, restate_on, full_dur, boot_step, prev_step, start_event, boot_shift, STARTUP_MAX } from './lib/boot.uc';
 import { tvport_init, tvport_tick, tvport_out } from './lib/tvport.uc';
 import { RECOVERY, notify_init, notify_known, notify_queue, notify_flush, notify_test, notify_status, notify_save, notify_load } from './lib/notify.uc';
 
@@ -2295,7 +2295,7 @@ wan_init({ cfg, emit, ubus: () => (ubus_conn ??= require('ubus').connect()), ubu
 clock_init({ events: () => events, history: () => history, history_min: () => history_min,
 	/* (a minute starts at :00 also after a step of 137 s: the next point
 	 * of the same minute found another start, and the minute was written in two) */
-	agg_shift: (by) => { if (agg) { agg.t += by; agg.t -= agg.t % 60; } }, shift_started: shift_run, shift_state,
+	agg_shift: (by) => { if (agg) { agg.t += by; agg.t -= agg.t % 60; } }, shift_started: shift_run, shift_state: (by) => { shift_state(by); boot_step(by); },
 	reset_alive: () => { alive_ts = 0; }, emit, save_events, uptime_s });
 peer_init({ cfg, hostname: HOSTNAME, started: () => started, maint_on, maint_until: () => maint.until,
 	store_event, save_events, emit, clock_check: clk_check, events: () => events,

@@ -106,7 +106,7 @@ function own_restart(ts) {
  * link of a port that was down, the ping targets that were failing - and
  * what the first run noted before the clock was set kept the wrong time.
  */
-let run = { prev: null, m0: null, by: 0 };
+let run = { prev: null, m0: null, by: 0, open: {} };
 
 /* the state events: a new one is a change only against the last of its kind
  * for the same source */
@@ -129,6 +129,7 @@ function run_start(prev) {
 	run.prev = prev;
 	run.m0 = mono();
 	run.by = 0;
+	run.open = {};
 	/* the start period goes on where that run left it */
 	if (prev?.su_end != null && !prev.su_on && su.on) { su.on = false; su.end = prev.su_end; }
 }
@@ -173,9 +174,11 @@ const ENDS = { target_ok: 1, link_up: 1, wan_up: 1, wan_if_up: 1, dev_present: 1
 function full_dur(e) {
 	let f = STATE_FAMILY[e.type];
 	if (!f || run.prev == null || e.d?.dur == null || !(ENDS[e.type] || match(e.type, /_ok$/))) return null;
-	let evs = C.events(), up = C.uptime_s(), from = null;
+	/* (known since a step of the clock, see boot_step) */
+	let key = `${f}|${e.src}`, evs = C.events(), up = C.uptime_s(), known = run.open[key], from = known;
+	delete run.open[key];
 	let boot = (up != null) ? now() - up - 5 : 0, start = now() - (mono() - run.m0) - 2;
-	for (let i = length(evs) - 1; i >= 0; i--) {
+	for (let i = length(evs) - 1; known == null && i >= 0; i--) {
 		let x = evs[i];
 		if (x.ts < boot) break;
 		if (x.host || x.src != e.src || STATE_FAMILY[x.type] != f) continue;
@@ -187,6 +190,24 @@ function full_dur(e) {
 	if (from == null || from >= start) return null;
 	let d = int(e.ts - from);
 	return (d > e.d.dur) ? d : null;
+}
+
+/*
+ * A trusted clock was set by `by` s: the entries keep their old time, so a
+ * fault of the run before that still goes on would last the step longer ("back
+ * after 3 days"), or since this run's start only. When each of them began, in
+ * the new clock.
+ */
+function boot_step(by) {
+	let had = {}, over = {}, evs = C.events(), boot = now() - by - (C.uptime_s() ?? 0) - 5;
+	for (let k in run.open) { run.open[k] += by; had[k] = true; }
+	if (run.prev == null) return;
+	for (let i = length(evs) - 1; i >= 0 && evs[i].ts >= boot; i--) {
+		let x = evs[i], f = STATE_FAMILY[x.type], k = `${f}|${x.src}`;
+		if (x.host || !f || over[k] || had[k]) continue;
+		if (ENDS[x.type] || match(x.type, /_ok$/)) over[k] = true;
+		else run.open[k] = x.ts + by;
+	}
 }
 
 /*
@@ -225,4 +246,4 @@ function boot_shift(by) {
 }
 
 export { boot_init, STARTUP_MAX, REFILL_S, BOOT_TYPES, STATE_FAMILY, su, run, startup_init, wan_read, startup_check, boot_mark,
-	own_restart, run_start, boot_resume, restate_on, restated, full_dur, prev_step, start_event, boot_shift };
+	own_restart, run_start, boot_resume, restate_on, restated, full_dur, boot_step, prev_step, start_event, boot_shift };
