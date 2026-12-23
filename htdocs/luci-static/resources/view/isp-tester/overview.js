@@ -152,12 +152,12 @@ var CSS = [
 	'.ispt-card{flex:1 1 300px;min-width:0;border:1px solid rgba(128,128,128,.25);border-left-width:6px;border-radius:8px;padding:.8em 1em}',
 	'.ispt-card.l-ok{border-left-color:#2e9d4f}.ispt-card.l-warn{border-left-color:#e0a100}.ispt-card.l-fail{border-left-color:#d64541}.ispt-card.l-unknown{border-left-color:#999}',
 	'.ispt-card h3{margin:0 0 .5em 0;display:flex;align-items:center;gap:.4em;font-size:1.15em;border:0;padding:0}',
-	'.ispt-card h3 .chip{margin-left:auto;font-size:.75em;padding:.15em .6em;border-radius:1em;color:#fff}',
+	'.ispt-card h3 .chip{margin-left:auto;font-size:.75em;padding:.15em .6em;border-radius:1em;color:#fff;line-height:1.5}',
 	/* cards: status and the key numbers first, details below (folded) */
 	'.ispt-card{display:flex;flex-direction:column;line-height:1.45}',
 	/* one label and one value per row, a thin line between rows (easier to
 	 * follow a row across); labels at 75 %: still over 4.5:1 contrast */
-	'.ispt-kv{display:grid;grid-template-columns:minmax(8em,13em) minmax(0,1fr);column-gap:1em;font-size:.93em;align-items:baseline}',
+	'.ispt-kv{display:grid;grid-template-columns:min(13em,40%) minmax(0,1fr);column-gap:1em;font-size:.93em;align-items:baseline}',
 	'.ispt-kv>span{padding:.32em 0;border-bottom:1px solid rgba(128,128,128,.13)}',
 	'.ispt-kv>span:nth-last-child(-n+2){border-bottom:0}',
 	'.ispt-kv .k{opacity:.75}',
@@ -168,7 +168,7 @@ var CSS = [
 	'.ispt-kpi.l-warn{border-top-color:#e0a100}.ispt-kpi.l-fail{border-top-color:#d64541;background:rgba(214,69,65,.08)}',
 	/* a label wraps rather than being cut ("Łącza akt…") */
 	'.ispt-kpi .l{font-size:.75em;opacity:.7;line-height:1.25;overflow-wrap:break-word;hyphens:auto}',
-	'.ispt-kpi .v{font-size:1.3em;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.25;white-space:nowrap}',
+	'.ispt-kpi .v{font-size:1.3em;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.25;white-space:nowrap}.ispt-kpi .v.long{font-size:1em}',
 	'.ispt-kpi .u{font-size:.65em;font-weight:normal;opacity:.7;margin-left:.2em}',
 	'.ispt-sec{font-size:.85em;font-weight:600;opacity:.85;margin:1em 0 .3em 0;padding-top:.55em;border-top:1px solid rgba(128,128,128,.25);text-transform:uppercase;letter-spacing:.03em}',
 	'.ispt-more{margin-top:.6em}',
@@ -192,8 +192,10 @@ var CSS = [
 	'.ispt-pfoot .cbi-button{font-size:1em;padding:.15em .7em;line-height:1.6}',
 	/* stream quality chips: a long one wraps inside the card */
 	'.ispt-qc{margin-top:.2em}.ispt-qc .ispt-stat{white-space:normal}',
-	/* a phone (~360 px): narrower labels, the cards' own padding smaller */
-	'@media (max-width:480px){.ispt-kv{grid-template-columns:minmax(6em,9em) minmax(0,1fr);column-gap:.6em}.ispt-card{padding:.7em .7em}.ispt-mini td,.ispt-mini th{padding:.3em .25em}.ispt-mini .pk{display:none}}',
+	/* a phone (~360 px): narrower labels, the cards' own padding smaller, the
+	 * banner's numbers and buttons under its text, the time over two lines */
+	'@media (max-width:480px){.ispt-kv{grid-template-columns:minmax(6em,9em) minmax(0,1fr);column-gap:.6em}.ispt-card{padding:.7em .7em}.ispt-mini td,.ispt-mini th{padding:.3em .25em}.ispt-mini .pk{display:none}' +
+		'.ispt-banner{flex-wrap:wrap}.ispt-banner>div{flex:1 1 60%;min-width:0}.ispt-banner>.meta{flex-basis:100%}.ispt-diag .list li{flex-wrap:wrap}.ispt-diag .list li>span:nth-child(2){flex:1 1 60%}.ispt-tl td.when,.ispt-tl td.area{white-space:normal}}',
 	'.ispt-mini .zero{opacity:.4}',
 	'.ispt-mini .bad{color:#d64541;font-weight:600}',
 	'.ispt-chart{margin:.3em 0 1em 0}',
@@ -206,8 +208,8 @@ var CSS = [
 	'.ispt-diag{display:flex;flex-wrap:wrap;gap:1em;border:1px solid rgba(128,128,128,.25);border-radius:8px;padding:.8em 1em;margin-bottom:1em}',
 	'.ispt-diag .head{flex:0 0 260px}',
 	'.ispt-diag .verdict{font-size:1.2em;font-weight:bold;margin:.2em 0}',
-	'.ispt-diag .list{flex:1 1 380px;margin:0;padding:0;list-style:none}',
-	'.ispt-diag .list li{display:flex;gap:.5em;align-items:baseline;padding:.25em 0;border-bottom:1px solid rgba(128,128,128,.12)}',
+	'.ispt-diag .list{flex:1 1 380px;min-width:0;margin:0;padding:0;list-style:none}',
+	'.ispt-diag .list li{display:flex;gap:.5em;align-items:baseline;padding:.25em 0;border-bottom:1px solid rgba(128,128,128,.12)}.ispt-diag .list li>span:nth-child(2){overflow-wrap:anywhere}',
 	'.ispt-side{flex:none;font-size:.75em;padding:.1em .5em;border-radius:1em;color:#fff;white-space:nowrap}',
 	'.ispt-side.isp{background:#c0563b}.ispt-side.home{background:#3b6fc0}.ispt-side.edge{background:#8a6d3b}.ispt-side.info{background:#888}',
 	'.ispt-scale{display:flex;height:.6em;border-radius:.3em;overflow:hidden;margin:.5em 0 .2em 0;background:rgba(128,128,128,.15)}',
@@ -225,6 +227,7 @@ var CSS = [
 	'.ispt-tl tr.lvl-err td:first-child{border-left:4px solid #d64541}',
 	'.ispt-tl tr.lvl-warn td:first-child{border-left:4px solid #e0a100}',
 	'.ispt-tl tr.lvl-info td:first-child{border-left:4px solid #6a8caf}',
+	'.ispt-tl td:last-child{overflow-wrap:anywhere}.ispt-tl .ispt-mini td:not(.lbl){overflow-wrap:normal}',
 	'.ispt-tl .when{white-space:nowrap;opacity:.8;font-size:.92em}',
 	'.ispt-tl .area{white-space:nowrap;font-size:.85em;opacity:.75}',
 	'.ispt-actions{display:flex;gap:.5em;flex-wrap:wrap;margin:1em 0}',
@@ -249,10 +252,10 @@ var CSS = [
 	'.ispt-note .ispt-dot{margin-top:.2em;width:1.1em;height:1.1em}',
 	'.ispt-note .t{display:block;font-weight:600}',
 	'.ispt-note .fix{display:block;margin-top:.3em}',
-	'.ispt-path{font-weight:600;white-space:nowrap}',
+	'.ispt-path{font-weight:600}',
 	/* channels and ports as tags; a small table for lists of devices */
 	'.ispt-tags{display:flex;flex-wrap:wrap;gap:.3em}',
-	'.ispt-ch{display:inline-block;padding:.05em .5em;border-radius:4px;background:rgba(128,128,128,.12);font-size:.92em;white-space:nowrap}',
+	'.ispt-ch{display:inline-block;padding:.05em .5em;border-radius:4px;background:rgba(128,128,128,.12);font-size:.92em;white-space:nowrap}.ispt-kv .ispt-ch{white-space:normal}',
 	'.ispt-ch .ip{font-family:monospace;font-size:.92em;opacity:.75;margin-left:.3em}',
 	'.ispt-port{display:inline-block;padding:0 .45em;border-radius:4px;border:1px solid rgba(128,128,128,.35);font-family:monospace;font-size:.92em;white-space:nowrap}',
 	'.ispt-dtab{width:100%;border-collapse:collapse;font-size:.92em;margin:.2em 0 .3em 0}',
@@ -409,7 +412,7 @@ function dnum(v) {
 /* what `ethtool --cable-test` says of a pair */
 function cableCode(c) {
 	return c === 'OK' ? _('OK') : c === 'Open Circuit' ? _('open (cut or not connected)') : c === 'Short within Pair' ? _('short within the pair')
-		: c === 'Short to another pair' ? _('short to another pair') : (c || '?');
+		: c === 'Short to another pair' ? _('short to another pair') : c === 'Unknown' ? _('could not be measured') : (c || '?');
 }
 
 /* a fault that was ended without being seen to end */
@@ -518,7 +521,7 @@ function rateParts(kbps) {
 function kpi(label, value, unit, level, title) {
 	return E('div', { 'class': 'ispt-kpi l-' + (level || 'ok'), 'title': title || label }, [
 		E('div', { 'class': 'l' }, label),
-		E('div', { 'class': 'v' }, [ value, unit ? E('span', { 'class': 'u' }, unit) : '' ])
+		E('div', { 'class': String(value).length > 7 ? 'v long' : 'v' }, [ value, unit ? E('span', { 'class': 'u' }, unit) : '' ])
 	]);
 }
 
@@ -730,7 +733,8 @@ function reasonText(r) {
 	/* (one ping per collectd reading: one lost is 100 % of it, as in the timeline) */
 	case 'target_degraded': return r.one
 		? _('%s: 1 ping lost (collectd sends one ping every %s)').format(targetName(r.t), fmtDur(r.read_s || 30))
-		: (r.loss > 0)
+		/* (3 % lost, under the limit: not why the target is yellow) */
+		: (r.loss > 0 && (r.why == null || r.why === 'loss'))
 		? _('%s: %d%% packet loss').format(targetName(r.t), r.loss)
 		: (r.why === 'jitter')
 		? _('%s: high jitter %s').format(targetName(r.t), fmtMs(r.jitter))
@@ -879,7 +883,7 @@ function eventText0(e) {
 	 * 30 s): one lost ping is 100 % of that reading - no outage of 30 s */
 	case 'target_degraded': return d.one
 		? _('%s: 1 ping lost (collectd sends one ping every %s)').format(targetName(e.src, d.host), fmtDur(d.read_s || 30))
-		: (d.loss > 0)
+		: (d.loss > 0 && (d.why == null || d.why === 'loss'))
 		? _('%s: %d%% packet loss (avg %s)').format(targetName(e.src, d.host), d.loss, fmtMs(d.rtt))
 		: (d.why === 'jitter')
 		? _('%s: high jitter %s (ping %s)').format(targetName(e.src, d.host), fmtMs(d.jitter), fmtMs(d.rtt))
@@ -1000,7 +1004,8 @@ function eventText0(e) {
 	case 'bufferbloat':     return _('BUFFERBLOAT: ping %s → %s (+%d ms) with the link %d%% full (%s %s of %s Mbit/s)').format(
 		fmtMs(d.base), fmtMs(d.rtt), d.add, d.load, d.dir === 'up' ? _('upload') : _('download'),
 		dnum(d.dir === 'up' ? d.tx_mbit : d.rx_mbit), dnum(d.dir === 'up' ? d.cap_tx_mbit : d.cap_rx_mbit));
-	case 'bufferbloat_ok':  return _('Bufferbloat over after %s (at most +%d ms)').format(fmtDur(d.dur), d.max_add) + endNote(d);
+	case 'bufferbloat_ok':  return d.no_data ? _('Bufferbloat: not measured any more – how it ended is not known (at most +%d ms)').format(d.max_add)
+		: _('Bufferbloat over after %s (at most +%d ms)').format(fmtDur(d.dur), d.max_add);
 	case 'peer_lost':       return _('Router %s stopped reporting').format(e.src) + (d.maint ? ' · ' + _('it is in maintenance') : '');
 	case 'peer_back':       return _('Router %s reports again after %s').format(e.src, fmtDur(d.dur));
 	case 'v6_down':         return _('IPv6 DOWN – no IPv6 target responds while IPv4 works (pages load slowly)');
@@ -1172,7 +1177,7 @@ function traceTable(d) {
 	].concat((d.hops || []).map(function(h) {
 		var bad = d.first_bad != null && h.n >= d.first_bad;
 		return E('tr', { 'class': bad ? 'ispt-warn-text' : '' }, [
-			E('td', {}, String(h.n)), E('td', {}, h.ip || '???'), E('td', {}, '%d%%'.format(h.loss)),
+			E('td', {}, String(h.n)), E('td', { 'class': 'lbl' }, h.ip || '???'), E('td', {}, '%d%%'.format(h.loss)),
 			E('td', {}, h.avg != null ? fmtMs(h.avg) : '–')
 		]);
 	}))));
@@ -1736,7 +1741,10 @@ return view.extend({
 	evCache: null,
 
 	load: function() {
-		return Promise.all([ callStatus(), callEvents(200, ''), readJson('/tmp/isp-tester/events.json'), readJson('/tmp/isp-tester/history.json') ]);
+		/* (rpcd restarting after an update: an error page that stayed; the poll
+		 * goes on from "No answer from the router") */
+		return Promise.all([ callStatus().catch(function() { return { failed: true, enabled: null }; }),
+			callEvents(200, '').catch(function() { return {}; }), readJson('/tmp/isp-tester/events.json'), readJson('/tmp/isp-tester/history.json') ]);
 	},
 
 	/* ---- time window */
@@ -2082,6 +2090,21 @@ return view.extend({
 		]);
 	},
 
+	/* start, extend or end (0) a maintenance and say what came of it (done:
+	 * '' = nothing to say) */
+	sendMaint: function(min, note, done, failed) {
+		var self = this;
+		return callMaint(min, note).then(function(r) {
+			/* a request the router refused is not "not running" */
+			var ok = r && r.result && r.running;
+			if (!ok || done)
+				ui.addNotification(null, E('p', ok ? done : (r && r.result) ? _('Monitoring is not running.') : failed), ok ? 'info' : 'warning');
+			setTimeout(function() { self.refreshNow(); }, 11000);
+		}).catch(function(e) {
+			ui.addNotification(null, E('p', failed + ' ' + e.message), 'error');
+		});
+	},
+
 	/* ---- maintenance: "I am working on the network" */
 	showMaint: function() {
 		var self = this;
@@ -2089,16 +2112,7 @@ return view.extend({
 			'placeholder': _('Optional note, e.g. replacing the switch') });
 		var go = function(min) {
 			ui.hideModal();
-			return callMaint(min, note.value || '').then(function(r) {
-				/* a request the router refused is not "not running" */
-				var ok = r && r.result && r.running;
-				ui.addNotification(null, E('p', ok
-					? (min ? _('Maintenance starts within one interval.') : _('Maintenance ends within one interval.'))
-					: (r && r.result) ? _('Monitoring is not running.') : _('Could not start the maintenance.')), ok ? 'info' : 'warning');
-				setTimeout(function() { callStatus().then(function(st) { self.last = [ st, self.last[1] ]; self.redraw(); }); }, 11000);
-			}).catch(function(e) {
-				ui.addNotification(null, E('p', _('Could not start the maintenance.') + ' ' + e.message), 'error');
-			});
+			return self.sendMaint(min, note.value || '', _('Maintenance starts within one interval.'), _('Could not start the maintenance.'));
 		};
 		ui.showModal(_('Working on the network'), [
 			E('p', _('While you re-plug cables, restart the switch or change settings, what happens is still logged, but it is not counted as a fault: it is left out of the analysis and the report, the cards do not stay yellow afterwards, and no notifications are sent.')),
@@ -2151,7 +2165,7 @@ return view.extend({
 			out.innerHTML = '';
 			out.appendChild(tscroll(E('table', { 'class': 'ispt-mini' }, [ E('tr', {}, [ E('th', {}, _('Pair')), E('th', {}, _('Result')), E('th', { 'class': 'n' }, _('Fault at')) ]) ].concat(
 				x.pairs.map(function(p) {
-					return E('tr', {}, [ E('td', {}, p.pair), E('td', { 'class': p.code === 'OK' ? 'lbl' : 'lbl ispt-warn-text' }, cableCode(p.code)),
+					return E('tr', {}, [ E('td', {}, p.pair), E('td', { 'class': p.code === 'OK' || p.code === 'Unknown' ? 'lbl' : 'lbl ispt-warn-text' }, cableCode(p.code)),
 						E('td', { 'class': 'n' }, p.len != null ? _('%s m').format(dnum(p.len)) : '–') ]);
 				})))));
 			out.appendChild(E('p', { 'class': 'ispt-muted' }, x.ok ? _('All pairs OK.') : _('A pair that is open or shorted at a few metres is usually the plug or the wall socket; near the far end, the device\'s plug. A 100 Mbit/s link uses only pairs A and B.')));
@@ -2205,7 +2219,7 @@ return view.extend({
 	},
 
 	renderMaint: function(st) {
-		var m = st.maint, self = this;
+		var m = st.maint;
 		if (!m || !m.active) return '';
 		return E('div', { 'class': 'ispt-banner ispt-bg-maint', 'style': 'padding:.5em 1em' }, [
 			E('span', { 'style': 'font-size:1.4em' }, '🔧'),
@@ -2214,10 +2228,10 @@ return view.extend({
 			E('div', { 'class': 'meta' }, [
 				E('button', { 'class': 'cbi-button', 'click': ui.createHandlerFn(this, function() {
 					/* at most a day (the router refuses more): +30 near the limit did nothing */
-					return callMaint(Math.min(1440, Math.max(1, Math.round((m.until - rnow()) / 60)) + 30), m.note || '').then(function() { setTimeout(function() { self.refreshNow(); }, 11000); });
+					return this.sendMaint(Math.min(1440, Math.max(1, Math.round((m.until - rnow()) / 60)) + 30), m.note || '', '', _('Could not extend the maintenance.'));
 				}) }, _('+30 min')), ' ',
 				E('button', { 'class': 'cbi-button cbi-button-negative', 'click': ui.createHandlerFn(this, function() {
-					return callMaint(0, '').then(function() { setTimeout(function() { self.refreshNow(); }, 11000); });
+					return this.sendMaint(0, '', _('Maintenance ends within one interval.'), _('Could not end the maintenance.'));
 				}) }, _('End now'))
 			])
 		]);
@@ -2225,7 +2239,8 @@ return view.extend({
 
 	refreshNow: function() {
 		var self = this;
-		return Promise.all([ callStatus(), callEvents(200, '') ]).then(function(d) { self.last = [ d[0], d[1] ]; self.redraw(); });
+		/* (one that fails: the next poll, 5 s later) */
+		return Promise.all([ callStatus(), callEvents(200, '') ]).then(function(d) { self.last = [ d[0], d[1] ]; self.redraw(); }, function() {});
 	},
 
 	/* ---- clock: times are only worth something when it is synchronized */
@@ -2249,7 +2264,7 @@ return view.extend({
 		var targets = w.targets || [];
 		var rows = targets.map(function(t) {
 			return E('tr', {}, [
-				E('td', {}, [ dot(t.level), targetName(t.label, t.host),
+				E('td', { 'class': 'lbl' }, [ dot(t.level), targetName(t.label, t.host),
 					t.own ? E('small', { 'class': 'ispt-muted' }, ' – ' + _('this router\'s own address: does not test the line')) : '' ]),
 				E('td', { 'class': 'n' + (t.loss ? ' bad' : (t.loss === 0 ? ' zero' : '')) }, (t.loss == null) ? '–' : num(t.loss) + ' %'),
 				E('td', { 'class': 'n' }, fmtMs(t.rtt)),
@@ -2263,15 +2278,21 @@ return view.extend({
 		 * first target), the traffic */
 		var real = targets.filter(function(t) { return !t.own; });
 		var gw = real.filter(function(t) { return t.label === 'gateway'; })[0] || real[0];
+		/* a target is yellow for its loss or for its ping: each number is
+		 * coloured by its own (1 % loss was yellow for another target's ping,
+		 * a gateway's 4 ms red for its loss) */
+		var why = {};
+		(w.reasons || []).forEach(function(r) { if (r.t != null && r.why) why[r.t] = r.why; });
+		var byLoss = function(t) { return t.loss > 0 && (why[t.label] == null || why[t.label] === 'loss'); };
 		var worst = null, worstLvl = 'ok';
 		real.forEach(function(t) {
 			if (t.loss != null && (worst == null || t.loss > worst)) worst = t.loss;
-			if (t.level === 'fail' || (t.level === 'warn' && worstLvl !== 'fail')) worstLvl = t.level;
+			if (byLoss(t) && (t.level === 'fail' || (t.level === 'warn' && worstLvl !== 'fail'))) worstLvl = t.level;
 		});
 		var rx = rateParts(w.rx_kbps), tx = rateParts(w.tx_kbps);
 		var kpis = E('div', { 'class': 'ispt-kpis' }, [
 			kpi(_('Packet loss'), worst == null ? '–' : num(worst), worst == null ? '' : '%', worst ? worstLvl : 'ok', _('The highest loss of all targets')),
-			kpi(_('Ping'), gw && gw.rtt != null ? num(gw.rtt, 1) : '–', gw && gw.rtt != null ? 'ms' : '', gw ? lvl(gw.level) : 'ok', gw ? targetName(gw.label, gw.host) : ''),
+			kpi(_('Ping'), gw && gw.rtt != null ? num(gw.rtt, 1) : '–', gw && gw.rtt != null ? 'ms' : '', gw && !(gw.rtt != null && byLoss(gw)) ? lvl(gw.level) : 'ok', gw ? targetName(gw.label, gw.host) : ''),
 			kpi(_('Download'), rx[0], rx[1]),
 			kpi(_('Upload'), tx[0], tx[1])
 		]);
@@ -2416,6 +2437,9 @@ return view.extend({
 		else
 			where = [ kk(_('Device')), E('span', {}, '%s (%s)'.format(t.device, t.direction === 'tx' ? _('outgoing') : _('incoming'))) ];
 
+		/* (it was so already when the monitor (re)started: for at least that
+		 * long, as for the links under Ports) */
+		var stateFor = stateText + ' · ' + _('for %s').format((t.since <= st.started + (st.interval || 10) ? '≥ ' : '') + fmtDur(rnow() - t.since));
 		/* the key numbers: state, bitrate now and usually, packets */
 		/* (a new channel that did not start after a channel change is yellow on the
 		 * card, not a stop of the ISP: red here beside it) */
@@ -2423,7 +2447,7 @@ return view.extend({
 		var now = rateParts(t.kbps), avg = rateParts(t.avg || null);
 		var kpis = E('div', { 'class': 'ispt-kpis' }, [
 			kpi(_('Stream'), { playing: _('running'), stalled: _('STOPPED'), idle: _('none') }[t.state] || t.state || '–', '', stLvl,
-				stateText + ' · ' + _('for %s').format(fmtDur(rnow() - t.since))),
+				stateFor),
 			/* (no stream: what trickles on in standby is not a channel gone low) */
 			kpi(_('Bitrate'), now[0], now[1], t.state !== 'idle' && t.kbps && t.avg && t.kbps < t.avg / 2 ? 'warn' : 'ok'),
 			kpi(_('Usual'), avg[0], avg[1]),
@@ -2431,8 +2455,7 @@ return view.extend({
 		]);
 
 		var head = [
-			E('span', { 'class': 'k' }, _('State')), E('span', { 'class': t.state === 'stalled' ? 'ispt-warn-text' : '' },
-				stateText + ' · ' + _('for %s').format(fmtDur(rnow() - t.since)))
+			E('span', { 'class': 'k' }, _('State')), E('span', { 'class': t.state === 'stalled' ? 'ispt-warn-text' : '' }, stateFor)
 		];
 		var kv = [], igmp = [], qry = [];
 
@@ -3277,6 +3300,9 @@ return view.extend({
 		/* events of the second router: '' = all routers, '-' = this one */
 		var hosts = [];
 		this.events().forEach(function(e) { if (e.host && hosts.indexOf(e.host) < 0) hosts.push(e.host); });
+		/* (its last entry is gone, the logs were cleared: the buttons vanish
+		 * with it and the timeline stayed empty) */
+		if (this.hostFilter && this.hostFilter !== '-' && hosts.indexOf(this.hostFilter) < 0) this.hostFilter = '';
 		if (this.hostFilter)
 			list = list.filter(function(e) { return self.hostFilter === '-' ? !e.host : e.host === self.hostFilter; });
 
@@ -3442,11 +3468,10 @@ return view.extend({
 
 	toggleEnabled: function(on) {
 		var self = this;
+		/* (the state asked for after it fails: the switch has worked, the next
+		 * poll shows it) */
 		return callSetEnabled(on).then(function() {
-			return callStatus().then(function(st) {
-				self.last = [ st, self.last[1] ];
-				self.redraw();
-			});
+			return self.refreshNow();
 		}).catch(function(e) {
 			ui.addNotification(null, E('p', _('Unable to change monitoring state: %s').format(e.message)), 'error');
 		});
@@ -3469,7 +3494,7 @@ return view.extend({
 						if (r.done) {
 							LAST_ST = LAST_EV = null;
 							LAST_MT = 0;
-							return Promise.all([ callStatus(), callEvents(200, '') ]).then(function(d) { self.last = d; self.redraw(); });
+							return Promise.all([ callStatus(), callEvents(200, '') ]).then(function(d) { self.last = d; self.redraw(); }, function() {});
 						}
 					}).catch(function(e) {
 						ui.addNotification(null, E('p', _('Could not clear the logs.') + ' ' + e.message), 'error');

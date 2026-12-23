@@ -55,6 +55,7 @@ const MSG = {
 		decoder_restart: 'Decoder %s restarted (gone %s, %s)', decoder_off: 'Decoder %s switched off or unplugged (%s)',
 		decoder_on: 'Decoder %s is back after %s',
 		bufferbloat: 'Bufferbloat: ping +%s ms with the link %d%% full (%s)', bufferbloat_ok: 'Bufferbloat over after %s (up to +%s ms)',
+		bloat_gone: 'Bufferbloat: not measured any more - how it ended is not known (up to +%s ms)',
 		v6_down: 'IPv6 DOWN - no IPv6 target responds (IPv4 works)', v6_up: 'IPv6 back after %s',
 		v6_if_down: 'IPv6 interface %s went down', v6_if_up: 'IPv6 interface %s up again after %s', v6_if_first: 'IPv6 interface %s is up',
 		v6_pd_lost: 'IPv6 prefix lost (%s)', v6_pd_back: 'IPv6 prefix back after %s: %s', v6_pd_change: 'IPv6 prefix changed %s -> %s',
@@ -119,6 +120,7 @@ const MSG = {
 		decoder_restart: 'Dekoder %s zrestartował się (nie było go %s, %s)', decoder_off: 'Dekoder %s wyłączony lub odłączony (%s)',
 		decoder_on: 'Dekoder %s wrócił po %s',
 		bufferbloat: 'Bufferbloat: ping +%s ms przy łączu zajętym w %d%% (%s)', bufferbloat_ok: 'Bufferbloat minął po %s (do +%s ms)',
+		bloat_gone: 'Bufferbloat: nie jest już mierzony - nie wiadomo, jak się skończył (do +%s ms)',
 		v6_down: 'IPv6 NIE DZIAŁA - żaden cel IPv6 nie odpowiada (IPv4 działa)', v6_up: 'IPv6 wróciło po %s',
 		v6_if_down: 'Interfejs IPv6 %s rozłączony', v6_if_up: 'Interfejs IPv6 %s znów działa po %s', v6_if_first: 'Interfejs IPv6 %s działa',
 		v6_pd_lost: 'Utrata prefiksu IPv6 (%s)', v6_pd_back: 'Prefiks IPv6 wrócił po %s: %s', v6_pd_change: 'Zmiana prefiksu IPv6 %s -> %s',
@@ -154,7 +156,7 @@ const MARK_PL = { tv_freeze: 'obraz TV stanął', tv_pixel: 'obraz TV się rozsy
 	net_down: 'Internet nie działa', other: 'coś innego' };
 
 /* what ethtool says of a pair */
-const CABLE_PL = { 'Open Circuit': 'przerwa', 'Short within Pair': 'zwarcie w parze', 'Short to another pair': 'zwarcie z inną parą' };
+const CABLE_PL = { 'Open Circuit': 'przerwa', 'Short within Pair': 'zwarcie w parze', 'Short to another pair': 'zwarcie z inną parą', 'Unknown': 'nie udało się zmierzyć' };
 
 const WHO = {
 	left: [ 'a decoder here left the channel - not the ISP', 'dekoder w domu opuścił kanał - nie operator' ],
@@ -308,7 +310,7 @@ function event_text(e, lang) {
 	case 'decoder_off': return sprintf(f, e.src, d.port ?? '?');
 	case 'decoder_on': return sprintf(f, e.src, dur_txt(d.dur));
 	case 'bufferbloat': return sprintf(f, d.add, d.load, d.dir == 'up' ? (lang == 'pl' ? 'wysyłanie' : 'upload') : (lang == 'pl' ? 'pobieranie' : 'download'));
-	case 'bufferbloat_ok': return sprintf(f, dur_txt(d.dur), d.max_add) + end_note(d, lang);
+	case 'bufferbloat_ok': return d.no_data ? sprintf(m.bloat_gone, d.max_add) : sprintf(f, dur_txt(d.dur), d.max_add);
 	case 'v6_up': case 'v6_route_back': return sprintf(f, dur_txt(d.dur));
 	case 'v6_if_down': case 'v6_no_route': return sprintf(f, d.iface);
 	case 'v6_if_up': return sprintf(f, d.iface, dur_txt(d.dur));

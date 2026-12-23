@@ -439,6 +439,21 @@ class TestPorts(unittest.TestCase):
 		s.stop()
 		self.assertEqual([e['d']['err'] for e in s.events() if e['type'] == 'errors'], [5, 7])
 
+	def test_errors_right_now_only_while_they_come(self):
+		"""one soon after a logged one stood as "right now" for the whole cooldown"""
+		s = self.s
+		s.port('eth1', rx_bytes=1000)
+		s.cfg['err_cooldown'] = 60
+		s.start()
+		s.wait(3)
+		s.write('eth1/statistics/rx_errors', 5)
+		s.wait(2.5)
+		s.write('eth1/statistics/rx_errors', 12)
+		s.wait(4)
+		p = s.state()['ports']['list'][0]
+		s.stop()
+		self.assertEqual((p['level'], [r['c'] for r in p['reasons']]), ('warn', ['recent_events']))
+
 	def test_drops_waiting_when_the_device_vanishes(self):
 		"""not only the errors: the drops of a card just pulled out too"""
 		s = self.s
@@ -693,6 +708,21 @@ class TestPorts(unittest.TestCase):
 		self.assertEqual(ct[0]['d']['pairs'][1], {'pair': 'B', 'code': 'Open Circuit', 'len': 3.2})
 		with open(os.path.join(var, 'cable_test.res')) as f:
 			self.assertFalse(json.load(f)['ok'])
+
+	def test_cable_test_pair_not_measured(self):
+		"""the chip gives no code for a pair (ethtool: Unknown): no fault of the cable"""
+		s = self.s
+		s.port('lan2', rx_bytes=1000)
+		s.start()
+		s.wait(3)
+		var = os.path.join(s.dir, 'var')
+		for n, t in (('out', 'Cable test completed for device lan2.\nPair A code OK\nPair B code Unknown\n'), ('rc', '0\n'),
+				('json', json.dumps({'state': 'running', 'ts': int(time.time()), 'dev': 'lan2'}))):
+			with open(os.path.join(var, 'cable_test.' + n), 'w') as f:
+				f.write(t)
+		s.wait(4)
+		s.stop()
+		self.assertEqual([e['lvl'] for e in s.events() if e['type'] == 'cable_test'], ['info'], s.events())
 
 	def test_cable_test_not_supported(self):
 		"""refused by the port: said so, and a link drop right after is a real one"""
