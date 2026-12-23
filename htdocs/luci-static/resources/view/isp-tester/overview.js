@@ -412,7 +412,7 @@ function dnum(v) {
 /* what `ethtool --cable-test` says of a pair */
 function cableCode(c) {
 	return c === 'OK' ? _('OK') : c === 'Open Circuit' ? _('open (cut or not connected)') : c === 'Short within Pair' ? _('short within the pair')
-		: c === 'Short to another pair' ? _('short to another pair') : (c || '?');
+		: c === 'Short to another pair' ? _('short to another pair') : c === 'Unknown' ? _('could not be measured') : (c || '?');
 }
 
 /* a fault that was ended without being seen to end */
@@ -2162,7 +2162,7 @@ return view.extend({
 			out.innerHTML = '';
 			out.appendChild(tscroll(E('table', { 'class': 'ispt-mini' }, [ E('tr', {}, [ E('th', {}, _('Pair')), E('th', {}, _('Result')), E('th', { 'class': 'n' }, _('Fault at')) ]) ].concat(
 				x.pairs.map(function(p) {
-					return E('tr', {}, [ E('td', {}, p.pair), E('td', { 'class': p.code === 'OK' ? 'lbl' : 'lbl ispt-warn-text' }, cableCode(p.code)),
+					return E('tr', {}, [ E('td', {}, p.pair), E('td', { 'class': p.code === 'OK' || p.code === 'Unknown' ? 'lbl' : 'lbl ispt-warn-text' }, cableCode(p.code)),
 						E('td', { 'class': 'n' }, p.len != null ? _('%s m').format(dnum(p.len)) : '–') ]);
 				})))));
 			out.appendChild(E('p', { 'class': 'ispt-muted' }, x.ok ? _('All pairs OK.') : _('A pair that is open or shorted at a few metres is usually the plug or the wall socket; near the far end, the device\'s plug. A 100 Mbit/s link uses only pairs A and B.')));

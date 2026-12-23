@@ -771,7 +771,8 @@ function ctest_tick() {
 	ctest = { dev: j.dev, until: j.ts + 60 };
 	if (j.logged || fs.readfile(`${CT}.rc`) == null) return;
 	let r = cable_parse(fs.readfile(`${CT}.out`));
-	let bad = filter(r.pairs, (x) => x.code != 'OK');
+	/* ("Unknown": the chip could not measure that pair - no fault of the cable) */
+	let bad = filter(r.pairs, (x) => x.code != 'OK' && x.code != 'Unknown');
 	emit(length(bad) ? 'warn' : 'info', 'ports', j.dev, 'cable_test', { dev: j.dev, pairs: r.pairs, ok: r.ok,
 		...(r.unsup ? { unsup: 1 } : r.err ? { err: r.err } : {}) },
 		/* made while monitoring was off: dated to the test, not to this start */

@@ -154,7 +154,7 @@ const MARK_PL = { tv_freeze: 'obraz TV stanął', tv_pixel: 'obraz TV się rozsy
 	net_down: 'Internet nie działa', other: 'coś innego' };
 
 /* what ethtool says of a pair */
-const CABLE_PL = { 'Open Circuit': 'przerwa', 'Short within Pair': 'zwarcie w parze', 'Short to another pair': 'zwarcie z inną parą' };
+const CABLE_PL = { 'Open Circuit': 'przerwa', 'Short within Pair': 'zwarcie w parze', 'Short to another pair': 'zwarcie z inną parą', 'Unknown': 'nie udało się zmierzyć' };
 
 const WHO = {
 	left: [ 'a decoder here left the channel - not the ISP', 'dekoder w domu opuścił kanał - nie operator' ],
