@@ -86,8 +86,18 @@ function peer_out_load() {
 	try { j = json(fs.readfile(OUTBOX) || 'null'); } catch (e) { j = null; }
 	fs.unlink(OUTBOX);
 	if (C.cfg.peer.role != 'send' || type(j) != 'array') return;
+	let evs = C.events ? C.events() : [];
 	for (let e in slice(j, -PEER_OUTBOX))
-		if (type(e?.ts) == 'int' && type(e.type) == 'string') push(peer.out, { q: ++peer.seq, e });
+		if (type(e?.ts) == 'int' && type(e.type) == 'string') {
+			/* the timeline's own entry: its times are put right when the clock is
+			 * set (the monitor restarted at boot, before NTP), a copy kept the
+			 * wrong ones */
+			for (let i = length(evs) - 1; i >= 0 && evs[i].ts >= e.ts; i--) {
+				let x = evs[i];
+				if (!x.host && x.ts == e.ts && x.type == e.type && x.src == e.src) { e = x; break; }
+			}
+			push(peer.out, { q: ++peer.seq, e });
+		}
 }
 
 /* sender: an own event goes into the outbox, sent within a moment */
