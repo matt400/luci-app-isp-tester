@@ -3574,7 +3574,7 @@ msgid "port towards the ISP"
 msgstr "port w stronę operatora"
 
 msgid "%s: pause frames – %d received, %d sent"
-msgstr "%s: ramki pause – %d odebrane, %d wysłane"
+msgstr "%s: ramki pause – odebrane: %d, wysłane: %d"
 
 msgid "the device on this port asked the router to stop sending for a moment (it cannot keep up)"
 msgstr "urządzenie na tym porcie poprosiło router o chwilowe wstrzymanie wysyłania (nie nadąża)"
