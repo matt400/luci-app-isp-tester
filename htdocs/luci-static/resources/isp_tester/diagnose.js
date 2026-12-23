@@ -525,7 +525,7 @@ return baseclass.extend({
 		 * for a while before falling back - "the Internet is slow" */
 		var v6Total = 0, v6Long = 0;
 		/* (one that came with an outage of IPv4 too is not counted, nor its time) */
-		var v6Alone = v6Down.filter(function(e) { return !near(wanDown, e.ts, 60); });
+		var v6Alone = v6Down.filter(function(e) { return !near(wanDown, e.ts, 60) && !byWanLink(e.ts); });
 		v6Alone.forEach(function(e) {
 			/* still going on, or cut off by a stop of the monitor: until then
 			 * (it was "0 s in total") */
@@ -534,12 +534,16 @@ return baseclass.extend({
 			v6Total += d; if (d > v6Long) v6Long = d;
 		});
 		add('isp', 2, 'v6_down', v6Alone, { total: v6Total, longest: v6Long });
+		/* (nor what the WAN port losing its link did to the prefix and the route) */
+		v6Pd = v6Pd.filter(function(e) { return !byWanLink(e.ts); });
 		add('isp', 1.5, 'v6_prefix', v6Pd, { lost: v6Pd.filter(function(e) { return e.type === 'v6_pd_lost'; }).length,
 			changed: v6Pd.filter(function(e) { return e.type === 'v6_pd_change'; }).length });
-		add('isp', 1, 'v6_no_ra', v6Route);
+		add('isp', 1, 'v6_no_ra', v6Route.filter(function(e) { return !byWanLink(e.ts); }));
 		add('isp', 1, 'v6_session', v6If.filter(function(e) { return !byWanLink(e.ts) && !near(wanSess, e.ts, 60); }));
 		add('isp', 1, 'log_dhcp6', v6Log.filter(function(e) { return !byWanLink(e.ts); }));
-		add('isp', 0.5, 'v6_loss', v6Loss.filter(function(e) { return !near(v6Down, e.ts); }));
+		add('isp', 0.5, 'v6_loss', v6Loss.filter(function(e) { return !near(v6Down, e.ts) &&
+			/* (lost over IPv4 at that moment too: counted there, not "over IPv6 only") */
+			!near(gwLoss.concat(farLoss, wanDown), e.ts) && !byWanLink(e.ts); }));
 
 		/* DNS failing while the line works: the upstream DNS server; during an
 		 * outage it is just part of it */

@@ -60,3 +60,13 @@ test('packets lost while the port towards the ISP had errors are the cable\'s', 
 	assert.equal(diagnose.iptvPort({ iptv: { vlan: {}, device: 'VLAN 10', direction: 'rx' } }), null);
 	assert.equal(diagnose.iptvPort({ iptv: { device: 'lan1', direction: 'tx' } }), null);
 });
+
+test('IPv6 trouble that came with a loss over IPv4 or a pulled cable is not counted apart', () => {
+	const l4 = ev(100, 'wan', 'target_degraded', { loss: 20 }, { src: 'gateway' }), l6 = ev(105, 'wan', 'target_degraded', { loss: 20, fam: 6 }, { src: '2001:db8::1' });
+	assert.deepEqual(codes(run([ l4, l6 ])), [ 'gw_loss' ]);
+	assert.deepEqual(codes(run([ l6 ])), [ 'v6_loss' ]);
+	const v6 = [ l6, ev(110, 'wan', 'v6_down', {}, { src: 'ipv6' }), ev(120, 'wan', 'v6_pd_change', {}, { src: 'ipv6' }), ev(121, 'wan', 'v6_no_route', {}, { src: 'ipv6' }) ];
+	const pull = [ ev(100, 'wan', 'link_down', { dev: 'eth1' }, { src: 'eth1' }), ev(115, 'wan', 'link_up', { dev: 'eth1' }, { src: 'eth1' }) ];
+	assert.deepEqual(codes(run(pull.concat(v6))), [ 'wan_link' ]);
+	assert.deepEqual(codes(run(v6)).sort(), [ 'v6_down', 'v6_no_ra', 'v6_prefix' ]);
+});
