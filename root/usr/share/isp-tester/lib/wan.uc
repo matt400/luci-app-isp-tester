@@ -193,6 +193,20 @@ function bloat_tick(t, rx, tx) {
 			bloat.first = null;
 			bloat.stat = { idle_n: 0, idle_sum: 0, load_n: 0, load_sum: 0, bloat_n: 0 };
 		}
+		else {
+			/* settings saved during it (see boot.uc left_open): it goes on, with
+			 * its base - without one this run could not see it, nor its end */
+			let was = C.left_open?.('bufferbloat', 'bufferbloat_ok', tg.label);
+			if (was?.d?.base != null && was.d.host == tg.host) {
+				let b = was.d.base;
+				bloat.active = true;
+				bloat.src = tg.label;
+				bloat.since = was.ts;
+				bloat.max_add = was.d.add ?? 0;
+				bloat.bad = { load: was.d.load, dir: was.d.dir };
+				bloat.idle = [ b, b, b, b, b ];
+			}
+		}
 		bloat.host = tg.host;
 	}
 	/* no ping values any more (collectd stopped, the target was removed):
@@ -394,11 +408,33 @@ function sfp_reset(dev) {
 	for (let k, v in n) sfp[k] = v;
 }
 
+/* a fault of the module the run before this one logged (boot.uc left_open): it
+ * goes on until this run sees its end. A module that does not answer is missed
+ * only once it answered, weak light only against the level before it */
+function sfp_resume(dev) {
+	for (let x in [ [ 'gone', 'sfp_gone' ], [ 'los', 'sfp_los' ], [ 'drop', 'sfp_rx_drop' ], [ 'alarm', 'sfp_alarm' ] ]) {
+		let was = C.left_open?.(x[1], x[1] + '_ok', 'sfp');
+		if (!was) continue;
+		if (was.d?.dev != dev) {
+			C.emit('info', 'wan', 'sfp', x[1] + '_ok', { dev: was.d?.dev, dur: now() - was.ts, no_data: true });
+			continue;
+		}
+		sfp[x[0]] = true;
+		sfp[`${x[0]}_since`] = was.ts;
+		if (x[0] == 'gone') sfp.ok = true;
+		if (x[0] == 'drop') {
+			let b = sfp.base = was.d.base;
+			sfp.drop_min = was.d.rx;
+			if (b != null) sfp.ring = [ b, b, b, b, b ];
+		}
+	}
+}
+
 function sample_sfp() {
 	if (!C.cfg.wan.enabled || !C.cfg.wan.sfp || !ETHTOOL) return;
 	let t = mono(), dev = sfp_device();
 	if (!dev) return;
-	if (dev != sfp.dev) sfp_reset(dev);
+	if (dev != sfp.dev) { sfp_reset(dev); sfp_resume(dev); }
 	if (t < sfp.next) return;
 
 	let r = sfp_read(dev), tn = now();
@@ -548,6 +584,13 @@ const PING_GONE = 600;
 function check_wan_down() {
 	let c4 = fam_count(4), c6 = fam_count(6);
 	let c = c4.all ? c4 : c6;
+	/* an outage the run before this one logged, over by the first reading of
+	 * this one: it had no end */
+	if (c.all && !wanst.asked) {
+		wanst.asked = true;
+		wanst.down ??= C.left_open?.('wan_down', 'wan_up', 'wan')?.ts;
+		wanst.v6_down ??= C.left_open?.('v6_down', 'v6_up', 'ipv6')?.ts;
+	}
 	/* the IPv6 targets are measured no more (taken out of collectd) while the
 	 * others are: "IPv6 down" had no end and went on in the report for good */
 	if (c6.all || wanst.v6_down == null || !c4.all) wanst.v6_gone = null;
@@ -628,6 +671,25 @@ function gateway_ip() {
 	return C.cfg.wan.gateway || C.cfg.wan.gw || default_gateway(C.cfg.wan.device) || default_gateway(null);
 }
 
+/* the trouble of a target as the run before this one left it: over by the first
+ * reading of this run, or no trouble any more by the limits just saved, it had
+ * no end (see boot.uc left_open) */
+function target_resume(t) {
+	t.asked = true;
+	let was = null;
+	/* (the gateway: known by its address only while the WAN is down) */
+	for (let src in uniq_list([ t.label, 'gateway' ]))
+		for (let typ in [ 'target_fail', 'target_degraded' ]) {
+			let e = C.left_open?.(typ, 'target_ok', src);
+			if (e && (src == t.label || e.d?.host == t.host) && (!was || e.ts > was.ts)) was = e;
+		}
+	if (!was) return;
+	t.state = (was.type == 'target_fail') ? 'fail' : 'warn';
+	t.since = t.bad_since = was.ts;
+	t.bad_src = was.src;
+	if (t.state == 'fail') t.lost_n = 1;
+}
+
 /* one read of collectd's ping values (host -> { ts, ping, ping_droprate,
  * ping_stddev }): the targets' levels, their events, "Internet down" */
 function ping_judge(hosts) {
@@ -692,6 +754,7 @@ function ping_judge(hosts) {
 			continue;
 		}
 
+		if (!t.asked) target_resume(t);
 		t.lost_n = (res.loss >= 100) ? (t.lost_n ?? 0) + 1 : 0;
 		let lvl = target_level(res);
 		/* one ping lost of the one sent in this reading: a lost ping, not a
@@ -1168,7 +1231,7 @@ function sample_dns() {
 
 	if (dns.has_unans && s.n) {
 		if (!dns.bad && s.fwd >= C.cfg.dns.min_queries && pct >= C.cfg.dns.warn_pct) {
-			dns.bad = true;
+			dns.bad = dns.asked = true;
 			dns.quiet = null;
 			/* from the first interval with unanswered queries */
 			dns.since = (filter(dns.win, (x) => x.unans > 0)[0] ?? dns.win[0]).ts - C.cfg.interval;
@@ -1190,6 +1253,12 @@ function sample_dns() {
 				dns.quiet = null;
 				C.emit('info', 'wan', 'dns', 'dns_ok', { dur: t - dns.since, max_pct: dns.max_pct, ...(quiet ? { no_data: true } : {}) });
 			}
+		}
+		/* (failing before this run began, and over when it could tell) */
+		else if (!dns.asked && s.fwd >= C.cfg.dns.min_queries && pct * 2 < C.cfg.dns.warn_pct) {
+			let was = C.left_open?.('dns_fail', 'dns_ok', 'dns');
+			if (was) C.emit('info', 'wan', 'dns', 'dns_ok', { dur: t - was.ts, max_pct: was.d?.pct ?? 0 });
+			dns.asked = true;
 		}
 	}
 

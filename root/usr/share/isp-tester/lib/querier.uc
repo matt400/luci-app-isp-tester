@@ -300,7 +300,13 @@ function querier_tick(vl, iq) {
 		 * network restart: start over. "No querier" already logged for this one
 		 * stays open: it was logged a second time, and the first never ended */
 		q.who = null; q.none_from = null; q.vsnoop_m = null;
-		if (q.key != `${br}|${vid}`) q.none_open = false;
+		if (q.key != `${br}|${vid}`) {
+			/* (logged by the run before this one: the querier switched on in the
+			 * settings and saved left "NO IGMP querier" without its end) */
+			let was = C.left_open?.('igmp_no_querier', 'igmp_no_querier_ok', 'igmp');
+			q.none_open = was != null && was.d?.vlan == vid;
+			if (q.none_open) q.none_since = was.ts;
+		}
 	}
 	q.br = br; q.vlan = vid; q.key = `${br}|${vid}`;
 
