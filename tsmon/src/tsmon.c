@@ -1305,6 +1305,8 @@ static void mdi_put(struct group *g, unsigned df, unsigned mlr)
 	g->mlr[k] = mlr;
 }
 
+static void ts_datagram(uint32_t addr, const uint8_t *ts, int tlen, int rtp, int seq, int wirelen, double t);
+
 /* frame: Ethernet frame as received (VLAN tag inline or already removed by
  * the kernel), caplen bytes of it present, wirelen its real length; rev =
  * it went the other way than the stream (a decoder's IGMP towards the ISP) */
@@ -1359,7 +1361,6 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 
 	/* raw TS, or RTP (version 2) carrying TS */
 	const uint8_t *ts = f + pl;
-	int tlen = plen, rtp = 0, seq = 0;
 	/* (one 0x47 is not enough here either: every 256th datagram of a data
 	 * group begins with it, which kept the group a "stream" for good) */
 	if (ts[0] != 0x47 || (plen >= 2 * 188 && ts[188] != 0x47)) {
@@ -1368,17 +1369,34 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 		int hdr = 12 + 4 * (r[0] & 15);
 		if ((r[0] & 0x10) && plen >= hdr + 4)
 			hdr += 4 + 4 * be16(r + hdr + 2);
+		/* the kernel joins datagrams that arrive together into one (GRO,
+		 * for UDP on by default since OpenWrt 24.10): all but the last of
+		 * the same length, the RTP header of each in the middle of the
+		 * data. Read as one, everything after the first was "lost" */
+		int dl = hdr;
+		while (dl + 188 <= plen && r[dl] == 0x47) dl += 188;
+		if (dl <= hdr || dl + 12 > plen || (r[dl] >> 6) != 2 || (r[dl + 1] & 0x7f) != (r[1] & 0x7f) || memcmp(r + dl + 8, r + 8, 4))
+			dl = plen;
 		/* (one 0x47 is not enough: every 256th packet of the stream's error
 		 * correction (FEC, the same group on another port) begins its data
 		 * with it, and its own sequence numbers made a restart and thousands
 		 * of "lost" packets) */
-		if (plen <= hdr || r[hdr] != 0x47 || (plen >= hdr + 2 * 188 && r[hdr + 188] != 0x47)) { other++; nonts_note(addr, t); return; }
-		ts = r + hdr;
-		tlen = plen - hdr;
-		rtp = 1;
-		seq = be16(r + 2);
+		if (plen <= hdr || r[hdr] != 0x47 || (dl >= hdr + 2 * 188 && r[hdr + 188] != 0x47)) { other++; nonts_note(addr, t); return; }
+		ts_datagram(addr, r + hdr, dl - hdr, 1, be16(r + 2), wirelen - (plen - dl), t);
+		for (int o = dl; o + hdr < plen; o += dl) {
+			int n = plen - o < dl ? plen - o : dl;
+			ts_datagram(addr, r + o + hdr, n - hdr, 1, be16(r + o + 2), pl + n, t);
+		}
+		return;
 	}
+	/* (joined ones without RTP are just a longer run of TS packets) */
+	ts_datagram(addr, ts, plen, 0, 0, wirelen, t);
+}
 
+/* one datagram of the stream addr: tlen bytes of TS, from an RTP packet with
+ * the number seq (rtp); wirelen = the length of its frame */
+static void ts_datagram(uint32_t addr, const uint8_t *ts, int tlen, int rtp, int seq, int wirelen, double t)
+{
 	struct group *g = group_get(addr, t);
 	if (!g->ts_pkts) nonts_drop(addr);
 	if (want_igmp || want_members) join_data(addr, t);
@@ -2383,11 +2401,13 @@ static void build_filter(struct prog *p, int vid)
 
 static void on_signal(int sig) { (void)sig; stop = 1; }
 
-/* datagrams per recvmmsg (at 20 Mbit/s ~1900 a second); RX_SNAP holds a
- * jumbo frame whole - a cut datagram would lose TS packets and their
- * counters would look like a loss. 16 x 9 kB of static buffers */
+/* datagrams per recvmmsg (at 20 Mbit/s ~1900 a second); RX_SNAP holds the
+ * longest IP packet whole: datagrams joined by the kernel (GRO, see
+ * handle_frame) come as one of up to 64 kB, and a cut one would lose TS
+ * packets and their counters would look like a loss (9 kB did, from 7
+ * datagrams on). Static: only the part really written takes memory */
 #define RX_BATCH 16
-#define RX_SNAP  9216
+#define RX_SNAP  (65536 + 64)
 static uint8_t rx_buf[RX_BATCH][RX_SNAP];
 static struct iovec rx_iov[RX_BATCH];
 static struct sockaddr_ll rx_from[RX_BATCH];
