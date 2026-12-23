@@ -2607,10 +2607,19 @@ function svc_late() {
 }
 
 /* a quiet piece (taken for the next piece of a data fetch) that is a
- * channel after all: its start is logged now, with the time it began */
-function svc_q_end() {
+ * channel after all: its start is logged now, with the time it began.
+ * The guide may have flowed for hours before the channel was switched on:
+ * then the channel began when it was joined, or (from: the traffic before it
+ * was data) now - its start was dated to when the guide began */
+function svc_q_end(kbps, from) {
 	iptv.svc_q = iptv.unid = false;
 	svc_flush(true);
+	let jt = igmp.joined[iptv.watch ?? ''] ?? 0;
+	if (jt > iptv.since) from = jt;
+	if (from != null && from > iptv.since) {
+		iptv.since = from;
+		iptv.avg = iptv.sess_avg = kbps;
+	}
 	iptv.svc_t0 = iptv.since;
 	let f = ch_fields(iptv.watch);
 	C.emit('info', 'iptv', 'stream', 'stream_start', { kbps: round(iptv.avg, 0), ch: f.ch, grp: f.grp }, iptv.since);
@@ -2785,14 +2794,14 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 			 * freeze: the group the data flows on when the helper was just
 			 * read (a joined group may already be the next channel) */
 			let fresh = tsq.flow && now() - tsq.flow.ts <= 3;
-			let cur = chn_playing() ?? (fresh ? null : chn_current());
+			let cur = chn_playing() ?? (fresh ? null : chn_current()), was_data = is_data(iptv.watch);
 			if (cur != null) iptv.watch = cur;
 			else if (!length(igmp.groups ?? [])) iptv.watch = null;
 			if (iptv.watch != null && chn_name(iptv.watch) != null) iptv.sess_named = true;
 			if (is_av(iptv.watch)) iptv.sess_av = true;
 			start_channel();
 			if (iptv.unid && is_data(iptv.watch)) iptv.unid = false;
-			if (iptv.svc_q && (iptv.sess_named || iptv.sess_av || (iptv.unid && iptv.watch != null))) svc_q_end();
+			if (iptv.svc_q && (iptv.sess_named || iptv.sess_av || (iptv.unid && iptv.watch != null))) svc_q_end(kbps, was_data ? w : null);
 			else svc_late();
 			break;
 		}
@@ -3351,7 +3360,7 @@ function sample_iptv(devres) {
 			iptv.sess_avg = max(iptv.sess_avg ?? kbps, iptv.avg, (iptv.tick && !(iptv.tick.stall_s > 0) && !iptv.low_m) ? kbps : 0);
 		/* a quiet piece that turned out to be a channel after all: now logged */
 		/* (not one known to carry data: a nightly update runs at TV bitrates) */
-		if (iptv.svc_q && !iptv.unid && !(iptv.sess_avg < C.cfg.iptv.svc_kbps) && !is_data(iptv.watch)) svc_q_end();
+		if (iptv.svc_q && !iptv.unid && !(iptv.sess_avg < C.cfg.iptv.svc_kbps) && !is_data(iptv.watch)) svc_q_end(kbps);
 		if (!iptv.svc && !iptv.svc_q && now() - iptv.since >= 120 && !iptv.dip && iptv.avg >= C.cfg.iptv.svc_kbps && !is_data(iptv.watch))
 			iptv.typ = (iptv.typ == null) ? iptv.avg : max(iptv.typ * 0.9995, iptv.avg);
 	}

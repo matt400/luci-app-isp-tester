@@ -92,4 +92,22 @@ run(60, (i, w) => {
 });
 eq('the guide joined on the way to standby is no new channel', types(), [ 'stream_start', 'stream_off' ]);
 
+/* ---- the guide flowed for hours in standby, then the TV is switched on */
+reset([ G ], true);
+run(1100, (i, w) => {
+	if (i == 0) flows([ [ G, 800 ] ]);
+	if (i == 1000) { groups(w, [ A, G ]); flows([ [ G, 800 ], [ A, 9000 ] ]); }
+	return (i >= 1000) ? 9800 : 800;
+});
+eq('the start is of the channel, not of the guide before it', map(evs, (e) => [ e.type, e.ts - w0, e.d.grp, e.d.kbps ]), [ [ 'stream_start', 1001, A, 9800 ] ]);
+eq('and the card counts from it', iptv.since - w0, 1001);
+/* the membership not known: from when it was seen */
+reset([], false);
+run(1100, (i, w) => {
+	if (i == 0) flows([ [ G, 800 ] ]);
+	if (i == 1000) flows([ [ G, 800 ], [ A, 9000 ] ]);
+	return (i >= 1000) ? 9800 : 800;
+});
+eq('the same without membership data', map(evs, (e) => [ e.type, e.ts - w0 ]), [ [ 'stream_start', 1001 ] ]);
+
 done('test_review28_02');
