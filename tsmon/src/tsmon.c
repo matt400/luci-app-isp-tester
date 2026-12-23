@@ -1339,7 +1339,9 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 	/* raw TS, or RTP (version 2) carrying TS */
 	const uint8_t *ts = f + pl;
 	int tlen = plen, rtp = 0, seq = 0;
-	if (ts[0] != 0x47) {
+	/* (one 0x47 is not enough here either: every 256th datagram of a data
+	 * group begins with it, which kept the group a "stream" for good) */
+	if (ts[0] != 0x47 || (plen >= 2 * 188 && ts[188] != 0x47)) {
 		const uint8_t *r = ts;
 		if ((r[0] >> 6) != 2) { other++; nonts_note(addr, t); return; }
 		int hdr = 12 + 4 * (r[0] & 15);

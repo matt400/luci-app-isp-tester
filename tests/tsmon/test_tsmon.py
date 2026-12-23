@@ -1001,6 +1001,14 @@ class TestReview25(unittest.TestCase):
 
 class TestReview28(unittest.TestCase):
 
+	def test_data_group_that_begins_like_ts(self):
+		"""raw data (no TS, no RTP): every 256th datagram begins with 0x47,
+		and the group stayed listed as a stream instead of as data"""
+		fr = [(1000 + i * 0.0125, stream_frame(bytes([i & 0xff]) + b'\x11' * 1315, grp='224.2.2.9')) for i in range(1000)]
+		j = run(fr)
+		self.assertEqual(j['groups'], [])
+		self.assertEqual([x['grp'] for x in j['nonts']], ['224.2.2.9'])
+
 	def test_device_deleted_while_down(self):
 		"""a network restart sets the device down, then deletes it and makes a
 		new one of the same name: the helper stayed on, deaf"""
