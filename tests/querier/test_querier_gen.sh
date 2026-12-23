@@ -221,18 +221,30 @@ gen
 : > "$T/calls"
 printf '{"iptv":{"vlan":0},"querier":{"mode":"off"}}\n' > "$T/config.json"
 gen
-check "off without a VLAN: the old script is switched off" has "$S" "MODE='off'"
+check "off without a VLAN: the old script is switched off" grep -qx "MODE='off'" "$S"
 check "off without a VLAN: our querier off on the old VLAN" has "$T/calls" "vlan global set vid 387 dev br-iptv mcast_querier 0"
 check "off without a VLAN: the filter goes" has "$T/calls" "delete table bridge isp_tester"
 check "off without a VLAN: no error" sh -c "grep -q '\"err\": *null' '$T/var/querier-script.json'"
 conf router
 gen
 
+# ---- the IPTV VLAN taken out of the settings, the mode left on
+: > "$T/calls"
+printf '{"iptv":{"vlan":0},"querier":{"mode":"router"}}\n' > "$T/config.json"
+gen
+check "router without a VLAN: said so" [ "$(status err)" = '"no_vlan"' ]
+check "router without a VLAN: the old script is switched off" grep -qx "MODE='off'" "$S"
+check "router without a VLAN: our querier off on the old VLAN" has "$T/calls" "vlan global set vid 387 dev br-iptv mcast_querier 0"
+check "router without a VLAN: the ISP's queries pass again" has "$T/calls" "delete table bridge isp_tester"
+conf router
+gen
+check "the VLAN is back: on again" grep -qx "MODE='router'" "$S"
+
 # ---- off: the script stays, switched off
 conf off
 : > "$T/calls"
 gen
-check "off keeps the script" has "$S" "MODE='off'"
+check "off keeps the script" grep -qx "MODE='off'" "$S"
 check "off: the port towards the ISP is no permanent router port" has "$T/calls" "vlan set vid 387 dev wan mcast_router 1"
 check "off: script exits at once" sh -c "ACTION=ifup sh '$S' apply; [ \$? = 0 ]"
 

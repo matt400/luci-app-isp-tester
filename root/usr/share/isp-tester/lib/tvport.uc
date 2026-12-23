@@ -21,8 +21,9 @@ const WANT = 2;
 /* st = tvport-gen.uc's outcome; ports = [ { port, have } ], have = the
  * port's mcast_router in the IPTV VLAN now (null = cannot be read: not in
  * the VLAN, no such port); snoop = IGMP snooping in the IPTV VLAN
- * (1 / 0 / null = unknown), from the querier module */
-let tv = { m: null, st: null, st_mtime: null, ports: [], vlan: null, up: null, snoop: null };
+ * (1 / 0 / null = unknown), from the querier module; whole = the bridge snoops
+ * for all VLANs together: it does not look at the per-VLAN value then */
+let tv = { m: null, st: null, st_mtime: null, ports: [], vlan: null, up: null, snoop: null, whole: false };
 
 /* the per-VLAN options of one port (iproute2 >= 5.15 prints them with -d;
  * ranges of VLANs with the same options come as vlan..vlanEnd) */
@@ -44,6 +45,7 @@ function tvport_tick(vl, conf) {
 	let m = mono(), s = fs.stat(STATUS);
 	let changed = (s?.mtime ?? null) != tv.st_mtime;
 	tv.snoop = conf?.snooping ?? null;
+	tv.whole = conf?.per_vlan === false && conf.snooping === 1;
 	tv.up = vl?.upstream ?? null;
 	if (tv.m != null && m - tv.m < 60 && !changed) return;
 	tv.m = m;
@@ -70,9 +72,9 @@ function tvport_out() {
 	/* differs: read, and not what was set (a port that cannot be read is
 	 * shown as such, not warned about: it may be down or not in the VLAN) */
 	let diff = map(filter(ports, (x) => x.have != null && x.have != WANT), (x) => x.port);
-	return { ports, diff, active: map(filter(ports, (x) => x.have == WANT), (x) => x.port),
+	return { ports, diff, active: tv.whole ? [] : map(filter(ports, (x) => x.have == WANT), (x) => x.port),
 		vlan: tv.vlan, upstream: tv.up, snooping: tv.snoop,
-		skipped: tv.st?.skipped ?? [], err: tv.st?.err ?? null, failed: tv.st?.failed ?? null,
+		skipped: tv.st?.skipped ?? [], err: tv.st?.err ?? (tv.whole ? 'no_vlan_snooping' : null), failed: tv.st?.failed ?? null,
 		script: tv.st ? { path: tv.st.path, exists: tv.st.exists, ours: tv.st.ours, sysupgrade: tv.st.sysupgrade } : null };
 }
 

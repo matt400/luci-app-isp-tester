@@ -104,7 +104,8 @@ function script_var(text, name) {
 }
 
 /* the watcher of the script that runs now (ip monitor link): stopped, its
- * reader then ends by itself */
+ * reader then ends by itself (the messages it still had queued - each waits
+ * DELAY s - set the ports taken off the list again) */
 function watcher_stop() {
 	let pid = int(trim(fs.readfile(`${RUN}/iptv-tvport.pid`) ?? ''));
 	if (pid > 1) {
@@ -138,15 +139,6 @@ if (cur != null && index(cur, MARK) < 0) {
 let old_vid = int(script_var(cur, 'VID') ?? 0);
 let old_ports = filter(split(script_var(cur, 'PORTS') ?? '', ' '), valid_dev);
 
-/* mcast_router 1 (the default) on these ports of VLAN vid */
-function restore(ports, vid) {
-	if (!BRIDGE || !(vid > 0)) return;
-	for (let p in ports) {
-		if (!fs.stat(`${SYSNET}/${p}`)) continue;
-		let r = sh(`${BRIDGE} vlan set vid ${vid} dev ${p} mcast_router 1`);
-		if (r.code == 0) push(st.restored, p);
-	}
-}
 
 /* ---- the bridge, the VLAN and the port towards the ISP, as the collector finds them */
 let vid = cfg.iptv.vlan || 0;
@@ -167,14 +159,30 @@ ports = filter(ports, (p) => p != br);
 let up = cfg.iptv.upstream || filter(ports, is_uplink)[0] || filter(ports, (p) => match(p, /^wan/))[0] || null;
 st.br = br; st.up = up;
 
+/* mcast_router 1 (the default) on these ports of VLAN v */
+function restore(ports, v) {
+	if (!BRIDGE || !(v > 0)) return;
+	for (let p in ports) {
+		if (!fs.stat(`${SYSNET}/${p}`)) continue;
+		/* a TV port that is the port towards the ISP now: the querier's script
+		 * (run just before) needs it as a permanent router port - taken back
+		 * here, it was missing until the next interface came up */
+		if (p == up && v == vid && (cfg.querier.mode == 'backup' || cfg.querier.mode == 'router')) continue;
+		let r = sh(`${BRIDGE} vlan set vid ${v} dev ${p} mcast_router 1`);
+		if (r.code == 0) push(st.restored, p);
+	}
+}
+
 /* the port towards the ISP is never set; without it known, no "wan*" port either */
 for (let p in cfg.tvport.ports) {
 	if (p == up || (up == null && match(p, /^wan/)) || p == br) push(st.skipped, p);
 	else push(st.ports, p);
 }
 
-/* ---- nothing chosen (any more): the old ports get the default back, the script goes */
-if (!length(st.ports)) {
+/* ---- nothing chosen (any more), or the IPTV VLAN taken out of the settings
+ * (the script went on in the old one): the old ports get the default back,
+ * the script goes */
+if (!length(st.ports) || !vid) {
 	if (cur != null) {
 		watcher_stop();
 		restore(old_ports, old_vid);
@@ -182,11 +190,10 @@ if (!length(st.ports)) {
 		st.removed = true;
 	}
 	sysup_remove(SCRIPT);
-	if (length(cfg.tvport.ports)) st.err = 'no_ports';
+	if (length(cfg.tvport.ports)) st.err = length(st.ports) ? 'no_vlan' : 'no_ports';
 	finish();
 }
 
-if (!vid) { st.err = 'no_vlan'; finish(); }
 if (!BRIDGE) { st.err = 'no_bridge_tool'; finish(); }
 /* nothing found (bridge not up yet): the script that is there stays */
 if (!br || !valid_dev(br)) { st.err = 'no_bridge'; finish(); }
@@ -241,12 +248,18 @@ watch_start() {
 	rm -f "$fifo"
 	mkfifo "$fifo" 2>/dev/null || return 0
 	ip -o monitor link < /dev/null > "$fifo" 2>/dev/null &
-	echo $! > "$RUN/iptv-tvport.pid"
+	w=$!
+	echo $w > "$RUN/iptv-tvport.pid"
 	(
 		while read -r l; do
 			case "$l" in Deleted*) continue ;; *"state UP"*) ;; *) continue ;; esac
 			for p in $PORTS; do
-				case "$l" in *": $p:"*|*": $p@"*) sleep "$DELAY"; set_ports; break ;; esac
+				case "$l" in *": $p:"*|*": $p@"*) ;; *) continue ;; esac
+				sleep "$DELAY"
+				# stopped meanwhile: these ports may be another script's now
+				[ "$(cat "$RUN/iptv-tvport.pid" 2>/dev/null)" = "$w" ] || exit 0
+				set_ports
+				break
 			done
 		done < "$fifo"
 		rm -f "$fifo"

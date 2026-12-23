@@ -266,6 +266,7 @@ function tvportErr(e) {
 	case 'no_bridge':      return _('the bridge of the IPTV VLAN was not found');
 	case 'not_ours':       return _('a script of the same name that ISP Tester did not write is in the way: /etc/hotplug.d/iface/98-iptv-tvport');
 	case 'write_failed':   return _('the file cannot be written');
+	case 'no_vlan_snooping': return _('the bridge has no per-VLAN IGMP snooping, so it does not look at this setting: choose who asks under “IGMP querier” (it switches per-VLAN snooping on)');
 	case 'apply_failed':   return _('the value could not be set (port not in the IPTV VLAN? see the system log, tag iptv-tvport)');
 	default:               return e;
 	}
@@ -1037,6 +1038,7 @@ return view.extend({
 			else if (tvMode === 'unknown') out.push('<em>' + _('Cannot tell yet whether IGMP snooping is on in the IPTV VLAN (the IPTV VLAN is not set, or monitoring is off); the option is shown once it is known.') + '</em>');
 			if (!tv) return out.length ? out.join('<br>') : '<em>' + _('off') + '</em>';
 			(tv.ports || []).forEach(function(x) {
+				if (x.have === x.want && tv.err === 'no_vlan_snooping') return;
 				if (x.have === x.want) out.push(_('%s: in effect').format('<code>' + esc(x.port) + '</code>'));
 				else if (x.have == null) out.push(_('%s: cannot be read (port down or not in the IPTV VLAN)').format('<code>' + esc(x.port) + '</code>'));
 				else out.push('<strong>' + _('%s: not in effect – the port has mcast_router %d, %d was set. It is set again when the port or an interface comes up, or now with Save & Apply.').format('<code>' + esc(x.port) + '</code>', x.have, x.want) + '</strong>');
