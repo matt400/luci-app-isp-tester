@@ -373,6 +373,9 @@ return {
 				if (!service_running()) {
 					for (let f in [ 'events.json', 'history.json', 'samples.csv', 'samples.prev.csv' ]) unlink(`${RUNDIR}/${f}`);
 					for (let f in [ 'events.recent.json', 'state.json', 'clear' ]) unlink(`${VARDIR}/${f}`);
+					/* what the init script put aside for the collector to join: it
+					 * came back with the next start */
+					system([ 'rm', '-rf', `${RUNDIR}/ram` ]);
 					return { result: stat(`${RUNDIR}/events.json`) == null, done: true };
 				}
 				mkdir(VARDIR);

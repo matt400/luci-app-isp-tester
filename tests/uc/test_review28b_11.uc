@@ -28,6 +28,13 @@ eq('the folder of the data', [ st().state, st().data_link ], [ null, `${dir}/sti
 fs.unlink(`${dir}/run`);
 fs.mkdir(`${dir}/run`);
 eq('in RAM: none', st().data_link, null);
+
+/* a folder set with monitoring off: the RAM timeline waits in <folder>/ram to
+ * be joined at the next start. "Clear logs" left it: it all came back then */
+fs.mkdir(`${dir}/run/ram`);
+fs.writefile(`${dir}/run/events.json`, '[]');
+fs.writefile(`${dir}/run/ram/events.json`, '[ {} ]');
+eq('clear with monitoring off', [ m.clear.call().done, fs.lsdir(`${dir}/run`) ], [ true, [] ]);
 system([ 'rm', '-rf', dir ]);
 
 done('test_review28b_11');
