@@ -363,8 +363,12 @@ return baseclass.extend({
 		var nicHang     = logOf([ 'nic_timeout' ]);
 
 		/* what IGMP did during each freeze is stored on the matching resume event */
+		var endOf = function(e) { return e.type === 'stream_resume' || e.type === 'stream_lost' || e.type === 'monitor_start' || e.type === 'data_gap'; };
 		var igmpOf = function(s) {
-			var r = nextOf(sorted, s.ts, function(e) { return e.type === 'stream_resume' || e.type === 'stream_lost' || e.type === 'monitor_start' || e.type === 'data_gap'; });
+			/* (from the freeze itself on: one that began in the second the one
+			 * before ended took that one's resume for its own) */
+			var r = null;
+			for (var i = sorted.indexOf(s) + 1; i < sorted.length && !r; i++) if (endOf(sorted[i])) r = sorted[i];
 			return (r && r.type === 'stream_resume' && r.d) ? r.d.igmp : null;
 		};
 		/* decoder restarts (both routers): a freeze while a decoder was away is the decoder, not the stream */
