@@ -14,14 +14,13 @@ let ev = (lvl, area, src, type, d, more) => ({ ts: T, lvl, area, src, type, d: d
 let reset = () => { notif.pending = []; notif.open = {}; notif.cut = notif.skipped = notif.last = 0; notif.busy = notif.force = false; notif.via = null; };
 
 /* a stand-in for ucode-mod-uclient: what it does is in the file "how" - an
- * HTTP status, "crash" or "hang" (needs the real uloop) */
+ * HTTP status or "hang" (needs the real uloop) */
 let F = (n) => `${VARDIR}/uclb.${n}`;
 fs.writefile(`${VARDIR}/uclient.uc`, `let fs = require('fs'), how = () => trim(fs.readfile('${F('how')}'));
 return { new: (url, auth, cb) => ({ ssl_init: () => true, set_timeout: () => true,
 	connect: () => {
 		fs.writefile('${F('pid')}', fs.readlink('/proc/self'));
-		if (how() == 'crash') system('kill -9 $PPID');
-		if (how() == 'hang') for (let i = 0; i < 40; i++) sleep(100);
+		if (how() == 'hang') for (let i = 0; i < 200; i++) sleep(100);
 		return true;
 	},
 	free: () => null, status: () => ({ status: +how() }), read: () => null,
@@ -52,6 +51,20 @@ if (type(uloop.task) == 'function' && !getenv('ISP_TESTER_CONFIG')) {
 	send('200');
 	wait(5000, () => !notif.busy);
 	eq('... with the module', [ notif.via, length(notif.pending) ], [ 'uclient', 0 ]);
+
+	/* settings saved while a message waits for its connection (an outage) */
+	send('hang');
+	wait(5000, () => fs.stat(F('pid')) != null);
+	notify_save();
+	let pid = fs.readfile(F('pid')), t0 = time();
+	notif.last = 0;
+	notify_load([]);
+	ok('the next run sends it within a minute, not after the cooldown', notif.last <= T - 240 + 5 && notif.last > T - 260);
+	system(`kill ${pid}`);
+	ok('the process ends at once when told to', wait(2500, () => fs.stat(`/proc/${pid}`) == null) < 2000);
+	/* ... without an answer: noticed, not after 75 s */
+	ok('no answer: the queue goes on', wait(12000, () => !notif.busy) < 12000);
+	eq('nothing is lost', notif.pending[0]?.e?.type, 'wan_down');
 }
 
 done('test_review28b_05');

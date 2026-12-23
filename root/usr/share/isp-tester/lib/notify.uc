@@ -85,12 +85,21 @@ function notify_line(p) {
  * next one sends it. Save & Apply during an outage threw away "Internet
  * down" and everything after it */
 const PEND = `${VARDIR}/notify.pending`;
+
+/* no Internet (the usual reason): retry in a minute (or after the cooldown,
+ * when it is shorter; a time "in the future" would let the next tick send at
+ * once) */
+function retry_at() { return now() - max(0, C.cfg.notify.cooldown - 60); }
+
 function notify_save() {
 	/* also with nothing waiting: which faults were sent and still go on, or
 	 * their "back" was never sent after a Save & Apply (a WAN session or a
 	 * second router that is down is not logged again by the next run) */
 	if (!C.cfg.notify.enabled || (!length(notif.pending) && !length(notif.open))) return;
-	write_atomic(PEND, sprintf('%J', { last: notif.last, open: notif.open, skipped: notif.skipped,
+	/* (one on its way is cut or not: sent again in a minute, as after a failure,
+	 * not after the whole cooldown - during an outage one mostly is) */
+	let last = notif.busy ? retry_at() : notif.last;
+	write_atomic(PEND, sprintf('%J', { last, open: notif.open, skipped: notif.skipped,
 		pending: filter(notif.pending, (p) => p.e != null) }));
 }
 
@@ -168,6 +177,10 @@ function ucl_send(U, url, body, ctype) {
 			error: (cb, code) => end(false, `uclient ${code}`)
 		});
 		if (!cl) return null;
+		/* (uloop's handler only ends its loop: a TERM while connect() waits was
+		 * without effect, and the next run of the collector waited 5 s for this
+		 * one to be gone) */
+		signal('TERM', 'default');
 		if (substr(url, 0, 6) == 'https:' && !cl.ssl_init({ ca_files: [ CA_FILE ], verify: true })) return null;
 		cl.set_timeout(15000);
 		/* no Internet: uclient-fetch could not connect either, and would show
@@ -199,8 +212,16 @@ function post_ucl(url, body, ctype, done, unusable) {
 	try { task = uloop.task(() => ({ r: ucl_send(U, url, body, ctype) }), (m) => end(m?.r)); }
 	catch (e) { task = null; }
 	if (!task) return false;
-	/* (longer than the look-up, the connect and the answer together) */
-	timer = uloop.timer(75000, () => { try { task.kill(); } catch (e) {} end([ false, 'timeout' ]); });
+	/* 75 s: longer than the look-up, the connect and the answer together. A
+	 * process that ended without an answer (a crash in the module) is noticed
+	 * before that: nothing was sent for those 75 s, every time again */
+	let left = 15;
+	timer = uloop.timer(5000, () => {
+		if (task.finished() !== false) { end(null); return; }
+		if (--left > 0) { timer.set(5000); return; }
+		task.kill();
+		end([ false, 'timeout' ]);
+	});
 	return true;
 }
 
@@ -326,10 +347,7 @@ function notify_flush(force) {
 		else {
 			notif.last_fail = now();
 			notif.last_err = err;
-			/* no Internet (the usual reason): retry in a minute (or after the
-			 * cooldown, when it is shorter; a time "in the future" would let
-			 * the next tick send at once) */
-			notif.last = now() - max(0, n.cooldown - 60);
+			notif.last = retry_at();
 		}
 	};
 	let fetch = () => {
