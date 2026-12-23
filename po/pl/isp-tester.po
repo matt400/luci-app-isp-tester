@@ -604,7 +604,7 @@ msgid "Related messages in the system log"
 msgstr "Powiązane komunikaty w logu systemowym"
 
 msgid "IPTV freezes"
-msgstr "Zamrożenia IPTV"
+msgstr "Zacięcia IPTV"
 
 msgid "%d channel changes not counted"
 msgstr "niepoliczone zmiany kanału: %d"
@@ -784,7 +784,7 @@ msgid "Outgoing traffic (port towards the decoder)"
 msgstr "Ruch wychodzący (port do dekodera)"
 
 msgid "Bridge for IGMP status"
-msgstr "Most do statusu IGMP"
+msgstr "Mostek do statusu IGMP"
 
 msgid "Stream threshold (kbit/s)"
 msgstr "Próg strumienia (kbit/s)"
@@ -793,16 +793,16 @@ msgid "Below this the stream counts as stopped. An HD channel usually uses 4000�
 msgstr "Poniżej tej wartości strumień uznawany jest za zatrzymany. Kanał HD to zwykle 4000–12000 kbit/s."
 
 msgid "Freeze after (s)"
-msgstr "Zawieszenie po (s)"
+msgstr "Zacięcie po (s)"
 
 msgid "How long the bitrate must stay below the threshold to log a freeze. 2 s ignores single short gaps the decoder buffer hides."
-msgstr "Jak długo bitrate musi być poniżej progu, żeby zapisać zawieszenie. 2 s pomija pojedyncze krótkie przerwy, które ukrywa bufor dekodera."
+msgstr "Jak długo bitrate musi być poniżej progu, żeby zapisać zacięcie. 2 s pomija pojedyncze krótkie przerwy, które ukrywa bufor dekodera."
 
 msgid "Watch IGMP"
 msgstr "Obserwuj IGMP"
 
 msgid "Tracks which multicast groups (channels) are joined and whether the multicast proxy (igmpproxy, mcproxy) is running. This tells a channel change from a freeze, and an IGMP timeout from the ISP not sending."
-msgstr "Śledzi, które grupy multicast (kanały) są subskrybowane i czy działa proxy multicast (igmpproxy, mcproxy). Pozwala odróżnić zmianę kanału od zamrożenia, a timeout IGMP od braku danych od operatora."
+msgstr "Śledzi, które grupy multicast (kanały) są subskrybowane i czy działa proxy multicast (igmpproxy, mcproxy). Pozwala odróżnić zmianę kanału od zacięcia, a timeout IGMP od braku danych od operatora."
 
 msgid "IGMP upstream device"
 msgstr "Urządzenie upstream IGMP"
@@ -1414,7 +1414,7 @@ msgid "Path snapshots (%d): the loss started already at the first hop (%s) – t
 msgstr "Traceroute (%d): straty od pierwszego hopa (%s) – łącze dostępowe lub pierwszy router operatora."
 
 msgid "Path snapshot (%s) to %s"
-msgstr "Sprawdzenie trasy (%s) do %s"
+msgstr "Migawka trasy (%s) do %s"
 
 msgid "(%s after the loss started)"
 msgstr "(%s po początku strat)"
@@ -1543,7 +1543,7 @@ msgid "Decoder %s restarted %d× – power supply, firmware update or overheatin
 msgstr "Dekoder %s restartował się %d× – zasilacz, aktualizacja oprogramowania lub przegrzewanie (albo ktoś go wyłączył i włączył)."
 
 msgid "Decoders: cannot read the bridge MAC table (bridge fdb)"
-msgstr "Dekodery: nie można odczytać tablicy MAC mostu (bridge fdb)"
+msgstr "Dekodery: nie można odczytać tablicy MAC mostka (bridge fdb)"
 
 msgid "Decoder %s RESTARTED – away for %s on %s (%s)"
 msgstr "Dekoder %s ZRESTARTOWAŁ SIĘ – nie było go %s na %s (%s)"
@@ -1603,7 +1603,7 @@ msgid "Decoders"
 msgstr "Dekodery"
 
 msgid "Tells “the decoder restarted” from “the stream vanished”. In a bridged IPTV VLAN the decoders get their address from the ISP, so the router has no neighbour entry for them; it uses the bridge's MAC table instead: every device in the IPTV VLAN on a port other than the one to the ISP is a decoder. A restart is seen when the port's link goes down (decoder directly on the port), when it vanishes from the MAC table and comes back, or when it is silent while the stream stops. Behind a switch the port stays up – install the package on the router the decoder is plugged into and let it send its events here. Needs the IPTV VLAN set above and the <code>ip-bridge</code> package."
-msgstr "Odróżnia „dekoder się zrestartował” od „zniknął stream”. W mostkowanym VLAN-ie IPTV dekodery dostają adres od operatora, więc router nie ma ich w tablicy sąsiadów; korzysta zamiast tego z tablicy MAC mostu: każde urządzenie w VLAN-ie IPTV na porcie innym niż port do operatora to dekoder. Restart widać, gdy link portu zanika (dekoder wpięty bezpośrednio), gdy znika z tablicy MAC i wraca albo gdy milczy, gdy stream staje. Za switchem port pozostaje aktywny – zainstaluj pakiet na routerze, do którego wpięty jest dekoder, i niech wysyła zdarzenia tutaj. Wymaga ustawionego wyżej VLAN-u IPTV i pakietu <code>ip-bridge</code>."
+msgstr "Odróżnia „dekoder się zrestartował” od „zniknął stream”. W mostkowanym VLAN-ie IPTV dekodery dostają adres od operatora, więc router nie ma ich w tablicy sąsiadów; korzysta zamiast tego z tablicy MAC mostka: każde urządzenie w VLAN-ie IPTV na porcie innym niż port do operatora to dekoder. Restart widać, gdy link portu zanika (dekoder wpięty bezpośrednio), gdy znika z tablicy MAC i wraca albo gdy milczy, gdy stream staje. Za switchem port pozostaje aktywny – zainstaluj pakiet na routerze, do którego wpięty jest dekoder, i niech wysyła zdarzenia tutaj. Wymaga ustawionego wyżej VLAN-u IPTV i pakietu <code>ip-bridge</code>."
 
 msgid "Detect decoder restarts"
 msgstr "Wykrywaj restarty dekodera"
@@ -1795,7 +1795,7 @@ msgid "Share of the router's whole CPU (%d cores) used by the tester:"
 msgstr "Część całego CPU routera (rdzenie: %d) zajmowana przez tester:"
 
 msgid "collector (with logread, bridge, rrdtool it runs): now %s%%, average %s%%, at most %s%%, RAM %s"
-msgstr "collector (z uruchamianymi logread, bridge, rrdtool): teraz %s%%, średnio %s%%, najwyżej %s%%, RAM %s"
+msgstr "kolektor (z uruchamianymi logread, bridge, rrdtool): teraz %s%%, średnio %s%%, najwyżej %s%%, RAM %s"
 
 msgid "tsmon (IPTV picture): now %s%%, at most %s%%, RAM %s"
 msgstr "tsmon (obraz IPTV): teraz %s%%, najwyżej %s%%, RAM %s"
@@ -1807,13 +1807,13 @@ msgid "monitoring was turned off"
 msgstr "monitorowanie było wyłączone"
 
 msgid "the collector stopped unexpectedly"
-msgstr "collector nieoczekiwanie się zatrzymał"
+msgstr "kolektor nieoczekiwanie się zatrzymał"
 
 msgid "the collector hung and was restarted by the watchdog"
-msgstr "collector się zawiesił i został zrestartowany przez watchdog"
+msgstr "kolektor się zawiesił i został zrestartowany przez watchdog"
 
 msgid "the collector was blocked"
-msgstr "collector był zablokowany"
+msgstr "kolektor był zablokowany"
 
 msgid "DHCPv6: no answer or no prefix from the ISP"
 msgstr "DHCPv6: brak odpowiedzi lub brak prefiksu od operatora"
@@ -1834,10 +1834,10 @@ msgid "MONITOR IS NOT WORKING"
 msgstr "MONITOR NIE DZIAŁA"
 
 msgid "The collector has not reported for %s – it seems to hang. The watchdog restarts it automatically after %s."
-msgstr "Collector nie zgłasza się od %s – wygląda na zawieszony. Watchdog zrestartuje go automatycznie po %s."
+msgstr "Kolektor nie zgłasza się od %s – wygląda na zawieszony. Watchdog zrestartuje go automatycznie po %s."
 
 msgid "The collector has not reported for %s, and the watchdog (%s) did not restart it – see the system log (logread -e isp-tester)."
-msgstr "Collector nie zgłasza się od %s, a watchdog (%s) go nie zrestartował – zajrzyj do logu systemowego (logread -e isp-tester)."
+msgstr "Kolektor nie zgłasza się od %s, a watchdog (%s) go nie zrestartował – zajrzyj do logu systemowego (logread -e isp-tester)."
 
 msgid "Nothing is measured meanwhile; the gap will be in the report."
 msgstr "W tym czasie nic nie jest mierzone; przerwa będzie w raporcie."
@@ -2266,7 +2266,7 @@ msgid "Watch the operator's IGMP queries"
 msgstr "Obserwuj zapytania IGMP operatora"
 
 msgid "Shows how long ago the operator sent its last IGMP general query and warns when they stop: without them the memberships expire after about two intervals and the stream freezes. Works on the port facing the ISP (incoming traffic). Needs the isp-tester-tsmon package."
-msgstr "Pokazuje, ile czasu temu operator wysłał ostatnie ogólne zapytanie IGMP, i ostrzega, gdy ustaną: bez nich członkostwa wygasają po ok. dwóch odstępach, a obraz się zawiesza. Działa na porcie w stronę operatora (ruch przychodzący). Wymaga pakietu isp-tester-tsmon."
+msgstr "Pokazuje, ile czasu temu operator wysłał ostatnie ogólne zapytanie IGMP, i ostrzega, gdy ustaną: bez nich członkostwa wygasają po ok. dwóch odstępach, a obraz się zacina. Działa na porcie w stronę operatora (ruch przychodzący). Wymaga pakietu isp-tester-tsmon."
 
 msgid "The port is not valid."
 msgstr "Port jest nieprawidłowy."
@@ -2548,7 +2548,7 @@ msgid "since %s"
 msgstr "od %s"
 
 msgid "Who sends the IGMP queries on the IPTV VLAN right now, as elected by the bridge. Every change is in the timeline."
-msgstr "Kto teraz wysyła zapytania IGMP w VLAN-ie IPTV (wybrany przez bridge). Każda zmiana jest na osi czasu."
+msgstr "Kto teraz wysyła zapytania IGMP w VLAN-ie IPTV (wybrany przez mostek). Każda zmiana jest na osi czasu."
 
 msgid "Asks now"
 msgstr "Teraz pyta"
@@ -2563,7 +2563,7 @@ msgid "Querier setup"
 msgstr "Ustawienie queriera"
 
 msgid "Somebody has to send IGMP queries on the IPTV VLAN, or the decoders' channels expire: the ISP, or this router. Of several queriers the bridge elects one and stays silent while it asks; when the ISP stops, the router takes over only after 255 s – by then the ISP may have dropped the channel, and the picture stops although the decoder still watches. The overview shows who asks right now, and every hand-over is logged. Works with the IPTV VLAN set above (bridged VLAN)."
-msgstr "Ktoś musi wysyłać zapytania IGMP w VLAN-ie IPTV, inaczej kanały dekoderów wygasają: operator albo ten router. Z kilku querierów bridge wybiera jeden i milczy, dopóki ten pyta; gdy operator przestaje, router przejmuje dopiero po 255 s – do tego czasu operator mógł już odciąć kanał i obraz staje, choć dekoder nadal ogląda. Przegląd pokazuje, kto teraz pyta, a każde przejęcie trafia na oś czasu. Działa z VLAN-em IPTV ustawionym wyżej (VLAN mostkowany)."
+msgstr "Ktoś musi wysyłać zapytania IGMP w VLAN-ie IPTV, inaczej kanały dekoderów wygasają: operator albo ten router. Z kilku querierów mostek wybiera jeden i milczy, dopóki ten pyta; gdy operator przestaje, router przejmuje dopiero po 255 s – do tego czasu operator mógł już odciąć kanał i obraz staje, choć dekoder nadal ogląda. Przegląd pokazuje, kto teraz pyta, a każde przejęcie trafia na oś czasu. Działa z VLAN-em IPTV ustawionym wyżej (VLAN mostkowany)."
 
 msgid "unknown – the IPTV VLAN is not set or monitoring is off"
 msgstr "nieznany – VLAN IPTV nie jest ustawiony albo monitorowanie jest wyłączone"
@@ -2584,7 +2584,7 @@ msgid "Snooping only in the IPTV VLAN"
 msgstr "Snooping tylko w VLAN-ie IPTV"
 
 msgid "Switches IGMP snooping off in the bridge's other VLANs: they have no querier, and with snooping on their multicast (e.g. device discovery) could time out."
-msgstr "Wyłącza IGMP snooping w pozostałych VLAN-ach bridge'a: nie mają queriera, a przy włączonym snoopingu ich multicast (np. wykrywanie urządzeń) mógłby wygasać."
+msgstr "Wyłącza IGMP snooping w pozostałych VLAN-ach mostka: nie mają queriera, a przy włączonym snoopingu ich multicast (np. wykrywanie urządzeń) mógłby wygasać."
 
 msgid "%d of %d IPTV freezes came within a minute and a half of the IGMP querier passing from the ISP to the router – the ISP asks irregularly, and during the 255 s hand-over it lets the channel expire. Fix on the router: Settings → IPTV → IGMP querier → Who asks: “Only the router”; also worth reporting to the ISP."
 msgstr "%d z %d zacięć IPTV – do 1,5 min po przejęciu queriera IGMP przez router (operator pyta nieregularnie). Naprawa: Ustawienia → IPTV → Querier IGMP → „Tylko router”."
@@ -2596,7 +2596,7 @@ msgid "The IGMP querier script cannot be written: %s (Settings → IPTV → IGMP
 msgstr "Nie można zapisać skryptu queriera IGMP: %s (Ustawienia → IPTV → Querier IGMP)"
 
 msgid "The bridge does not match the IGMP querier setting (%s) – a network restart without the script, or the script was changed by hand"
-msgstr "Bridge nie zgadza się z ustawieniem queriera IGMP (%s) – restart sieci bez skryptu albo skrypt zmieniony ręcznie"
+msgstr "Mostek nie zgadza się z ustawieniem queriera IGMP (%s) – restart sieci bez skryptu albo skrypt zmieniony ręcznie"
 
 msgid "the ISP alone"
 msgstr "tylko operator"
@@ -2608,7 +2608,7 @@ msgid "only the router"
 msgstr "tylko router"
 
 msgid "the bridge differs (%s)"
-msgstr "bridge się różni (%s)"
+msgstr "mostek się różni (%s)"
 
 msgid "Settings → IPTV → IGMP querier, kept in the system script /etc/hotplug.d/iface/99-iptv-querier."
 msgstr "Ustawienia → IPTV → Querier IGMP, zapisane w skrypcie systemowym /etc/hotplug.d/iface/99-iptv-querier."
@@ -2617,7 +2617,7 @@ msgid "the IPTV VLAN is not set"
 msgstr "VLAN IPTV nie jest ustawiony"
 
 msgid "the bridge of the IPTV VLAN was not found"
-msgstr "nie znaleziono bridge'a VLAN-u IPTV"
+msgstr "nie znaleziono mostka VLAN-u IPTV"
 
 msgid "the bridge command is missing: install ip-bridge"
 msgstr "brakuje polecenia bridge: zainstaluj ip-bridge"
@@ -2674,13 +2674,13 @@ msgid "Cannot write the script: %s"
 msgstr "Nie można zapisać skryptu: %s"
 
 msgid "The bridge differs from the setting: %s"
-msgstr "Bridge różni się od ustawienia: %s"
+msgstr "Mostek różni się od ustawienia: %s"
 
 msgid "Who asks"
 msgstr "Kto pyta"
 
 msgid "Written into the system script <code>/etc/hotplug.d/iface/99-iptv-querier</code>, which is not part of the package: it stays when ISP Tester is removed, and it is listed in <code>/etc/sysupgrade.conf</code>, so it stays over a firmware upgrade. ISP Tester itself sets nothing, it only shows whether the bridge matches."
-msgstr "Zapisywane w skrypcie systemowym <code>/etc/hotplug.d/iface/99-iptv-querier</code>, który nie należy do pakietu: zostaje po usunięciu ISP Testera i jest wpisany do <code>/etc/sysupgrade.conf</code>, więc przetrwa aktualizację firmware. Sam ISP Tester niczego nie ustawia, tylko pokazuje, czy bridge się zgadza."
+msgstr "Zapisywane w skrypcie systemowym <code>/etc/hotplug.d/iface/99-iptv-querier</code>, który nie należy do pakietu: zostaje po usunięciu ISP Testera i jest wpisany do <code>/etc/sysupgrade.conf</code>, więc przetrwa aktualizację firmware. Sam ISP Tester niczego nie ustawia, tylko pokazuje, czy mostek się zgadza."
 
 msgid "<strong>Do not manage</strong> – the script is left as it is: yours, or none."
 msgstr "<strong>Nie zarządzaj</strong> – skrypt zostaje taki, jaki jest: Twój albo żaden."
@@ -3289,7 +3289,7 @@ msgid "TV always fed to"
 msgstr "TV zawsze podawana na"
 
 msgid "Ports set as permanent multicast router ports of the IPTV VLAN (Settings → IPTV → Always feed TV to these ports): they get every channel watched at home. Read from the bridge once a minute."
-msgstr "Porty ustawione jako stałe porty routera multicast w VLAN-ie IPTV (Ustawienia → IPTV → Zawsze podawaj TV na te porty): dostają każdy kanał oglądany w domu. Odczytywane z bridge raz na minutę."
+msgstr "Porty ustawione jako stałe porty routera multicast w VLAN-ie IPTV (Ustawienia → IPTV → Zawsze podawaj TV na te porty): dostają każdy kanał oglądany w domu. Odczytywane z mostka raz na minutę."
 
 msgid "%s (cannot be read)"
 msgstr "%s (nie da się odczytać)"
@@ -3460,7 +3460,7 @@ msgid "watched already"
 msgstr "już obserwowany"
 
 msgid "%d of %d IPTV freezes: the IGMP messages on the ISP's port show the decoder kept reporting the channel, nobody left it, and the ISP stopped sending it anyway (%d of them: every channel at once) – ISP multicast side, with evidence."
-msgstr "%d z %d zamrożeń IPTV: komunikaty IGMP na porcie operatora pokazują, że dekoder zgłaszał kanał, nikt go nie opuścił, a operator i tak przestał go nadawać (z tego %d: wszystkie kanały naraz) – strona multicast operatora, z dowodem."
+msgstr "%d z %d zacięć IPTV: komunikaty IGMP na porcie operatora pokazują, że dekoder zgłaszał kanał, nikt go nie opuścił, a operator i tak przestał go nadawać (z tego %d: wszystkie kanały naraz) – strona multicast operatora, z dowodem."
 
 msgid "The ISP took over 3 s to start a channel a decoder asked for (%d×) – slow multicast start on the operator side."
 msgstr "Operator potrzebował ponad 3 s na uruchomienie kanału zamówionego przez dekoder (%d×) – wolny start multicastu po stronie operatora."
@@ -4032,7 +4032,7 @@ msgid "no readings any more, how it ended is not known"
 msgstr "brak dalszych pomiarów, nie wiadomo, jak się skończyło"
 
 msgid "half duplex"
-msgstr "półdupleks"
+msgstr "half duplex"
 
 msgid "The SFP module on %s has not answered for %s"
 msgstr "Moduł SFP na %s nie odpowiada od %s"
