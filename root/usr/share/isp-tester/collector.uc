@@ -266,7 +266,8 @@ function emit(lvl, area, src, typ, data, ts) {
 	if (whole != null) { e.d.dur = whole; delete e.d.first; delete e.d.read_s; }
 	/* logged already by the run before (this one was restarted); its end is to
 	 * be sent, as the fault was */
-	if (restated(e)) { notify_known(e); return; }
+	let was = restated(e);
+	if (was) { notify_known(was); return; }
 	/* the router is starting: not a fault */
 	boot_mark(e);
 	if (clk.on) e._fix = clk_fields(typ, e.d);

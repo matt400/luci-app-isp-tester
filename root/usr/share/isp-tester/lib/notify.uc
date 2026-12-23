@@ -33,10 +33,11 @@ const RECOVERY = { wan_up: [ 'wan_down' ], stream_resume: [ 'stream_stall' ], po
 
 /* a fault the run before this one logged (and sent), found again after Save &
  * Apply: not sent again, but its end is - "back" never came after settings
- * were saved during an outage */
+ * were saved during an outage. e: the entry of that run - one logged during a
+ * maintenance or the router's start was not sent, and "back" alone was */
 function notify_known(e) {
 	let n = C.cfg.notify;
-	if (!n.enabled || e.host || RECOVERY[e.type]) return;
+	if (!n.enabled || e.host || e.m || RECOVERY[e.type]) return;
 	if (e.lvl == 'err' || (e.lvl == 'warn' && n.min_level == 'warn'))
 		notif.open[`|${e.area}|${e.src}|${e.type}`] = true;
 }
