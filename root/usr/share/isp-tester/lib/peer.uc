@@ -2,7 +2,7 @@
 
 /* luci-app-isp-tester: second router (see ../collector.uc); init(ctx) gives it
  * cfg, hostname, started(), maint_on(), maint_until(), store_event, save_events, emit, events(),
- * clock_check() */
+ * clock_check(), isp_side(dev, area) */
 
 import * as uloop from 'uloop';
 import * as fs from 'fs';
@@ -443,6 +443,9 @@ function peer_reboot_mark(name, r, seen) {
 	let evs = C.events(), dn = {}, down = {}, n = 0;
 	for (let x in evs) {
 		if (x.host || x.ts < from || x.ts > to) continue;
+		/* never the port towards the ISP: a power cut that took the second router
+		 * and the ISP's device made the line's loss "its restart" */
+		if (C.isp_side && match(x.type, /^link_/) && C.isp_side(x.src, x.area)) continue;
 		if (x.type == 'link_down' && x.ts <= boot + 30) dn[x.src] = true;
 		else if (x.type == 'link_up' && x.ts >= boot - 5 && dn[x.src]) down[x.src] = true;
 		/* not the port towards the ISP (area iptv / wan) */
