@@ -349,6 +349,12 @@ return baseclass.extend({
 		 * was in no finding) */
 		var portSpeed   = byAll(function(e) { return (e.type === 'speed_change' && e.d && e.d.to < e.d.from) ||
 			e.type === 'speed_low'; });
+		/* (slower, and below the expected speed: one fault, logged as both) */
+		portSpeed = portSpeed.filter(function(e) {
+			return !(e.type === 'speed_low' && portSpeed.some(function(o) {
+				return o.type === 'speed_change' && o.src === e.src && !o.host === !e.host && Math.abs(o.ts - e.ts) <= 15;
+			}));
+		});
 		/* a link in half duplex, or a duplex mismatch: frames lost under load */
 		var portDuplex  = byAll(function(e) { return e.type === 'duplex_half' || e.type === 'duplex_mismatch'; });
 		var portErr     = byAll(function(e) { return e.area === 'ports' && (e.type === 'errors' || e.type === 'drops'); });
@@ -887,8 +893,11 @@ return baseclass.extend({
 		 * towards this one: their errors were in no finding, "No problems in this
 		 * period") */
 		var tvErr = byAll(function(e) { return e.type === 'errors' && notWan(e) && (e.area === 'iptv' || (e.area === 'wan' && e.host)); });
-		var homeErr = portErr.filter(function(e) { return notWan(e) || e.type !== 'errors'; }).concat(tvErr);
+		var homeErr = portErr.filter(function(e) { return notWan(e) && e.type === 'errors'; }).concat(tvErr);
+		/* dropped frames are no sign of a bad cable: there was no room for them */
+		var homeDrop = portErr.filter(function(e) { return e.type === 'drops'; });
 		add('home', 1, 'port_errors', homeErr, { devs: uniq(homeErr, 'src').join(', ') });
+		add('home', 1, 'port_drops', homeDrop, { devs: uniq(homeDrop, 'src').join(', ') });
 		add('home', 2, 'dev_missing', portMissing, { devs: uniq(portMissing, 'src').join(', ') });
 
 		/* ---- what is not known: the router was off or did not measure */
@@ -1061,7 +1070,8 @@ return baseclass.extend({
 		case 'ts_pause':        return _('The IPTV stream paused %d× (for up to %d ms) without losing a packet – possibly a short freeze. Not counted against the ISP.').format(f.n, a.max);
 		case 'port_speed':      return _('Link renegotiated to a lower speed (%s, %d×) – damaged cable or connector (e.g. only 2 pairs working).').format(a.devs, f.n);
 		case 'port_link':       return _('Link drops on %s (%d×) – cable, connector, power of the connected device, or switch.').format(a.devs, f.n);
-		case 'port_errors':     return _('Errors/drops on %s (%d×) – cable or connector.').format(a.devs, f.n);
+		case 'port_errors':     return _('Errors on %s (%d×) – cable or connector.').format(a.devs, f.n);
+		case 'port_drops':      return _('Frames dropped on %s (%d×) – more traffic than the port or the router could take at that moment, not the cable.').format(a.devs, f.n);
 		case 'dev_missing':     return _('Network device %s disappeared (%d×) – driver, configuration or reboot.').format(a.devs, f.n);
 		case 'router_reboot':   return _('The router restarted %d× – a power cut, a crash or on purpose. Problems at those moments are not the ISP\'s.').format(f.n);
 		case 'not_measured':    return _('Not measured for %s in this period (%d×: router off, monitoring off) – nothing is known about that time.').format(fmtSec(a.len), f.n);

@@ -118,3 +118,13 @@ test('"no IGMP query from the operator" is no cause of a freeze with its own por
 	assert.equal(r.verdict, 'home');
 	assert.ok(codes(run([ stall(100), resume(104), errs(103, 'lan2'), stall(900), resume(904) ], ctx)).includes('isp_no_queries'));
 });
+
+test('dropped frames are not a bad cable, and one slower link is one fault', () => {
+	const drop = ev(100, 'ports', 'drops', { dev: 'lan2', n: 50, room: 50 }, { src: 'lan2' });
+	const r = run([ drop, errs(300, 'lan3') ]);
+	assert.equal(find(r, 'port_errors').args.devs, 'lan3');
+	assert.equal(find(r, 'port_drops').args.devs, 'lan2');
+	const s = run([ ev(100, 'ports', 'speed_change', { from: 1000, to: 100 }, { src: 'lan2' }), ev(100, 'ports', 'speed_low', { speed: 100, expect: 1000 }, { src: 'lan2' }),
+		ev(100, 'ports', 'speed_low', { speed: 100, expect: 1000 }, { src: 'lan3' }) ]);
+	assert.equal(find(s, 'port_speed').n, 2);
+});
