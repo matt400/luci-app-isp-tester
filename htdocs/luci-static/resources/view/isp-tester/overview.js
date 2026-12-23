@@ -1004,7 +1004,8 @@ function eventText0(e) {
 	case 'bufferbloat':     return _('BUFFERBLOAT: ping %s → %s (+%d ms) with the link %d%% full (%s %s of %s Mbit/s)').format(
 		fmtMs(d.base), fmtMs(d.rtt), d.add, d.load, d.dir === 'up' ? _('upload') : _('download'),
 		dnum(d.dir === 'up' ? d.tx_mbit : d.rx_mbit), dnum(d.dir === 'up' ? d.cap_tx_mbit : d.cap_rx_mbit));
-	case 'bufferbloat_ok':  return _('Bufferbloat over after %s (at most +%d ms)').format(fmtDur(d.dur), d.max_add) + endNote(d);
+	case 'bufferbloat_ok':  return d.no_data ? _('Bufferbloat: not measured any more – how it ended is not known (at most +%d ms)').format(d.max_add)
+		: _('Bufferbloat over after %s (at most +%d ms)').format(fmtDur(d.dur), d.max_add);
 	case 'peer_lost':       return _('Router %s stopped reporting').format(e.src) + (d.maint ? ' · ' + _('it is in maintenance') : '');
 	case 'peer_back':       return _('Router %s reports again after %s').format(e.src, fmtDur(d.dur));
 	case 'v6_down':         return _('IPv6 DOWN – no IPv6 target responds while IPv4 works (pages load slowly)');
