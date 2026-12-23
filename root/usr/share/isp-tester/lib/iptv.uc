@@ -2053,6 +2053,10 @@ function nobody_subscribed() {
 	try {
 		if (!C.cfg.iptv.igmp || !(C.cfg.iptv.off_after > 0) || !igmp.seen || igmp.groups == null || igq_expired(now()))
 			return false;
+		/* the proxy's upstream device is gone, or the proxy itself: the empty
+		 * list is the router's doing, no decoder left anything (a proxy that
+		 * crashed was logged as "decoder switched off") */
+		if (!C.cfg.iptv.vlan && (igmp.found === false || (igmp.proxy_seen && igmp.proxy == null))) return false;
 		/* nothing subscribed, or the channel that was being watched was left
 		 * (another decoder or a service group may keep other groups joined) */
 		return length(igmp.groups) == 0 || watch_left();

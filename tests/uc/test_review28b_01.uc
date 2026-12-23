@@ -31,4 +31,15 @@ eq('the same, a guide joined with the stop', classify([ [ 1, [ A ], [ G, A ] ], 
 eq('the same, another decoder switched off with the stop', classify([ [ 1, [ A, B ], [ A ] ], [ 4, [ A ], [ G2 ] ] ]), 'joined');
 eq('a channel change, the old group listed for 2 s, stays one', classify([ [ 0, [ A ], [ A, B ] ], [ 3, [ A, B ], [ B ] ] ]), 'zap');
 
+/* ---- routed IPTV: an empty list because the proxy or its device is gone */
+let sub = (o) => { for (let k, v in { seen: true, found: true, groups: [], proxy_seen: true, proxy: 'igmpproxy', ...o }) igmp[k] = v; return nobody_subscribed(); };
+iptv.low_w = T; iptv.stall_since = null; tsq.flow = null;
+ok('the decoder left its channel: nobody subscribed', sub({}));
+ok('the same with no proxy ever seen', sub({ proxy_seen: false, proxy: null }));
+ok('the device is not in the IGMP table: not known', !sub({ found: false }));
+ok('the proxy stopped: no decoder was switched off', !sub({ proxy: null }));
+CFG.iptv.vlan = 20;
+ok('bridged VLAN: a stopped proxy says nothing', sub({ proxy: null }));
+CFG.iptv.vlan = 0;
+
 done('test_review28b_01');
