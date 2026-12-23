@@ -4099,3 +4099,6 @@ msgstr ""
 
 msgid "%d of %d IPTV freezes happened when the multicast proxy stopped, restarted or logged an error."
 msgstr ""
+
+msgid "the bridge has no per-VLAN IGMP snooping, so it does not look at this setting: choose who asks under “IGMP querier” (it switches per-VLAN snooping on)"
+msgstr ""
