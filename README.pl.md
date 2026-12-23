@@ -122,10 +122,11 @@ Po nowej instalacji przegląd proponuje **kreator konfiguracji** (interfejs Inte
 ### 1. Ping (collectd)
 
 ```sh
-opkg install luci-app-statistics collectd-mod-ping collectd-mod-unixsock
+opkg install luci-app-statistics collectd-mod-ping collectd-mod-unixsock   # 24.10
+apk add luci-app-statistics collectd-mod-ping collectd-mod-unixsock        # 25.12+
 ```
 
-W *Statystyki → Ustawienia → Wtyczki sieciowe → Ping* dodaj bramę operatora i jeden–dwa odległe hosty (np. `1.1.1.1`, `8.8.8.8`; dla IPv6 np. `2606:4700:4700::1111`). Włącz *UnixSock*, żeby tester dostawał wartości na bieżąco. Straty już do bramy wskazują na linię/sieć dostępową; straty tylko do odległych hostów – na głębszą część sieci operatora.
+W *Statystyki → Konfiguracja → Wtyczki sieciowe → Ping* dodaj bramę operatora i jeden–dwa odległe hosty (np. `1.1.1.1`, `8.8.8.8`; dla IPv6 np. `2606:4700:4700::1111`) i ustaw *Odstępy dla pingów* na 1 s: przy domyślnym jednym pingu na odczyt (30 s) strata może wynosić tylko 0 albo 100 %. Włącz *UnixSock*, żeby tester dostawał wartości na bieżąco. Straty już do bramy wskazują na linię/sieć dostępową; straty tylko do odległych hostów – na głębszą część sieci operatora.
 
 ### 2. IPTV
 

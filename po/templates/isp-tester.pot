@@ -2703,7 +2703,7 @@ msgstr ""
 msgid "Only the router (the ISP's queries are dropped)"
 msgstr ""
 
-msgid "<strong>Only the router</strong> – the ISP's queries arriving on the port towards the ISP are dropped (nftables table <code>bridge isp_tester</code>, needs <code>kmod-nft-bridge</code>), so the router asks every 125 s with no hand-overs. The router's own queries are not sent to the ISP either: towards the ISP go only the decoders' answers, as before. For an ISP that asks irregularly. The ISP's queries are still counted under “ISP IGMP queries”."
+msgid "<strong>Only the router</strong> – the ISP's queries arriving on the port towards the ISP are dropped (nftables table <code>bridge isp_tester</code>, needs <code>kmod-nft-bridge</code>), so the router asks every 125 s with no hand-overs. The router's own queries are not sent to the ISP either: towards the ISP go only the decoders' answers, as before. For an ISP that asks irregularly. The ISP's queries are still counted under “IGMP queries from the ISP”."
 msgstr ""
 
 msgid "The router's own queries kept from the ISP so far: %d"

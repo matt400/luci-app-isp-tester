@@ -20,7 +20,7 @@ An OpenWrt package with a LuCI web interface that watches your Internet connecti
 - **Maintenance mode** – flag your own work on the network so it is not counted as an outage. A fault still there when it ends is logged again and counted from then on.
 - **Notifications** – ntfy, Telegram or a webhook.
 
-The package does not duplicate what OpenWrt already does: ping comes from collectd, session state from netifd, messages from the system log. Its own measurements are the 1-second IPTV bitrate and the optional picture-quality scan.
+The package does not duplicate what OpenWrt already does: ping comes from collectd, session state from netifd, messages from the system log. Its own measurements are the 1-second IPTV bitrate and the optional picture-quality measurement.
 
 <details>
 <summary>Screenshots</summary>
@@ -122,10 +122,11 @@ On a new install the overview offers a **setup wizard** (Internet interface → 
 ### 1. Ping (collectd)
 
 ```sh
-opkg install luci-app-statistics collectd-mod-ping collectd-mod-unixsock
+opkg install luci-app-statistics collectd-mod-ping collectd-mod-unixsock   # 24.10
+apk add luci-app-statistics collectd-mod-ping collectd-mod-unixsock        # 25.12+
 ```
 
-In *Statistics → Setup → Network plugins → Ping* add the ISP gateway and one or two far hosts (e.g. `1.1.1.1`, `8.8.8.8`; for IPv6 e.g. `2606:4700:4700::1111`). Enable *UnixSock* so the tester gets live values. Loss to the gateway points at the line/access network; loss only to far hosts points deeper into the ISP's network.
+In *Statistics → Setup → Network plugins → Ping* add the ISP gateway and one or two far hosts (e.g. `1.1.1.1`, `8.8.8.8`; for IPv6 e.g. `2606:4700:4700::1111`) and set *Interval for pings* to 1 s: with the default of one ping per reading (30 s) the loss can only be 0 or 100 %. Enable *UnixSock* so the tester gets live values. Loss to the gateway points at the line/access network; loss only to far hosts points deeper into the ISP's network.
 
 ### 2. IPTV
 

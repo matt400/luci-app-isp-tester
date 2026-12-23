@@ -342,7 +342,10 @@ return {
 				if (on)
 					system('/etc/init.d/isp_tester enable; /etc/init.d/isp_tester restart >/dev/null 2>&1');
 				else
-					system('/etc/init.d/isp_tester stop >/dev/null 2>&1');
+					/* not "stop": it takes the service with its config trigger out of
+					 * procd, and "Enable monitoring" ticked later in the settings
+					 * (Save & Apply) started nothing. The init script reads the flag */
+					system('/etc/init.d/isp_tester restart >/dev/null 2>&1');
 				return { result: true, enabled: on, running: service_running() };
 			}
 		},

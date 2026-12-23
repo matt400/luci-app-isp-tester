@@ -12,7 +12,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: test-${{ github.ref }}
+  # (called by "Build packages" it has that name: a build started by hand on
+  # main and the tests of a push there cancelled each other)
+  group: test-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
