@@ -133,6 +133,18 @@ function run_start(prev) {
 	if (prev?.su_end != null && !prev.su_on && su.on) { su.on = false; su.end = prev.su_end; }
 }
 
+/* and once what that run noted was moved by `by` s (the clock set between the
+ * two): when the router started, also for a run that began long after it. An
+ * entry of the second router that comes late was a fault of its own after the
+ * settings were saved, not this router's restart (own_restart) */
+function boot_resume(by) {
+	let p = run.prev;
+	if (type(p?.su) != 'int') return;
+	su.boot ??= p.su + by;
+	if (!su.on) su.end = (type(p.su_end) == 'int') ? p.su_end + by : su.boot + STARTUP_MAX;
+	if (type(p.su_last) == 'int') su.last = p.su_last;
+}
+
 /* the first minutes of a run that follows another run of this boot */
 function restate_on() {
 	return run.prev != null && run.m0 != null && mono() - run.m0 < 180;
@@ -213,4 +225,4 @@ function boot_shift(by) {
 }
 
 export { boot_init, STARTUP_MAX, REFILL_S, BOOT_TYPES, STATE_FAMILY, su, run, startup_init, wan_read, startup_check, boot_mark,
-	own_restart, run_start, restate_on, restated, full_dur, prev_step, start_event, boot_shift };
+	own_restart, run_start, boot_resume, restate_on, restated, full_dur, prev_step, start_event, boot_shift };

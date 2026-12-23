@@ -54,7 +54,7 @@ import { wl_tick, wan_init, wan_shift, targets, source, wansess, wanst, trace, b
 import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, clk_shift_hist, clk_tail, ev_resort, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
 import { peer_out_save, peer_out_load, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift, peer_zap } from './lib/peer.uc';
 import { querier_init, querier_tick, querier_out, querier_shift, querier_none, querier_query, querier_router } from './lib/querier.uc';
-import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, restated, restate_on, full_dur, prev_step, start_event, boot_shift, STARTUP_MAX } from './lib/boot.uc';
+import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, boot_resume, restated, restate_on, full_dur, prev_step, start_event, boot_shift, STARTUP_MAX } from './lib/boot.uc';
 import { tvport_init, tvport_tick, tvport_out } from './lib/tvport.uc';
 import { RECOVERY, notify_init, notify_known, notify_queue, notify_flush, notify_test, notify_status, notify_save, notify_load } from './lib/notify.uc';
 
@@ -382,7 +382,7 @@ function alive_save(t) {
 		if (ds.cc_su != null) cc[dev] = ds.cc_su;
 	let n = length(cc);
 	write_atomic(ALIVE, sprintf('%J', { ts: t, boot_id: BOOT_ID, started, first: first_run, host: HOSTNAME,
-		off: round(time() - mono(), 1), su: su.boot, su_on: su.on || null, su_end: su.end, ...(n ? { su_cc: cc } : {}) }));
+		off: round(time() - mono(), 1), su: su.boot, su_on: su.on || null, su_end: su.end, su_last: su.last, ...(n ? { su_cc: cc } : {}) }));
 }
 
 /*
@@ -449,6 +449,7 @@ function gap_check() {
 			prev = { ...a };
 			run_start(prev);
 			let by = prev_run_fix();
+			boot_resume(by);
 			if (by) { last += by; if (st) st.ts += by; }
 			/* the clock may still be set in this run: the chart points and CSV
 			 * rows of the runs before it (same boot, same wrong clock) are to be
