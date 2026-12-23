@@ -2598,6 +2598,23 @@ function watch_stayed(from) {
 	return jrn_left(w, from - 3, now() + 1) == null && leave_with_stop(from) == null;
 }
 
+/*
+ * Two decoders switched off a few seconds apart: the bitrate fell below the
+ * threshold with the second one, but the channel watched, known from a read
+ * before the first one's, was still the first - its leave came long before
+ * the stop, and the switch-off was a freeze. The one that flowed until the
+ * stop is it (a fresh read of the helper tells since when each is silent).
+ */
+function last_stopped(from) {
+	let f = tsq.flow, w = iptv.watch;
+	if (w == null || from == null || !f || now() - f.ts > 3) return;
+	let end = (e) => f.ts - (e.idle ?? 0), mine = filter(f.groups, (e) => e.grp == w)[0], best = null;
+	if (!mine || end(mine) >= from - 2) return;
+	for (let e in f.groups)
+		if ((is_av(e.grp) || chn_name(e.grp) != null) && !is_data(e.grp) && absf(end(e) - from) <= 2 && (best == null || end(e) > end(best))) best = e;
+	if (best) iptv.watch = iptv.tv = best.grp;
+}
+
 /* s a channel change may take before "the new channel did not start" */
 const ZAP_MAX = 15;
 
@@ -2920,6 +2937,7 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 				off = true;
 				break;
 			}
+			if (!iptv.held && !iptv.pend) last_stopped(iptv.low_w);
 			if (!iptv.held && !iptv.unw && zap_seen(iptv.low_w)) {
 				iptv.zap = true;
 				iptv.pend = false;
