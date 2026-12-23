@@ -1011,9 +1011,6 @@ msgstr "%d z %d zacięć IPTV – kanał był zamówiony, a operator przestał g
 msgid "%d IPTV interruptions were channel changes – ignored."
 msgstr "Przerwy IPTV przy zmianie kanału: %d – pominięte."
 
-msgid "%d of %d IPTV freezes happened when the multicast proxy stopped or restarted."
-msgstr "%d z %d zacięć IPTV wystąpiło, gdy proxy multicast zatrzymało się lub zrestartowało."
-
 msgid "Multicast proxy %s stopped or restarted (%d×) – router: check its configuration and the system log."
 msgstr "Proxy multicast %s zatrzymało się lub zrestartowało (%d×) – router: sprawdź jego konfigurację i log systemowy."
 
@@ -4096,3 +4093,12 @@ msgstr "nie można wysłać powiadomień: %s"
 
 msgid "Logs cleared."
 msgstr "Logi wyczyszczone."
+
+msgid "pauses without a loss: %d×"
+msgstr "przerwy bez strat: %d×"
+
+msgid "%d× the channel switched to did not start in time after a channel change – not in the subscription, or the ISP does not send it. Not a freeze of a channel being watched."
+msgstr "%d× kanał, na który przełączono, nie ruszył na czas po zmianie kanału – poza pakietem albo operator go nie nadaje. To nie jest zacięcie oglądanego kanału."
+
+msgid "%d of %d IPTV freezes happened when the multicast proxy stopped, restarted or logged an error."
+msgstr "%d z %d zacięć IPTV wystąpiło, gdy proxy multicast zatrzymało się, zrestartowało lub zgłosiło błąd."

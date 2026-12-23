@@ -1008,9 +1008,6 @@ msgstr ""
 msgid "%d IPTV interruptions were channel changes – ignored."
 msgstr ""
 
-msgid "%d of %d IPTV freezes happened when the multicast proxy stopped or restarted."
-msgstr ""
-
 msgid "Multicast proxy %s stopped or restarted (%d×) – router: check its configuration and the system log."
 msgstr ""
 
@@ -4092,4 +4089,13 @@ msgid "notifications cannot be sent: %s"
 msgstr ""
 
 msgid "Logs cleared."
+msgstr ""
+
+msgid "pauses without a loss: %d×"
+msgstr ""
+
+msgid "%d× the channel switched to did not start in time after a channel change – not in the subscription, or the ISP does not send it. Not a freeze of a channel being watched."
+msgstr ""
+
+msgid "%d of %d IPTV freezes happened when the multicast proxy stopped, restarted or logged an error."
 msgstr ""

@@ -1880,12 +1880,8 @@ return view.extend({
 		if (!h) return '';
 		var tv = st.iptv && st.iptv.tvport;
 		var what = [];
-		if (h.ports.length) {
-			/* (h.n and h.chs hold the other decoder's reports too) */
-			var lost = this.events().filter(function(e) { return e.type === 'port_stall' && !e.m && e.ts >= w.from && e.ts <= w.to; });
-			var chs = lost.map(function(e) { return e.d.ch || e.d.grp; }).filter(function(c, i, a) { return c && a.indexOf(c) === i; });
-			what.push(_('%d× a port lost a channel that still arrived and that another port kept (%s; %s).').format(lost.length, h.ports.join(', '), chs.join(', ')));
-		}
+		if (h.ports.length)
+			what.push(_('%d× a port lost a channel that still arrived and that another port kept (%s; %s).').format(h.n, h.ports.join(', '), h.chs.join(', ')));
 		if (h.foreign)
 			what.push(_('Another decoder\'s IGMP report came in on the second router\'s uplink: the decoder behind it may keep its own report back.'));
 		var close = function() {
