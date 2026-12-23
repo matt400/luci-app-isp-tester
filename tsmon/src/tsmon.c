@@ -428,6 +428,14 @@ static int crc32_ok(const uint8_t *s, int n)
 	return crc == 0;
 }
 
+/* the PAT of the stream names the service sid */
+static int in_pat(const struct group *g, int sid)
+{
+	for (int i = 0; i < g->npat; i++)
+		if (g->pat[i] == sid) return 1;
+	return 0;
+}
+
 static void parse_section(struct group *g, const uint8_t *s, int n)
 {
 	int tid = s[0];
@@ -512,6 +520,10 @@ static void parse_section(struct group *g, const uint8_t *s, int n)
 							for (i = 0; i < g->nsvc; i++)
 								if (g->svc[i].sid == sid) break;
 							if (i == g->nsvc && g->nsvc < MAX_SVC) g->nsvc++;
+							/* the table is full (the SDT of a whole transponder kept
+							 * on one channel): the PAT's own service goes first */
+							if (i == MAX_SVC && in_pat(g, sid))
+								for (i = 0; i < MAX_SVC && in_pat(g, g->svc[i].sid); i++);
 							if (i < g->nsvc) {
 								struct service *sv = &g->svc[i];
 								sv->sid = sid;

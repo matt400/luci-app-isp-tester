@@ -1042,6 +1042,26 @@ class TestReview28(unittest.TestCase):
 		self.assertGreater(g['lost'], 0)
 		self.assertEqual(g['tr']['pcr_gap'], 0, g['tr'])
 
+	def sdt_name(self, services, prog):
+		"""the name read from a stream whose SDT lists services = [(sid, name)]"""
+		body = struct.pack('!HB', 1, 0xff)
+		for sid, name in services:
+			desc = bytes([0x48, 3 + len(name), 1, 0, len(name)]) + name
+			body += struct.pack('!HBH', sid, 0xfc, 0x8000 | len(desc)) + desc
+		sec = b'\0' + psi_section(0x42, 1, body)
+		s, fr, cc = Stream(), [], 0
+		for i in range(20):
+			d = psi_ts(0, pat(prog=prog), i) + psi_ts(0x1000, pmt([(0x1b, 0x100, b'')]), i)
+			for o in range(0, len(sec), 184):
+				d += bytes([0x47, 0 if o else 0x40, 0x11, 0x10 | (cc & 15)]) + sec[o:o + 184].ljust(184, b'\xff')
+				cc += 1
+			fr.append((1000 + i * 0.02, stream_frame(d)))
+		return (run(fr)['groups'][0]['svc'] or {}).get('name')
+
+	def test_name_among_more_services_than_the_table_holds(self):
+		"""the SDT of a whole transponder (20 services) kept on one channel"""
+		self.assertEqual(self.sdt_name([(100 + n, b'TV %d' % n) for n in range(20)], 119), 'TV 19')
+
 	def test_device_deleted_while_down(self):
 		"""a network restart sets the device down, then deletes it and makes a
 		new one of the same name: the helper stayed on, deaf"""
