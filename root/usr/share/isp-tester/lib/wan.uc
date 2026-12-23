@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as uloop from 'uloop';
 import { RUNDIR, VARDIR, SYSNET, NO_UBUS, LOGREAD, MTR, TRACEROUTE, TRACEROUTE6, ETHTOOL, now, mono, num, round, valid_dev, valid_host, write_atomic, kill_pids } from './common.uc';
 import { trace_parse_mtr, trace_parse_tr, trace_judge, median, sfp_median, uniq_list } from './parsers.uc';
-import { default_gateway, sfp_read, cd_unixsock, cd_rrd, dnsmasq_pids } from './sysinfo.uc';
+import { default_gateway, local_addrs, sfp_read, cd_unixsock, cd_rrd, dnsmasq_pids } from './sysinfo.uc';
 import { dnsmasq_logqueries, wan_dns_set } from './config.uc';
 
 let C = null;
@@ -509,11 +509,15 @@ function ip_norm(ip) {
 }
 
 /* responding / all targets of one address family */
-/* a ping target that is this router itself (its own WAN address, loopback):
+/* a ping target that is this router itself (its WAN or LAN address, loopback):
  * the ping never leaves the router - 0.1 ms, never lost. It said nothing about
  * the line, and as one of the targets that "still answer" it kept a full
  * outage from being seen as "Internet down" */
+let own = { next: 0, addrs: {} };
 function own_host(host) {
+	/* the LAN's and any other address of it, looked up once a minute */
+	if (mono() >= own.next) own = { next: mono() + 60, addrs: local_addrs() };
+	if (own.addrs[index(host, ':') >= 0 ? ip_norm(host) : host]) return true;
 	if (host == wansess.ip || match(host, /^127\./) || host == '::1') return true;
 	/* its IPv6 address: netifd gives it with the prefix length, and collectd
 	 * the host as it was typed */
@@ -674,7 +678,19 @@ function ping_judge(hosts) {
 		let res = { loss: loss ?? 0, rtt: round(v.ping, 1), jitter: coarse ? null : round(v.ping_stddev, 2), ts: v.ts };
 		t.res = res;
 		/* this router itself: shown, never judged */
-		if (t.own) { t.state = 'ok'; t.lost_n = 0; continue; }
+		if (t.own) {
+			/* (an address the router got only now: "not responding" until
+			 * then, which had no end) */
+			if (t.state != 'ok') {
+				C.emit('info', 'wan', t.bad_src ?? t.label, 'target_ok', { host, dur: t_now - (t.bad_since ?? t.since),
+					fam: (t.fam == 6) ? 6 : null, no_data: true });
+				t.since = t_now;
+				t.bad_since = t.bad_src = null;
+			}
+			t.state = 'ok';
+			t.lost_n = 0;
+			continue;
+		}
 
 		t.lost_n = (res.loss >= 100) ? (t.lost_n ?? 0) + 1 : 0;
 		let lvl = target_level(res);

@@ -40,7 +40,7 @@ import * as fs from 'fs';
 import * as uloop from 'uloop';
 import { RUNDIR, NO_UBUS, VARDIR, SYSNET, PROC, LOGREAD, MTR, TRACEROUTE, LEVEL, now, mono, num, write_atomic, round, absf, worst, kill_pids, is_collector, cut_text, csv_text, hyst_low, hyst_high } from './lib/common.uc';
 import { parse_log_line, cable_parse } from './lib/parsers.uc';
-import { log_rule, log_again } from './lib/logrules.uc';
+import { log_rule, log_again, log_restep } from './lib/logrules.uc';
 import { read_dev, pid_usage, read_cpus, meminfo } from './lib/sysinfo.uc';
 import { pq_init, pq_read, pq_delta, pq_sum, pq_forget, pq_link, link_news } from './lib/portq.uc';
 import { pu, peak_set, peak_tick, peak_take, peak_wanted, port_use } from './lib/portu.uc';
@@ -96,7 +96,7 @@ let first_run = started;
 let sys = { prev: null, cpu_n: 0, cpu: false, mem: false, ct: false, cpu_since: 0, mem_since: 0, ct_since: 0 };
 /* tail = the last lines of the previous read (where it ended), null before
  * the first read; min_ts = with nothing to anchor on, older lines are skipped */
-let logst = { tail: null, min_ts: null, kinds: {} };
+let logst = { tail: null, min_ts: null, step: 0, kinds: {} };
 const HOSTNAME = trim(fs.readfile(`${PROC}/sys/kernel/hostname`) ?? '') || 'OpenWrt';
 notify_init({ cfg, hostname: HOSTNAME });
 
@@ -314,7 +314,7 @@ function csv_shift(t0, by, t1) {
 		let m = match(lines[i], /^([0-9]{4})-([0-9]{2})-([0-9]{2}) ([0-9]{2}):([0-9]{2}):([0-9]{2})(([+-])([0-9]{2}):([0-9]{2}))?,/);
 		if (!m) continue;
 		let tm = { year: +m[1], mon: +m[2], mday: +m[3], hour: +m[4], min: +m[5], sec: +m[6] };
-		let ts = m[7] ? timegm(tm) - (m[8] == '-' ? -60 : 60) * (+m[9] * 60 + +m[10]) : timelocal(tm);
+		let ts = m[7] ? timegm(tm) - (m[8] == '-' ? -60 : 60) * (+m[9] * 60 + +m[10]) : timelocal({ ...tm, isdst: -1 });
 		if (ts == null || ts < t0 - 1 || ts > t1) break;
 		t1 = ts;
 		lines[i] = tstamp_off(ts + by) + substr(lines[i], m[7] ? 25 : 19);
@@ -1429,14 +1429,18 @@ function log_lines() {
 
 function read_log() {
 	if (!cfg.logread || !LOGREAD) return;
-	let min_ts = logst.min_ts;
+	let min_ts = logst.min_ts, step = logst.step;
 	let fresh = log_lines();
+	logst.step = 0;
 
 	/* only the new lines are parsed (the regex and timelocal were the
 	 * costly part, done for all 300 lines every tick) */
 	for (let line in fresh) {
 		let l = parse_log_line(line);
 		if (!l) continue;
+		/* written before the first NTP sync, read after it: "PPPoE: no answer"
+		 * of ten seconds ago was dated days back */
+		if (step) l.ts = log_restep(l.ts, step, now());
 		if (min_ts != null && l.ts < min_ts - 1) continue;
 
 		if (l.prog == 'dnsmasq' && cfg.dns.enabled && dns_log_line(l)) continue;
@@ -2169,6 +2173,8 @@ function shift_state(by) {
 	lm_shift(by);
 	for (let k in [ 'cpu_since', 'mem_since', 'ct_since' ]) if (sys[k]) sys[k] += by;
 	if (logst.min_ts != null) logst.min_ts += by;
+	/* and the lines not read yet (read_log) */
+	logst.step += by;
 	/* messages waiting for their cooldown keep the time of the first one */
 	for (let k, st in logst.kinds) { if (st.n > 0) st.ts += by; if (st.inc_ts != null) st.inc_ts += by; }
 	/* a maintenance started before the step would end at once (step forward)
