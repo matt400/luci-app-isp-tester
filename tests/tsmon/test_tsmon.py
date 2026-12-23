@@ -1164,6 +1164,18 @@ class TestJoinedDatagrams(unittest.TestCase):
 		g = one_group(run(fr + [(1000.02, stream_frame(a + s.datagram()))]))
 		self.assertEqual((g['cc'], g['lost'], g['rtp_lost']), (1, 7, 1))
 
+	def test_header_extension_in_the_first_only(self):
+		"""a header extension on some packets: the next one without it is
+		shorter, so the kernel puts it last into the joined frame"""
+		s, fr = Stream(use_rtp=True), []
+		for i in range(50):
+			a = s.datagram()
+			a = bytes([a[0] | 0x10]) + a[1:12] + struct.pack('!HHI', 0xbede, 1, 0x10010000) + a[12:]
+			fr.append((1000 + i * 0.02, stream_frame(a + s.datagram())))
+		g = one_group(run(fr))
+		self.assertEqual((g['pkts'], g['ts_pkts']), (100, 700))
+		self.assertEqual((g['cc'], g['lost'], g['sync'], g['rtp_lost']), (0, 0, 0, 0))
+
 	def test_the_kernel_joins_them(self):
 		for use_rtp in (False, True):
 			with self.subTest(rtp=use_rtp):
