@@ -1298,9 +1298,13 @@ function suppressHint(events, w, st, closed) {
 	if (!occ.length) return null;
 	var last = occ.reduce(function(a, e) { return e.ts > a.ts ? e : a; });
 	if (closed && last.ts <= closed) return null;
-	var ports = [], local = [], chs = [];
+	/* (n, chs: of the ports that lost a channel; the reports of other
+	 * decoders were counted as "a port lost a channel" too) */
+	var ports = [], local = [], chs = [], n = 0;
 	occ.forEach(function(e) {
-		if (e.type === 'port_stall' && e.d.port) {
+		if (e.type !== 'port_stall') return;
+		n++;
+		if (e.d.port) {
 			var p = (e.host ? e.host + ':' : '') + e.d.port;
 			if (ports.indexOf(p) < 0) ports.push(p);
 			if (!e.host && local.indexOf(e.d.port) < 0) local.push(e.d.port);
@@ -1314,7 +1318,7 @@ function suppressHint(events, w, st, closed) {
 	var tv = st && st.iptv && st.iptv.tvport;
 	var on = (tv && tv.active) || [];
 	if (local.length ? local.every(function(p) { return on.indexOf(p) >= 0; }) : on.length > 0) return null;
-	return { last: last.ts, n: occ.length, ports: ports, local: local, chs: chs,
+	return { last: last.ts, n: n, ports: ports, local: local, chs: chs,
 		missing: local.filter(function(p) { return on.indexOf(p) < 0; }),
 		foreign: occ.some(function(e) { return e.type === 'igmp_foreign'; }) };
 }
