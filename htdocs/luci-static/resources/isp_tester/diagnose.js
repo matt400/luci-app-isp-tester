@@ -766,6 +766,7 @@ return baseclass.extend({
 
 		/* the second router saw a freeze that this router (nearer the ISP) did not:
 		 * the stream got lost between the routers or on the second one */
+		var portStalls = by(function(e) { return e.type === 'port_stall'; });
 		if (ctx.iptv_on) {
 			/* only freezes the second router saw for sure, and only where this
 			 * router measured at the time: a decoder (or a TV) switched off or
@@ -799,12 +800,13 @@ return baseclass.extend({
 			};
 			var remoteSure = remoteStalls.filter(remoteCheck);
 			var onlyThere = remoteSure.filter(function(e) {
-				return !near(allStalls, e.ts) && !localStop.some(function(x) { return x.ts >= e.ts - 30 && x.ts <= e.ts + 300; });
+				/* (nor what this router stopped passing to the port the second
+				 * router is on: counted as that below, not a cable as well) */
+				return !near(allStalls, e.ts) && !near(portStalls.filter(function(p) { return !p.d.grp || !e.d.grp || p.d.grp === e.d.grp; }), e.ts, 15) && !localStop.some(function(x) { return x.ts >= e.ts - 30 && x.ts <= e.ts + 300; });
 			});
 			add('home', 2, 'stall_remote_only', onlyThere, { total: remoteSure.length, hosts: uniq(onlyThere, 'host').join(', ') });
 		}
 		/* one port lost a channel that kept arriving and kept going to another port */
-		var portStalls = by(function(e) { return e.type === 'port_stall'; });
 		add('home', 2, 'port_stall', portStalls, { ports: uniq(portStalls, 'src').join(', ') });
 		add('home', 1, 'peer_lost', peerLost, { hosts: uniq(peerLost, 'src').join(', ') });
 

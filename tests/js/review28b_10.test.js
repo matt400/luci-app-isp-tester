@@ -102,3 +102,11 @@ test('the router\'s network chip hung or its card vanished: not the ISP', () => 
 	/* the device of a dropped PPPoE session: the line, as before */
 	assert.ok(codes(run([ stall(100), resume(110), ev(102, 'wan', 'dev_missing', {}, { src: 'pppoe-wan' }) ], { wan_device: 'pppoe-wan' })).includes('stall_with_wan'));
 });
+
+test('a channel this router stopped passing to the second router is counted once', () => {
+	const e = (grp) => [ ev(100, 'iptv', 'port_stall', { port: 'lan4', grp: '239.1.1.1', others: [ 'lan2' ] }, { src: 'lan4' }),
+		stall(102, { up: 'unknown', grp }, { host: 'B' }), resume(130, { igmp: 'joined' }, { host: 'B' }) ];
+	assert.deepEqual(codes(run(e('239.1.1.1'))), [ 'port_stall' ]);
+	/* another channel: lost on the way */
+	assert.ok(codes(run(e('239.1.1.2'))).includes('stall_remote_only'));
+});
