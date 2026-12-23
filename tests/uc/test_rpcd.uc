@@ -92,7 +92,19 @@ for (let v in [ 'on', 'true', 'yes', 'enabled', '1', '' ]) {
 global.UCI_GET = { 'isp_tester.general.enabled': 'off', 'isp_tester.push.enabled': 'on', 'isp_tester.notify.enabled': 'true' };
 eq('off is off', m.status.call({ args: { mt: 0 } }).enabled, false);
 eq('push and notifications too', [ m.push_status.call().enabled, m.test_notify.call().enabled ], [ true, true ]);
-fs.unlink(`${dir}/notify_test`);
+/* (the tests above removed the folder; what asks the collector no longer makes it) */
+fs.mkdir(dir);
+
+/* monitoring is off: no request is left for a start days later */
+fs.writefile(`${dir}/channels.json`, '{}');
+fs.unlink(`${dir}/pid`);
+eq('off: a report is refused', m.mark.call({ args: { kind: 'freeze' } }), { result: false, error: 'not_running' });
+eq('off: maintenance, notification test, channel names: said so',
+	[ m.maint.call({ args: { minutes: 30 } }).running, m.test_notify.call().running, m.channels_forget.call().running ], [ false, false, false ]);
+eq('... and nothing written (the names are gone at once)', fs.lsdir(dir), []);
+fs.writefile(`${dir}/pid`, `${fs.readlink('/proc/self')}\n`);
+eq('on: maintenance is asked for', [ m.maint.call({ args: { minutes: 30 } }).running, fs.stat(`${dir}/maint.pending`) != null ], [ true, true ]);
+for (let f in fs.lsdir(dir)) fs.unlink(`${dir}/${f}`);
 
 /* the clock was set back during a test: not "running" for as long as the step */
 fs.writefile(`${dir}/cable_test.json`, sprintf('%J', { state: 'running', ts: time() + 7200, dev: 'lan1' }));

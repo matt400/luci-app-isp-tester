@@ -45,7 +45,7 @@ import { read_dev, pid_usage, read_cpus, meminfo } from './lib/sysinfo.uc';
 import { pq_init, pq_read, pq_delta, pq_sum, pq_forget, pq_link, link_news } from './lib/portq.uc';
 import { pu, peak_set, peak_tick, peak_take, peak_wanted, port_use } from './lib/portu.uc';
 import { TC, qdisc_devs, qdisc_tick } from './lib/qdisc.uc';
-import { lm, lm_watch, lm_start, lm_take, lm_shift } from './lib/linkmon.uc';
+import { lm, lm_watch, lm_start, lm_take, lm_down, lm_shift } from './lib/linkmon.uc';
 import { ls, ls_start, ls_tick, ls_take, ls_stop } from './lib/logstream.uc';
 import { load_config } from './lib/config.uc';
 import { tstamp_off } from './lib/messages.uc';
@@ -54,7 +54,7 @@ import { wl_tick, wan_init, wan_shift, targets, source, wansess, wanst, trace, b
 import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, ev_resort, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
 import { peer_out_save, peer_out_load, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift, peer_zap } from './lib/peer.uc';
 import { querier_init, querier_tick, querier_out, querier_shift, querier_none, querier_query, querier_router } from './lib/querier.uc';
-import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, restated, full_dur, prev_step, start_event, boot_shift, STARTUP_MAX } from './lib/boot.uc';
+import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, restated, restate_on, full_dur, prev_step, start_event, boot_shift, STARTUP_MAX } from './lib/boot.uc';
 import { tvport_init, tvport_tick, tvport_out } from './lib/tvport.uc';
 import { RECOVERY, notify_init, notify_known, notify_queue, notify_flush, notify_test, notify_status, notify_save, notify_load } from './lib/notify.uc';
 
@@ -230,6 +230,8 @@ function maint_on() {
 let maint_last = null;
 function maint_at(ts) {
 	if (maint_on() && (ts >= maint.since - 60 || now() < maint.since)) return true;
+	/* it ran out, its end is noted at the next tick (up to an interval later) */
+	if (maint.until != null && ts >= maint.since - 60 && ts < maint.until) return true;
 	return maint_last != null && ts >= maint_last.since && ts < maint_last.until;
 }
 
@@ -764,7 +766,9 @@ function ctest_tick() {
 	let r = cable_parse(fs.readfile(`${CT}.out`));
 	let bad = filter(r.pairs, (x) => x.code != 'OK');
 	emit(length(bad) ? 'warn' : 'info', 'ports', j.dev, 'cable_test', { dev: j.dev, pairs: r.pairs, ok: r.ok,
-		...(r.unsup ? { unsup: 1 } : r.err ? { err: r.err } : {}) });
+		...(r.unsup ? { unsup: 1 } : r.err ? { err: r.err } : {}) },
+		/* made while monitoring was off: dated to the test, not to this start */
+		(now() - j.ts > 120) ? j.ts : null);
 	write_atomic(`${CT}.res`, sprintf('%J', r));
 	j.logged = true;
 	if (r.unsup) {
@@ -1068,17 +1072,21 @@ function sample_device(m, dt) {
 		/* its link went first, then the device itself (a USB network card, an
 		 * SFP cage), and it is back with the link up: the entry "link DOWN" had
 		 * no end, the report counted it as down from then on */
-		emit('warn', m.area, m.dev, 'link_up', { dev: m.dev, speed: cur.speed, dur: now() - ds.since });
+		emit(m.expect_up ? 'warn' : 'info', m.area, m.dev, 'link_up', { dev: m.dev, speed: cur.speed, dur: now() - ds.since });
 		ds.down_ev = false;
 	}
 
 	if (ds.link != cur.up && ds.link == null) ds.since = now();
 	ds.link = cur.up;
 	ds.prev = cur;
+	if (!cur.carrier) lm_down(m.dev);
 	/* in use from the first link on */
 	if (cur.up) ds.unused = false;
 
 	let level = 'ok', reasons = [];
+	/* (an empty socket too: its changes at the router's start were flaps of
+	 * the port once something was plugged in) */
+	let fl = flaps_split(ds, m.dev, cur.carrier_changes);
 	if (ds.unused) {
 		/* no link and no traffic since the router started: an empty socket,
 		 * not a fault - no events, no row in the report */
@@ -1109,7 +1117,6 @@ function sample_device(m, dt) {
 	out.operstate = cur.operstate;
 	out.since = ds.since;
 	out.delta = (p && dt > 0) ? d : null;
-	let fl = flaps_split(ds, m.dev, cur.carrier_changes);
 	out.totals = chip ? {
 		rx_errors: pq_sum(q.c, [ 'crc_rx', 'err_rx' ]), tx_errors: q.c.err_tx,
 		rx_dropped: q.c.dropb_rx, tx_dropped: q.c.dropb_tx,
@@ -1688,6 +1695,52 @@ function port_full(m, r) {
 	}
 }
 
+/* ------------------------------------------- faults that did not go away */
+
+/*
+ * What is logged while the router starts (d.boot) or during a maintenance (m)
+ * is not counted and not sent - and a state is logged once, when it changes.
+ * An Internet that was not there after a restart, or did not come back when
+ * the cables were plugged in again, stayed "the router's start" for the hours
+ * it lasted: no notification, "Internet outages: 0" in the report. Still
+ * there STARTUP_MAX s after the boot, or when the maintenance is over: logged
+ * again, as the fault it is (d.still). Every device had its time to start by
+ * then.
+ */
+let still_seen = {};
+function still_down(devs, res) {
+	let up = uptime_s(), list = [], cur = {};
+	if (maint.until != null || su.on || restate_on() || (up != null && up < STARTUP_MAX)) {
+		/* looked at again afterwards: it may have come back and gone meanwhile */
+		still_seen = {};
+		return;
+	}
+	for (let d in devs) {
+		let r = res[d.dev];
+		if (d.expect_up && r?.present && !r.up && !r.unused && !ctest_on(d.dev))
+			push(list, [ 'link_down', 'link_up', d.area, d.dev, { dev: d.dev } ]);
+	}
+	if (wansess.up === false) push(list, [ 'wan_if_down', 'wan_if_up', 'wan', 'netifd', { iface: cfg.wan.interface } ]);
+	if (wanst.down != null) push(list, [ 'wan_down', 'wan_up', 'wan', 'wan', {} ]);
+	for (let x in list) {
+		let key = `${x[0]}|${x[3]}`;
+		cur[key] = true;
+		/* looked for once per fault: the search goes through the timeline */
+		if (still_seen[key]) continue;
+		for (let i = length(events) - 1; i >= 0; i--) {
+			let e = events[i];
+			if (e.host || e.src != x[3] || (e.type != x[0] && e.type != x[1])) continue;
+			if (e.type == x[0] && (e.m || e.d?.boot === 1)) {
+				emit('err', x[2], x[3], x[0], { ...x[4], still: 1 });
+				/* its end is a recovery then, not "link up" for the first time */
+				if (x[0] == 'link_down') devstate[x[3]].down_ev = true;
+			}
+			break;
+		}
+	}
+	still_seen = cur;
+}
+
 /* ------------------------------------------------------------------ tick */
 
 function handle_clear_request() {
@@ -1751,6 +1804,7 @@ function tick() {
 	let res = {};
 	for (let d in devs)
 		res[d.dev] = sample_device(d, dt);
+	still_down(devs, res);
 
 	/* ---- WAN */
 	let wan = null;

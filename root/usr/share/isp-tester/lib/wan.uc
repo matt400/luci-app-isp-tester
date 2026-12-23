@@ -528,9 +528,19 @@ function fam_count(fam) {
  * IPv6 first and falls back after a delay.
  */
 
+/* s without a value after which a target is measured no more */
+const PING_GONE = 600;
+
 function check_wan_down() {
 	let c4 = fam_count(4), c6 = fam_count(6);
 	let c = c4.all ? c4 : c6;
+	/* the IPv6 targets are measured no more (taken out of collectd) while the
+	 * others are: "IPv6 down" had no end and went on in the report for good */
+	if (c6.all || wanst.v6_down == null || !c4.all) wanst.v6_gone = null;
+	else if (now() - (wanst.v6_gone ??= now()) > PING_GONE) {
+		C.emit('info', 'wan', 'ipv6', 'v6_up', { dur: max(0, wanst.v6_gone - wanst.v6_down), no_data: true });
+		wanst.v6_down = wanst.v6_gone = null;
+	}
 	if (c.all) {
 		if (c.failed == c.all && wanst.down == null) {
 			wanst.down = now();
@@ -630,7 +640,11 @@ function ping_judge(hosts) {
 		 * "not responding" and "Internet down", dated back to then */
 		if (t_now - v.ts > 300) { t.res = null; continue; }
 		let loss = (v.ping_droprate != null) ? round(v.ping_droprate * 100, 0) : null;
-		if (loss == null && v.ping == null) continue;
+		/* a reading without a value: the one before it does not stand for ever */
+		if (loss == null && v.ping == null) {
+			if (t.res && t_now - t.res.ts > 300) t.res = null;
+			continue;
+		}
 		/* one ping per reading (see ping_coarse): its stddev is always 0 - no
 		 * jitter was measured, it is no "0 ms" */
 		let coarse = ping_coarse();
@@ -707,7 +721,6 @@ function ping_judge(hosts) {
  * collectd stopped): its "not responding" had no end, and the report counted
  * the loss up to now. An Internet outage in progress is ended by the first
  * values again (check_wan_down) */
-const PING_GONE = 600;
 function ping_gone() {
 	if (wanst.down != null) return;
 	let t_now = now();
@@ -832,10 +845,13 @@ function v6_session(st) {
 		 * a second time as a change */
 		if (length(pd) && length(had) && v6s.pd_lost == null && join(' ', pd) != join(' ', had))
 			C.emit('warn', 'wan', 'ipv6', 'v6_pd_change', { iface, from: had, to: pd });
+		/* gone at two readings in a row: right after a reconnect odhcp6c reports
+		 * the address and the route first, the prefix a moment later */
+		else if (!length(pd) && length(had) && v6s.pd_lost == null && v6s.pd_miss == null) v6s.pd_miss = t;
 		else if (!length(pd) && length(had) && v6s.pd_lost == null) {
-			v6s.pd_lost = t;
+			v6s.pd_lost = v6s.pd_miss;
 			v6s.pd_prev = had;
-			C.emit('warn', 'wan', 'ipv6', 'v6_pd_lost', { iface, prev: had });
+			C.emit('warn', 'wan', 'ipv6', 'v6_pd_lost', { iface, prev: had }, v6s.pd_lost);
 		}
 		if (length(pd) && v6s.pd_lost != null) {
 			C.emit('info', 'wan', 'ipv6', 'v6_pd_back', { iface, dur: t - v6s.pd_lost, prefix: pd,
@@ -843,6 +859,7 @@ function v6_session(st) {
 			v6s.pd_lost = null;
 		}
 	}
+	if (length(pd) || !up) v6s.pd_miss = null;
 	if (length(pd)) { v6s.pd_seen = true; v6s.prefixes = pd; }
 	else if (!up) {
 		/* (the session is down: that entry goes on instead; without this end
@@ -850,7 +867,7 @@ function v6_session(st) {
 		if (v6s.pd_lost != null) C.emit('info', 'wan', 'ipv6', 'v6_pd_back', { iface, dur: t - v6s.pd_lost, prefix: [], down: true });
 		v6s.pd_lost = null;
 	}
-	else if (v6s.pd_lost == null) v6s.prefixes = pd;
+	else if (v6s.pd_lost == null && v6s.pd_miss == null) v6s.prefixes = pd;
 
 	/* default route from the router advertisement */
 	if (up && v6s.route_seen && gw == null) {
@@ -1230,8 +1247,8 @@ function wan_shift(by) {
 		if (t.res) mv(t.res, [ 'ts' ]);
 	}
 	mv(wansess, [ 'since' ]);
-	mv(v6s, [ 'since', 'pd_lost', 'route_lost' ]);
-	mv(wanst, [ 'down', 'v6_down' ]);
+	mv(v6s, [ 'since', 'pd_lost', 'pd_miss', 'route_lost' ]);
+	mv(wanst, [ 'down', 'v6_down', 'v6_gone' ]);
 	mv(bloat, [ 'since', 'peak_saved' ]);
 	mv(sfp, [ 'los_since', 'drop_since', 'alarm_since', 'gone_since', 'ts' ]);
 	mv(dns, [ 'since', 'dump_ts', 'quiet' ]);

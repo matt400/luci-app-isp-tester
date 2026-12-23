@@ -17,7 +17,7 @@ Pakiet OpenWrt z interfejsem LuCI, który pilnuje łącza internetowego, strumie
 - **Historia (do 24 h) i oś czasu** – ping z pasmami strat, bitrate IPTV z pasmami zacięć, błędy interfejsów; kliknięcie zdarzenia przybliża wykresy.
 - **⚑ Problem teraz** – zaznacz moment, gdy obraz się zawiesza; analiza powie, czy router coś wtedy zmierzył.
 - **Raport dla operatora** – podsumowanie do druku (pokrycie pomiarem, awarie, zacięcia, werdykt, dziennik zdarzeń) z wyborem dni i godzin; eksport CSV.
-- **Pracuję przy sieci** – oznacz własne prace, żeby nie zostały policzone jako awaria.
+- **Pracuję przy sieci** – oznacz własne prace, żeby nie zostały policzone jako awaria. Usterka, która trwa po ich zakończeniu, jest zapisywana ponownie i liczona od tej chwili.
 - **Powiadomienia** – ntfy, Telegram albo webhook.
 
 Pakiet nie dubluje tego, co OpenWrt już robi: ping pochodzi z collectd, stan sesji z netifd, komunikaty z logu systemowego. Własne pomiary to tylko bitrate IPTV co 1 s oraz opcjonalny pomiar jakości obrazu.
@@ -142,7 +142,7 @@ Włącz telewizor i sprawdź, czy przegląd pokazuje kilka Mbit/s, potem ustaw *
 |---|---|
 | *Jakość obrazu*, *Rozpoznawaj nazwy kanałów* | wymaga `isp-tester-tsmon` |
 | *Obserwuj zapytania IGMP operatora* | ostrzega, gdy operator przestaje wysyłać zapytania IGMP oraz gdy na zapytanie nie wraca od dekoderów raport o lecącym kanale (wymaga `tsmon`) |
-| *Querier IGMP → Kto pyta* | zapisuje systemowy skrypt hotplug `/etc/hotplug.d/iface/99-iptv-querier` (zostaje po usunięciu pakietu i po sysupgrade). Tryby: *Nie zarządzaj* (domyślnie), *Tylko operator*, *Operator, router jako rezerwa*, *Tylko router* (odrzuca zapytania operatora; wymaga `kmod-nft-bridge`). Tryby z routerem wymagają `ip-full` |
+| *Querier IGMP → Kto pyta* | zapisuje systemowy skrypt hotplug `/etc/hotplug.d/iface/99-iptv-querier` (zostaje po usunięciu pakietu i po sysupgrade). Tryby: *Nie zarządzaj* (domyślnie), *Tylko operator*, *Operator, router jako rezerwa*, *Tylko router* (odrzuca zapytania operatora). Tryby z routerem wymagają `ip-full` i `kmod-nft-bridge` (własne zapytania routera, wysyłane z 0.0.0.0, nie idą do operatora, żeby jego router nie przestał pytać) |
 | *Zawsze podawaj TV na ten port* | dla kilku dekoderów IGMPv2 na jednym kanale, z których jeden się zacina, a drugi gra (uciszają nawzajem swoje raporty, a switch przekazuje te raporty sprzętowo): każdy wybrany port staje się stałym portem routera multicast w VLAN-ie IPTV (`mcast_router 2`, tylko ten VLAN) i dostaje wszystkie kanały oglądane w domu – zwykle kilkadziesiąt Mbit/s. Widoczne tylko przy włączonym IGMP snooping w VLAN-ie IPTV; portu w stronę operatora nie da się wybrać. Nie wybieraj portu, za którym jest switch bez snoopingu z innymi urządzeniami. Zapisywane w `/etc/hotplug.d/iface/98-iptv-tvport` (zostaje po usunięciu pakietu i po sysupgrade), ponawiane po ifup i po podniesieniu linku wybranego portu (`ip-full`); port usunięty z listy dostaje z powrotem `mcast_router 1`. Przegląd sugeruje to, razem z portami, gdy port traci kanał, który ma inny port |
 | *Zapisuj dane w* | folder na zamontowanym pendrivie, żeby dane przetrwały restart |
 | *Przechowuj pomiary przez* | 6, 12, 24 albo 48 h pomiarów w RAM (lub w folderze na pendrivie), niezależnie od interwału |

@@ -1265,7 +1265,9 @@ static void pcr_note(struct group *g, const uint8_t *q, int pid)
 		uint64_t d = (pcr + PCR_WRAP - g->pcr_last) % PCR_WRAP;
 		g->tr_pcr_n++;
 		if (d > PCR_GAP && d < PCR_WRAP / 2 && !lossy) g->tr_pcr_gap++;
-		if (g->pcr_lost != g->lost || !d || d >= PCR_WRAP / 2 || pos <= g->ac_pos) pcr_anchor(g, pos);
+		/* (lossy: also packets lost right before this one - a constant-rate
+		 * stream still being learned was called variable-rate) */
+		if (lossy || !d || d >= PCR_WRAP / 2 || pos <= g->ac_pos) pcr_anchor(g, pos);
 		else pcr_accuracy(g, d, pos);
 	}
 	else pcr_anchor(g, pos);

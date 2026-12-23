@@ -17,7 +17,7 @@ An OpenWrt package with a LuCI web interface that watches your Internet connecti
 - **History (up to 24 h) and timeline** – ping with loss bands, IPTV bitrate with freeze bands, interface errors; click an event to zoom in.
 - **⚑ Problem now** – mark the moment the TV freezes; the analysis tells you whether the router saw anything.
 - **Report for the ISP** – printable summary (coverage, outages, freezes, verdict, event log), filterable by days and hours; CSV export.
-- **Maintenance mode** – flag your own work on the network so it is not counted as an outage.
+- **Maintenance mode** – flag your own work on the network so it is not counted as an outage. A fault still there when it ends is logged again and counted from then on.
 - **Notifications** – ntfy, Telegram or a webhook.
 
 The package does not duplicate what OpenWrt already does: ping comes from collectd, session state from netifd, messages from the system log. Its own measurements are the 1-second IPTV bitrate and the optional picture-quality scan.
@@ -142,7 +142,7 @@ Turn the TV on and check that the overview shows a few Mbit/s, then set *stream 
 |---|---|
 | *Picture quality*, *Identify channel names* | needs `isp-tester-tsmon` |
 | *Watch the operator's IGMP queries* | warns when the ISP stops sending IGMP queries, and when a query gets no report back from the decoders for a channel that plays (needs `tsmon`) |
-| *IGMP querier → Who asks* | writes a system hotplug script `/etc/hotplug.d/iface/99-iptv-querier` (kept after removing the package and over sysupgrade). Modes: *Do not manage* (default), *The ISP alone*, *The ISP, the router as a backup*, *Only the router* (drops the ISP's queries; needs `kmod-nft-bridge`). *backup* and *router* need `ip-full` |
+| *IGMP querier → Who asks* | writes a system hotplug script `/etc/hotplug.d/iface/99-iptv-querier` (kept after removing the package and over sysupgrade). Modes: *Do not manage* (default), *The ISP alone*, *The ISP, the router as a backup*, *Only the router* (drops the ISP's queries). *backup* and *router* need `ip-full` and `kmod-nft-bridge` (the router's own queries, sent from 0.0.0.0, are kept from the ISP so its router does not stop asking) |
 | *Always feed TV to these ports* | for several IGMPv2 decoders on one channel where one freezes while another plays (they silence each other's reports, and the switch chip passes those reports in hardware): each chosen port becomes a permanent multicast router port of the IPTV VLAN (`mcast_router 2`, only that VLAN) and gets every channel watched at home – usually some tens of Mbit/s. Shown only with IGMP snooping on in the IPTV VLAN; the port towards the ISP cannot be chosen. Do not choose a port with a switch without snooping and other devices behind it. Written into `/etc/hotplug.d/iface/98-iptv-tvport` (kept after removing the package and over sysupgrade), set again on ifup and when a chosen port's link comes up (`ip-full`); a port taken off the list gets `mcast_router 1` back. The overview suggests it, with the ports, when a port loses a channel that another port keeps |
 | *Keep data on* | folder on a mounted USB stick, so data survives a reboot |
 | *Keep measurements for* | 6, 12, 24 or 48 h of measurements in RAM (or the USB folder), whatever the interval |

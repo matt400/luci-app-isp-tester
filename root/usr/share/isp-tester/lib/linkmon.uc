@@ -85,6 +85,13 @@ function lm_take(dev) {
 	return { downs, n: length(fresh), first_down: length(fresh) ? fresh[0].t : null };
 }
 
+/* a port read without a carrier of which nothing is kept (down since before
+ * the listener started): known as down. The kernel tells of other changes of
+ * such a port too, and the first of them read as "went down just now" */
+function lm_down(dev) {
+	if (lm.watched[dev] && !lm.ev[dev]) lm.ev[dev] = [ { t: now(), m: mono(), up: false, cont: true } ];
+}
+
 /* the clock was stepped while not trusted (clock.uc clk_fix): the changes
  * not read yet carry the old time - a port that lost its link in the seconds
  * around the first NTP sync was logged hours or days ago */
@@ -92,4 +99,4 @@ function lm_shift(by) {
 	for (let dev, l in lm.ev) for (let x in l) x.t += by;
 }
 
-export { lm, lm_note, lm_watch, lm_start, lm_take, lm_shift };
+export { lm, lm_note, lm_watch, lm_start, lm_take, lm_down, lm_shift };

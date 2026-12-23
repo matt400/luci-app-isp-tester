@@ -70,6 +70,7 @@ EOF
 cat > "$T/bin/nft" <<'EOF'
 #!/bin/sh
 echo "nft $*" >> "$FAKE_DIR/calls"
+[ "$1" = -f ] && cat > "$FAKE_DIR/nft.in"
 [ "$1" = list ] && exit 1
 exit 0
 EOF
@@ -135,6 +136,9 @@ check "no VLAN list frozen in the script" sh -c "! grep -q \"OTHERS='1 \" '$S'"
 check "tagged filter rule" has "$S" 'vlan id $VID @ll,216,8 2 @ll,272,32 0xe0000001 counter drop'
 check "no untagged rule without PVID" sh -c "! grep -q 'untagged\"' '$S'"
 check "status: written" [ "$(status written)" = true ]
+check "router: the ISP's queries dropped" has "$T/nft.in" "chain isp_queries"
+check "router: the ISP rule has the real port and VLAN" has "$T/nft.in" 'iifname "wan" ether type 8021q vlan id 387'
+
 check "status: applied" [ "$(status applied)" = true ]
 check "in sysupgrade.conf" [ "$(grep -cxF "$S" "$SU")" = 1 ]
 
@@ -198,6 +202,10 @@ check "backup mode" has "$S" "MODE='backup'"
 check "others_off false: empty list" has "$S" "OTHERS=''"
 runs
 check "others_off false: no other VLAN touched" sh -c "! grep -q 'mcast_snooping 0' '$T/calls'"
+check "backup: own queries kept from the ISP" has "$T/nft.in" "chain own_queries_out"
+check "backup: the ISP's queries are not dropped" sh -c "! grep -q 'chain isp_queries' '$T/nft.in'"
+check "backup: the own-query rule has the real port" has "$T/nft.in" 'oifname "wan"'
+
 
 # ---- another VLAN than before: what our script set on the old one goes back
 sed -e "s/^VID='387'/VID='20'/" -e "s/^UP='wan'/UP='lan2'/" "$S" > "$T/s2" && cp "$T/s2" "$S"

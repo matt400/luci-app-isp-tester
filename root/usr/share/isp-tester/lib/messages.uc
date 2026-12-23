@@ -58,6 +58,8 @@ const MSG = {
 		v6_down: 'IPv6 DOWN - no IPv6 target responds (IPv4 works)', v6_up: 'IPv6 back after %s',
 		v6_if_down: 'IPv6 interface %s went down', v6_if_up: 'IPv6 interface %s up again after %s', v6_if_first: 'IPv6 interface %s is up',
 		v6_pd_lost: 'IPv6 prefix lost (%s)', v6_pd_back: 'IPv6 prefix back after %s: %s', v6_pd_change: 'IPv6 prefix changed %s -> %s',
+		v6_gone: 'IPv6: not measured any more - how the outage ended is not known', stream_start: 'IPTV stream is running again',
+		still: ' - still down after the router\'s start or the maintenance',
 		v6_all_down: 'IPv6: after %s nothing answers at all, IPv4 neither - see the Internet outage', v6_down_goes_on: 'IPv6: the fault (%s) went on as a lost IPv6 session',
 		dns_quiet: 'DNS: no queries for 10 min, the failure is no longer watched', sfp_other: 'SFP module on %s: another module is watched now',
 		v6_no_route: 'No IPv6 default route (no router advertisement) on %s', v6_route_back: 'IPv6 default route back after %s',
@@ -120,6 +122,8 @@ const MSG = {
 		v6_down: 'IPv6 NIE DZIAŁA - żaden cel IPv6 nie odpowiada (IPv4 działa)', v6_up: 'IPv6 wróciło po %s',
 		v6_if_down: 'Interfejs IPv6 %s rozłączony', v6_if_up: 'Interfejs IPv6 %s znów działa po %s', v6_if_first: 'Interfejs IPv6 %s działa',
 		v6_pd_lost: 'Utrata prefiksu IPv6 (%s)', v6_pd_back: 'Prefiks IPv6 wrócił po %s: %s', v6_pd_change: 'Zmiana prefiksu IPv6 %s -> %s',
+		v6_gone: 'IPv6: nie jest już mierzone - nie wiadomo, jak awaria się skończyła', stream_start: 'Strumień IPTV znów działa',
+		still: ' - nadal nie działa po starcie routera lub pracach serwisowych',
 		v6_all_down: 'IPv6: po %s nie odpowiada już nic, IPv4 też - patrz awaria Internetu', v6_down_goes_on: 'IPv6: usterka (%s) przeszła w rozłączenie sesji IPv6',
 		dns_quiet: 'DNS: brak zapytań od 10 min, awaria nie jest już śledzona', sfp_other: 'Moduł SFP na %s: obserwowany jest teraz inny moduł',
 		v6_no_route: 'Brak domyślnej trasy IPv6 (brak RA) na %s', v6_route_back: 'Domyślna trasa IPv6 wróciła po %s',
@@ -210,6 +214,7 @@ function event_text(e, lang) {
 	if (e.type == 'target_degraded' && d.one) f = m.target_one;
 	/* (the outage of IPv6 alone became the whole Internet's: it is not back) */
 	if (e.type == 'v6_up' && d.all_down) f = m.v6_all_down;
+	if (e.type == 'v6_up' && d.no_data) return m.v6_gone;
 	if ((e.type == 'v6_pd_back' || e.type == 'v6_route_back') && d.down) return sprintf(m.v6_down_goes_on, dur_txt(d.dur));
 	if (e.type == 'dns_ok' && d.no_data) return m.dns_quiet;
 	if (e.type == 'sfp_gone_ok' && d.no_data) return sprintf(m.sfp_other, d.dev);
@@ -236,7 +241,7 @@ function event_text(e, lang) {
 	case 'target_degraded': return d.one ? sprintf(f, e.src) : sprintf(f, e.src, d.loss, d.rtt ?? '-', d.jitter ?? '-');
 	case 'target_fail': case 'target_loss': return sprintf(f, e.src, d.loss ?? 100);
 	case 'target_ok': return d.no_data ? sprintf(m.target_gone, e.src) : sprintf(f, e.src, dur_txt(d.dur));
-	case 'wan_up': case 'stream_resume': case 'stream_lost': return sprintf(f, dur_txt(d.dur));
+	case 'wan_up': case 'stream_resume': case 'stream_lost': return sprintf(f, dur_txt(d.dur)) + end_note(d, lang);
 	case 'stream_off': case 'stream_svc': return d.svc || e.type == 'stream_svc' ? sprintf(f, dur_txt(d.dur)) : d.uplink ? sprintf(f, d.uplink) : f;
 	case 'wan_if_down': return sprintf(f, d.iface);
 	case 'wan_if_up': return sprintf(f, d.iface, dur_txt(d.dur));
@@ -331,6 +336,7 @@ function event_msg(e, lang) {
 	/* (a change of channel that did not start: the new one, not the one left) */
 	let ch = d.zap ? (d.to_ch ?? d.ch) : d.ch;
 	if (e.area == 'iptv' && ch && !NAMES_CH[e.type]) s += ` [${ch}]`;
+	if (d.still) s += (MSG[lang] ?? MSG.en).still;
 	/* logged while the router was starting, or explained by a restart */
 	if (d.boot === 1 && e.type != 'router_reboot' && e.type != 'link_down')
 		s += (lang == 'pl') ? ' (start routera)' : ' (router start)';

@@ -28,7 +28,8 @@ const RECOVERY = { wan_up: [ 'wan_down' ], stream_resume: [ 'stream_stall' ], po
 	v6_route_back: [ 'v6_no_route' ], dns_ok: [ 'dns_fail' ], dns_server_ok: [ 'dns_server_bad' ],
 	igmp_noquery_ok: [ 'igmp_noquery' ], igmp_no_querier_ok: [ 'igmp_no_querier' ], sfp_los_ok: [ 'sfp_los' ], sfp_rx_drop_ok: [ 'sfp_rx_drop' ],
 	sfp_alarm_ok: [ 'sfp_alarm' ], sfp_gone_ok: [ 'sfp_gone' ], cpu_high_ok: [ 'cpu_high' ], mem_low_ok: [ 'mem_low' ],
-	conntrack_full_ok: [ 'conntrack_full' ], ntp_sync: [ 'ntp_unsync', 'ntp_off' ] };
+	conntrack_full_ok: [ 'conntrack_full' ], /* settings saved during a freeze: the next run sees the stream start */
+	stream_start: [ 'stream_stall' ], ntp_sync: [ 'ntp_unsync', 'ntp_off' ] };
 
 /* a fault the run before this one logged (and sent), found again after Save &
  * Apply: not sent again, but its end is - "back" never came after settings
@@ -44,7 +45,8 @@ function notify_queue(e) {
 	let n = C.cfg.notify;
 	if (!n.enabled) return;
 	let key = `${e.host ?? ''}|${e.area}|${e.src}`;
-	let ends = RECOVERY[e.type], want = false;
+	/* (decoders fetching data in standby are no channel that is back) */
+	let ends = (e.type == 'stream_start' && e.d?.svc) ? null : RECOVERY[e.type], want = false;
 	if (ends) {
 		for (let t in ends) {
 			if (notif.open[`${key}|${t}`]) want = true;
