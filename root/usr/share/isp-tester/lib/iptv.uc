@@ -105,6 +105,25 @@ function tsq_recent_reason() {
  * streams (or { name: null, why, ts } when a stream carries none) */
 let chn = { db: {}, err: null };
 
+/*
+ * What a group carries, from the stream itself (the helper reads its PMT,
+ * sent in the clear also on scrambled channels): 'tv' (video), 'radio'
+ * (audio only) or 'data' (neither: a data carousel with the programme guide
+ * or a software update, or no MPEG-TS at all - service announcements).
+ * null = not known yet (no helper, the PMT not read yet). Decides "data
+ * fetch of a decoder in standby or a channel" by content, on any operator:
+ * its groups, bitrates and names differ (one sends the guide on 224.x at
+ * 0.8 Mbit/s, the nightly update on 239.x at 2-3 Mbit/s, without a name).
+ * A channel named by hand is one.
+ */
+function grp_kind(grp) {
+	if (grp == null) return null;
+	return chn.db[grp]?.kind ?? (C.cfg.iptv.channels[grp] ? 'tv' : null);
+}
+
+function is_data(grp) { return grp_kind(grp) == 'data'; }
+function is_av(grp) { let k = grp_kind(grp); return k == 'tv' || k == 'radio'; }
+
 /* ------------------------------------------------------------------ IGMP */
 
 /* multicast groups joined on dev, from /proc/net/igmp (the proxy joins the
@@ -232,9 +251,16 @@ function igmp_classify(from) {
 	 * channel up and back): it was taken for the cause, the freeze was
 	 * "a channel change - ignored" and left out of the analysis */
 	let zap = filter(rel, (h) => h.ts <= from + step + 2);
-	if (length(zap) && length(before) && length(zap[length(zap) - 1].after) &&
-	    join(',', before) != join(',', zap[length(zap) - 1].after))
+	let last = length(zap) ? zap[length(zap) - 1].after : [];
+	/* the channel that stopped is joined now and no other channel was joined
+	 * with the stop: no channel change. A guide group coming or going, another
+	 * decoder switched off, or the channel itself dropped (an IGMP timeout)
+	 * while a guide stays joined read as one, and the freeze was left out */
+	let w = iptv.watch;
+	let same = w != null && index(after, w) >= 0 && !length(filter(last, (g) => index(before, g) < 0 && !is_data(g)));
+	if (!same && length(zap) && length(before) && length(last) && join(',', before) != join(',', last))
 		return 'zap';
+	if (same && length(filter(rel, (h) => h.ts <= lim && index(h.before, w) >= 0 && index(h.after, w) < 0))) return 'left';
 	if (emptied || !length(before)) return 'left';
 	/* left and joined again later: subscribed when the data stopped */
 	return length(after) ? 'joined' : null;
@@ -1254,25 +1280,6 @@ function chn_save() {
 function chn_name(grp) {
 	return C.cfg.iptv.channels[grp] ?? chn.db[grp]?.name ?? null;
 }
-
-/*
- * What a group carries, from the stream itself (the helper reads its PMT,
- * sent in the clear also on scrambled channels): 'tv' (video), 'radio'
- * (audio only) or 'data' (neither: a data carousel with the programme guide
- * or a software update, or no MPEG-TS at all - service announcements).
- * null = not known yet (no helper, the PMT not read yet). Decides "data
- * fetch of a decoder in standby or a channel" by content, on any operator:
- * its groups, bitrates and names differ (one sends the guide on 224.x at
- * 0.8 Mbit/s, the nightly update on 239.x at 2-3 Mbit/s, without a name).
- * A channel named by hand is one.
- */
-function grp_kind(grp) {
-	if (grp == null) return null;
-	return chn.db[grp]?.kind ?? (C.cfg.iptv.channels[grp] ? 'tv' : null);
-}
-
-function is_data(grp) { return grp_kind(grp) == 'data'; }
-function is_av(grp) { let k = grp_kind(grp); return k == 'tv' || k == 'radio'; }
 
 /* the kinds the helper reports (groups[].av, nonts[]); written only when one changes */
 function chn_kinds(r) {
