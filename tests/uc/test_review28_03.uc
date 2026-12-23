@@ -30,4 +30,25 @@ line(1000, 500, 30); line(100, 0, 10); dns_judge_servers();
 line(120, 0, 10); line(1020, 500, 30); dns_judge_servers();
 eq('two instances are not mixed up', [ types(), dns.srv['192.0.2.53']?.d?.sent, dns.srv['192.0.2.53']?.d?.bad, dns.srv['192.0.2.53']?.lat ], [ [], 40, 0, 28 ]);
 
+/* ---- collectd writes every line on its own: a long list comes in many pieces */
+let sock = `/tmp/ispt-cd-${T}-${getenv('ISP_TESTER_VARDIR') ? substr(getenv('ISP_TESTER_VARDIR'), -4) : ''}`;
+fs.writefile(`${sock}.py`, `
+import socket, sys, time
+s = socket.socket(socket.AF_UNIX); s.bind(sys.argv[1]); s.listen(1); s.settimeout(20)
+c = s.accept()[0]
+r = c.makefile('r')
+for q in r:
+	if q.startswith('LISTVAL'):
+		c.sendall(b'301 Values found\\n')
+		for i in range(300):
+			c.sendall(b'%d.5 r/cpu-%d/cpu-idle\\n' % (${T}, i)); time.sleep(0.001)
+		c.sendall(b'%d.5 r/ping/ping_droprate-192.0.2.7\\n' % ${T})
+	else:
+		c.sendall(b'1 Value found\\nvalue=1.0\\n')
+`);
+system(`python3 ${sock}.py ${sock} >/dev/null 2>&1 &`);
+for (let i = 0; i < 100 && !fs.stat(sock); i++) system('sleep 0.1');
+eq('a list in 300 pieces is read to its end', cd_unixsock(sock), { hosts: { '192.0.2.7': { ts: T, ping_droprate: 1 } } });
+fs.unlink(sock); fs.unlink(`${sock}.py`);
+
 done('test_review28_03');
