@@ -116,3 +116,10 @@ test('one link drop while the router was busy is one problem', () => {
 		ev(20, 'ports', 'link_up', { dev: 'eth1', dur: 10 }, { src: 'eth1' }), ev(60, 'system', 'cpu_high_ok', { dur: 60 }, { lvl: 'info' }) ]);
 	assert.equal(find(r, 'router_busy').n, 1);
 });
+
+test('a decoder restart seen by both routers is one', () => {
+	const mac = 'aa:bb:cc:00:00:01', rs = (dt, d, more) => ev(dt, 'iptv', 'decoder_restart', Object.assign({ mac }, d), Object.assign({ lvl: 'info', src: mac }, more));
+	const e = [ rs(100, { dur: 90, via: 'quiet' }), rs(130, { dur: 50, via: 'link' }, { host: 'B' }), rs(2000, { dur: 50, via: 'link' }, { host: 'B' }) ];
+	assert.equal(find(run(e), 'decoder_restarts').n, 2);
+	assert.equal(diagnose.oneRestart(e).length, 2);
+});

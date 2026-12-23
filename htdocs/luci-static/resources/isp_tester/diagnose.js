@@ -57,6 +57,17 @@ function onePull(list) {
 	});
 }
 
+/* A decoder behind the second router: its restart is logged there (its link)
+ * and here (its silence) - one restart. The one of this router is kept. */
+function oneRestart(list) {
+	return list.filter(function(e) {
+		return !(e.host && e.d && e.d.mac && list.some(function(o) {
+			return !o.host && o.d && o.d.mac === e.d.mac &&
+				e.ts <= o.ts + (o.d.dur || 0) + 15 && o.ts <= e.ts + (e.d.dur || 0) + 15;
+		}));
+	});
+}
+
 function near(list, ts, win) {
 	win = win || NEAR;
 	for (var i = 0; i < list.length; i++)
@@ -207,6 +218,7 @@ return baseclass.extend({
 	recovery: RECOVERY,
 	wanPorts: wanPorts,
 	onePull: onePull,
+	oneRestart: oneRestart,
 	/* the report leaves out the same freezes as the analysis */
 	offCovers: offCovers,
 	/* and ends an outage at the same event */
@@ -627,7 +639,8 @@ return baseclass.extend({
 		add('info', 0, 'stall_decoder_off', offStalls, { total: allStalls.length,
 			devs: uniq(decOffs.filter(function(r) { return offStalls.some(function(s) { return offCovers(r, s, watchAgain, mi); }); }), 'src').join(', ') });
 		/* a decoder that restarts by itself: power supply, firmware, overheating */
-		add('home', 1, 'decoder_restarts', decRestarts, { devs: uniq(decRestarts, 'src').join(', ') });
+		var ownRestarts = oneRestart(decRestarts);
+		add('home', 1, 'decoder_restarts', ownRestarts, { devs: uniq(ownRestarts, 'src').join(', ') });
 
 		/* the decoders' lease at the operator */
 		var dhChange = by(function(e) { return e.type === 'dhcp_ip_change'; });
