@@ -1778,7 +1778,9 @@ return view.extend({
 		var fine = st.history || { t: [], s: {} };
 		if (w.live && fine.t.length && fine.t[0] <= w.from + (st.interval || 10) * 2)
 			return { h: fine, fine: true };
-		if (w.live && this.range <= 3600 && !(this.minHist && this.minHist.t.length))
+		/* (one minute is no line yet: the charts of the first minute turned back
+		 * into "Collecting data…") */
+		if (w.live && this.range <= 3600 && !(this.minHist && this.minHist.t.length > 1))
 			return { h: fine, fine: true };
 		return { h: this.minHist || { t: [], s: {} }, fine: false };
 	},

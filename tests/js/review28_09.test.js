@@ -134,3 +134,12 @@ test('the suggestion counts the ports that lost a channel, not the other decoder
 	assert.match(t, /1× a port lost a channel/);
 	assert.match(t, /\(lan1; A\)/);
 });
+
+test('the charts of the first minute stay when the first 1-minute point comes', () => {
+	const o = view(FULL), h = { t: [ T0, T0 + 10, T0 + 20 ], s: {} };
+	o.range = 3600;
+	o.minHist = { t: [ T0 ], s: {} };
+	assert.equal(o.chartData({ history: h, interval: 10 }, { from: T0 - 3000, to: T0 + 60, live: true }).h, h);
+	o.minHist = { t: [ T0, T0 + 60 ], s: {} };
+	assert.equal(o.chartData({ history: h, interval: 10 }, { from: T0 - 3000, to: T0 + 60, live: true }).h, o.minHist);
+});
