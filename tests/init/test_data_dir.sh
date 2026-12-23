@@ -78,7 +78,10 @@ check "the start function is there" [ -s "$T/fn3" ]
 	config_load() { :; }
 	config_get_bool() { eval "$1=0"; }
 	procd_open_instance() { echo started > "$T/started"; }
-	rm -rf "$DATA"; CONF=$T/b; start_service
+	rm -rf "$DATA"
+	# shellcheck disable=SC2034
+	CONF=$T/b
+	start_service
 )
 check "off: the timeline on the stick is still read" is "$DATA/events.json" tl
 check "... and nothing is started" [ ! -e "$T/started" ]

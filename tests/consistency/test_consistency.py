@@ -6,6 +6,8 @@
     one garbles the text or throws in String.format)
   - every event type the collector emits has a text in the web UI
     (overview.js) and in the notifications / syslog (lib/messages.uc)
+  - the notifications have the same texts and placeholders in both languages
+  - every ubus method the pages call is in the rpcd plugin and in the ACL
 
     python3 tests/consistency/test_consistency.py
 """
@@ -151,6 +153,37 @@ class TestTranslations(unittest.TestCase):
 			if v.get('msgstr') and specs(k) != specs(v['msgstr'])]
 		self.assertEqual(bad, [])
 
+	def test_every_text_can_be_scanned(self):
+		"""_(...) of anything but one literal is never translated, and
+		the checks above do not see it"""
+		bad = []
+		for f in glob.glob(os.path.join(ROOT, 'htdocs/**/*.js'), recursive=True):
+			src = read(f)
+			for m in re.finditer(r"(?<![\w.$])N?_\((?!\))", src):
+				if not re.match(r"\s*('(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\")\s*\)", src[m.end():]):
+					bad.append('%s: %s' % (os.path.relpath(f, ROOT), src[m.start():m.start() + 60]))
+		self.assertEqual(bad, [])
+
+	def test_no_duplicates(self):
+		for f in ('po/templates/isp-tester.pot', 'po/pl/isp-tester.po'):
+			ids = re.findall(r'^msgid (".*")$', read(os.path.join(ROOT, f)), re.M)
+			self.assertEqual(sorted(i for i in set(ids) if ids.count(i) > 1), [], f)
+
+
+class TestRpc(unittest.TestCase):
+
+	def test_methods(self):
+		src = read(os.path.join(ROOT, 'root/usr/share/rpcd/ucode/luci.isp_tester'))
+		have = set(re.findall(r'^\t\t([a-z_]+): \{$', src[src.index("'luci.isp_tester': {"):], re.M))
+		acl = json.loads(read(os.path.join(ROOT, 'root/usr/share/rpcd/acl.d/luci-app-isp-tester.json')))['luci-app-isp-tester']
+		allowed = acl['read']['ubus']['luci.isp_tester'] + acl['write']['ubus']['luci.isp_tester']
+		called = set()
+		for f in glob.glob(os.path.join(ROOT, 'htdocs/**/*.js'), recursive=True):
+			called |= set(re.findall(r"object: 'luci\.isp_tester',\s*method: '([a-z_]+)'", read(f)))
+		self.assertGreater(len(called), 10)
+		self.assertEqual(sorted(called - have), [], 'not in the rpcd plugin')
+		self.assertEqual(sorted(allowed), sorted(have), 'the ACL and the rpcd plugin')
+
 
 class TestEventTypes(unittest.TestCase):
 
@@ -160,6 +193,9 @@ class TestEventTypes(unittest.TestCase):
 		msg = read(os.path.join(UC, 'lib/messages.uc'))
 		en = msg[msg.index('en: {'):msg.index('pl: {')]
 		cls.msg = set(re.findall(r'\b([a-z][a-z0-9_]*):\s*\'', en))
+		pl = msg[msg.index('pl: {'):]
+		pl = pl[:pl.index('\n};')]
+		cls.en, cls.pl = (dict(re.findall(r"\b([a-z][a-z0-9_]*):\s*'((?:[^'\\]|\\.)*)'", x)) for x in (en, pl))
 
 	def test_found_the_emits(self):
 		self.assertGreater(len(self.types), 50)
@@ -171,6 +207,11 @@ class TestEventTypes(unittest.TestCase):
 
 	def test_every_type_has_a_message(self):
 		self.assertEqual(sorted(self.types - self.msg - NO_MESSAGE), [])
+
+	def test_messages_in_both_languages(self):
+		self.assertGreater(len(self.en), 50)
+		self.assertEqual(sorted(set(self.en) ^ set(self.pl)), [])
+		self.assertEqual([k for k in self.en if specs(self.en[k]) != specs(self.pl[k])], [])
 
 
 if __name__ == '__main__':
