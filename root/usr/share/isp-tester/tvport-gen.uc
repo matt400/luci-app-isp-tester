@@ -104,7 +104,8 @@ function script_var(text, name) {
 }
 
 /* the watcher of the script that runs now (ip monitor link): stopped, its
- * reader then ends by itself */
+ * reader then ends by itself (the messages it still had queued - each waits
+ * DELAY s - set the ports taken off the list again) */
 function watcher_stop() {
 	let pid = int(trim(fs.readfile(`${RUN}/iptv-tvport.pid`) ?? ''));
 	if (pid > 1) {
@@ -246,12 +247,18 @@ watch_start() {
 	rm -f "$fifo"
 	mkfifo "$fifo" 2>/dev/null || return 0
 	ip -o monitor link < /dev/null > "$fifo" 2>/dev/null &
-	echo $! > "$RUN/iptv-tvport.pid"
+	w=$!
+	echo $w > "$RUN/iptv-tvport.pid"
 	(
 		while read -r l; do
 			case "$l" in Deleted*) continue ;; *"state UP"*) ;; *) continue ;; esac
 			for p in $PORTS; do
-				case "$l" in *": $p:"*|*": $p@"*) sleep "$DELAY"; set_ports; break ;; esac
+				case "$l" in *": $p:"*|*": $p@"*) ;; *) continue ;; esac
+				sleep "$DELAY"
+				# stopped meanwhile: these ports may be another script's now
+				[ "$(cat "$RUN/iptv-tvport.pid" 2>/dev/null)" = "$w" ] || exit 0
+				set_ports
+				break
 			done
 		done < "$fifo"
 		rm -f "$fifo"

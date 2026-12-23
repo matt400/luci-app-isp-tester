@@ -249,6 +249,22 @@ check "one port less: lan1 still 2" [ "$(mr lan1)" = 2 ]
 check "one port less: reported" has "$T/var/tvport.json" '"restored": [ "lan2" ]'
 check "one port less: the old watcher stopped" [ "$(watcher)" != "$W1" ]
 
+# ---- link messages still queued when the list changes: the reader of the
+# stopped watcher does not set the port that was taken off again
+conf '["lan1","lan2"]'
+rm -f "$T/go"
+envs TVPORT_DELAY=1 $UCODE "$GEN" > "$T/out" 2>&1
+cp "$T/monitor" "$T/monitor.1"
+for i in 1 2 3; do cat "$T/monitor.1"; done > "$T/monitor"
+touch "$T/go"
+sleep 0.5
+conf '["lan1"]'
+gen
+rm -f "$T/go"
+sleep 2.5
+check "queued link messages: a port taken off stays at 1" [ "$(mr lan2)" = 1 ]
+mv "$T/monitor.1" "$T/monitor"
+
 # ---- an upstream set by hand wins
 conf '["lan1","lan2"]' lan1
 gen
