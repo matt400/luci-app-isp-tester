@@ -143,8 +143,8 @@ const MSG = {
 const GAP_WHY_EN = { reboot: 'router restarted', stopped: 'monitoring was off', crash: 'the collector stopped unexpectedly',
 	hung: 'the collector hung (restarted by the watchdog)', stall: 'the collector was blocked' };
 
-const GAP_WHY_PL = { reboot: 'restart routera', stopped: 'monitorowanie wyłączone', crash: 'collector nieoczekiwanie się zatrzymał',
-	hung: 'collector się zawiesił (zrestartowany przez watchdog)', stall: 'collector był zablokowany' };
+const GAP_WHY_PL = { reboot: 'restart routera', stopped: 'monitorowanie wyłączone', crash: 'kolektor nieoczekiwanie się zatrzymał',
+	hung: 'kolektor się zawiesił (zrestartowany przez watchdog)', stall: 'kolektor był zablokowany' };
 
 /* the choices of the "Problem now" button (overview.js MARKS) */
 const MARK_EN = { tv_freeze: 'TV froze', tv_pixel: 'TV picture breaks up', net_slow: 'Internet is slow',
