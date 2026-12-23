@@ -3518,7 +3518,7 @@ return view.extend({
 				if (self.root.querySelector('.ispt-tip:not([style*="none"])') && ++hover < 12) return;
 				hover = 0;
 				self.redraw();
-			}).catch(function() {
+			}, function() {
 				/* the router cannot be reached at all (it restarts, the cable is
 				 * out): the call fails instead of coming back empty, and the page
 				 * went on with "Everything works, updated 3 s ago" */
