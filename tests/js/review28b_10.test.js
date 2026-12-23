@@ -87,3 +87,18 @@ test('one ping per reading: the outage is logged a reading after the freeze it c
 	/* one lost ping alone is no Internet problem */
 	assert.ok(codes(run(e)).includes('stall_upstream'));
 });
+
+test('the router\'s network chip hung or its card vanished: not the ISP', () => {
+	const hang = ev(105, 'system', 'log', { kind: 'nic_timeout', n: 1, msg: 'transmit queue 0 timed out' }, { lvl: 'err' });
+	let r = run([ hang, stall(100, { who: 'isp' }), resume(110), ev(130, 'wan', 'wan_down', {}, { lvl: 'err' }), ev(160, 'wan', 'wan_up', { dur: 30 }) ]);
+	assert.deepEqual(codes(r).sort(), [ 'log_nic', 'stall_with_nic' ]);
+	assert.equal(r.verdict, 'home');
+	/* later: an outage and a freeze of their own */
+	r = run([ hang, stall(900, { who: 'isp' }), resume(910), ev(1500, 'wan', 'wan_down', {}, { lvl: 'err' }) ]);
+	assert.ok(codes(r).includes('stall_isp_proof') && codes(r).includes('wan_down'), codes(r).join());
+	r = run([ stall(100), resume(110), ev(102, 'wan', 'dev_missing', {}, { src: 'eth1', lvl: 'err' }) ]);
+	assert.equal(find(r, 'stall_with_port') && find(r, 'stall_with_port').args.devs, 'eth1', codes(r).join());
+	assert.equal(r.isp, 0);
+	/* the device of a dropped PPPoE session: the line, as before */
+	assert.ok(codes(run([ stall(100), resume(110), ev(102, 'wan', 'dev_missing', {}, { src: 'pppoe-wan' }) ], { wan_device: 'pppoe-wan' })).includes('stall_with_wan'));
+});

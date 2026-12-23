@@ -310,6 +310,10 @@ return baseclass.extend({
 				function(x) { return x.type === (gone ? 'dev_present' : 'link_up') && x.src === e.src; }, to);
 			linkPer.push({ from: e.ts, to: r.ts });
 		});
+		/* the network chip hung: what the Internet did then is the router's too, not
+		 * "completely down while the WAN link stayed up - ISP" */
+		var isHang = function(e) { return e.type === 'log' && e.d && e.d.kind === 'nic_timeout'; };
+		longAgo.filter(isHang).forEach(function(e) { linkPer.push({ from: e.ts, to: e.ts }); });
 		var byWanLink = function(ts) { return linkPer.some(function(p) { return ts >= p.from - 30 && ts <= p.to + 90; }); };
 		var wanDown     = by(function(e) { return e.type === 'wan_down'; });
 		/* the times the Internet was down (one that began before the period too) */
@@ -607,7 +611,9 @@ return baseclass.extend({
 			return e.type === 'target_degraded' && e.d && e.d.one && !loadFull(e) &&
 				wanDown.some(function(x) { return x.ts >= e.ts && x.ts - e.ts <= (e.d.read_s || 30) + 15; });
 		}));
-		var withWan = [], withPort = [], withPause = [], withFull = [], withDev = [], withProxy = [], withNoQuery = [], withQSwitch = [], withNoQuerier = [], withNoReport = [], withIspProof = [], lonely = [];
+		/* the WAN's network card vanished: this router's fault (see wanCardGone) */
+		var cardGone = by(wanCardGone);
+		var withWan = [], withPort = [], withNic = [], withPause = [], withFull = [], withDev = [], withProxy = [], withNoQuery = [], withQSwitch = [], withNoQuerier = [], withNoReport = [], withIspProof = [], lonely = [];
 		/* the ISP had no report for the channel for longer than it keeps one
 		 * (d.rep_ago, d.limit: stream_stall), or a query about it went
 		 * unanswered shortly before: the answer did not get from here to the ISP */
@@ -636,6 +642,9 @@ return baseclass.extend({
 			 * the cable. Its ping loss and link drop at that moment are the same
 			 * cable - first, or they made the freeze "the ISP line" */
 			else if (byLink(s)) withPort.push(s);
+			/* (its reports are seen going out before the chip: "proved" says nothing then) */
+			else if (near(nicHang, s.ts)) withNic.push(s);
+			else if (near(cardGone, s.ts)) withPort.push(s);
 			else if (near(wanHard, s.ts) || inPeriods(downPer, s.ts, 30)) withWan.push(s);
 			/* (a home port cannot stop a channel on the ISP's port: not when
 			 * the order of the messages there proved the ISP. A device that
@@ -681,8 +690,10 @@ return baseclass.extend({
 		 * port with a problem somewhere in the period */
 		add('home', 2, 'stall_with_port', withPort, { total: stalls.length,
 			devs: uniq(anyPort.filter(function(p) { return near(onWan(p) ? withPort : withPort.filter(function(s) { return !ispProven(s); }), p.ts); }), 'src')
+				.concat(uniq(cardGone.filter(function(p) { return near(withPort, p.ts); }), 'src'))
 				.concat(withPort.map(function(s) { return byLink(s) ? (s.d.link || s.d.mlink) : null; }))
 				.filter(function(v, i, a) { return v && a.indexOf(v) === i; }).join(', ') });
+		add('home', 2, 'stall_with_nic', withNic, { total: stalls.length });
 		add('edge', 1.5, 'stall_with_dev', withDev, { total: stalls.length });
 		add('home', 2, 'stall_with_pause', withPause, { total: stalls.length,
 			devs: uniq(homePause.concat(homeRoom).filter(function(p) { return near(withPause, p.ts); }), 'src').join(', ') });
@@ -977,6 +988,7 @@ return baseclass.extend({
 
 		case 'stall_with_wan':  return _('%d of %d IPTV freezes happened together with Internet problems – shared cause on the ISP line.').format(f.n, a.total);
 		case 'stall_with_port': return _('%d of %d IPTV freezes coincided with port problems (%s) – cable or switch at home.').format(f.n, a.total, a.devs);
+		case 'stall_with_nic':  return _('%d of %d IPTV freezes came when the router\'s network driver or switch chip hung – the router, not the ISP.').format(f.n, a.total);
 		case 'stall_with_pause': return _('%d of %d IPTV freezes came with pause frames or drops for lack of room in the switch on a home port (%s) – that port, its cable or the home network (a device that cannot keep up, or a port flooded with traffic), not the ISP.').format(f.n, a.total, a.devs);
 		case 'port_duplex':     return _('Half duplex or a duplex mismatch on %s (%d×) – frames are lost under load: cable, plug or the settings of the device on that port.').format(a.devs, f.n);
 		case 'loss_idle':       return _('%d× the pings were lost while the Internet line was almost idle – nothing at home filled it, the loss is on the line or at the ISP.').format(f.n);
