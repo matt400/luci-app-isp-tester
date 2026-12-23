@@ -168,6 +168,14 @@ const WHO = {
 	blind: [ 'decoder IGMP not visible on the ISP port - undetermined', 'IGMP dekoderów niewidoczne na porcie operatora - nieustalone' ],
 };
 
+/* a stop of the second router explained by this one (d.main, see peer.uc) */
+const MAIN = {
+	off: [ 'the main router saw the decoder switch off - not an outage', 'router główny widział wyłączenie dekodera - nie awaria' ],
+	svc: [ 'the decoders were fetching data in standby - not an outage', 'dekodery pobierały wtedy dane w czuwaniu - nie awaria' ],
+	zap: [ 'the channel was changed at that moment - not an outage', 'w tej chwili zmieniono kanał - nie awaria' ],
+	reboot: [ 'the main router was restarting - not an outage', 'router główny się restartował - nie awaria' ]
+};
+
 function dur_txt(s) {
 	s = int(s ?? 0);
 	if (s >= 3600) return sprintf('%dh%02dm', s / 3600, (s % 3600) / 60);
@@ -340,8 +348,7 @@ function event_msg(e, lang) {
 	/* logged while the router was starting, or explained by a restart */
 	if (d.boot === 1 && e.type != 'router_reboot' && e.type != 'link_down')
 		s += (lang == 'pl') ? ' (start routera)' : ' (router start)';
-	if (d.main == 'reboot')
-		s += (lang == 'pl') ? ' (router główny się restartował - nie awaria)' : ' (the main router was restarting - not an outage)';
+	if (MAIN[d.main]) s += ` (${MAIN[d.main][(lang == 'pl') ? 1 : 0]})`;
 	if (d.peer)
 		s += (lang == 'pl') ? ` (router ${d.peer} się restartował - nie awaria)` : ` (router ${d.peer} was restarting - not a fault)`;
 	/* whose freeze it was, by the IGMP messages on the ISP's port (iptv.uc stall_ev) */

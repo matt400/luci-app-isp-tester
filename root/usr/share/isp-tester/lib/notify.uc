@@ -237,6 +237,36 @@ function notify_fit(lines, room) {
 	return n;
 }
 
+/*
+ * A fault still waiting (for the cooldown, for the Internet) that was found to
+ * be none meanwhile - the second router's freeze was the decoder switched off,
+ * the port that went down was the second router restarting: its level is
+ * information now, and neither it nor its end is sent. One that was sent
+ * already keeps its end.
+ */
+function notify_unneeded() {
+	let gone = {}, kept = {};
+	notif.pending = filter(notif.pending, (p) => {
+		if (!p.e) return true;
+		let key = `${p.e.host ?? ''}|${p.e.area}|${p.e.src}`, ends = RECOVERY[p.e.type];
+		if (!ends) {
+			let none = p.e.lvl == 'info';
+			(none ? gone : kept)[`${key}|${p.e.type}`] = true;
+			return !none;
+		}
+		let of_gone = false, of_kept = false;
+		for (let t in ends) {
+			if (gone[`${key}|${t}`]) of_gone = true;
+			if (kept[`${key}|${t}`]) of_kept = true;
+			delete gone[`${key}|${t}`];
+			delete kept[`${key}|${t}`];
+		}
+		return !of_gone || of_kept;
+	});
+	/* (its end still to come) */
+	for (let k in gone) if (!kept[k]) delete notif.open[k];
+}
+
 function notify_flush(force) {
 	let n = C.cfg.notify;
 	/* a test asked for while another message was on its way: sent as soon
@@ -245,6 +275,9 @@ function notify_flush(force) {
 	force = force || notif.force;
 	if (!n.enabled || notif.busy || !length(notif.pending) || (!FETCH && !ucl_mod()) || notify_need(n)) return;
 	if (!force && now() - notif.last < n.cooldown && now() >= notif.last) return;
+
+	notify_unneeded();
+	if (!length(notif.pending)) return;
 
 	/* more than 25 entries waited: said, not only left out */
 	let skipped = notif.skipped;
