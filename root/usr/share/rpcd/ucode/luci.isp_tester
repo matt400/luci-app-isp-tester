@@ -62,9 +62,10 @@ function cut_text(s, n) {
 }
 
 /* a switch as the init script and the collector read it: "on" or "true"
- * written by hand ran the monitor, and the page said it was off */
+ * written by hand ran the monitor, and the page said it was off - and so did
+ * a word that is neither (the init script takes the default then) */
 function uci_on(v, dflt) {
-	if (v == null || v == '') return dflt;
+	if (dflt) return index([ '0', 'off', 'false', 'no', 'disabled' ], `${v}`) < 0;
 	return index([ '1', 'on', 'true', 'yes', 'enabled' ], `${v}`) >= 0;
 }
 
@@ -283,6 +284,9 @@ return {
 					state: st,
 					...(same ? { same: true } : {}),
 					...(mt != null ? { mt } : {}),
+					/* the folder the data is in, null = RAM (monitoring off: after a
+					 * reboot there is no state that says it) */
+					data_link: readlink(RUNDIR),
 					hints: read_hints(),
 					tz: router_tz()
 				};

@@ -1947,8 +1947,8 @@ return view.extend({
 				dot('unknown', true),
 				E('div', {}, [
 					E('div', { 'class': 'big' }, _('Monitoring is turned off')),
-					E('div', { 'class': 'sub' }, st && st.data && st.data.link
-						? _('Nothing is measured or logged. The data collected so far stays in %s.').format(st.data.link)
+					E('div', { 'class': 'sub' }, res.data_link
+						? _('Nothing is measured or logged. The data collected so far stays in %s.').format(res.data_link)
 						: _('Nothing is measured or logged. The data collected so far stays available until reboot.'))
 				]),
 				E('div', { 'class': 'meta' }, E('button', {
