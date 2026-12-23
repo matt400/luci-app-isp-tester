@@ -402,6 +402,10 @@ return baseclass.extend({
 		var streamOffs = sorted.filter(function(e) { return e.type === 'stream_off'; });
 		var decBack = sorted.filter(function(e) { return e.type === 'decoder_on' || e.type === 'decoder_restart'; });
 		var offTail = function(s) {
+			/* (a collector that notes the uplink (d.up) tells the tail itself: a
+			 * TV switched on again within 2 min, its freezes were "the only
+			 * decoder watching () was switched off") */
+			if (!s.host && s.d && s.d.up) return false;
 			return streamOffs.some(function(o) {
 				return o.ts < s.ts && s.ts - o.ts <= 120 &&
 					!decBack.some(function(b) { return b.ts > o.ts && b.ts <= s.ts; });

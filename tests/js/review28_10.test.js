@@ -87,3 +87,10 @@ test('a channel that did not start after a change is no freeze of undetermined c
 	const b = run([ stall(100, { zap: 1, up: 'unknown' }, { host: 'B' }), resume(130, { dur: 30, igmp: 'joined' }, { host: 'B' }) ]);
 	assert.ok(!codes(b).includes('stall_remote_only'), codes(b).join());
 });
+
+test('the TV switched on again within 2 minutes: its freeze counts', () => {
+	const e = [ ev(0, 'iptv', 'stream_off', { avg: 8000 }, { lvl: 'info' }), ev(40, 'iptv', 'stream_start', { kbps: 8000 }, { lvl: 'info' }), stall(100, { who: 'isp' }) ];
+	const r = run(e);
+	assert.ok(codes(r).includes('stall_isp_proof'), codes(r).join());
+	assert.ok(!codes(r).includes('stall_decoder_off'), codes(r).join());
+});
