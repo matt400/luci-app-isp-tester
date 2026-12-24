@@ -792,6 +792,29 @@ class TestPorts(unittest.TestCase):
 		self.assertEqual(len(prev), 3, prev)     # header + max_samples rows
 		self.assertLessEqual(len(cur) - 1, 2, cur)
 
+	def test_csv_new_column_without_room(self):
+		"""a port is added and the storage has no room for a second copy of
+		samples.csv: every row must still have as many cells as its header"""
+		s = self.s
+		s.port('eth1')
+		s.port('eth2')
+		run = os.path.join(s.dir, 'run')
+		cols = [ 'link', 'speed', 'err', 'crc', 'drop', 'rx_kbps', 'tx_kbps', 'use_pct' ]
+		with open(os.path.join(run, 'samples.csv'), 'w') as f:
+			f.write(','.join([ 'time', 'overall', 'overall_why' ] + [ f'eth1_{c}' for c in cols ]) + '\n' + '2026-01-01 00:00:00+00:00,ok,,up,100,0,0,0,1,1,1\n')
+		# (the copy cannot be written)
+		os.mkdir(os.path.join(run, 'samples.csv.tmp'))
+		s.start()
+		s.wait(6)
+		s.stop()
+		with open(os.path.join(run, 'samples.csv')) as f:
+			rows = [l.split(',') for l in f.read().splitlines()]
+		self.assertGreater(len(rows), 1, s.log)
+		self.assertIn('eth2_link', rows[0])
+		self.assertEqual({len(r) for r in rows}, {len(rows[0])}, rows)
+		with open(os.path.join(run, 'samples.prev.csv')) as f:
+			self.assertIn('2026-01-01', f.read())
+
 	def test_half_duplex_and_speed(self):
 		s = self.s
 		s.port('eth1', speed=100, duplex='half')

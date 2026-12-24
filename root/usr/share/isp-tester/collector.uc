@@ -1604,10 +1604,13 @@ function csv_open(cols) {
 				let v = split(l, ',');
 				push(out, join(',', map(pos, (i) => (i >= 0) ? (v[i] ?? '') : '')));
 			}
-			write_atomic(path, join('\n', out) + '\n');
-			csv_rows = length(out) - 1;
-			csv_header = header;
-			return;
+			/* (no room for the copy: a new file, as below - the rows went on in
+			 * the old one with its header, their values under the wrong names) */
+			if (write_atomic(path, join('\n', out) + '\n')) {
+				csv_rows = length(out) - 1;
+				csv_header = header;
+				return;
+			}
 		}
 		fs.rename(path, `${RUNDIR}/samples.prev.csv`);
 	}
