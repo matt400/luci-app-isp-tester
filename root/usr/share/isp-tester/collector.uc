@@ -40,7 +40,7 @@ import * as fs from 'fs';
 import * as uloop from 'uloop';
 import { RUNDIR, NO_UBUS, VARDIR, SYSNET, PROC, LOGREAD, MTR, TRACEROUTE, LEVEL, now, mono, num, write_atomic, round, absf, worst, kill_pids, is_collector, cut_text, csv_text, hyst_low, hyst_high } from './lib/common.uc';
 import { parse_log_line, cable_parse } from './lib/parsers.uc';
-import { log_rule, log_again } from './lib/logrules.uc';
+import { log_rule, log_again, log_restep } from './lib/logrules.uc';
 import { read_dev, pid_usage, read_cpus, meminfo } from './lib/sysinfo.uc';
 import { pq_init, pq_read, pq_delta, pq_sum, pq_forget, pq_link, link_news } from './lib/portq.uc';
 import { pu, peak_set, peak_tick, peak_take, peak_wanted, port_use } from './lib/portu.uc';
@@ -51,10 +51,10 @@ import { load_config } from './lib/config.uc';
 import { tstamp_off } from './lib/messages.uc';
 import { iptv, zap_stats, link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
 import { wl_tick, wan_init, wan_shift, targets, source, wansess, wanst, trace, bloat, sfp, target_why, target_level, bloat_load_peak, bloat_tick, bloat_out, sample_sfp, sfp_out, gateway_ip, sample_pings, ping_coarse, v6s, v6_out, dns_log_line, dns_judge_servers, sample_dns, refresh_wan6, refresh_wan_device } from './lib/wan.uc';
-import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, ev_resort, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
+import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, clk_shift_hist, clk_tail, ev_resort, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
 import { peer_out_save, peer_out_load, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift, peer_zap } from './lib/peer.uc';
 import { querier_init, querier_tick, querier_out, querier_shift, querier_none, querier_query, querier_router } from './lib/querier.uc';
-import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, restated, restate_on, full_dur, prev_step, start_event, boot_shift, STARTUP_MAX } from './lib/boot.uc';
+import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, boot_resume, restated, restate_on, full_dur, left_open, boot_step, prev_step, start_event, boot_shift, STARTUP_MAX } from './lib/boot.uc';
 import { tvport_init, tvport_tick, tvport_out } from './lib/tvport.uc';
 import { RECOVERY, notify_init, notify_known, notify_queue, notify_flush, notify_test, notify_status, notify_save, notify_load } from './lib/notify.uc';
 
@@ -96,7 +96,7 @@ let first_run = started;
 let sys = { prev: null, cpu_n: 0, cpu: false, mem: false, ct: false, cpu_since: 0, mem_since: 0, ct_since: 0 };
 /* tail = the last lines of the previous read (where it ended), null before
  * the first read; min_ts = with nothing to anchor on, older lines are skipped */
-let logst = { tail: null, min_ts: null, kinds: {} };
+let logst = { tail: null, min_ts: null, step: 0, kinds: {} };
 const HOSTNAME = trim(fs.readfile(`${PROC}/sys/kernel/hostname`) ?? '') || 'OpenWrt';
 notify_init({ cfg, hostname: HOSTNAME });
 
@@ -235,6 +235,35 @@ function maint_at(ts) {
 	return maint_last != null && ts >= maint_last.since && ts < maint_last.until;
 }
 
+function maint_save(user) {
+	write_atomic(`${VARDIR}/maint.json`, sprintf('%J', maint));
+	if (maint.until == null) fs.unlink(MAINT_KEEP);
+	else if (user) {
+		fs.mkdir(replace(MAINT_KEEP, /\/[^\/]*$/, ''));
+		write_atomic(MAINT_KEEP, sprintf('%J', maint));
+	}
+}
+
+/* the clock was set: a maintenance started before the step would end at once
+ * (step forward) or last for as long as the step (step back) */
+function maint_shift(by) {
+	if (maint.until == null || maint.abs) return;
+	maint.until += by;
+	maint.since += by;
+	maint_save(true);
+}
+
+/* the timeline cut to max_events, the oldest first. Not what waits for the
+ * clock to be set (_fix): at a start it is dated days back, before all that a
+ * full timeline on a USB stick holds, and the router's restart was thrown
+ * away as it was logged */
+function cut_events(list) {
+	let over = length(list) - cfg.max_events;
+	if (over <= 0) return list;
+	if (!length(filter(slice(list, 0, over), (x) => x?._fix != null))) return slice(list, over);
+	return filter(list, (x) => x?._fix != null || --over < 0);
+}
+
 /* store one event (own or received from the second router). The list is
  * kept in time order: events dated back (data_gap, router_reboot, a stall
  * dated to when the data stopped, a user mark, the second router's) go to
@@ -247,8 +276,7 @@ function store_event(e) {
 	while (i > 0 && events[i - 1].ts > e.ts) i--;
 	if (i == n) push(events, e);
 	else splice(events, i, 0, e);
-	if (length(events) > cfg.max_events)
-		events = slice(events, length(events) - cfg.max_events);
+	events = cut_events(events);
 	notify_queue(e);
 }
 
@@ -266,7 +294,8 @@ function emit(lvl, area, src, typ, data, ts) {
 	if (whole != null) { e.d.dur = whole; delete e.d.first; delete e.d.read_s; }
 	/* logged already by the run before (this one was restarted); its end is to
 	 * be sent, as the fault was */
-	if (restated(e)) { notify_known(e); return; }
+	let was = restated(e);
+	if (was) { notify_known(was); return; }
 	/* the router is starting: not a fault */
 	boot_mark(e);
 	if (clk.on) e._fix = clk_fields(typ, e.d);
@@ -289,7 +318,7 @@ function emit(lvl, area, src, typ, data, ts) {
 	peer_queue(e);
 }
 
-/* rows of samples.csv written since t0 (before the step): their time moved
+/* rows of samples.csv this boot wrote from t0 to t1 (old clock): their time moved
  * too, or the first rows after a boot carried the wrong clock - a sample
  * "before" the router's own restart */
 function csv_shift(t0, by, t1) {
@@ -297,25 +326,19 @@ function csv_shift(t0, by, t1) {
 	let data = fs.readfile(path);
 	if (data == null) return;
 	let lines = split(trim(data), '\n'), n = 0;
-	for (let i = 1; i < length(lines); i++) {
+	/* from the end, up to the first row of the boot before (see clk_tail) */
+	for (let i = length(lines) - 1; i > 0; i--) {
 		/* with the UTC offset, or without it (rows from an older version) */
 		let m = match(lines[i], /^([0-9]{4})-([0-9]{2})-([0-9]{2}) ([0-9]{2}):([0-9]{2}):([0-9]{2})(([+-])([0-9]{2}):([0-9]{2}))?,/);
 		if (!m) continue;
 		let tm = { year: +m[1], mon: +m[2], mday: +m[3], hour: +m[4], min: +m[5], sec: +m[6] };
-		let ts = m[7] ? timegm(tm) - (m[8] == '-' ? -60 : 60) * (+m[9] * 60 + +m[10]) : timelocal(tm);
-		if (ts == null || ts < t0 - 1 || (t1 != null && ts > t1)) continue;
+		let ts = m[7] ? timegm(tm) - (m[8] == '-' ? -60 : 60) * (+m[9] * 60 + +m[10]) : timelocal({ ...tm, isdst: -1 });
+		if (ts == null || ts < t0 - 1 || ts > t1) break;
+		t1 = ts;
 		lines[i] = tstamp_off(ts + by) + substr(lines[i], m[7] ? 25 : 19);
 		n++;
 	}
 	if (n) write_atomic(path, join('\n', lines) + '\n');
-}
-
-/* rows of a 1-minute / tick history between lo and hi moved by `by` s */
-function hist_shift_range(h, lo, hi, by) {
-	let n = 0;
-	for (let i = 0; i < length(h.t); i++)
-		if (h.t[i] >= lo && h.t[i] <= hi) { h.t[i] += by; n++; }
-	return n;
 }
 
 /* what the run before (same boot) noted before the clock was set: moved
@@ -324,8 +347,11 @@ function prev_run_fix() {
 	let st = prev_step(time() - mono());
 	if (st) {
 		let n = clk_fix_events(st.by);
-		hist_shift_range(history, st.lo, st.hi, st.by);
-		if (hist_shift_range(history_min, st.lo, st.hi, st.by))
+		clk_shift_hist(history, clk_tail(history.t, st.lo, st.hi), st.by);
+		/* (a minute is dated to its start) */
+		let nm = clk_tail(history_min.t, st.lo - st.lo % 60, st.hi);
+		clk_shift_hist(history_min, nm, st.by);
+		if (nm)
 			write_atomic(`${RUNDIR}/history.json`, sprintf('%J', history_min));
 		csv_shift(st.lo, st.by, st.hi);
 		save_events();
@@ -363,6 +389,10 @@ let alive_ts = 0;
  * set finds a different one, and moves what the run before it noted with the
  * wrong clock (see prev_run_fix). su / su_end = the router's start period (boot.uc) */
 let su_cc = {};   /* what the run before saved (see flaps_split) */
+/* a step of the clock this run has seen, while state.json (written at the end
+ * of a tick) still has the times of before it: a run started in between moves
+ * them. The 1 s sampler finds a step up to an interval before the next tick */
+let moved = 0;
 function alive_save(t) {
 	alive_ts = t;
 	/* the ports not read yet keep what the run before noted: the first save of
@@ -373,7 +403,7 @@ function alive_save(t) {
 		if (ds.cc_su != null) cc[dev] = ds.cc_su;
 	let n = length(cc);
 	write_atomic(ALIVE, sprintf('%J', { ts: t, boot_id: BOOT_ID, started, first: first_run, host: HOSTNAME,
-		off: round(time() - mono(), 1), su: su.boot, su_on: su.on || null, su_end: su.end, ...(n ? { su_cc: cc } : {}) }));
+		off: round(time() - mono(), 1), su: su.boot, su_on: su.on || null, su_end: su.end, su_last: su.last, ...(moved ? { moved } : {}), ...(n ? { su_cc: cc } : {}) }));
 }
 
 /*
@@ -404,6 +434,10 @@ function gap_check() {
 	/* a state without a time (damaged, half written by an older version) is
 	 * no sign of life: t - null was taken as "silent since 1970" ('hung') */
 	if (type(st?.ts) != 'int') st = null;
+	if (type(a?.moved) == 'int' && a.boot_id == BOOT_ID) {
+		clk_shift_hist(history, length(history.t), a.moved);
+		if (st) st.ts += a.moved;
+	}
 	let stop = num(trim(fs.readfile(STOPPED) ?? ''), null);
 	fs.unlink(STOPPED);
 
@@ -440,16 +474,16 @@ function gap_check() {
 			prev = { ...a };
 			run_start(prev);
 			let by = prev_run_fix();
-			if (by) { last += by; if (st) st.ts += by; }
+			boot_resume(by);
+			if (by) { last += by; if (st) st.ts += by; maint_shift(by); }
 			/* the clock may still be set in this run: the chart points and CSV
 			 * rows of the runs before it (same boot, same wrong clock) are to be
 			 * moved then too - only their events were */
 			first_run = ((type(a.first) == 'int') ? a.first : (type(a.started) == 'int') ? a.started : started - by) + by;
 			if (clk.on) {
-				let since_t = (h, t0) => length(filter(h.t, (x) => x >= t0));
-				clk.run_hist = since_t(history, first_run);
+				clk.run_hist = clk_tail(history.t, first_run, t);
 				/* (a minute is dated to its start) */
-				clk.run_min = since_t(history_min, first_run - first_run % 60);
+				clk.run_min = clk_tail(history_min.t, first_run - first_run % 60, t);
 			}
 		}
 		/* same boot: stopped cleanly, or ended by itself / by the watchdog.
@@ -764,7 +798,8 @@ function ctest_tick() {
 	ctest = { dev: j.dev, until: j.ts + 60 };
 	if (j.logged || fs.readfile(`${CT}.rc`) == null) return;
 	let r = cable_parse(fs.readfile(`${CT}.out`));
-	let bad = filter(r.pairs, (x) => x.code != 'OK');
+	/* ("Unknown": the chip could not measure that pair - no fault of the cable) */
+	let bad = filter(r.pairs, (x) => x.code != 'OK' && x.code != 'Unknown');
 	emit(length(bad) ? 'warn' : 'info', 'ports', j.dev, 'cable_test', { dev: j.dev, pairs: r.pairs, ok: r.ok,
 		...(r.unsup ? { unsup: 1 } : r.err ? { err: r.err } : {}) },
 		/* made while monitoring was off: dated to the test, not to this start */
@@ -790,7 +825,8 @@ function ctest_shift(by) {
 
 /* a link event of a port under a cable test */
 function ctest_on(dev) {
-	return ctest.dev == dev && now() <= ctest.until;
+	/* (its start lies ahead after the clock was set back: long over) */
+	return ctest.dev == dev && now() <= ctest.until && now() >= ctest.until - 65;
 }
 
 /*
@@ -939,6 +975,12 @@ function sample_device(m, dt) {
 			d.crc = z('crc_rx') ?? d.crc;
 			d.err = zs([ 'crc_rx', 'err_rx', 'err_tx' ]) ?? d.crc;
 		}
+		/* its rx_crc_errors is always 0 (mvneta, mvpp2, bgmac): a bad cable was
+		 * "port errors, CRC 0", or not seen at all */
+		if (!chip && q?.lcrc) {
+			d.crc = z('crc_rx') ?? d.crc;
+			d.err = max(d.err, d.crc);
+		}
 		if (chip) {
 			d.crc = z('crc_rx');
 			d.err = zs([ 'crc_rx', 'err_rx', 'err_tx' ]);
@@ -1050,7 +1092,10 @@ function sample_device(m, dt) {
 			ds.pause_acc ??= { rx: 0, tx: 0, from: t, max: 0 };
 			ds.pause_acc.rx += d.pause_rx ?? 0;
 			ds.pause_acc.tx += d.pause_tx ?? 0;
-			ds.pause_acc.max = max(ds.pause_acc.max, (d.pause_rx ?? 0) + (d.pause_tx ?? 0));
+			/* the limit is per interval: a count read once a minute (mt7530
+			 * from 6.16, rtl83xx) was held against it whole */
+			let part = (qd && q.pause_dt > qd.dt) ? qd.dt / q.pause_dt : 1;
+			ds.pause_acc.max = max(ds.pause_acc.max, ((d.pause_rx ?? 0) + (d.pause_tx ?? 0)) * part);
 		}
 		if (ds.pause_acc && due(t, ds.last_pause_ev ?? 0, cfg.err_cooldown)) {
 			let a = ds.pause_acc, pw = cfg.portq.pause_warn;
@@ -1105,7 +1150,8 @@ function sample_device(m, dt) {
 		level = 'fail';
 		push(reasons, { c: 'link_down', dev: m.dev, since: ds.since });
 	}
-	if (ds.err_acc) { level = worst(level, 'warn'); push(reasons, { c: 'errors_now', dev: m.dev }); }
+	/* (kept until the cooldown is over: "right now" only when this reading had some) */
+	if (ds.err_acc) { level = worst(level, 'warn'); push(reasons, { c: (d.err > 0 || d.crc > 0) ? 'errors_now' : 'recent_events', dev: m.dev }); }
 	let rl = recent_level(m.area, m.dev);
 	if (rl != 'ok' && level == 'ok') { level = 'warn'; push(reasons, { c: 'recent_events', dev: m.dev }); }
 
@@ -1126,9 +1172,9 @@ function sample_device(m, dt) {
 		rx_dropped: cur.rx_dropped, tx_dropped: cur.tx_dropped,
 		rx_crc_errors: cur.rx_crc_errors, carrier_changes: fl.after, boot_flaps: fl.boot
 	} : {
-		rx_errors: cur.rx_errors, tx_errors: cur.tx_errors,
+		rx_errors: q?.lcrc ? max(cur.rx_errors, q.c.crc_rx ?? 0) : cur.rx_errors, tx_errors: cur.tx_errors,
 		rx_dropped: cur.rx_dropped, tx_dropped: cur.tx_dropped,
-		rx_crc_errors: cur.rx_crc_errors, carrier_changes: fl.after, boot_flaps: fl.boot
+		rx_crc_errors: q?.lcrc ? (q.c.crc_rx ?? cur.rx_crc_errors) : cur.rx_crc_errors, carrier_changes: fl.after, boot_flaps: fl.boot
 	};
 	if (q && !q.unknown) { out.totals.pause_rx = q.c.pause_rx; out.totals.pause_tx = q.c.pause_tx; }
 	/* for the use of the port (portu.uc): its rate comes from the chip */
@@ -1195,8 +1241,23 @@ function sample_self() {
 
 /* ---------------------------------------------------------- router load */
 
+/* a fault left open by the run before (boot.uc left_open): its end is sent too,
+ * also when that run crashed and could not leave what it had sent */
+function open_before(typ, end, src) {
+	let e = left_open(typ, end, src);
+	if (e) notify_known(e);
+	return e;
+}
+
 /* raise/clear a load condition with hysteresis */
 function load_flag(key, on, off, typ, data) {
+	/* the run before this one logged it: it goes on. Below the limit but not yet
+	 * well again (or with another limit saved) this run saw no fault, nor its end */
+	if (!sys[key + '_asked']) {
+		sys[key + '_asked'] = true;
+		let was = open_before(typ, typ + '_ok', 'router');
+		if (was) { sys[key] = true; sys[key + '_since'] = was.ts; }
+	}
 	if (!sys[key] && on) {
 		sys[key] = true;
 		sys[key + '_since'] = now();
@@ -1290,15 +1351,6 @@ function handle_marks() {
 		let what = match(`${m.what ?? ''}`, /^[a-z_]{1,20}$/) ? m.what : 'other';
 		emit('warn', 'user', 'user', 'user_mark', { what, /* (as the maintenance's: a line break split the row of the CSV) */
 			note: cut_text(trim(replace(`${m.note ?? ''}`, /[[:cntrl:]]+/g, ' ')), 200) }, ts);
-	}
-}
-
-function maint_save(user) {
-	write_atomic(`${VARDIR}/maint.json`, sprintf('%J', maint));
-	if (maint.until == null) fs.unlink(MAINT_KEEP);
-	else if (user) {
-		fs.mkdir(replace(MAINT_KEEP, /\/[^\/]*$/, ''));
-		write_atomic(MAINT_KEEP, sprintf('%J', maint));
 	}
 }
 
@@ -1421,14 +1473,18 @@ function log_lines() {
 
 function read_log() {
 	if (!cfg.logread || !LOGREAD) return;
-	let min_ts = logst.min_ts;
+	let min_ts = logst.min_ts, step = logst.step;
 	let fresh = log_lines();
+	logst.step = 0;
 
 	/* only the new lines are parsed (the regex and timelocal were the
 	 * costly part, done for all 300 lines every tick) */
 	for (let line in fresh) {
 		let l = parse_log_line(line);
 		if (!l) continue;
+		/* written before the first NTP sync, read after it: "PPPoE: no answer"
+		 * of ten seconds ago was dated days back */
+		if (step) l.ts = log_restep(l.ts, step, now());
 		if (min_ts != null && l.ts < min_ts - 1) continue;
 
 		if (l.prog == 'dnsmasq' && cfg.dns.enabled && dns_log_line(l)) continue;
@@ -1548,10 +1604,13 @@ function csv_open(cols) {
 				let v = split(l, ',');
 				push(out, join(',', map(pos, (i) => (i >= 0) ? (v[i] ?? '') : '')));
 			}
-			write_atomic(path, join('\n', out) + '\n');
-			csv_rows = length(out) - 1;
-			csv_header = header;
-			return;
+			/* (no room for the copy: a new file, as below - the rows went on in
+			 * the old one with its header, their values under the wrong names) */
+			if (write_atomic(path, join('\n', out) + '\n')) {
+				csv_rows = length(out) - 1;
+				csv_header = header;
+				return;
+			}
 		}
 		fs.rename(path, `${RUNDIR}/samples.prev.csv`);
 	}
@@ -1719,6 +1778,9 @@ function still_down(devs, res) {
 		let r = res[d.dev];
 		if (d.expect_up && r?.present && !r.up && !r.unused && !ctest_on(d.dev))
 			push(list, [ 'link_down', 'link_up', d.area, d.dev, { dev: d.dev } ]);
+		/* the device itself did not appear (a USB network card, an SFP cage) */
+		else if (d.expect_up && r && !r.present)
+			push(list, [ 'dev_missing', 'dev_present', d.area, d.dev, { dev: d.dev } ]);
 	}
 	if (wansess.up === false) push(list, [ 'wan_if_down', 'wan_if_up', 'wan', 'netifd', { iface: cfg.wan.interface } ]);
 	if (wanst.down != null) push(list, [ 'wan_down', 'wan_up', 'wan', 'wan', {} ]);
@@ -1730,8 +1792,9 @@ function still_down(devs, res) {
 		for (let i = length(events) - 1; i >= 0; i--) {
 			let e = events[i];
 			if (e.host || e.src != x[3] || (e.type != x[0] && e.type != x[1])) continue;
-			if (e.type == x[0] && (e.m || e.d?.boot === 1)) {
-				emit('err', x[2], x[3], x[0], { ...x[4], still: 1 });
+			/* (nor did the link come back after a cable test) */
+			if (e.type == x[0] && (e.m || e.d?.boot === 1 || e.d?.ctest)) {
+				emit('err', x[2], x[3], x[0], { ...x[4], ...((e.m || e.d?.boot === 1) ? { still: 1 } : {}) });
 				/* its end is a recovery then, not "link up" for the first time */
 				if (x[0] == 'link_down') devstate[x[3]].down_ev = true;
 			}
@@ -1826,7 +1889,8 @@ function tick() {
 			if (!r || t.own) continue;
 			n_active++;
 			if (lv == 'fail') n_fail++;
-			if (lv != 'ok') push(reasons, { c: lv == 'fail' ? 'target_fail' : 'target_degraded', t: t.label, loss: r.loss, rtt: r.rtt, jitter: r.jitter, why: target_why(r) });
+			if (lv != 'ok') push(reasons, { c: lv == 'fail' ? 'target_fail' : 'target_degraded', t: t.label, loss: r.loss, rtt: r.rtt, jitter: r.jitter, why: target_why(r),
+				...(r.one ? { one: true, read_s: cfg.wan.ping_read_s ?? 30 } : {}) });
 			level = worst(level, lv == 'fail' ? 'warn' : lv);
 		}
 		if (n_active > 0 && n_fail == n_active) level = 'fail';
@@ -1855,7 +1919,7 @@ function tick() {
 		if (sfp_res?.alarm) { level = worst(level, 'warn'); push(reasons, { c: 'sfp_alarm', flags: sfp_res.flags }); }
 		if (bloat.active) {
 			level = worst(level, 'warn');
-			push(reasons, { c: 'bufferbloat_now', add: bloat.max_add, load: bloat.last?.load, dir: bloat.last?.dir });
+			push(reasons, { c: 'bufferbloat_now', add: bloat.max_add, load: bloat.bad?.load, dir: bloat.bad?.dir });
 		}
 		if (wdev && wdev.level != 'ok') {
 			level = worst(level, wdev.level);
@@ -1871,7 +1935,7 @@ function tick() {
 		/* IPv6 trouble while IPv4 works: yellow (pages are slow, not gone) */
 		if (dns_res?.bad) {
 			level = worst(level, 'warn');
-			push(reasons, { c: 'dns_fail_now', pct: dns_res.last?.pct, since: dns_res.since });
+			push(reasons, { c: 'dns_fail_now', pct: dns_res.bad_pct, since: dns_res.since });
 		}
 		for (let x in (dns_res?.servers ?? []))
 			if (x.bad) { level = worst(level, 'warn'); push(reasons, { c: 'dns_server_bad', server: x.server }); }
@@ -2132,6 +2196,7 @@ function tick() {
 		notify: notify_status()
 	};
 	write_atomic(`${VARDIR}/state.json`, sprintf('%J', state));
+	if (moved) { moved = 0; alive_save(now()); }
 	/* only after a whole tick: one that fails every time (state.json never
 	 * written) must not keep procd's watchdog satisfied */
 	watchdog_ping();
@@ -2139,11 +2204,11 @@ function tick() {
 	notify_flush(false);
 }
 
-/* the clock was stepped while not trusted (clk_fix): the wall times this
- * run noted are moved too, or durations (link up "after 3 days", the load
- * flags' "normal again after") would carry the step */
-function shift_run(by) {
-	csv_shift(min(first_run, started), by);
+/* the times still running (since when, last seen), not what was logged:
+ * also at a step of a trusted clock */
+function shift_state(by) {
+	/* ("running for 3 days" a minute after a step of 3 days, and "≥" at the
+	 * uptimes that begin with this run, whose start is moved below) */
 	started += by;
 	first_run += by;
 	for (let d, ds in devstate) {
@@ -2160,17 +2225,25 @@ function shift_run(by) {
 	lm_shift(by);
 	for (let k in [ 'cpu_since', 'mem_since', 'ct_since' ]) if (sys[k]) sys[k] += by;
 	if (logst.min_ts != null) logst.min_ts += by;
+	/* and the lines not read yet (read_log) */
+	logst.step += by;
 	/* messages waiting for their cooldown keep the time of the first one */
 	for (let k, st in logst.kinds) { if (st.n > 0) st.ts += by; if (st.inc_ts != null) st.inc_ts += by; }
-	/* a maintenance started before the step would end at once (step forward)
-	 * or last for as long as the step (step back) */
-	if (maint.until != null && !maint.abs) { maint.until += by; maint.since += by; maint_save(true); }
+	maint_shift(by);
 	if (maint_last != null && !maint_last.abs) { maint_last.until += by; maint_last.since += by; }
 	peer_shift(by);
 	wan_shift(by);
 	iptv_shift(by);
 	querier_shift(by);
 	boot_shift(by);
+}
+
+/* the clock was stepped while not trusted (clk_fix): the wall times this
+ * run noted are moved too, or durations (link up "after 3 days", the load
+ * flags' "normal again after") would carry the step */
+function shift_run(by) {
+	csv_shift(min(first_run, started), by, now() - by + 2);
+	shift_state(by);
 }
 
 /* ------------------------------------------------------------------ main */
@@ -2198,7 +2271,7 @@ function merge_ram() {
 		for (let e in all) have[key(e)] = true;
 		for (let e in b) if (!have[key(e)]) push(all, e);
 		ev_resort(all);
-		write_atomic(`${RUNDIR}/events.json`, sprintf('%J', slice(all, -cfg.max_events)));
+		write_atomic(`${RUNDIR}/events.json`, sprintf('%J', cut_events(all)));
 	}
 	let ha = rd(`${RUNDIR}/history.json`, null), hb = rd(`${dir}/history.json`, null);
 	if (type(hb?.t) == 'array' && type(hb?.s) == 'object') {
@@ -2258,18 +2331,18 @@ let load_hist = (name, max) => {
 /* the chip counters of the ports: one ethtool call per port per this many s */
 pq_init({ iv: cfg.portq.interval || cfg.interval });
 iptv_init({ cfg, emit, recent_level, events: () => events, save_events, querier_none, querier_query, querier_router,
-	chan_noted: peer_zap });
-querier_init({ cfg, emit });
+	left_open: open_before, chan_noted: peer_zap });
+querier_init({ cfg, emit, left_open: open_before });
 tvport_init({ cfg });
-wan_init({ cfg, emit, ubus: () => (ubus_conn ??= require('ubus').connect()), ubus_drop: () => { ubus_conn = null; }, ubus_objects });
+wan_init({ cfg, emit, left_open: open_before, ubus: () => (ubus_conn ??= require('ubus').connect()), ubus_drop: () => { ubus_conn = null; }, ubus_objects });
 clock_init({ events: () => events, history: () => history, history_min: () => history_min,
 	/* (a minute starts at :00 also after a step of 137 s: the next point
 	 * of the same minute found another start, and the minute was written in two) */
-	agg_shift: (by) => { if (agg) { agg.t += by; agg.t -= agg.t % 60; } }, shift_started: shift_run,
-	reset_alive: () => { alive_ts = 0; }, emit, save_events, uptime_s });
+	agg_shift: (by) => { if (agg) { agg.t += by; agg.t -= agg.t % 60; } }, shift_started: shift_run, shift_state: (by) => { shift_state(by); boot_step(by); },
+	step_alive: (by) => { moved += by; alive_save(now()); }, emit, save_events, uptime_s });
 peer_init({ cfg, hostname: HOSTNAME, started: () => started, maint_on, maint_until: () => maint.until,
 	store_event, save_events, emit, clock_check: clk_check, events: () => events,
-	own_restart, untrusted: () => clk.on, chan_changed: () => iptv.chan_t, STARTUP_MAX });
+	isp_side, own_restart, untrusted: () => clk.on, chan_changed: () => iptv.chan_t, STARTUP_MAX });
 try { peer_out_load(); } catch (e) {}
 boot_init({ cfg, events: () => events, uptime_s, ntp: () => ntp, targets: () => targets, wansess: () => wansess });
 maint_load();

@@ -2,7 +2,7 @@
 
 /* luci-app-isp-tester: second router (see ../collector.uc); init(ctx) gives it
  * cfg, hostname, started(), maint_on(), maint_until(), store_event, save_events, emit, events(),
- * clock_check() */
+ * clock_check(), isp_side(dev, area) */
 
 import * as uloop from 'uloop';
 import * as fs from 'fs';
@@ -42,6 +42,7 @@ function peer_init(ctx) { C = ctx; }
 const PEER_VER = 1;
 const PEER_MAXPKT = 1350;       /* bytes of one datagram, below the usual MTU */
 const PEER_OUTBOX = 300;        /* events kept for sending */
+const PEER_HBMAX = 1200;        /* bytes of the status */
 
 let peer = { sk: null, socket: null, h: null, err: null, ipad: null, opad: null, bad: 0, bad_addr: null, bad_ts: null,
 	/* sender */ out: [], seq: 0, ep: 0, dropped: 0, last_send: 0, last_ack: null, send_err: null, kick: null,
@@ -86,8 +87,18 @@ function peer_out_load() {
 	try { j = json(fs.readfile(OUTBOX) || 'null'); } catch (e) { j = null; }
 	fs.unlink(OUTBOX);
 	if (C.cfg.peer.role != 'send' || type(j) != 'array') return;
+	let evs = C.events ? C.events() : [];
 	for (let e in slice(j, -PEER_OUTBOX))
-		if (type(e?.ts) == 'int' && type(e.type) == 'string') push(peer.out, { q: ++peer.seq, e });
+		if (type(e?.ts) == 'int' && type(e.type) == 'string') {
+			/* the timeline's own entry: its times are put right when the clock is
+			 * set (the monitor restarted at boot, before NTP), a copy kept the
+			 * wrong ones */
+			for (let i = length(evs) - 1; i >= 0 && evs[i].ts >= e.ts; i--) {
+				let x = evs[i];
+				if (!x.host && x.ts == e.ts && x.type == e.type && x.src == e.src) { e = x; break; }
+			}
+			push(peer.out, { q: ++peer.seq, e });
+		}
 }
 
 /* sender: an own event goes into the outbox, sent within a moment */
@@ -176,7 +187,7 @@ function peer_acked(o) {
 
 /* receiver: what the sender reports about itself, size-limited */
 function peer_hb_clean(hb) {
-	if (type(hb) != 'object' || length(sprintf('%J', hb)) > 1200) return null;
+	if (type(hb) != 'object' || length(sprintf('%J', hb)) > PEER_HBMAX) return null;
 	return { ...hb, lvl: (LEVEL[hb.lvl] != null) ? hb.lvl : 'unknown' };
 }
 
@@ -229,7 +240,7 @@ let peer_saved = { key: null, ts: 0 };
 
 function peer_save(force) {
 	let o = {};
-	for (let n, p in peer.peers) o[n] = { ep: p.ep, last: p.last, seen: p.seen, lost_at: p.lost_at, online: p.online, iv: p.iv };
+	for (let n, p in peer.peers) o[n] = { ep: p.ep, last: p.last, seen: p.seen, lost_at: p.lost_at, online: p.online, iv: p.iv, maint: p.maint };
 	let key = join(',', map(sort(keys(o)), (n) => `${n}:${o[n].ep}:${o[n].last}:${o[n].online}`)), t = now();
 	if (!force && key == peer_saved.key && t - peer_saved.ts < 20 && t >= peer_saved.ts) return;
 	peer_saved = { key, ts: t };
@@ -243,6 +254,8 @@ function peer_load() {
 		if (type(p) == 'object')
 			peer.peers[n] = { name: n, ep: int(p.ep ?? 0), last: int(p.last ?? 0), seen: p.seen ?? 0,
 				lost_at: p.lost_at, online: !!p.online, hb: null,
+				/* silent because of its maintenance: no warning after a restart here */
+				maint: (type(p.maint) == 'int') ? p.maint : null,
 				/* how often it reports: not known until its next message, one
 				 * that reports every minute was "lost" after a restart here */
 				iv: (type(p.iv) == 'int' && p.iv > 0) ? p.iv : null };
@@ -333,7 +346,10 @@ function same_stall(e, x) {
 
 function peer_verdict(e, x) {
 	if (e.d?.mw != null || e.d?.mup != null) return false;
-	e.d = { ...e.d, ...(x.d?.who ? { mw: x.d.who } : {}), ...(x.d?.up ? { mup: x.d.up } : {}) };
+	/* (with the port and what it was: without them a full buffer of this
+	 * router's port was "cable or plug" on the second router's entry) */
+	e.d = { ...e.d, ...(x.d?.who ? { mw: x.d.who } : {}), ...(x.d?.up ? { mup: x.d.up } : {}),
+		...(x.d?.who == 'link' ? { mlink: x.d.link, mlink_why: x.d.link_why } : {}) };
 	return true;
 }
 
@@ -430,6 +446,9 @@ function peer_reboot_mark(name, r, seen) {
 	let evs = C.events(), dn = {}, down = {}, n = 0;
 	for (let x in evs) {
 		if (x.host || x.ts < from || x.ts > to) continue;
+		/* never the port towards the ISP: a power cut that took the second router
+		 * and the ISP's device made the line's loss "its restart" */
+		if (C.isp_side && match(x.type, /^link_/) && C.isp_side(x.src, x.area)) continue;
 		if (x.type == 'link_down' && x.ts <= boot + 30) dn[x.src] = true;
 		else if (x.type == 'link_up' && x.ts >= boot - 5 && dn[x.src]) down[x.src] = true;
 		/* not the port towards the ISP (area iptv / wan) */
@@ -568,8 +587,10 @@ function peer_hb(overall, iptv_res, ports) {
 	let hb = { lvl: overall, up: C.started() };
 	if (C.maint_on()) hb.maint = C.maint_until();
 	if (iptv_res) hb.iptv = { state: iptv_res.state, kbps: iptv_res.kbps, lvl: iptv_res.level,
-		dec: map(slice(iptv_res.decoders ?? [], 0, 4), (x) => ({ label: x.label || x.mac, port: x.port, up: x.present, ...(x.off ? { off: 1 } : {}) })) };
+		dec: map(slice(iptv_res.decoders ?? [], 0, 4), (x) => ({ label: cut_text(x.label || x.mac, 24), port: x.port, up: x.present, ...(x.off ? { off: 1 } : {}) })) };
 	hb.ports = map(slice(ports, 0, 8), (x) => ({ dev: x.dev, label: cut_text(x.label, 24), up: x.up, speed: x.speed, lvl: x.level }));
+	/* the receiver refuses a longer one as a whole: the last ports are left out */
+	while (length(hb.ports) && length(sprintf('%J', hb)) > PEER_HBMAX) pop(hb.ports);
 	return hb;
 }
 

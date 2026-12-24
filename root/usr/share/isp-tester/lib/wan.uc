@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as uloop from 'uloop';
 import { RUNDIR, VARDIR, SYSNET, NO_UBUS, LOGREAD, MTR, TRACEROUTE, TRACEROUTE6, ETHTOOL, now, mono, num, round, valid_dev, valid_host, write_atomic, kill_pids } from './common.uc';
 import { trace_parse_mtr, trace_parse_tr, trace_judge, median, sfp_median, uniq_list } from './parsers.uc';
-import { default_gateway, sfp_read, cd_unixsock, cd_rrd, dnsmasq_pids } from './sysinfo.uc';
+import { default_gateway, local_addrs, sfp_read, cd_unixsock, cd_rrd, dnsmasq_pids } from './sysinfo.uc';
 import { dnsmasq_logqueries, wan_dns_set } from './config.uc';
 
 let C = null;
@@ -82,6 +82,9 @@ function trace_request(host, label, trig, trig_ts) {
 		trace.timer = null;
 		let txt = fs.readfile(trace_file()) ?? '';
 		fs.unlink(trace_file());
+		/* (as wan_shift moved it: a clock set while the trace ran dated the
+		 * entry by the old one, and the step was in its duration) */
+		let t0 = trace.last;
 		let hops = slice((tool == 'mtr') ? trace_parse_mtr(txt) : trace_parse_tr(txt), 0, 30);
 		if (!length(hops)) {
 			C.emit('info', 'wan', label, 'trace', { host, tool, trig, err: substr(trim(txt), 0, 120) || `exit ${code}`, hops: [] }, t0);
@@ -190,6 +193,20 @@ function bloat_tick(t, rx, tx) {
 			bloat.first = null;
 			bloat.stat = { idle_n: 0, idle_sum: 0, load_n: 0, load_sum: 0, bloat_n: 0 };
 		}
+		else {
+			/* settings saved during it (see boot.uc left_open): it goes on, with
+			 * its base - without one this run could not see it, nor its end */
+			let was = C.left_open?.('bufferbloat', 'bufferbloat_ok', tg.label);
+			if (was?.d?.base != null && was.d.host == tg.host) {
+				let b = was.d.base;
+				bloat.active = true;
+				bloat.src = tg.label;
+				bloat.since = was.ts;
+				bloat.max_add = was.d.add ?? 0;
+				bloat.bad = { load: was.d.load, dir: was.d.dir };
+				bloat.idle = [ b, b, b, b, b ];
+			}
+		}
 		bloat.host = tg.host;
 	}
 	/* no ping values any more (collectd stopped, the target was removed):
@@ -205,7 +222,10 @@ function bloat_tick(t, rx, tx) {
 	let ts = tg.res.ts, prev = bloat.seen[tg.host];
 	if (ts == prev) return;
 	bloat.seen[tg.host] = ts;
-	if (prev == null || tg.res.rtt == null || tg.res.loss >= 100) return;
+	/* (prev long ago: collectd was stopped meanwhile. The traffic of all that
+	 * time says nothing about this ping, and a bufferbloat found with it was
+	 * dated back to before the pause) */
+	if (prev == null || ts - prev > 300 || tg.res.rtt == null || tg.res.loss >= 100) return;
 
 	/* average traffic over the same interval as the ping value */
 	let cr = 0, ct = 0, m = 0;
@@ -241,6 +261,9 @@ function bloat_tick(t, rx, tx) {
 	if (bad) {
 		bloat.ok_n = 0;
 		bloat.bad_n++;
+		/* the load it was seen at: the card named the last reading's, "the
+		 * link is 3% full" once the download had ended */
+		bloat.bad = { load: bloat.last.load, dir };
 		bloat.first ??= { ts: prev, rtt, add, load: bloat.last.load, dir };
 		if (bloat.active) bloat.max_add = max(bloat.max_add, add);
 		else if (bloat.bad_n >= 2) {
@@ -385,11 +408,33 @@ function sfp_reset(dev) {
 	for (let k, v in n) sfp[k] = v;
 }
 
+/* a fault of the module the run before this one logged (boot.uc left_open): it
+ * goes on until this run sees its end. A module that does not answer is missed
+ * only once it answered, weak light only against the level before it */
+function sfp_resume(dev) {
+	for (let x in [ [ 'gone', 'sfp_gone' ], [ 'los', 'sfp_los' ], [ 'drop', 'sfp_rx_drop' ], [ 'alarm', 'sfp_alarm' ] ]) {
+		let was = C.left_open?.(x[1], x[1] + '_ok', 'sfp');
+		if (!was) continue;
+		if (was.d?.dev != dev) {
+			C.emit('info', 'wan', 'sfp', x[1] + '_ok', { dev: was.d?.dev, dur: now() - was.ts, no_data: true });
+			continue;
+		}
+		sfp[x[0]] = true;
+		sfp[`${x[0]}_since`] = was.ts;
+		if (x[0] == 'gone') sfp.ok = true;
+		if (x[0] == 'drop') {
+			let b = sfp.base = was.d.base;
+			sfp.drop_min = was.d.rx;
+			if (b != null) sfp.ring = [ b, b, b, b, b ];
+		}
+	}
+}
+
 function sample_sfp() {
 	if (!C.cfg.wan.enabled || !C.cfg.wan.sfp || !ETHTOOL) return;
 	let t = mono(), dev = sfp_device();
 	if (!dev) return;
-	if (dev != sfp.dev) sfp_reset(dev);
+	if (dev != sfp.dev) { sfp_reset(dev); sfp_resume(dev); }
 	if (t < sfp.next) return;
 
 	let r = sfp_read(dev), tn = now();
@@ -444,11 +489,12 @@ function sample_sfp() {
 		let recovered = !low && (base == null || r.rx > base - C.cfg.wan.sfp_drop_db / 2.0);
 
 		if (low) sfp.drop_n++; else sfp.drop_n = 0;
-		if (sfp.drop && (sfp.drop_min == null || r.rx < sfp.drop_min)) sfp.drop_min = r.rx;
+		/* (from the first weak reading on: the weakest may be that one) */
+		if (!low && !sfp.drop) sfp.drop_min = null;
+		if ((low || sfp.drop) && (sfp.drop_min == null || r.rx < sfp.drop_min)) sfp.drop_min = r.rx;
 		if (!sfp.drop && sfp.drop_n >= 2) {
 			sfp.drop = true;
 			sfp.drop_since = tn - C.cfg.wan.sfp_interval;
-			sfp.drop_min = r.rx;
 			sfp.base = base ?? sfp.base;
 			C.emit('warn', 'wan', 'sfp', 'sfp_rx_drop', { dev, rx: r.rx, base: sfp.base, why, tx: r.tx }, sfp.drop_since);
 		}
@@ -499,11 +545,15 @@ function ip_norm(ip) {
 }
 
 /* responding / all targets of one address family */
-/* a ping target that is this router itself (its own WAN address, loopback):
+/* a ping target that is this router itself (its WAN or LAN address, loopback):
  * the ping never leaves the router - 0.1 ms, never lost. It said nothing about
  * the line, and as one of the targets that "still answer" it kept a full
  * outage from being seen as "Internet down" */
+let own = { next: 0, addrs: {} };
 function own_host(host) {
+	/* the LAN's and any other address of it, looked up once a minute */
+	if (mono() >= own.next) own = { next: mono() + 60, addrs: local_addrs() };
+	if (own.addrs[index(host, ':') >= 0 ? ip_norm(host) : host]) return true;
 	if (host == wansess.ip || match(host, /^127\./) || host == '::1') return true;
 	/* its IPv6 address: netifd gives it with the prefix length, and collectd
 	 * the host as it was typed */
@@ -534,6 +584,13 @@ const PING_GONE = 600;
 function check_wan_down() {
 	let c4 = fam_count(4), c6 = fam_count(6);
 	let c = c4.all ? c4 : c6;
+	/* an outage the run before this one logged, over by the first reading of
+	 * this one: it had no end */
+	if (c.all && !wanst.asked) {
+		wanst.asked = true;
+		wanst.down ??= C.left_open?.('wan_down', 'wan_up', 'wan')?.ts;
+		wanst.v6_down ??= C.left_open?.('v6_down', 'v6_up', 'ipv6')?.ts;
+	}
 	/* the IPv6 targets are measured no more (taken out of collectd) while the
 	 * others are: "IPv6 down" had no end and went on in the report for good */
 	if (c6.all || wanst.v6_down == null || !c4.all) wanst.v6_gone = null;
@@ -614,6 +671,25 @@ function gateway_ip() {
 	return C.cfg.wan.gateway || C.cfg.wan.gw || default_gateway(C.cfg.wan.device) || default_gateway(null);
 }
 
+/* the trouble of a target as the run before this one left it: over by the first
+ * reading of this run, or no trouble any more by the limits just saved, it had
+ * no end (see boot.uc left_open) */
+function target_resume(t) {
+	t.asked = true;
+	let was = null;
+	/* (the gateway: known by its address only while the WAN is down) */
+	for (let src in uniq_list([ t.label, 'gateway' ]))
+		for (let typ in [ 'target_fail', 'target_degraded' ]) {
+			let e = C.left_open?.(typ, 'target_ok', src);
+			if (e && (src == t.label || e.d?.host == t.host) && (!was || e.ts > was.ts)) was = e;
+		}
+	if (!was) return;
+	t.state = (was.type == 'target_fail') ? 'fail' : 'warn';
+	t.since = t.bad_since = was.ts;
+	t.bad_src = was.src;
+	if (t.state == 'fail') t.lost_n = 1;
+}
+
 /* one read of collectd's ping values (host -> { ts, ping, ping_droprate,
  * ping_stddev }): the targets' levels, their events, "Internet down" */
 function ping_judge(hosts) {
@@ -629,16 +705,28 @@ function ping_judge(hosts) {
 		t.own = own_host(host);
 
 		/* collectd reports once per its interval: only new values count */
-		if (v.ts == t.last_ts) {
+		/* (nor an older one: the socket failed once and the RRD files, which lag
+		 * behind, were read instead - a loss from two minutes ago was logged as a
+		 * new one. last_ts after now: the clock was set back) */
+		if (v.ts == t.last_ts || (t.last_ts != null && v.ts < t.last_ts && t.last_ts <= t_now + 1)) {
 			/* no new value for a long time: collectd stopped or the host vanished */
-			if (t.res && t_now - v.ts > 300) t.res = null;
+			if (t.res && t_now - t.res.ts > 300) t.res = null;
 			continue;
 		}
 		t.last_ts = v.ts;
 		/* the first reading of this run may be the last one of a collectd
 		 * that stopped hours ago (its RRD files stay): judged, a loss in it was
 		 * "not responding" and "Internet down", dated back to then */
-		if (t_now - v.ts > 300) { t.res = null; continue; }
+		if (t_now - v.ts > 300) {
+			/* (or one of the seconds before the clock was set) */
+			if (t.res && t_now - t.res.ts > 300) t.res = null;
+			t.seen ??= v.ts;
+			continue;
+		}
+		/* last_ts as collectd gave it, to know the same reading again; seen is
+		 * moved with the clock (wan_shift): a target that failed while the clock
+		 * was set at the boot was "not measured any more" */
+		t.seen = v.ts;
 		let loss = (v.ping_droprate != null) ? round(v.ping_droprate * 100, 0) : null;
 		/* a reading without a value: the one before it does not stand for ever */
 		if (loss == null && v.ping == null) {
@@ -652,8 +740,21 @@ function ping_judge(hosts) {
 		let res = { loss: loss ?? 0, rtt: round(v.ping, 1), jitter: coarse ? null : round(v.ping_stddev, 2), ts: v.ts };
 		t.res = res;
 		/* this router itself: shown, never judged */
-		if (t.own) { t.state = 'ok'; t.lost_n = 0; continue; }
+		if (t.own) {
+			/* (an address the router got only now: "not responding" until
+			 * then, which had no end) */
+			if (t.state != 'ok') {
+				C.emit('info', 'wan', t.bad_src ?? t.label, 'target_ok', { host, dur: t_now - (t.bad_since ?? t.since),
+					fam: (t.fam == 6) ? 6 : null, no_data: true });
+				t.since = t_now;
+				t.bad_since = t.bad_src = null;
+			}
+			t.state = 'ok';
+			t.lost_n = 0;
+			continue;
+		}
 
+		if (!t.asked) target_resume(t);
 		t.lost_n = (res.loss >= 100) ? (t.lost_n ?? 0) + 1 : 0;
 		let lvl = target_level(res);
 		/* one ping lost of the one sent in this reading: a lost ping, not a
@@ -725,10 +826,10 @@ function ping_gone() {
 	if (wanst.down != null) return;
 	let t_now = now();
 	for (let k, t in targets) {
-		if (t.state == 'ok' || (t.active && t.res) || t_now - (t.last_ts ?? t.since) <= PING_GONE) continue;
-		let from = t.bad_since ?? t.since;
-		C.emit('info', 'wan', t.bad_src ?? t.label, 'target_ok', { host: t.host, dur: max(0, (t.last_ts ?? t_now) - from),
-			fam: (t.fam == 6) ? 6 : null, no_data: true }, (t.last_ts != null) ? t.last_ts + 1 : null);
+		if (t.state == 'ok' || (t.active && t.res) || t_now - (t.seen ?? t.last_ts ?? t.since) <= PING_GONE) continue;
+		let from = t.bad_since ?? t.since, last = t.seen ?? t.last_ts;
+		C.emit('info', 'wan', t.bad_src ?? t.label, 'target_ok', { host: t.host, dur: max(0, (last ?? t_now) - from),
+			fam: (t.fam == 6) ? 6 : null, no_data: true }, (last != null) ? last + 1 : null);
 		t.state = 'ok';
 		t.since = t_now;
 		t.lost_n = 0;
@@ -860,6 +961,11 @@ function v6_session(st) {
 		}
 	}
 	if (length(pd) || !up) v6s.pd_miss = null;
+	/* (lost before this run began, see boot.uc left_open) */
+	if (length(pd) && !v6s.pd_seen) {
+		let was = C.left_open?.('v6_pd_lost', 'v6_pd_back', 'ipv6');
+		if (was) C.emit('info', 'wan', 'ipv6', 'v6_pd_back', { iface, dur: t - was.ts, prefix: pd, same: join(' ', pd) == join(' ', was.d?.prev ?? []) });
+	}
 	if (length(pd)) { v6s.pd_seen = true; v6s.prefixes = pd; }
 	else if (!up) {
 		/* (the session is down: that entry goes on instead; without this end
@@ -878,7 +984,8 @@ function v6_session(st) {
 		}
 	}
 	if (gw != null) {
-		if (v6s.nr_logged) C.emit('info', 'wan', 'ipv6', 'v6_route_back', { iface, dur: t - v6s.route_lost, gw });
+		let was = v6s.route_seen ? null : C.left_open?.('v6_no_route', 'v6_route_back', 'ipv6');
+		if (v6s.nr_logged || was) C.emit('info', 'wan', 'ipv6', 'v6_route_back', { iface, dur: t - (was?.ts ?? v6s.route_lost), gw });
 		v6s.route_lost = null;
 		v6s.nr_logged = false;
 		v6s.route_seen = true;
@@ -1018,10 +1125,19 @@ function dns_log_line(l) {
 	let m = match(l.msg, /^server ([0-9A-Fa-f.:]+)#([0-9]+): queries sent ([0-9]+), retried ([0-9]+), failed ([0-9]+)(, nxdomain replies ([0-9]+))?(, avg\. latency ([0-9]+)ms)?/);
 	let old = m ? null : match(l.msg, /^server ([0-9A-Fa-f.:]+)#([0-9]+): queries sent ([0-9]+), retried or failed ([0-9]+)/);
 	if (!m && !old) return false;
-	let k = (m ?? old)[1];
-	dns.raw[`${l.pid ?? 0}|${k}`] = m
+	let k = (m ?? old)[1], key = `${l.pid ?? 0}|${k}`, was = dns.raw[key];
+	dns.raw[key] = m
 		? { server: k, sent: +m[3], retried: +m[4], failed: +m[5], nx: m[7] != null ? +m[7] : null, lat: m[9] != null ? +m[9] : null, ts: l.ts }
 		: { server: k, sent: +old[3], retried: +old[4], failed: 0, nx: null, lat: null, ts: l.ts };
+	/* several instances in procd's jails are all "dnsmasq[1]": their lines of
+	 * one dump are added up, whatever order they come in */
+	if (was && l.pid == 1) {
+		let x = dns.raw[key], nx = max(1, x.sent), nw = max(1, was.sent);
+		if (x.lat != null && was.lat != null) x.lat = (x.lat * nx + was.lat * nw) / (1.0 * (nx + nw));
+		else x.lat ??= was.lat;
+		for (let c in [ 'sent', 'retried', 'failed' ]) x[c] += was[c];
+		if (was.nx != null) x.nx = (x.nx ?? 0) + was.nx;
+	}
 	dns.dump_got = now();
 	return true;
 }
@@ -1060,7 +1176,10 @@ function dns_judge_servers() {
 	if (length(dns.pids))
 		for (let key in keys(dns.raw_prev)) {
 			let pid = int(split(key, '|')[0]);
-			if (pid && index(dns.pids, pid) < 0) delete dns.raw_prev[key];
+			/* (1: procd runs dnsmasq in a jail with its own pid numbers. It was
+			 * never among the router's pids, so the dump before was always
+			 * forgotten, and a bad server was never found) */
+			if (pid > 1 && index(dns.pids, pid) < 0) delete dns.raw_prev[key];
 		}
 	for (let k, a in by) {
 		a.lat = a.lw ? round(a.ls / (a.lw * 1.0), 0) : null;
@@ -1071,9 +1190,12 @@ function dns_judge_servers() {
 		let worse = a.d.sent >= 10 && a.d.bad * 100 >= a.d.sent * C.cfg.dns.warn_pct;
 		if (worse && !dns.srv_bad[k]) {
 			dns.srv_bad[k] = true;
-			C.emit('warn', 'wan', k, 'dns_server_bad', { server: k, ...a.d, lat: a.lat });
+			/* (logged by the run before this one: found again only with the second
+			 * dump, 5 min after Save & Apply - it was logged and sent once more) */
+			if (!C.left_open?.('dns_server_bad', 'dns_server_ok', k)) C.emit('warn', 'wan', k, 'dns_server_bad', { server: k, ...a.d, lat: a.lat });
 		}
-		else if (!worse && dns.srv_bad[k] && a.d.sent >= 5) {
+		/* (bad before this run began: its first dumps came after it was good again) */
+		else if (!worse && a.d.sent >= 5 && (dns.srv_bad[k] || C.left_open?.('dns_server_bad', 'dns_server_ok', k))) {
 			delete dns.srv_bad[k];
 			C.emit('info', 'wan', k, 'dns_server_ok', { server: k, ...a.d, lat: a.lat });
 		}
@@ -1111,16 +1233,17 @@ function sample_dns() {
 
 	if (dns.has_unans && s.n) {
 		if (!dns.bad && s.fwd >= C.cfg.dns.min_queries && pct >= C.cfg.dns.warn_pct) {
-			dns.bad = true;
+			dns.bad = dns.asked = true;
 			dns.quiet = null;
 			/* from the first interval with unanswered queries */
 			dns.since = (filter(dns.win, (x) => x.unans > 0)[0] ?? dns.win[0]).ts - C.cfg.interval;
 
-			dns.max_pct = pct;
+			dns.max_pct = dns.bad_pct = pct;
 			C.emit('warn', 'wan', 'dns', 'dns_fail', { pct, fwd: s.fwd, unans: s.unans, win: DNS_WIN }, dns.since);
 		}
 		else if (dns.bad) {
 			if (pct > dns.max_pct) dns.max_pct = pct;
+			if (s.fwd > 0) dns.bad_pct = pct;
 			/* a minute without a query shows nothing: "DNS works again" at
 			 * night, and a new failure with the next query. Ended after
 			 * DNS_QUIET without any, said so */
@@ -1132,6 +1255,12 @@ function sample_dns() {
 				dns.quiet = null;
 				C.emit('info', 'wan', 'dns', 'dns_ok', { dur: t - dns.since, max_pct: dns.max_pct, ...(quiet ? { no_data: true } : {}) });
 			}
+		}
+		/* (failing before this run began, and over when it could tell) */
+		else if (!dns.asked && s.fwd >= C.cfg.dns.min_queries && pct * 2 < C.cfg.dns.warn_pct) {
+			let was = C.left_open?.('dns_fail', 'dns_ok', 'dns');
+			if (was) C.emit('info', 'wan', 'dns', 'dns_ok', { dur: t - was.ts, max_pct: was.d?.pct ?? 0 });
+			dns.asked = true;
 		}
 	}
 
@@ -1170,7 +1299,9 @@ function sample_dns() {
 	/* without statistics for a minute (dnsmasq's ubus object gone) a DNS
 	 * failure in progress cannot end: not shown as going on for good; it is
 	 * ended (dns_ok) by the first statistics again */
-	return { err: dns.err, unans: dns.has_unans, bad: dns.bad && s.n > 0, since: dns.since, last: dns.last, servers: srv,
+	return { err: dns.err, unans: dns.has_unans, bad: dns.bad && s.n > 0,
+		/* of the last minute with queries: a quiet one read "0% get no answer" */
+		bad_pct: dns.bad ? dns.bad_pct : null, since: dns.since, last: dns.last, servers: srv,
 		dump: dump_on ? C.cfg.dns.dump : 0, logqueries: !!C.cfg.dns.logqueries, warn_pct: C.cfg.dns.warn_pct,
 		only: dns.allow?.list, only_src: dns.allow?.src };
 }
@@ -1196,6 +1327,10 @@ function refresh_wan6() {
 	}
 	if (pick) {
 		let n = pick[0], st = pick[1];
+		/* wan_6 (IPv6 over PPPoE) is gone from netifd while the session is
+		 * down, and the unused wan6 of the default config is all there is:
+		 * "wan6 went down", which never was up */
+		if (v6s.was_up && v6s.iface && st.up !== true) n = v6s.iface;
 		v6s.iface = n;
 		v6s.found = true;
 		v6_session(st);
@@ -1241,7 +1376,7 @@ function refresh_wan_device() {
 function wan_shift(by) {
 	let mv = (o, ks) => { for (let k in ks) if (type(o[k]) == 'int' || type(o[k]) == 'double') o[k] += by; };
 	for (let h, t in targets) {
-		mv(t, [ 'since', 'bad_since' ]);
+		mv(t, [ 'since', 'bad_since', 'seen' ]);
 		/* the last reading too: its old time beside the moved ring made the next
 		 * reading's load an average over the whole step */
 		if (t.res) mv(t.res, [ 'ts' ]);

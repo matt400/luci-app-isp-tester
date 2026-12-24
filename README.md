@@ -20,7 +20,7 @@ An OpenWrt package with a LuCI web interface that watches your Internet connecti
 - **Maintenance mode** – flag your own work on the network so it is not counted as an outage. A fault still there when it ends is logged again and counted from then on.
 - **Notifications** – ntfy, Telegram or a webhook.
 
-The package does not duplicate what OpenWrt already does: ping comes from collectd, session state from netifd, messages from the system log. Its own measurements are the 1-second IPTV bitrate and the optional picture-quality scan.
+The package does not duplicate what OpenWrt already does: ping comes from collectd, session state from netifd, messages from the system log. Its own measurements are the 1-second IPTV bitrate and the optional picture-quality measurement.
 
 <details>
 <summary>Screenshots</summary>
@@ -77,14 +77,14 @@ On many switch chips the kernel's interface counters (`/sys/class/net/<port>/sta
 |---|---|---|---|---|---|---|---|
 | mt7530 / mt7531 DSA (`dsa/mt7530.c`) | MT7621, Filogic: ASUS TUF-AX6000, Xiaomi AX3000T | no before 6.16 (24.10 = 6.6, 25.12 = 6.12), yes from 6.16 | `RxCrcErr` | `RxPause` / `TxPause`; from 6.16 only the standard eth-ctrl group (`ethtool-full`) | `TxDrop` (no room), `RxDrop`, `RxCtrlDrop`; `RxIngressDrop`, `RxArlDrop`, `RxFiltering` are rules, not faults | `TxDeferred`, `TxCollision`, `TxLateCollision` | `RxBytes` / `TxBytes` |
 | qca8k DSA (`dsa/qca/qca8k-common.c`) | IPQ806x / QCA9563 + QCA8337 | no | `RxFcsErr` | `RxPause` / `TxPause` | `RxOverFlow` | `TxDefer`, `TxCollision`, `TxLateCol`... | `RxGoodByte` / `TxByte` |
-| b53 DSA (`dsa/b53/b53_common.c`) | Broadcom BCM53xx, Northstar | no | `RxFCSErrors` | `RxPausePkts` / `TxPausePkts` | `TxDropPkts`, `RxDropPkts`, `RxDiscard` | `TxCollisions`, `TxLateCollision`... | `RxOctets` / `TxOctets` |
+| b53 DSA (`dsa/b53/b53_common.c`) | Broadcom BCM53xx, Northstar | no | `RxFCSErrors` | `RxPausePkts` / `TxPausePkts` | `TxDropPkts`, `RxDropPkts` | `TxCollisions`, `TxLateCollision`... | `RxOctets` / `TxOctets` |
 | mv88e6xxx DSA (`dsa/mv88e6xxx/chip.c`) | Turris Omnia, Espressobin, WRT3200ACM | no | `in_fcs_error` | `in_pause` / `out_pause` | `in_discards` | `deferred`, `collisions`, `late` | `in_good_octets` / `out_octets` |
 | rtl8365mb DSA (`dsa/realtek/rtl8365mb.c`) | RTL8365MB / RTL8367S | yes | `dot3StatsFCSErrors` | `dot3InPauseFrames` / `dot3OutPauseFrames` | `ifOutDiscards`, `etherStatsDropEvents` | `dot3StatsDeferredTransmissions`... | `ifInOctets` / `ifOutOctets` |
-| rtl83xx DSA (OpenWrt target realtek, `files-6.12`) | RTL838x/839x/930x/931x switches | yes | from `/sys` | only `ethtool -I -a` (`ethtool-full`) | `DropEvents`, `ifOutDiscards`... | – | from `/sys` |
+| rtl83xx DSA (OpenWrt target realtek, `files-6.6`, `files-6.12`) | RTL838x/839x/930x/931x switches | no on 24.10 (6.6), yes on 25.12 (6.12) | from `/sys`; 24.10: `CRCAlignErrors` | `ethtool -I -a` (`ethtool-full`); 24.10: `.3InPauseFrames` / `.3OutPauseFrames` | `DropEvents`, `ifOutDiscards`... | – | from `/sys` |
 | mtk_eth_soc (`ethernet/mediatek/mtk_eth_soc.c`) | the SoC's port towards the ISP (e.g. `eth1`) | yes | `rx_fcs_errors` | `rx_flow_control_packets` / – | `rx_overflow`, `tx_skip` | `tx_collisions` | from `/sys` |
 | stmmac, mvneta, mvpp2, bgmac | various | yes | yes | yes | yes | yes | from `/sys` |
 
-With **ethtool-full** (netlink) the kernel's standard statistics (`ethtool -S <dev> --all-groups`, `ethtool -I -a <dev>`) fill what a driver's own names lack; it is needed for pause frames on mt7530 from kernel 6.16 and on rtl83xx, and for the cable test. Not checked yet (shown as "unknown driver", raw counters only, no events): ar8216/ar8327 (swconfig), qca-nss-dp / qca-ssdk (IPQ807x/IPQ60xx), ipqess / qca8k-ipq4019, rtl83xx on 24.10. One `ethtool -S` per port per interval (*Settings → Ports → Read the chip counters every*, advanced).
+With **ethtool-full** (netlink) the kernel's standard statistics (`ethtool -S <dev> --all-groups`, `ethtool -I -a <dev>`) fill what a driver's own names lack; it is needed for pause frames on mt7530 from kernel 6.16 and on rtl83xx (25.12), and for the cable test. Not checked yet (shown as "unknown driver", raw counters only, no events): ar8216/ar8327 (swconfig), qca-nss-dp / qca-ssdk (IPQ807x/IPQ60xx), ipqess / qca8k-ipq4019. One `ethtool -S` per port per interval (*Settings → Ports → Read the chip counters every*, advanced).
 
 ## Install
 
@@ -113,6 +113,14 @@ done
 
 `--allow-untrusted` is needed because the packages are not signed with an OpenWrt key.
 
+**Upgrading from v0.2.25 – v0.2.32 on OpenWrt 24.10** with *Always feed TV to these ports* set (and `ip-full` installed): the old version can wait for ever while `opkg` stops it. Run this first, or from a second SSH session when `opkg` already hangs:
+
+```sh
+kill "$(cat /var/run/iptv-tvport.pid)"
+```
+
+The upgrade starts that process again. With `apk` (25.12+) the new package does this by itself; removing one of those versions needs the command on both.
+
 Released `tsmon` architectures: `aarch64_cortex-a53`, `aarch64_cortex-a72`, `aarch64_generic`, `arm_cortex-a7_neon-vfpv4`, `arm_cortex-a9_vfpv3-d16`, `arm_cortex-a15_neon-vfpv4`, `mipsel_24kc`, `mips_24kc`, `x86_64`. For others, build it yourself (see below).
 
 ## Configuration
@@ -122,10 +130,11 @@ On a new install the overview offers a **setup wizard** (Internet interface → 
 ### 1. Ping (collectd)
 
 ```sh
-opkg install luci-app-statistics collectd-mod-ping collectd-mod-unixsock
+opkg install luci-app-statistics collectd-mod-ping collectd-mod-unixsock   # 24.10
+apk add luci-app-statistics collectd-mod-ping collectd-mod-unixsock        # 25.12+
 ```
 
-In *Statistics → Setup → Network plugins → Ping* add the ISP gateway and one or two far hosts (e.g. `1.1.1.1`, `8.8.8.8`; for IPv6 e.g. `2606:4700:4700::1111`). Enable *UnixSock* so the tester gets live values. Loss to the gateway points at the line/access network; loss only to far hosts points deeper into the ISP's network.
+In *Statistics → Setup → Network plugins → Ping* add the ISP gateway and one or two far hosts (e.g. `1.1.1.1`, `8.8.8.8`; for IPv6 e.g. `2606:4700:4700::1111`) and set *Interval for pings* to 1 s: with the default of one ping per reading (30 s) the loss can only be 0 or 100 %. Enable *UnixSock* so the tester gets live values. Loss to the gateway points at the line/access network; loss only to far hosts points deeper into the ISP's network.
 
 ### 2. IPTV
 
@@ -142,8 +151,8 @@ Turn the TV on and check that the overview shows a few Mbit/s, then set *stream 
 |---|---|
 | *Picture quality*, *Identify channel names* | needs `isp-tester-tsmon` |
 | *Watch the operator's IGMP queries* | warns when the ISP stops sending IGMP queries, and when a query gets no report back from the decoders for a channel that plays (needs `tsmon`) |
-| *IGMP querier → Who asks* | writes a system hotplug script `/etc/hotplug.d/iface/99-iptv-querier` (kept after removing the package and over sysupgrade). Modes: *Do not manage* (default), *The ISP alone*, *The ISP, the router as a backup*, *Only the router* (drops the ISP's queries). *backup* and *router* need `ip-full` and `kmod-nft-bridge` (the router's own queries, sent from 0.0.0.0, are kept from the ISP so its router does not stop asking) |
-| *Always feed TV to these ports* | for several IGMPv2 decoders on one channel where one freezes while another plays (they silence each other's reports, and the switch chip passes those reports in hardware): each chosen port becomes a permanent multicast router port of the IPTV VLAN (`mcast_router 2`, only that VLAN) and gets every channel watched at home – usually some tens of Mbit/s. Shown only with IGMP snooping on in the IPTV VLAN; the port towards the ISP cannot be chosen. Do not choose a port with a switch without snooping and other devices behind it. Written into `/etc/hotplug.d/iface/98-iptv-tvport` (kept after removing the package and over sysupgrade), set again on ifup and when a chosen port's link comes up (`ip-full`); a port taken off the list gets `mcast_router 1` back. The overview suggests it, with the ports, when a port loses a channel that another port keeps |
+| *IGMP querier → Who asks* | writes a system hotplug script `/etc/hotplug.d/iface/99-iptv-querier` (kept after removing the package and over sysupgrade). Modes: *Do not manage* (default), *The ISP alone*, *The ISP, the router as a backup*, *Only the router* (drops the ISP's queries). *backup* and *router* need `ip-full` and `kmod-nft-bridge` (the router's own queries, sent from 0.0.0.0, are kept from the ISP so its router does not stop asking). On OpenWrt 24.10 iproute2 (6.11) does not print which querier the bridge elected: who asks is worked out from the queries `isp-tester-tsmon` sees, and is not shown without it. |
+| *Always feed TV to these ports* | for several IGMPv2 decoders on one channel where one freezes while another plays (they silence each other's reports, and the switch chip passes those reports in hardware): each chosen port becomes a permanent multicast router port of the IPTV VLAN (`mcast_router 2`, only that VLAN) and gets every channel watched at home – usually some tens of Mbit/s. Shown only with IGMP snooping on in the IPTV VLAN, and in effect only with per-VLAN snooping (*IGMP querier* in the backup or router mode switches it on); the port towards the ISP cannot be chosen. Do not choose a port with a switch without snooping and other devices behind it. Written into `/etc/hotplug.d/iface/98-iptv-tvport` (kept after removing the package and over sysupgrade), set again on ifup and when a chosen port's link comes up (`ip-full`); a port taken off the list gets `mcast_router 1` back. The overview suggests it, with the ports, when a port loses a channel that another port keeps |
 | *Keep data on* | folder on a mounted USB stick, so data survives a reboot |
 | *Keep measurements for* | 6, 12, 24 or 48 h of measurements in RAM (or the USB folder), whatever the interval |
 | *Send data to another device* | periodic `.tar.gz` upload over SSH (dropbear `dbclient`) for a longer history |

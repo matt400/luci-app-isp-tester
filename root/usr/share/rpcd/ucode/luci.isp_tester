@@ -30,6 +30,17 @@ function read_hints() {
 	return out;
 }
 
+/* a time zone set by hand (uci set system...timezone=CET-1CEST,...) leaves
+ * the name at "UTC": every time was shown in UTC, the samples and the log
+ * being an hour or two ahead */
+function zone_name(name, posix) {
+	/* LuCI saves "America/New York"; the zone (and the browser) has "_" */
+	if (type(name) == 'string') name = replace(name, / /g, '_');
+	if (type(name) != 'string' || !match(name, /^[A-Za-z0-9_+\/-]{1,64}$/)) return null;
+	if (match(name, /^(Etc\/)?(UTC|GMT|UCT)$/) && posix && !match(posix, /^(UTC|GMT|UCT|<[+-]?00>)?[+-]?0*$/)) return null;
+	return name;
+}
+
 /* the router's time zone (System -> Time zone): the web UI shows and exports
  * every time in it, the router's own local time, as its samples are written.
  * name = IANA zone (zonename), off = the UTC offset now (s), for a browser
@@ -37,11 +48,8 @@ function read_hints() {
 function router_tz() {
 	let c = cursor(), name = null;
 	c.foreach('system', 'system', (s) => { name ??= s.zonename; });
-	/* LuCI saves "America/New York"; the zone (and the browser) has "_" */
-	if (type(name) == 'string') name = replace(name, / /g, '_');
-	if (type(name) != 'string' || !match(name, /^[A-Za-z0-9_+\/-]{1,64}$/)) name = null;
-	let t = time();
-	return { name, off: timegm(localtime(t)) - t, posix: trim(readfile('/tmp/TZ') ?? readfile('/etc/TZ') ?? '') || null };
+	let t = time(), posix = trim(readfile('/tmp/TZ') ?? readfile('/etc/TZ') ?? '') || null;
+	return { name: zone_name(name, posix), off: timegm(localtime(t)) - t, posix };
 }
 
 /* at most n bytes, not cut inside a UTF-8 character (as cut_text in
@@ -54,9 +62,10 @@ function cut_text(s, n) {
 }
 
 /* a switch as the init script and the collector read it: "on" or "true"
- * written by hand ran the monitor, and the page said it was off */
+ * written by hand ran the monitor, and the page said it was off - and so did
+ * a word that is neither (the init script takes the default then) */
 function uci_on(v, dflt) {
-	if (v == null || v == '') return dflt;
+	if (dflt) return index([ '0', 'off', 'false', 'no', 'disabled' ], `${v}`) < 0;
 	return index([ '1', 'on', 'true', 'yes', 'enabled' ], `${v}`) >= 0;
 }
 
@@ -249,7 +258,10 @@ function ct_result(txt) {
 }
 
 /* for the unit test */
-if (global.ISPT_TEST) global.ISPT_TEST.ct_command = ct_command;
+if (global.ISPT_TEST) {
+	global.ISPT_TEST.ct_command = ct_command;
+	global.ISPT_TEST.zone_name = zone_name;
+}
 
 return {
 	'luci.isp_tester': {
@@ -272,6 +284,9 @@ return {
 					state: st,
 					...(same ? { same: true } : {}),
 					...(mt != null ? { mt } : {}),
+					/* the folder the data is in, null = RAM (monitoring off: after a
+					 * reboot there is no state that says it) */
+					data_link: readlink(RUNDIR),
 					hints: read_hints(),
 					tz: router_tz()
 				};
@@ -342,7 +357,10 @@ return {
 				if (on)
 					system('/etc/init.d/isp_tester enable; /etc/init.d/isp_tester restart >/dev/null 2>&1');
 				else
-					system('/etc/init.d/isp_tester stop >/dev/null 2>&1');
+					/* not "stop": it takes the service with its config trigger out of
+					 * procd, and "Enable monitoring" ticked later in the settings
+					 * (Save & Apply) started nothing. The init script reads the flag */
+					system('/etc/init.d/isp_tester restart >/dev/null 2>&1');
 				return { result: true, enabled: on, running: service_running() };
 			}
 		},
@@ -355,6 +373,9 @@ return {
 				if (!service_running()) {
 					for (let f in [ 'events.json', 'history.json', 'samples.csv', 'samples.prev.csv' ]) unlink(`${RUNDIR}/${f}`);
 					for (let f in [ 'events.recent.json', 'state.json', 'clear' ]) unlink(`${VARDIR}/${f}`);
+					/* what the init script put aside for the collector to join: it
+					 * came back with the next start */
+					system([ 'rm', '-rf', `${RUNDIR}/ram` ]);
 					return { result: stat(`${RUNDIR}/events.json`) == null, done: true };
 				}
 				mkdir(VARDIR);

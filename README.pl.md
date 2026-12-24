@@ -77,14 +77,14 @@ W wielu układach przełączników liczniki interfejsów w jądrze (`/sys/class/
 |---|---|---|---|---|---|---|---|
 | mt7530 / mt7531 DSA (`dsa/mt7530.c`) | MT7621, Filogic: ASUS TUF-AX6000, Xiaomi AX3000T | nie przed 6.16 (24.10 = 6.6, 25.12 = 6.12), tak od 6.16 | `RxCrcErr` | `RxPause` / `TxPause`; od 6.16 tylko standardowa grupa eth-ctrl (`ethtool-full`) | `TxDrop` (brak miejsca), `RxDrop`, `RxCtrlDrop`; `RxIngressDrop`, `RxArlDrop`, `RxFiltering` to reguły, nie usterki | `TxDeferred`, `TxCollision`, `TxLateCollision` | `RxBytes` / `TxBytes` |
 | qca8k DSA (`dsa/qca/qca8k-common.c`) | IPQ806x / QCA9563 + QCA8337 | nie | `RxFcsErr` | `RxPause` / `TxPause` | `RxOverFlow` | `TxDefer`, `TxCollision`, `TxLateCol`... | `RxGoodByte` / `TxByte` |
-| b53 DSA (`dsa/b53/b53_common.c`) | Broadcom BCM53xx, Northstar | nie | `RxFCSErrors` | `RxPausePkts` / `TxPausePkts` | `TxDropPkts`, `RxDropPkts`, `RxDiscard` | `TxCollisions`, `TxLateCollision`... | `RxOctets` / `TxOctets` |
+| b53 DSA (`dsa/b53/b53_common.c`) | Broadcom BCM53xx, Northstar | nie | `RxFCSErrors` | `RxPausePkts` / `TxPausePkts` | `TxDropPkts`, `RxDropPkts` | `TxCollisions`, `TxLateCollision`... | `RxOctets` / `TxOctets` |
 | mv88e6xxx DSA (`dsa/mv88e6xxx/chip.c`) | Turris Omnia, Espressobin, WRT3200ACM | nie | `in_fcs_error` | `in_pause` / `out_pause` | `in_discards` | `deferred`, `collisions`, `late` | `in_good_octets` / `out_octets` |
 | rtl8365mb DSA (`dsa/realtek/rtl8365mb.c`) | RTL8365MB / RTL8367S | tak | `dot3StatsFCSErrors` | `dot3InPauseFrames` / `dot3OutPauseFrames` | `ifOutDiscards`, `etherStatsDropEvents` | `dot3StatsDeferredTransmissions`... | `ifInOctets` / `ifOutOctets` |
-| rtl83xx DSA (target OpenWrt realtek, `files-6.12`) | przełączniki RTL838x/839x/930x/931x | tak | z `/sys` | tylko `ethtool -I -a` (`ethtool-full`) | `DropEvents`, `ifOutDiscards`... | – | z `/sys` |
+| rtl83xx DSA (target OpenWrt realtek, `files-6.6`, `files-6.12`) | przełączniki RTL838x/839x/930x/931x | nie na 24.10 (6.6), tak na 25.12 (6.12) | z `/sys`; 24.10: `CRCAlignErrors` | `ethtool -I -a` (`ethtool-full`); 24.10: `.3InPauseFrames` / `.3OutPauseFrames` | `DropEvents`, `ifOutDiscards`... | – | z `/sys` |
 | mtk_eth_soc (`ethernet/mediatek/mtk_eth_soc.c`) | port SoC w stronę operatora (np. `eth1`) | tak | `rx_fcs_errors` | `rx_flow_control_packets` / – | `rx_overflow`, `tx_skip` | `tx_collisions` | z `/sys` |
 | stmmac, mvneta, mvpp2, bgmac | różne | tak | tak | tak | tak | tak | z `/sys` |
 
-Z **ethtool-full** (netlink) standardowe statystyki jądra (`ethtool -S <dev> --all-groups`, `ethtool -I -a <dev>`) uzupełniają to, czego brakuje w nazwach sterownika; jest potrzebny do ramek pause na mt7530 od jądra 6.16 i na rtl83xx oraz do testu kabla. Jeszcze niesprawdzone (pokazywane jako „nieznany sterownik”, tylko surowe liczniki, bez zdarzeń): ar8216/ar8327 (swconfig), qca-nss-dp / qca-ssdk (IPQ807x/IPQ60xx), ipqess / qca8k-ipq4019, rtl83xx na 24.10. Jedno `ethtool -S` na port na interwał (*Ustawienia → Porty → Czytaj liczniki układu co*, opcje zaawansowane).
+Z **ethtool-full** (netlink) standardowe statystyki jądra (`ethtool -S <dev> --all-groups`, `ethtool -I -a <dev>`) uzupełniają to, czego brakuje w nazwach sterownika; jest potrzebny do ramek pause na mt7530 od jądra 6.16 i na rtl83xx (25.12) oraz do testu kabla. Jeszcze niesprawdzone (pokazywane jako „nieznany sterownik”, tylko surowe liczniki, bez zdarzeń): ar8216/ar8327 (swconfig), qca-nss-dp / qca-ssdk (IPQ807x/IPQ60xx), ipqess / qca8k-ipq4019. Jedno `ethtool -S` na port na interwał (*Ustawienia → Porty → Czytaj liczniki układu co*, opcje zaawansowane).
 
 ## Instalacja
 
@@ -113,6 +113,14 @@ done
 
 `--allow-untrusted` jest potrzebne, bo pakiety nie są podpisane kluczem OpenWrt.
 
+**Aktualizacja z wersji v0.2.25 – v0.2.32 na OpenWrt 24.10** z ustawionym *Zawsze podawaj TV na ten port* (i zainstalowanym `ip-full`): stara wersja może czekać bez końca, gdy `opkg` ją zatrzymuje. Najpierw wykonaj to polecenie, a jeśli `opkg` już wisi – z drugiej sesji SSH:
+
+```sh
+kill "$(cat /var/run/iptv-tvport.pid)"
+```
+
+Aktualizacja uruchomi ten proces ponownie. Przy `apk` (25.12+) nowy pakiet robi to sam; przy usuwaniu jednej z tych wersji polecenie jest potrzebne w obu systemach.
+
 Architektury `tsmon` w wydaniach: `aarch64_cortex-a53`, `aarch64_cortex-a72`, `aarch64_generic`, `arm_cortex-a7_neon-vfpv4`, `arm_cortex-a9_vfpv3-d16`, `arm_cortex-a15_neon-vfpv4`, `mipsel_24kc`, `mips_24kc`, `x86_64`. Dla innych trzeba go zbudować samemu (niżej).
 
 ## Konfiguracja
@@ -122,10 +130,11 @@ Po nowej instalacji przegląd proponuje **kreator konfiguracji** (interfejs Inte
 ### 1. Ping (collectd)
 
 ```sh
-opkg install luci-app-statistics collectd-mod-ping collectd-mod-unixsock
+opkg install luci-app-statistics collectd-mod-ping collectd-mod-unixsock   # 24.10
+apk add luci-app-statistics collectd-mod-ping collectd-mod-unixsock        # 25.12+
 ```
 
-W *Statystyki → Ustawienia → Wtyczki sieciowe → Ping* dodaj bramę operatora i jeden–dwa odległe hosty (np. `1.1.1.1`, `8.8.8.8`; dla IPv6 np. `2606:4700:4700::1111`). Włącz *UnixSock*, żeby tester dostawał wartości na bieżąco. Straty już do bramy wskazują na linię/sieć dostępową; straty tylko do odległych hostów – na głębszą część sieci operatora.
+W *Statystyki → Konfiguracja → Wtyczki sieciowe → Ping* dodaj bramę operatora i jeden–dwa odległe hosty (np. `1.1.1.1`, `8.8.8.8`; dla IPv6 np. `2606:4700:4700::1111`) i ustaw *Odstępy dla pingów* na 1 s: przy domyślnym jednym pingu na odczyt (30 s) strata może wynosić tylko 0 albo 100 %. Włącz *UnixSock*, żeby tester dostawał wartości na bieżąco. Straty już do bramy wskazują na linię/sieć dostępową; straty tylko do odległych hostów – na głębszą część sieci operatora.
 
 ### 2. IPTV
 
@@ -142,8 +151,8 @@ Włącz telewizor i sprawdź, czy przegląd pokazuje kilka Mbit/s, potem ustaw *
 |---|---|
 | *Jakość obrazu*, *Rozpoznawaj nazwy kanałów* | wymaga `isp-tester-tsmon` |
 | *Obserwuj zapytania IGMP operatora* | ostrzega, gdy operator przestaje wysyłać zapytania IGMP oraz gdy na zapytanie nie wraca od dekoderów raport o lecącym kanale (wymaga `tsmon`) |
-| *Querier IGMP → Kto pyta* | zapisuje systemowy skrypt hotplug `/etc/hotplug.d/iface/99-iptv-querier` (zostaje po usunięciu pakietu i po sysupgrade). Tryby: *Nie zarządzaj* (domyślnie), *Tylko operator*, *Operator, router jako rezerwa*, *Tylko router* (odrzuca zapytania operatora). Tryby z routerem wymagają `ip-full` i `kmod-nft-bridge` (własne zapytania routera, wysyłane z 0.0.0.0, nie idą do operatora, żeby jego router nie przestał pytać) |
-| *Zawsze podawaj TV na ten port* | dla kilku dekoderów IGMPv2 na jednym kanale, z których jeden się zacina, a drugi gra (uciszają nawzajem swoje raporty, a switch przekazuje te raporty sprzętowo): każdy wybrany port staje się stałym portem routera multicast w VLAN-ie IPTV (`mcast_router 2`, tylko ten VLAN) i dostaje wszystkie kanały oglądane w domu – zwykle kilkadziesiąt Mbit/s. Widoczne tylko przy włączonym IGMP snooping w VLAN-ie IPTV; portu w stronę operatora nie da się wybrać. Nie wybieraj portu, za którym jest switch bez snoopingu z innymi urządzeniami. Zapisywane w `/etc/hotplug.d/iface/98-iptv-tvport` (zostaje po usunięciu pakietu i po sysupgrade), ponawiane po ifup i po podniesieniu linku wybranego portu (`ip-full`); port usunięty z listy dostaje z powrotem `mcast_router 1`. Przegląd sugeruje to, razem z portami, gdy port traci kanał, który ma inny port |
+| *Querier IGMP → Kto pyta* | zapisuje systemowy skrypt hotplug `/etc/hotplug.d/iface/99-iptv-querier` (zostaje po usunięciu pakietu i po sysupgrade). Tryby: *Nie zarządzaj* (domyślnie), *Tylko operator*, *Operator, router jako rezerwa*, *Tylko router* (odrzuca zapytania operatora). Tryby z routerem wymagają `ip-full` i `kmod-nft-bridge` (własne zapytania routera, wysyłane z 0.0.0.0, nie idą do operatora, żeby jego router nie przestał pytać). Na OpenWrt 24.10 iproute2 (6.11) nie podaje, którego queriera wybrał most: kto pyta, jest ustalane z zapytań widzianych przez `isp-tester-tsmon`, a bez niego nie jest pokazywane. |
+| *Zawsze podawaj TV na ten port* | dla kilku dekoderów IGMPv2 na jednym kanale, z których jeden się zacina, a drugi gra (uciszają nawzajem swoje raporty, a switch przekazuje te raporty sprzętowo): każdy wybrany port staje się stałym portem routera multicast w VLAN-ie IPTV (`mcast_router 2`, tylko ten VLAN) i dostaje wszystkie kanały oglądane w domu – zwykle kilkadziesiąt Mbit/s. Widoczne tylko przy włączonym IGMP snooping w VLAN-ie IPTV, a działa tylko ze snoopingiem per VLAN (włącza go *Querier IGMP* w trybie zapasowym lub „tylko router”); portu w stronę operatora nie da się wybrać. Nie wybieraj portu, za którym jest switch bez snoopingu z innymi urządzeniami. Zapisywane w `/etc/hotplug.d/iface/98-iptv-tvport` (zostaje po usunięciu pakietu i po sysupgrade), ponawiane po ifup i po podniesieniu linku wybranego portu (`ip-full`); port usunięty z listy dostaje z powrotem `mcast_router 1`. Przegląd sugeruje to, razem z portami, gdy port traci kanał, który ma inny port |
 | *Zapisuj dane w* | folder na zamontowanym pendrivie, żeby dane przetrwały restart |
 | *Przechowuj pomiary przez* | 6, 12, 24 albo 48 h pomiarów w RAM (lub w folderze na pendrivie), niezależnie od interwału |
 | *Wysyłanie danych na inne urządzenie* | cykliczne wysyłanie `.tar.gz` przez SSH (dropbear `dbclient`) – dłuższa historia |

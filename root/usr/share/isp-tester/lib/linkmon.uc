@@ -10,7 +10,7 @@
  * freeze). Without ucode-mod-rtnl only the readings are used, as before.
  */
 
-import { now, mono } from './common.uc';
+import { now, mono, absf } from './common.uc';
 
 const KEEP = 32;   /* changes kept per port between two readings */
 
@@ -96,7 +96,10 @@ function lm_down(dev) {
  * not read yet carry the old time - a port that lost its link in the seconds
  * around the first NTP sync was logged hours or days ago */
 function lm_shift(by) {
-	for (let dev, l in lm.ev) for (let x in l) x.t += by;
+	/* (one announced between the step and this call has the new time already:
+	 * its distance to the monotonic clock tells) */
+	let off = now() - mono();
+	for (let dev, l in lm.ev) for (let x in l) if (absf(off - (x.t - x.m)) > absf(by) / 2.0) x.t += by;
 }
 
 export { lm, lm_note, lm_watch, lm_start, lm_take, lm_down, lm_shift };

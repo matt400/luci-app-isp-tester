@@ -68,6 +68,51 @@ check "folder cleared: in RAM again, with the timeline" is "$DATA/events.json" t
 check "... no link" [ ! -L "$DATA" ]
 check "... the folder keeps its copy" is "$T/b/isp-tester/events.json" tl
 
+# ---- monitoring switched off: the folder is linked all the same
+sed -n '/^start_service() {/,/^}/p' "$HERE/../../root/etc/init.d/isp_tester" |
+	sed 's|/usr/bin/ucode|:|' > "$T/fn3"
+check "the start function is there" [ -s "$T/fn3" ]
+(
+	# shellcheck disable=SC1091
+	. "$T/fn3"
+	config_load() { :; }
+	config_get_bool() { eval "$1=0"; }
+	procd_open_instance() { echo started > "$T/started"; }
+	rm -rf "$DATA"
+	# shellcheck disable=SC2034
+	CONF=$T/b
+	start_service
+)
+check "off: the timeline on the stick is still read" is "$DATA/events.json" tl
+check "... and nothing is started" [ ! -e "$T/started" ]
+rm -f "$DATA"
+
+# ---- what a generator leaves running (tvport-gen.uc: the link watcher) must not
+# keep procd's lock of the service (rc.common / procd.sh: flock on fd 1000):
+# the next reload waited for it for ever. (dash knows no fd above 9)
+LSH=
+if command -v busybox >/dev/null 2>&1; then LSH="busybox ash"
+elif command -v bash >/dev/null 2>&1; then LSH=bash; fi
+if [ -n "$LSH" ] && command -v flock >/dev/null 2>&1; then
+	printf '#!/bin/sh\nsleep 20 < /dev/null > /dev/null 2>&1 &\necho $! >> "%s"\n' "$T/left" > "$T/gen"
+	chmod +x "$T/gen"
+	sed -n '/^start_service() {/,/^}/p' "$HERE/../../root/etc/init.d/isp_tester" |
+		sed "s|/usr/bin/ucode|$T/gen|" > "$T/fn4"
+	cat > "$T/locked.sh" <<EOF
+. "$T/fn4"
+config_load() { :; }
+config_get_bool() { eval "\$1=0"; }
+setup_data_dir() { :; }
+exec 1000>"$T/lock"
+flock 1000
+start_service
+EOF
+	$LSH "$T/locked.sh"
+	check "both generators ran" [ "$(wc -l < "$T/left")" = 2 ]
+	check "a process they leave does not hold the service's lock" flock -n "$T/lock" true
+	while read -r p; do kill "$p" 2>/dev/null; done < "$T/left"
+fi
+
 # ---- the interval as the shell takes it: "08" is an octal error, and the
 # service did not start at all
 sed -n '/config_get interval general interval/,/wd=60/p' "$HERE/../../root/etc/init.d/isp_tester" > "$T/iv"
@@ -105,6 +150,17 @@ echo "$other" > "$T/var/push.lock"; rm -f "$T/var/push.json"
 PATH="$T/bin:$PATH" ISP_TESTER_RUNDIR="$T/run" ISP_TESTER_VARDIR="$T/var" sh "$HERE/../../root/usr/share/isp-tester/push.sh" send > "$T/push.out" 2>&1
 check "push: a stale lock is taken over ($(cat "$T/push.out"))" [ -s "$T/var/push.json" ]
 kill "$other" 2>/dev/null
+
+# ---- the archive of a send that was killed does not stay in RAM
+echo x > "$T/var/push.1.tar.gz"
+PATH="$T/bin:$PATH" ISP_TESTER_RUNDIR="$T/run" ISP_TESTER_VARDIR="$T/var" sh "$HERE/../../root/usr/share/isp-tester/push.sh" send > "$T/push.out" 2>&1
+check "push: the archive of a killed send is removed" [ ! -e "$T/var/push.1.tar.gz" ]
+
+# ---- the user's own key may be an ECDSA one
+printf '#!/bin/sh\necho "Public key portion is:"\necho "ecdsa-sha2-nistp256 AAAA root@r"\necho "Fingerprint: SHA256:x"\n' > "$T/bin/dropbearkey"
+chmod +x "$T/bin/dropbearkey"
+PATH="$T/bin:$PATH" ISP_TESTER_VARDIR="$T/var" sh "$HERE/../../root/usr/share/isp-tester/push.sh" pubkey > "$T/push.out" 2>&1
+check "push: an ECDSA public key ($(cat "$T/push.out"))" grep -q '"pubkey":"ecdsa-sha2-nistp256 AAAA root@r"' "$T/push.out"
 
 echo
 if [ "$FAILS" -ne 0 ]; then echo "test_data_dir: $FAILS failed"; exit 1; fi

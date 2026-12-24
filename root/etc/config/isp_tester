@@ -8,6 +8,7 @@ config general 'general'
 	# hours of measurements kept in the CSV (24 h at 10 s = 8640 rows);
 	# replaces max_samples (rows), which is still read when keep_h is not set
 	option keep_h '24'
+	#option max_samples '8640'
 	option max_events '1000'
 	# points kept for the live charts; not set = one hour at the interval
 	#option history '360'
@@ -36,6 +37,9 @@ config wan 'wan'
 	#option rrd_dir '/tmp/rrd'
 	# logical interface used to find the WAN device and gateway
 	option interface 'wan'
+	# the WAN's device set by hand (e.g. pppoe-wan); not set = the one netifd
+	# reports for that interface
+	#option device ''
 	# which collectd ping host is the ISP gateway; empty = gateway from netifd
 	option gateway ''
 	# packet loss % (per collectd interval) for yellow / red; 5 = two pings
@@ -170,6 +174,7 @@ config querier 'querier'
 # without IGMP snooping and other devices behind it. Written into the system
 # hotplug script /etc/hotplug.d/iface/98-iptv-tvport (also in
 # /etc/sysupgrade.conf); a port taken off the list gets mcast_router 1 back.
+# In effect only with per-VLAN snooping (querier mode backup or router).
 config tvport 'tvport'
 	# list ports 'lan1'
 

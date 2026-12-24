@@ -64,6 +64,25 @@ function default_gateway(dev) {
 	return null;
 }
 
+/* all addresses of this router { address: true }, as the kernel has them (IPv6
+ * in the form of iptoarr / arrtoip); a file that is not there gives none */
+function local_addrs() {
+	let out = {}, a = null;
+	for (let l in split(fs.readfile(`${PROC}/net/fib_trie`) ?? '', '\n')) {
+		let m = match(l, /\|-- ([0-9.]+)$/);
+		if (m) a = m[1];
+		else if (a && match(l, /\/32 host LOCAL/)) out[a] = true;
+	}
+	for (let l in split(fs.readfile(`${PROC}/net/if_inet6`) ?? '', '\n')) {
+		if (!match(l, /^[0-9a-f]{32} /)) continue;
+		let g = [];
+		for (let i = 0; i < 32; i += 4) push(g, substr(l, i, 4));
+		let ip = iptoarr(join(':', g));
+		if (ip) out[arrtoip(ip)] = true;
+	}
+	return out;
+}
+
 function sfp_read(dev) {
 	let f = fs.popen(`${TIMEOUT ? TIMEOUT + ' 5 ' : ''}${ETHTOOL} -m ${dev} 2>&1`, 'r');
 	if (!f) return { err: 'run' };
@@ -103,7 +122,10 @@ function cd_unixsock(path) {
 		if (broken) return null;
 		sk.send(cmd + '\n');
 		let lines = null, need = null;
-		for (let tries = 0; tries < 200; tries++) {
+		/* ended by time, not by the number of reads: collectd writes every line
+		 * on its own, so on a router with a few hundred values the list came in
+		 * more than 200 pieces - "cut short" on every tick */
+		for (let end = mono() + 5; mono() < end; ) {
 			let nl = index(buf, '\n');
 			while (nl >= 0) {
 				let line = substr(buf, 0, nl);
@@ -314,4 +336,4 @@ function is_switch_port(dev) {
 	return i != null && l != null && i != l && !fs.stat(`${SYSNET}/${dev}/bridge`) && !fs.stat(`${SYSNET}/${dev}/wireless`);
 }
 
-export { is_switch_port, rd, read_dev, big_endian, default_gateway, sfp_read, cd_unixsock, rrd_last, cd_rrd, pid_usage, bridge_mdb, read_cpus, meminfo, dnsmasq_pids, base, is_uplink, bridge_json };
+export { is_switch_port, rd, read_dev, big_endian, default_gateway, local_addrs, sfp_read, cd_unixsock, rrd_last, cd_rrd, pid_usage, bridge_mdb, read_cpus, meminfo, dnsmasq_pids, base, is_uplink, bridge_json };

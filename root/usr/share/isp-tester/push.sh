@@ -78,7 +78,7 @@ pubkey() {
 	printf '%s' "$key" | grep -Eq '^/[A-Za-z0-9._/-]{1,120}$' || fail bad_key
 	ensure_key "$key"
 	local pub
-	pub=$("$DBKEY" -y -f "$key" 2>/dev/null | grep '^ssh-')
+	pub=$("$DBKEY" -y -f "$key" 2>/dev/null | grep -E '^(ssh|ecdsa)-')
 	[ -n "$pub" ] || fail no_pubkey
 	printf '{"result":true,"pubkey":"%s","path":"%s"}\n' "$pub" "$key"
 }
@@ -170,6 +170,8 @@ send() {
 	# one at a time; checked first: a busy try must not overwrite the state
 	# of the running one (SENDING is not set yet)
 	take_lock || fail busy
+	# the archive of a send that was killed: it stayed in RAM until a reboot
+	rm -f "$VARDIR"/push.*.tar.gz
 	# global, not local: the EXIT trap runs after this function has returned
 	tmp=$VARDIR/push.$$.tar.gz
 	trap 'rm -f "$LOCK" "$tmp"' EXIT

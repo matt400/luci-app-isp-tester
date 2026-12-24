@@ -326,6 +326,30 @@ class TestPorts(unittest.TestCase):
 		s.stop()
 		self.assertEqual([e for e in s.events() if e['type'] == 'errors'], [])
 
+	def test_crc_errors_sysfs_does_not_have(self):
+		"""mvneta never fills rx_crc_errors, mt7530 (6.16+) not rx_errors: the
+		number of errors and the CRC ones agree in the log and the totals"""
+		s = self.s
+		s.port('eth1', speed=1000)
+		s.answer('-i eth1', 'driver: mvneta\n')
+		s.answer('-S eth1', 'NIC statistics:\n     bad_crc_event: 0\n     good_fc_received: 0\n')
+		s.port('lan1', dsa=True)
+		s.answer('-i lan1', 'driver: dsa\n')
+		mt = 'NIC statistics:\n     TxDrop: 0\n     TxCrcErr: 0\n     RxCrcErr: %d\n     RxIngressDrop: 0\n'
+		s.answer('-S lan1', mt % 0)
+		s.start(osrelease='6.16.2')
+		s.wait(3)
+		s.answer('-S eth1', 'NIC statistics:\n     bad_crc_event: 5\n     good_fc_received: 0\n')
+		s.write('eth1/statistics/rx_errors', 5)
+		s.answer('-S lan1', mt % 4)
+		s.write('lan1/statistics/rx_crc_errors', 4)
+		s.wait(4)
+		s.stop()
+		ev = {e['d']['dev']: (e['d']['err'], e['d']['crc']) for e in s.events() if e['type'] == 'errors'}
+		self.assertEqual(ev, {'eth1': (5, 5), 'lan1': (4, 4)})
+		tot = {p['dev']: (p['totals']['rx_errors'], p['totals']['rx_crc_errors']) for p in s.state()['ports']['list']}
+		self.assertEqual(tot, {'eth1': (5, 5), 'lan1': (4, 4)})
+
 	def test_up_since_the_flap(self):
 		"""a flap between two ticks: "up for" starts again"""
 		s = self.s
@@ -438,6 +462,21 @@ class TestPorts(unittest.TestCase):
 		s.wait(2.5)
 		s.stop()
 		self.assertEqual([e['d']['err'] for e in s.events() if e['type'] == 'errors'], [5, 7])
+
+	def test_errors_right_now_only_while_they_come(self):
+		"""one soon after a logged one stood as "right now" for the whole cooldown"""
+		s = self.s
+		s.port('eth1', rx_bytes=1000)
+		s.cfg['err_cooldown'] = 60
+		s.start()
+		s.wait(3)
+		s.write('eth1/statistics/rx_errors', 5)
+		s.wait(2.5)
+		s.write('eth1/statistics/rx_errors', 12)
+		s.wait(4)
+		p = s.state()['ports']['list'][0]
+		s.stop()
+		self.assertEqual((p['level'], [r['c'] for r in p['reasons']]), ('warn', ['recent_events']))
 
 	def test_drops_waiting_when_the_device_vanishes(self):
 		"""not only the errors: the drops of a card just pulled out too"""
@@ -694,6 +733,21 @@ class TestPorts(unittest.TestCase):
 		with open(os.path.join(var, 'cable_test.res')) as f:
 			self.assertFalse(json.load(f)['ok'])
 
+	def test_cable_test_pair_not_measured(self):
+		"""the chip gives no code for a pair (ethtool: Unknown): no fault of the cable"""
+		s = self.s
+		s.port('lan2', rx_bytes=1000)
+		s.start()
+		s.wait(3)
+		var = os.path.join(s.dir, 'var')
+		for n, t in (('out', 'Cable test completed for device lan2.\nPair A code OK\nPair B code Unknown\n'), ('rc', '0\n'),
+				('json', json.dumps({'state': 'running', 'ts': int(time.time()), 'dev': 'lan2'}))):
+			with open(os.path.join(var, 'cable_test.' + n), 'w') as f:
+				f.write(t)
+		s.wait(4)
+		s.stop()
+		self.assertEqual([e['lvl'] for e in s.events() if e['type'] == 'cable_test'], ['info'], s.events())
+
 	def test_cable_test_not_supported(self):
 		"""refused by the port: said so, and a link drop right after is a real one"""
 		s = self.s
@@ -738,6 +792,29 @@ class TestPorts(unittest.TestCase):
 		self.assertEqual(len(prev), 3, prev)     # header + max_samples rows
 		self.assertLessEqual(len(cur) - 1, 2, cur)
 
+	def test_csv_new_column_without_room(self):
+		"""a port is added and the storage has no room for a second copy of
+		samples.csv: every row must still have as many cells as its header"""
+		s = self.s
+		s.port('eth1')
+		s.port('eth2')
+		run = os.path.join(s.dir, 'run')
+		cols = [ 'link', 'speed', 'err', 'crc', 'drop', 'rx_kbps', 'tx_kbps', 'use_pct' ]
+		with open(os.path.join(run, 'samples.csv'), 'w') as f:
+			f.write(','.join([ 'time', 'overall', 'overall_why' ] + [ f'eth1_{c}' for c in cols ]) + '\n' + '2026-01-01 00:00:00+00:00,ok,,up,100,0,0,0,1,1,1\n')
+		# (the copy cannot be written)
+		os.mkdir(os.path.join(run, 'samples.csv.tmp'))
+		s.start()
+		s.wait(6)
+		s.stop()
+		with open(os.path.join(run, 'samples.csv')) as f:
+			rows = [l.split(',') for l in f.read().splitlines()]
+		self.assertGreater(len(rows), 1, s.log)
+		self.assertIn('eth2_link', rows[0])
+		self.assertEqual({len(r) for r in rows}, {len(rows[0])}, rows)
+		with open(os.path.join(run, 'samples.prev.csv')) as f:
+			self.assertIn('2026-01-01', f.read())
+
 	def test_half_duplex_and_speed(self):
 		s = self.s
 		s.port('eth1', speed=100, duplex='half')
@@ -775,6 +852,155 @@ class TestPorts(unittest.TestCase):
 		s.wait(3)
 		s.stop()
 		self.assertEqual([(e['lvl'], e['d'].get('ctest')) for e in s.events() if e['type'] == 'speed_change'], [('info', 1)])
+
+	def boot_before(self, step=7200, ago=30):
+		"""alive.json of a run of this boot, with a clock `step` s behind"""
+		with open('/proc/sys/kernel/random/boot_id') as f:
+			boot = f.read().strip()
+		t = int(time.time())
+		with open(os.path.join(self.s.dir, 'run/alive.json'), 'w') as f:
+			json.dump({'ts': t - step - ago, 'boot_id': boot, 'started': t - step - ago - 60, 'first': t - step - ago - 60,
+				'off': t - time.clock_gettime(time.CLOCK_MONOTONIC) - step}, f)
+		return t
+
+	def test_clock_step_leaves_the_boot_before_alone(self):
+		"""data on a USB stick, the router starts 2 h behind: only what this boot
+		noted is moved, not the rows and points of 2 h ago the stick holds"""
+		s = self.s
+		s.port('eth1')
+		t = self.boot_before()
+		row = lambda x: time.strftime('%Y-%m-%d %H:%M:%S+00:00', time.gmtime(x))
+		run = os.path.join(s.dir, 'run')
+		before, this = [ t - 7260, t - 7215, t - 600 ], [ t - 7250, t - 7220 ]
+		with open(os.path.join(run, 'samples.csv'), 'w') as f:
+			f.write('time,overall\n' + ''.join(row(x) + ',ok\n' for x in before + this))
+		with open(os.path.join(run, 'history.json'), 'w') as f:
+			json.dump({'t': before + this, 's': {'lvl': [0] * 5}}, f)
+		s.start(env={'TZ': 'UTC'})
+		s.wait(4)
+		s.stop()
+		with open(os.path.join(run, 'history.json')) as f:
+			got = json.load(f)['t'][:5]
+		# (the step is measured in whole seconds: 7200, or one more or less)
+		by = got[3] - this[0]
+		self.assertAlmostEqual(by, 7200, delta=1, msg=s.log)
+		want = before + [ x + by for x in this ]
+		self.assertEqual(got, want)
+		with open(os.path.join(run, 'samples.csv')) as f:
+			self.assertEqual([l.split(',')[0] for l in f.read().splitlines()[1:6]], [row(x) for x in want], s.log)
+
+	def test_maintenance_goes_on_when_the_clock_is_set_between_two_runs(self):
+		s = self.s
+		s.port('eth1')
+		t = self.boot_before()
+		with open(os.path.join(s.dir, 'var/maint.json'), 'w') as f:
+			json.dump({'since': t - 7200 - 100, 'until': t - 7200 + 1700, 'note': 'x'}, f)
+		s.start()
+		s.wait(4)
+		s.stop()
+		self.assertAlmostEqual(s.state()['maint']['until'], t + 1700, delta=1, msg=s.log)
+		self.assertNotIn('maint_end', self.types())
+
+	def test_full_timeline_keeps_the_start(self):
+		"""a full timeline from USB, the clock days behind until NTP: what is
+		logged at the start is older than all of it, and was thrown away"""
+		s = self.s
+		s.port('eth1')
+		s.cfg['max_events'] = 50
+		t = int(time.time()) + 86400
+		with open(os.path.join(s.dir, 'run/events.json'), 'w') as f:
+			json.dump([{'ts': t + i, 'lvl': 'info', 'area': 'system', 'src': 'x', 'type': 'cleared', 'd': {}} for i in range(50)], f)
+		s.start(env={'ISP_TESTER_CLOCKFIX': '1'})
+		s.wait(3)
+		s.stop()
+		with open(os.path.join(s.dir, 'run/events.json')) as f:
+			ev = json.load(f)
+		self.assertIn('monitor_start', [e['type'] for e in ev])
+		self.assertEqual((len(ev), ev[-1]['ts']), (50, t + 49))
+
+	def test_link_gone_after_a_cable_test(self):
+		"""the link did not come back after the test: a fault, once its minute is over"""
+		s = self.s
+		s.port('eth1', speed=1000, rx_bytes=1000)
+		s.start()
+		s.wait(3.5)
+		with open(os.path.join(s.dir, 'var/cable_test.json'), 'w') as f:
+			json.dump({'state': 'running', 'ts': int(time.time()) - 55, 'dev': 'eth1'}, f)
+		s.link('eth1', False)
+		s.wait(9)
+		s.link('eth1', True)
+		s.wait(2.5)
+		s.stop()
+		self.assertEqual([(e['type'], e['lvl'], e['d'].get('ctest')) for e in s.events()],
+			[('link_down', 'info', 1), ('link_down', 'err', None), ('link_up', 'warn', None)], s.log)
+
+	def test_device_missing_since_the_start(self):
+		"""a device that did not appear after a router restart: a fault once the start is over"""
+		s = self.s
+		s.port('eth1')
+		s.cfg['ports'] += [{'device': 'eth9', 'label': '', 'expect_up': True}, {'device': 'eth8', 'label': '', 'expect_up': False}]
+		self.uptime(60)
+		s.start()
+		s.wait(3)
+		self.uptime(400)
+		s.wait(5)
+		s.stop()
+		miss = lambda d: [(e['lvl'], e['d'].get('boot'), e['d'].get('still')) for e in s.events() if e['type'] == 'dev_missing' and e['src'] == d]
+		self.assertEqual(miss('eth9'), [('info', 1, None), ('err', None, 1)], s.log)
+		self.assertEqual(miss('eth8'), [('info', 1, None)], s.log)
+
+	def test_proxy_back_after_a_restart(self):
+		"""the multicast proxy stopped, came back while the settings were saved:
+		its entry has an end"""
+		s = self.s
+		s.port('eth1')
+		s.cfg['iptv'] = {'enabled': True, 'device': 'eth1', 'quality': False, 'names': False, 'decoders': False, 'dhcp': False, 'igmp_query': False}
+		pid = os.path.join(s.proc_dir, '99999999')
+
+		def proxy(on):
+			if not on:
+				return shutil.rmtree(pid)
+			os.mkdir(pid)
+			with open(os.path.join(pid, 'comm'), 'w') as f:
+				f.write('igmpproxy\n')
+
+		proxy(True)
+		s.start()
+		s.wait(3)
+		proxy(False)
+		s.wait(3)
+		s.stop()
+		proxy(True)
+		s.start()
+		s.wait(4)
+		s.stop()
+		self.assertEqual([e['type'] for e in s.events() if e['src'] == 'proxy'], ['proxy_down', 'proxy_up'], s.log)
+
+	def test_low_ram_over_after_a_restart(self):
+		"""RAM low, settings saved while it is above the limit but not yet well
+		again: the entry has its end"""
+		s = self.s
+		s.port('eth1')
+		s.cfg['system'] = {'enabled': True, 'mem_warn': 10, 'cpu_warn': 0, 'conntrack_warn': 0}
+		mem = os.path.join(s.proc_dir, 'meminfo')
+		os.unlink(mem)
+
+		def free(pct):
+			with open(mem + '.new', 'w') as f:
+				f.write(f'MemTotal: 100000 kB\nMemFree: {pct}000 kB\nMemAvailable: {pct}000 kB\n')
+			os.rename(mem + '.new', mem)
+
+		free(8)
+		s.start()
+		s.wait(4)
+		s.stop()
+		free(12)
+		s.start()
+		s.wait(4)
+		free(40)
+		s.wait(4)
+		s.stop()
+		self.assertEqual([e['type'] for e in s.events() if e['src'] == 'router'], ['mem_low', 'mem_low_ok'], s.log)
 
 	def test_the_open_minute_is_kept(self):
 		"""a restart (Save & Apply) leaves no hole in the 24 h chart"""
@@ -1169,6 +1395,133 @@ class TestLog(unittest.TestCase):
 		s.wait(12)
 		log = s.stop()
 		self.assertEqual(sum(e['d']['n'] for e in s.events() if e['type'] == 'log'), 2, log)
+
+
+SHIM = r'''
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+#include <unistd.h>
+#include <sys/syscall.h>
+/* the wall clock of the router: this machine's, plus the seconds in $CLOCK_OFF */
+time_t time(time_t *t)
+{
+	struct timespec ts;
+	long v = 0;
+	const char *p = getenv("CLOCK_OFF");
+	FILE *f = p ? fopen(p, "r") : NULL;
+	if (f) { if (fscanf(f, "%ld", &v) != 1) v = 0; fclose(f); }
+	syscall(SYS_clock_gettime, CLOCK_REALTIME, &ts);
+	if (t) *t = ts.tv_sec + v;
+	return ts.tv_sec + v;
+}
+'''
+
+
+@unittest.skipUnless(have_uloop() and shutil.which('gcc'), 'ucode without the uloop module, or no gcc')
+class TestClock(unittest.TestCase):
+	"""the clock is set while the collector runs (time() replaced by a preloaded one)"""
+
+	def setUp(self):
+		self.s = Sim()
+		so, c = (os.path.join(self.s.dir, 'shim' + x) for x in ('.so', '.c'))
+		with open(c, 'w') as f:
+			f.write(SHIM)
+		subprocess.run(['gcc', '-D_GNU_SOURCE', '-shared', '-fPIC', '-o', so, c], check=True)
+		self.off = os.path.join(self.s.dir, 'clock.off')
+		self.env = {'LD_PRELOAD': so, 'CLOCK_OFF': self.off, 'TZ': 'UTC'}
+
+	def tearDown(self):
+		if getattr(self.s, 'proc', None) and self.s.proc.poll() is None:
+			self.s.stop()
+		self.s.close()
+
+	def clock(self, off):
+		with open(self.off + '.new', 'w') as f:
+			f.write(str(off))
+		os.rename(self.off + '.new', self.off)
+
+	def test_step_of_a_trusted_clock(self):
+		"""set right hours after the start: "running for" is no 3 days longer, and
+		a restart right after (Save & Apply) does not find the step once more"""
+		s = self.s
+		s.port('eth1')
+		self.clock(-40)
+		s.start(env=self.env)
+		s.wait(3.5)
+		self.clock(0)
+		s.wait(3)
+		st = s.state()
+		self.assertLess(st['ts'] - st['started'], 20)
+		self.assertGreaterEqual(st['ts'], st['started'])
+		s.stop()
+		s.start(env=self.env)
+		s.wait(3)
+		s.stop()
+		self.assertEqual([e['d']['by'] for e in s.events() if e['type'] == 'clock_step'], [40], s.log)
+
+	def test_log_line_of_before_the_step(self):
+		"""a message logged seconds before the first NTP sync, read after it:
+		no entry (and no notification) of days ago"""
+		s = self.s
+		s.port('eth1')
+		s.cfg['logread'] = True
+		with open(os.path.join(s.proc_dir, 'uptime'), 'w') as f:
+			f.write('60.00 1.00\n')
+		log = os.path.join(s.dir, 'syslog')
+		line = lambda off: time.strftime('%a %b %d %H:%M:%S %Y', time.gmtime(time.time() + off)) + ' daemon.warn pppd[99]: Timeout waiting for PADO packets\n'
+		with open(log, 'w') as f:
+			f.write(line(-90000))
+		self.clock(-86400)
+		tool = s.tool('logread', '')
+		with open(tool, 'w') as f:
+			f.write(LOGREAD_FAKE.replace('@LOG@', log).replace('@CALLS@', tool + '.calls'))
+		s.start(env=dict(self.env, ISP_TESTER_LOGREAD=tool, ISP_TESTER_CLOCKFIX='1'))
+		# (a line of now is read first: the log is known)
+		s.wait(2)
+		with open(log, 'a') as f:
+			f.write(line(-86400).replace('Timeout waiting for PADO packets', 'hello'))
+		s.wait(2.5)
+		with open(log, 'a') as f:
+			f.write(line(-86400))
+		self.clock(0)
+		s.wait(3)
+		s.stop()
+		ev = [e for e in s.events() if e['type'] == 'log']
+		self.assertEqual([(e['lvl'], e['d'].get('boot')) for e in ev], [('info', 1)], (ev, s.log))
+		self.assertLess(abs(ev[0]['ts'] - time.time()), 20)
+
+
+	def test_restart_between_the_step_and_the_next_tick(self):
+		"""the 1 s IPTV sampler finds the first NTP step; a restart (the stick
+		mounted, Save & Apply) before the next main tick found it once more: a
+		second entry, and a maintenance longer by the step"""
+		s = self.s
+		s.port('eth1')
+		s.cfg['interval'] = 6
+		s.cfg['iptv'] = {'enabled': True, 'device': 'eth1', 'sample_interval': 1}
+		with open(os.path.join(s.proc_dir, 'uptime'), 'w') as f:
+			f.write('60.00 1.00\n')
+		self.clock(-86400)
+		with open(os.path.join(s.dir, 'var/maint.pending'), 'w') as f:
+			f.write('{"minutes":30}')
+		env = dict(self.env, ISP_TESTER_CLOCKFIX='1')
+		s.start(env=env)
+		# main ticks at 1, 7 and 13 s
+		s.wait(9)
+		self.clock(0)
+		s.wait(2.2)
+		s.stop()
+		s.start(env=env)
+		s.wait(3)
+		s.stop()
+		ev, now = s.events(), time.time()
+		self.assertEqual([e['d']['by'] for e in ev if e['type'] == 'clock_step'], [86400], s.log)
+		self.assertLess(s.state()['maint']['until'] - now, 1900)
+		# the last hour's chart of the run before is in the new clock too
+		t = s.state()['history']['t']
+		self.assertGreaterEqual(len(t), 1)
+		self.assertLess(now - t[0], 60)
 
 
 if __name__ == '__main__':

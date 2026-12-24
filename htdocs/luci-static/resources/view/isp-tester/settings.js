@@ -266,6 +266,7 @@ function tvportErr(e) {
 	case 'no_bridge':      return _('the bridge of the IPTV VLAN was not found');
 	case 'not_ours':       return _('a script of the same name that ISP Tester did not write is in the way: /etc/hotplug.d/iface/98-iptv-tvport');
 	case 'write_failed':   return _('the file cannot be written');
+	case 'no_vlan_snooping': return _('the bridge has no per-VLAN IGMP snooping, so it does not look at this setting: choose “The ISP, the router as a backup” or “Only the router” under “IGMP querier” (they switch per-VLAN snooping on)');
 	case 'apply_failed':   return _('the value could not be set (port not in the IPTV VLAN? see the system log, tag iptv-tvport)');
 	default:               return e;
 	}
@@ -628,6 +629,11 @@ return view.extend({
 		o.validate = function(section_id, value) {
 			return dataDirError(value) || true;
 		};
+		/* a space pasted with it: a folder that does not exist, the data stayed
+		 * in RAM */
+		o.write = function(section_id, value) {
+			return form.Value.prototype.write.call(this, section_id, value.trim());
+		};
 
 		o = s.option(form.Flag, 'logread', _('Read the system log'),
 			_('Turns messages of other services into timeline events: pppd (LCP echo timeouts, authentication, PPPoE discovery), udhcpc (lease lost), igmpproxy/mcproxy errors, kernel (network driver hang, connection table full, out of memory), dnsmasq (query limit).'));
@@ -985,7 +991,7 @@ return view.extend({
 			'<li>' + _('<strong>Do not manage</strong> – the script is left as it is: yours, or none.') + '</li>' +
 			'<li>' + _('<strong>The ISP alone</strong> – the router does not ask. The script stays, switched off, so you can switch it on again later, also without ISP Tester (<code>MODE=\'backup\'</code> in the file). If the ISP stops asking, the channels expire.') + '</li>' +
 			'<li>' + _('<strong>The ISP, the router as a backup</strong> – the router\'s querier is on, but asks only when the ISP has not asked for 255 s. The ISP may let the channel expire in that time: a freeze around each hand-over. The router\'s own queries are not sent to the ISP (they come from 0.0.0.0 and could make the ISP\'s router stop asking; nftables table <code>bridge isp_tester</code>, needs <code>kmod-nft-bridge</code>).') + '</li>' +
-			'<li>' + _('<strong>Only the router</strong> – the ISP\'s queries arriving on the port towards the ISP are dropped (nftables table <code>bridge isp_tester</code>, needs <code>kmod-nft-bridge</code>), so the router asks every 125 s with no hand-overs. The router\'s own queries are not sent to the ISP either: towards the ISP go only the decoders\' answers, as before. For an ISP that asks irregularly. The ISP\'s queries are still counted under “ISP IGMP queries”.') + '</li>' +
+			'<li>' + _('<strong>Only the router</strong> – the ISP\'s queries arriving on the port towards the ISP are dropped (nftables table <code>bridge isp_tester</code>, needs <code>kmod-nft-bridge</code>), so the router asks every 125 s with no hand-overs. The router\'s own queries are not sent to the ISP either: towards the ISP go only the decoders\' answers, as before. For an ISP that asks irregularly. The ISP\'s queries are still counted under “IGMP queries from the ISP”.') + '</li>' +
 			'</ul>' +
 			_('A script of the same name that ISP Tester did not write is kept as <code>/etc/isp-tester/99-iptv-querier.orig</code> before it is replaced.'));
 		o.value('unmanaged', _('Do not manage (leave the script as it is)'));
@@ -1032,6 +1038,7 @@ return view.extend({
 			else if (tvMode === 'unknown') out.push('<em>' + _('Cannot tell yet whether IGMP snooping is on in the IPTV VLAN (the IPTV VLAN is not set, or monitoring is off); the option is shown once it is known.') + '</em>');
 			if (!tv) return out.length ? out.join('<br>') : '<em>' + _('off') + '</em>';
 			(tv.ports || []).forEach(function(x) {
+				if (x.have === x.want && tv.err === 'no_vlan_snooping') return;
 				if (x.have === x.want) out.push(_('%s: in effect').format('<code>' + esc(x.port) + '</code>'));
 				else if (x.have == null) out.push(_('%s: cannot be read (port down or not in the IPTV VLAN)').format('<code>' + esc(x.port) + '</code>'));
 				else out.push('<strong>' + _('%s: not in effect – the port has mcast_router %d, %d was set. It is set again when the port or an interface comes up, or now with Save & Apply.').format('<code>' + esc(x.port) + '</code>', x.have, x.want) + '</strong>');

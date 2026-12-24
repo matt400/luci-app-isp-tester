@@ -1,6 +1,7 @@
 #!/bin/sh /etc/rc.common
 
 # shellcheck disable=SC2034 # START, STOP, USE_PROCD are read by /etc/rc.common
+# shellcheck disable=SC3023 # 1000>&-: the ash of OpenWrt knows fds above 9 (procd.sh uses them)
 START=99
 STOP=10
 USE_PROCD=1
@@ -83,17 +84,23 @@ start_service() {
 	# the IGMP querier of the IPTV VLAN lives in a system hotplug script
 	# (written only when the setting changed; not part of the package, so it
 	# stays when the package is removed) - also with monitoring switched off
-	/usr/bin/ucode /usr/share/isp-tester/querier-gen.uc >/dev/null 2>&1
+	# (1000 = procd's lock of this service, see procd_lock: the link watcher the
+	# second one starts goes on running and kept it - every later start, stop
+	# and reload waited for ever, so "Save & Apply" did nothing any more)
+	/usr/bin/ucode /usr/share/isp-tester/querier-gen.uc >/dev/null 2>&1 1000>&-
 	# the same for "always feed TV to these ports" (removed again, and the
 	# ports given their default back, when the list is emptied)
-	/usr/bin/ucode /usr/share/isp-tester/tvport-gen.uc >/dev/null 2>&1
+	/usr/bin/ucode /usr/share/isp-tester/tvport-gen.uc >/dev/null 2>&1 1000>&-
 
 	config_load isp_tester
 	local enabled
+	# also with monitoring switched off: after a reboot the timeline on the
+	# stick was not on the page any more, and "Clear logs" cleared nothing
+	# (and said it had)
+	setup_data_dir
+
 	config_get_bool enabled general enabled 1
 	[ "$enabled" = 1 ] || return 0
-
-	setup_data_dir
 
 	# watchdog: the collector reports every interval (ubus service watchdog);
 	# when it stops - hung in a command, stuck - procd kills and restarts it
@@ -125,7 +132,10 @@ stop_service() {
 }
 
 service_triggers() {
-	procd_add_reload_trigger isp_tester
+	# (luci_statistics: the ping hosts, their interval and the socket of collectd
+	# are read at the start. Changed in Statistics, the page went on with the old
+	# ones: "one ping per reading" after the interval had been put right)
+	procd_add_reload_trigger isp_tester luci_statistics
 	# the stick mounted (or plugged in) only after the start: the data moves to
 	# it then, not at the next restart. Without this a router whose USB came up
 	# late kept everything in RAM until somebody saved the settings

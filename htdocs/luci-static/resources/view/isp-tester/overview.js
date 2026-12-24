@@ -152,12 +152,12 @@ var CSS = [
 	'.ispt-card{flex:1 1 300px;min-width:0;border:1px solid rgba(128,128,128,.25);border-left-width:6px;border-radius:8px;padding:.8em 1em}',
 	'.ispt-card.l-ok{border-left-color:#2e9d4f}.ispt-card.l-warn{border-left-color:#e0a100}.ispt-card.l-fail{border-left-color:#d64541}.ispt-card.l-unknown{border-left-color:#999}',
 	'.ispt-card h3{margin:0 0 .5em 0;display:flex;align-items:center;gap:.4em;font-size:1.15em;border:0;padding:0}',
-	'.ispt-card h3 .chip{margin-left:auto;font-size:.75em;padding:.15em .6em;border-radius:1em;color:#fff}',
+	'.ispt-card h3 .chip{margin-left:auto;font-size:.75em;padding:.15em .6em;border-radius:1em;color:#fff;line-height:1.5}',
 	/* cards: status and the key numbers first, details below (folded) */
 	'.ispt-card{display:flex;flex-direction:column;line-height:1.45}',
 	/* one label and one value per row, a thin line between rows (easier to
 	 * follow a row across); labels at 75 %: still over 4.5:1 contrast */
-	'.ispt-kv{display:grid;grid-template-columns:minmax(8em,13em) minmax(0,1fr);column-gap:1em;font-size:.93em;align-items:baseline}',
+	'.ispt-kv{display:grid;grid-template-columns:min(13em,40%) minmax(0,1fr);column-gap:1em;font-size:.93em;align-items:baseline}',
 	'.ispt-kv>span{padding:.32em 0;border-bottom:1px solid rgba(128,128,128,.13)}',
 	'.ispt-kv>span:nth-last-child(-n+2){border-bottom:0}',
 	'.ispt-kv .k{opacity:.75}',
@@ -168,7 +168,7 @@ var CSS = [
 	'.ispt-kpi.l-warn{border-top-color:#e0a100}.ispt-kpi.l-fail{border-top-color:#d64541;background:rgba(214,69,65,.08)}',
 	/* a label wraps rather than being cut ("Łącza akt…") */
 	'.ispt-kpi .l{font-size:.75em;opacity:.7;line-height:1.25;overflow-wrap:break-word;hyphens:auto}',
-	'.ispt-kpi .v{font-size:1.3em;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.25;white-space:nowrap}',
+	'.ispt-kpi .v{font-size:1.3em;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.25;white-space:nowrap}.ispt-kpi .v.long{font-size:1em}',
 	'.ispt-kpi .u{font-size:.65em;font-weight:normal;opacity:.7;margin-left:.2em}',
 	'.ispt-sec{font-size:.85em;font-weight:600;opacity:.85;margin:1em 0 .3em 0;padding-top:.55em;border-top:1px solid rgba(128,128,128,.25);text-transform:uppercase;letter-spacing:.03em}',
 	'.ispt-more{margin-top:.6em}',
@@ -192,8 +192,10 @@ var CSS = [
 	'.ispt-pfoot .cbi-button{font-size:1em;padding:.15em .7em;line-height:1.6}',
 	/* stream quality chips: a long one wraps inside the card */
 	'.ispt-qc{margin-top:.2em}.ispt-qc .ispt-stat{white-space:normal}',
-	/* a phone (~360 px): narrower labels, the cards' own padding smaller */
-	'@media (max-width:480px){.ispt-kv{grid-template-columns:minmax(6em,9em) minmax(0,1fr);column-gap:.6em}.ispt-card{padding:.7em .7em}.ispt-mini td,.ispt-mini th{padding:.3em .25em}.ispt-mini .pk{display:none}}',
+	/* a phone (~360 px): narrower labels, the cards' own padding smaller, the
+	 * banner's numbers and buttons under its text, the time over two lines */
+	'@media (max-width:480px){.ispt-kv{grid-template-columns:minmax(6em,9em) minmax(0,1fr);column-gap:.6em}.ispt-card{padding:.7em .7em}.ispt-mini td,.ispt-mini th{padding:.3em .25em}.ispt-mini .pk{display:none}.ispt-kpis{gap:.3em}.ispt-kpi{padding:.4em .35em}' +
+		'.ispt-banner{flex-wrap:wrap}.ispt-banner>div{flex:1 1 60%;min-width:0}.ispt-banner>.meta{flex-basis:100%}.ispt-diag .list li{flex-wrap:wrap}.ispt-diag .list li>span:nth-child(2){flex:1 1 60%}.ispt-tl td.when,.ispt-tl td.area{white-space:normal}}',
 	'.ispt-mini .zero{opacity:.4}',
 	'.ispt-mini .bad{color:#d64541;font-weight:600}',
 	'.ispt-chart{margin:.3em 0 1em 0}',
@@ -206,8 +208,8 @@ var CSS = [
 	'.ispt-diag{display:flex;flex-wrap:wrap;gap:1em;border:1px solid rgba(128,128,128,.25);border-radius:8px;padding:.8em 1em;margin-bottom:1em}',
 	'.ispt-diag .head{flex:0 0 260px}',
 	'.ispt-diag .verdict{font-size:1.2em;font-weight:bold;margin:.2em 0}',
-	'.ispt-diag .list{flex:1 1 380px;margin:0;padding:0;list-style:none}',
-	'.ispt-diag .list li{display:flex;gap:.5em;align-items:baseline;padding:.25em 0;border-bottom:1px solid rgba(128,128,128,.12)}',
+	'.ispt-diag .list{flex:1 1 380px;min-width:0;margin:0;padding:0;list-style:none}',
+	'.ispt-diag .list li{display:flex;gap:.5em;align-items:baseline;padding:.25em 0;border-bottom:1px solid rgba(128,128,128,.12)}.ispt-diag .list li>span:nth-child(2){overflow-wrap:anywhere}',
 	'.ispt-side{flex:none;font-size:.75em;padding:.1em .5em;border-radius:1em;color:#fff;white-space:nowrap}',
 	'.ispt-side.isp{background:#c0563b}.ispt-side.home{background:#3b6fc0}.ispt-side.edge{background:#8a6d3b}.ispt-side.info{background:#888}',
 	'.ispt-scale{display:flex;height:.6em;border-radius:.3em;overflow:hidden;margin:.5em 0 .2em 0;background:rgba(128,128,128,.15)}',
@@ -225,6 +227,7 @@ var CSS = [
 	'.ispt-tl tr.lvl-err td:first-child{border-left:4px solid #d64541}',
 	'.ispt-tl tr.lvl-warn td:first-child{border-left:4px solid #e0a100}',
 	'.ispt-tl tr.lvl-info td:first-child{border-left:4px solid #6a8caf}',
+	'.ispt-tl td:last-child{overflow-wrap:anywhere}.ispt-tl .ispt-mini td:not(.lbl){overflow-wrap:normal}',
 	'.ispt-tl .when{white-space:nowrap;opacity:.8;font-size:.92em}',
 	'.ispt-tl .area{white-space:nowrap;font-size:.85em;opacity:.75}',
 	'.ispt-actions{display:flex;gap:.5em;flex-wrap:wrap;margin:1em 0}',
@@ -249,10 +252,10 @@ var CSS = [
 	'.ispt-note .ispt-dot{margin-top:.2em;width:1.1em;height:1.1em}',
 	'.ispt-note .t{display:block;font-weight:600}',
 	'.ispt-note .fix{display:block;margin-top:.3em}',
-	'.ispt-path{font-weight:600;white-space:nowrap}',
+	'.ispt-path{font-weight:600}',
 	/* channels and ports as tags; a small table for lists of devices */
 	'.ispt-tags{display:flex;flex-wrap:wrap;gap:.3em}',
-	'.ispt-ch{display:inline-block;padding:.05em .5em;border-radius:4px;background:rgba(128,128,128,.12);font-size:.92em;white-space:nowrap}',
+	'.ispt-ch{display:inline-block;padding:.05em .5em;border-radius:4px;background:rgba(128,128,128,.12);font-size:.92em;white-space:nowrap}.ispt-kv .ispt-ch{white-space:normal}',
 	'.ispt-ch .ip{font-family:monospace;font-size:.92em;opacity:.75;margin-left:.3em}',
 	'.ispt-port{display:inline-block;padding:0 .45em;border-radius:4px;border:1px solid rgba(128,128,128,.35);font-family:monospace;font-size:.92em;white-space:nowrap}',
 	'.ispt-dtab{width:100%;border-collapse:collapse;font-size:.92em;margin:.2em 0 .3em 0}',
@@ -409,7 +412,7 @@ function dnum(v) {
 /* what `ethtool --cable-test` says of a pair */
 function cableCode(c) {
 	return c === 'OK' ? _('OK') : c === 'Open Circuit' ? _('open (cut or not connected)') : c === 'Short within Pair' ? _('short within the pair')
-		: c === 'Short to another pair' ? _('short to another pair') : (c || '?');
+		: c === 'Short to another pair' ? _('short to another pair') : c === 'Unknown' ? _('could not be measured') : (c || '?');
 }
 
 /* a fault that was ended without being seen to end */
@@ -518,7 +521,7 @@ function rateParts(kbps) {
 function kpi(label, value, unit, level, title) {
 	return E('div', { 'class': 'ispt-kpi l-' + (level || 'ok'), 'title': title || label }, [
 		E('div', { 'class': 'l' }, label),
-		E('div', { 'class': 'v' }, [ value, unit ? E('span', { 'class': 'u' }, unit) : '' ])
+		E('div', { 'class': String(value).length > 7 ? 'v long' : 'v' }, [ value, unit ? E('span', { 'class': 'u' }, unit) : '' ])
 	]);
 }
 
@@ -612,7 +615,11 @@ function reportTv(st, evs, count, x, row) {
 	if (!t) return '';
 	var q = t.quality, rows = '';
 	var n = function(type) { return count(function(e) { return e.type === type; }); };
-	rows += row(_('Lost packets in the stream (picture errors)'), _('%d×').format(n('ts_errors')));
+	/* (an entry of a pause only, no packet lost, is none of these) */
+	var lost = function(e) { return !!(e.d.cc || e.d.tei || !e.d.gap); };
+	var paused = count(function(e) { return e.type === 'ts_errors' && !lost(e); });
+	rows += row(_('Lost packets in the stream (picture errors)'), _('%d×').format(count(function(e) { return e.type === 'ts_errors' && lost(e); })) +
+		(paused ? ' · ' + _('pauses without a loss: %d×').format(paused) : ''));
 	rows += row(_('Delivery jitter (MDI delay factor)'), _('%d×').format(n('stream_jitter')) +
 		((q && q.last && q.last.groups || []).filter(function(g) { return g.df != null; }).map(function(g) { return ' · ' + (g.ch || g.grp) + ': ' + mdiText(g); }).join('')));
 	/* (as every other row: this router's, and only what counts as a fault) */
@@ -723,7 +730,11 @@ function reasonText(r) {
 	case 'target_fail':     return (r.loss != null && r.loss < 100)
 		? _('%s: heavy packet loss (%d%%)').format(targetName(r.t), r.loss)
 		: _('%s: no response (%d%% loss)').format(targetName(r.t), r.loss != null ? r.loss : 100);
-	case 'target_degraded': return (r.loss > 0)
+	/* (one ping per collectd reading: one lost is 100 % of it, as in the timeline) */
+	case 'target_degraded': return r.one
+		? _('%s: 1 ping lost (collectd sends one ping every %s)').format(targetName(r.t), fmtDur(r.read_s || 30))
+		/* (3 % lost, under the limit: not why the target is yellow) */
+		: (r.loss > 0 && (r.why == null || r.why === 'loss'))
 		? _('%s: %d%% packet loss').format(targetName(r.t), r.loss)
 		: (r.why === 'jitter')
 		? _('%s: high jitter %s').format(targetName(r.t), fmtMs(r.jitter))
@@ -872,7 +883,7 @@ function eventText0(e) {
 	 * 30 s): one lost ping is 100 % of that reading - no outage of 30 s */
 	case 'target_degraded': return d.one
 		? _('%s: 1 ping lost (collectd sends one ping every %s)').format(targetName(e.src, d.host), fmtDur(d.read_s || 30))
-		: (d.loss > 0)
+		: (d.loss > 0 && (d.why == null || d.why === 'loss'))
 		? _('%s: %d%% packet loss (avg %s)').format(targetName(e.src, d.host), d.loss, fmtMs(d.rtt))
 		: (d.why === 'jitter')
 		? _('%s: high jitter %s (ping %s)').format(targetName(e.src, d.host), fmtMs(d.jitter), fmtMs(d.rtt))
@@ -973,11 +984,15 @@ function eventText0(e) {
 	case 'trace':           return traceText(e);
 	case 'sfp_rx_drop':     return _('OPTICAL SIGNAL WEAKER: RX %s dBm, usually %s dBm (%s dB less) on %s').format(dnum(d.rx), dnum(d.base),
 		d.base != null ? num(d.base - d.rx, 1) : '?', d.dev) + (d.why === 'module' ? ' · ' + _('the module itself warns') : d.why === 'min' ? ' · ' + _('below the set limit') : '');
-	case 'sfp_rx_drop_ok':  return _('Optical signal back to %s dBm after %s (weakest %s dBm)').format(dnum(d.rx), fmtDur(d.dur), dnum(d.min)) + endNote(d);
+	/* (no_data: another port or module is watched now - it was "Light is back
+	 * after ... (RX ? dBm)" for a light nobody saw come back) */
+	case 'sfp_rx_drop_ok':  return d.no_data ? _('SFP module on %s: another module is watched now').format(d.dev) : _('Optical signal back to %s dBm after %s (weakest %s dBm)').format(dnum(d.rx), fmtDur(d.dur), dnum(d.min));
 	case 'sfp_los':         return _('NO LIGHT from the line on %s (SFP RX) – the fibre, the connector or the ISP\'s side').format(d.dev);
-	case 'sfp_los_ok':      return _('Light is back after %s (RX %s dBm)').format(fmtDur(d.dur), dnum(d.rx)) + endNote(d);
+	case 'sfp_los_ok':      return d.no_data ? _('SFP module on %s: another module is watched now').format(d.dev)
+		: _('Light is back after %s (RX %s dBm)').format(fmtDur(d.dur), dnum(d.rx));
 	case 'sfp_alarm':       return _('SFP module alarm: %s').format((d.flags || []).join(', ')) + (d.temp != null ? ' · %s °C'.format(dnum(d.temp)) : '');
-	case 'sfp_alarm_ok':    return _('SFP module alarm over after %s').format(fmtDur(d.dur)) + endNote(d);
+	case 'sfp_alarm_ok':    return d.no_data ? _('SFP module on %s: another module is watched now').format(d.dev)
+		: _('SFP module alarm over after %s').format(fmtDur(d.dur));
 	case 'sfp_gone':        return _('SFP module on %s does not answer any more (taken out, or it hung)').format(d.dev);
 	case 'sfp_gone_ok':     return d.no_data ? _('SFP module on %s: another module is watched now').format(d.dev)
 		: _('SFP module on %s answers again after %s').format(d.dev, fmtDur(d.dur));
@@ -989,7 +1004,8 @@ function eventText0(e) {
 	case 'bufferbloat':     return _('BUFFERBLOAT: ping %s → %s (+%d ms) with the link %d%% full (%s %s of %s Mbit/s)').format(
 		fmtMs(d.base), fmtMs(d.rtt), d.add, d.load, d.dir === 'up' ? _('upload') : _('download'),
 		dnum(d.dir === 'up' ? d.tx_mbit : d.rx_mbit), dnum(d.dir === 'up' ? d.cap_tx_mbit : d.cap_rx_mbit));
-	case 'bufferbloat_ok':  return _('Bufferbloat over after %s (at most +%d ms)').format(fmtDur(d.dur), d.max_add) + endNote(d);
+	case 'bufferbloat_ok':  return d.no_data ? _('Bufferbloat: not measured any more – how it ended is not known (at most +%d ms)').format(d.max_add)
+		: _('Bufferbloat over after %s (at most +%d ms)').format(fmtDur(d.dur), d.max_add);
 	case 'peer_lost':       return _('Router %s stopped reporting').format(e.src) + (d.maint ? ' · ' + _('it is in maintenance') : '');
 	case 'peer_back':       return _('Router %s reports again after %s').format(e.src, fmtDur(d.dur));
 	case 'v6_down':         return _('IPv6 DOWN – no IPv6 target responds while IPv4 works (pages load slowly)');
@@ -1161,7 +1177,7 @@ function traceTable(d) {
 	].concat((d.hops || []).map(function(h) {
 		var bad = d.first_bad != null && h.n >= d.first_bad;
 		return E('tr', { 'class': bad ? 'ispt-warn-text' : '' }, [
-			E('td', {}, String(h.n)), E('td', {}, h.ip || '???'), E('td', {}, '%d%%'.format(h.loss)),
+			E('td', {}, String(h.n)), E('td', { 'class': 'lbl' }, h.ip || '???'), E('td', {}, '%d%%'.format(h.loss)),
 			E('td', {}, h.avg != null ? fmtMs(h.avg) : '–')
 		]);
 	}))));
@@ -1291,9 +1307,13 @@ function suppressHint(events, w, st, closed) {
 	if (!occ.length) return null;
 	var last = occ.reduce(function(a, e) { return e.ts > a.ts ? e : a; });
 	if (closed && last.ts <= closed) return null;
-	var ports = [], local = [], chs = [];
+	/* (n, chs: of the ports that lost a channel; the reports of other
+	 * decoders were counted as "a port lost a channel" too) */
+	var ports = [], local = [], chs = [], n = 0;
 	occ.forEach(function(e) {
-		if (e.type === 'port_stall' && e.d.port) {
+		if (e.type !== 'port_stall') return;
+		n++;
+		if (e.d.port) {
 			var p = (e.host ? e.host + ':' : '') + e.d.port;
 			if (ports.indexOf(p) < 0) ports.push(p);
 			if (!e.host && local.indexOf(e.d.port) < 0) local.push(e.d.port);
@@ -1307,7 +1327,7 @@ function suppressHint(events, w, st, closed) {
 	var tv = st && st.iptv && st.iptv.tvport;
 	var on = (tv && tv.active) || [];
 	if (local.length ? local.every(function(p) { return on.indexOf(p) >= 0; }) : on.length > 0) return null;
-	return { last: last.ts, n: occ.length, ports: ports, local: local, chs: chs,
+	return { last: last.ts, n: n, ports: ports, local: local, chs: chs,
 		missing: local.filter(function(p) { return on.indexOf(p) < 0; }),
 		foreign: occ.some(function(e) { return e.type === 'igmp_foreign'; }) };
 }
@@ -1499,7 +1519,10 @@ function lineChart(t, series, opts) {
 	series.forEach(function(s) { s.data.forEach(function(v, i) { if (v != null && v > max && t[i] >= t0 && t[i] <= t1) max = v; }); });
 	var lead = max / Math.pow(10, Math.floor(Math.log10(max)));
 	max = niceMax(max);
-	var divs = (Math.round(max / Math.pow(10, Math.floor(Math.log10(max)))) === 5 || lead > 5) ? 5 : 4;
+	/* (1 and 10 too: in quarters they read 0.3, 0.8 and 3, 8) */
+	var divs = (Math.round(max / Math.pow(10, Math.floor(Math.log10(max)))) === 5 || lead > 5 || max === 1 || max === 10) ? 5 : 4;
+	/* counts: whole numbers only ("0 0 1 1 1" beside one CRC error) */
+	if (!opts.fmt && max < 4) divs = max;
 
 	var span = Math.max(1, t1 - t0);
 	var step = medianStep(t);
@@ -1536,11 +1559,12 @@ function lineChart(t, series, opts) {
 			var val = s.data[k];
 			if (val == null || (k > 0 && t[k] - t[k - 1] > step * 3)) pen = false;
 			if (val == null || t[k] < t0 || t[k] > t1) { pen = false; continue; }
-			path += (pen ? 'L' : 'M') + x(t[k]).toFixed(1) + ' ' + y(val).toFixed(1);
+			/* (h0: a value alone between two without one is a dot, not nothing) */
+			path += (pen ? 'L' : 'M') + x(t[k]).toFixed(1) + ' ' + y(val).toFixed(1) + (pen ? '' : 'h0');
 			pen = true;
 		}
 		if (path)
-			svg += '<path d="' + path + '" fill="none" stroke="' + s.color + '" stroke-width="1.6" stroke-linejoin="round"/>';
+			svg += '<path d="' + path + '" fill="none" stroke="' + s.color + '" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>';
 	});
 
 	svg += '</svg>';
@@ -1658,10 +1682,11 @@ function csvCell(v) {
 
 var RANGES = [ [ 3600, _('1 h') ], [ 6 * 3600, _('6 h') ], [ 24 * 3600, _('24 h') ] ];
 
+/* null = there is no such file, undefined = it could not be read now */
 function readJson(path) {
 	return fs.read_direct(path).then(function(t) {
 		try { return JSON.parse(t); } catch (e) { return null; }
-	}).catch(function() { return null; });
+	}).catch(function(e) { return (e && e.name === 'NotFoundError') ? null : undefined; });
 }
 
 /* the details too: picture errors of two channels in one tick (both from
@@ -1678,13 +1703,14 @@ function evKey(e) {
  * collector completed later (the channel's name, whose freeze it was, "that
  * router was restarting") was shown and counted twice until the file was read
  * again. At its first and last second the file may hold others too: matched
- * there by what does not change (evId).
+ * there by what does not change (evId; the channel of a stream's start is
+ * filled in later).
  * Newest first. Events of the same second keep the order they happened in
  * (the file is oldest first, rpcd's recent list newest first): a stable sort
  * of that mix by time alone turned them around in the exported CSV
  * (read oldest first) - "stalled" after "resumed", "link up" before "down" */
 function evId(e) {
-	return e.ts + '|' + e.type + '|' + e.src + '|' + (e.host || '') + '|' + ((e.d && e.d.grp) || '');
+	return e.ts + '|' + e.type + '|' + e.src + '|' + (e.host || '') + '|' + ((e.type !== 'stream_start' && e.d && e.d.grp) || '');
 }
 
 function mergeEvents(recent, base) {
@@ -1717,7 +1743,10 @@ return view.extend({
 	evCache: null,
 
 	load: function() {
-		return Promise.all([ callStatus(), callEvents(200, ''), readJson('/tmp/isp-tester/events.json'), readJson('/tmp/isp-tester/history.json') ]);
+		/* (rpcd restarting after an update: an error page that stayed; the poll
+		 * goes on from "No answer from the router") */
+		return Promise.all([ callStatus().catch(function() { return { failed: true, enabled: null }; }),
+			callEvents(200, '').catch(function() { return {}; }), readJson('/tmp/isp-tester/events.json'), readJson('/tmp/isp-tester/history.json') ]);
 	},
 
 	/* ---- time window */
@@ -1778,7 +1807,9 @@ return view.extend({
 		var fine = st.history || { t: [], s: {} };
 		if (w.live && fine.t.length && fine.t[0] <= w.from + (st.interval || 10) * 2)
 			return { h: fine, fine: true };
-		if (w.live && this.range <= 3600 && !(this.minHist && this.minHist.t.length))
+		/* (one minute is no line yet: the charts of the first minute turned back
+		 * into "Collecting data…") */
+		if (w.live && this.range <= 3600 && !(this.minHist && this.minHist.t.length > 1))
 			return { h: fine, fine: true };
 		return { h: this.minHist || { t: [], s: {} }, fine: false };
 	},
@@ -1897,6 +1928,8 @@ return view.extend({
 			wan_device: st.wan && st.wan.device,
 			/* the ports the Internet really goes through (its device may be a VLAN) */
 			wan_ports: diagnose.wanPorts(st),
+			/* the port the IPTV comes in on: may be another one */
+			uplink: diagnose.iptvPort(st),
 			/* s of a span within the chosen hours (report) */
 			clip: hr ? function(a, b) { return clipLen(a, b, hr); } : null,
 			iptv_direction: st.iptv && st.iptv.direction,
@@ -1926,8 +1959,8 @@ return view.extend({
 				dot('unknown', true),
 				E('div', {}, [
 					E('div', { 'class': 'big' }, _('Monitoring is turned off')),
-					E('div', { 'class': 'sub' }, st && st.data && st.data.link
-						? _('Nothing is measured or logged. The data collected so far stays in %s.').format(st.data.link)
+					E('div', { 'class': 'sub' }, res.data_link
+						? _('Nothing is measured or logged. The data collected so far stays in %s.').format(res.data_link)
 						: _('Nothing is measured or logged. The data collected so far stays available until reboot.'))
 				]),
 				E('div', { 'class': 'meta' }, E('button', {
@@ -2059,6 +2092,21 @@ return view.extend({
 		]);
 	},
 
+	/* start, extend or end (0) a maintenance and say what came of it (done:
+	 * '' = nothing to say) */
+	sendMaint: function(min, note, done, failed) {
+		var self = this;
+		return callMaint(min, note).then(function(r) {
+			/* a request the router refused is not "not running" */
+			var ok = r && r.result && r.running;
+			if (!ok || done)
+				ui.addNotification(null, E('p', ok ? done : (r && r.result) ? _('Monitoring is not running.') : failed), ok ? 'info' : 'warning');
+			setTimeout(function() { self.refreshNow(); }, 11000);
+		}).catch(function(e) {
+			ui.addNotification(null, E('p', failed + ' ' + e.message), 'error');
+		});
+	},
+
 	/* ---- maintenance: "I am working on the network" */
 	showMaint: function() {
 		var self = this;
@@ -2066,16 +2114,7 @@ return view.extend({
 			'placeholder': _('Optional note, e.g. replacing the switch') });
 		var go = function(min) {
 			ui.hideModal();
-			return callMaint(min, note.value || '').then(function(r) {
-				/* a request the router refused is not "not running" */
-				var ok = r && r.result && r.running;
-				ui.addNotification(null, E('p', ok
-					? (min ? _('Maintenance starts within one interval.') : _('Maintenance ends within one interval.'))
-					: (r && r.result) ? _('Monitoring is not running.') : _('Could not start the maintenance.')), ok ? 'info' : 'warning');
-				setTimeout(function() { callStatus().then(function(st) { self.last = [ st, self.last[1] ]; self.redraw(); }); }, 11000);
-			}).catch(function(e) {
-				ui.addNotification(null, E('p', _('Could not start the maintenance.') + ' ' + e.message), 'error');
-			});
+			return self.sendMaint(min, note.value || '', _('Maintenance starts within one interval.'), _('Could not start the maintenance.'));
 		};
 		ui.showModal(_('Working on the network'), [
 			E('p', _('While you re-plug cables, restart the switch or change settings, what happens is still logged, but it is not counted as a fault: it is left out of the analysis and the report, the cards do not stay yellow afterwards, and no notifications are sent.')),
@@ -2128,7 +2167,7 @@ return view.extend({
 			out.innerHTML = '';
 			out.appendChild(tscroll(E('table', { 'class': 'ispt-mini' }, [ E('tr', {}, [ E('th', {}, _('Pair')), E('th', {}, _('Result')), E('th', { 'class': 'n' }, _('Fault at')) ]) ].concat(
 				x.pairs.map(function(p) {
-					return E('tr', {}, [ E('td', {}, p.pair), E('td', { 'class': p.code === 'OK' ? 'lbl' : 'lbl ispt-warn-text' }, cableCode(p.code)),
+					return E('tr', {}, [ E('td', {}, p.pair), E('td', { 'class': p.code === 'OK' || p.code === 'Unknown' ? 'lbl' : 'lbl ispt-warn-text' }, cableCode(p.code)),
 						E('td', { 'class': 'n' }, p.len != null ? _('%s m').format(dnum(p.len)) : '–') ]);
 				})))));
 			out.appendChild(E('p', { 'class': 'ispt-muted' }, x.ok ? _('All pairs OK.') : _('A pair that is open or shorted at a few metres is usually the plug or the wall socket; near the far end, the device\'s plug. A 100 Mbit/s link uses only pairs A and B.')));
@@ -2182,7 +2221,7 @@ return view.extend({
 	},
 
 	renderMaint: function(st) {
-		var m = st.maint, self = this;
+		var m = st.maint;
 		if (!m || !m.active) return '';
 		return E('div', { 'class': 'ispt-banner ispt-bg-maint', 'style': 'padding:.5em 1em' }, [
 			E('span', { 'style': 'font-size:1.4em' }, '🔧'),
@@ -2191,10 +2230,10 @@ return view.extend({
 			E('div', { 'class': 'meta' }, [
 				E('button', { 'class': 'cbi-button', 'click': ui.createHandlerFn(this, function() {
 					/* at most a day (the router refuses more): +30 near the limit did nothing */
-					return callMaint(Math.min(1440, Math.max(1, Math.round((m.until - rnow()) / 60)) + 30), m.note || '').then(function() { setTimeout(function() { self.refreshNow(); }, 11000); });
+					return this.sendMaint(Math.min(1440, Math.max(1, Math.round((m.until - rnow()) / 60)) + 30), m.note || '', '', _('Could not extend the maintenance.'));
 				}) }, _('+30 min')), ' ',
 				E('button', { 'class': 'cbi-button cbi-button-negative', 'click': ui.createHandlerFn(this, function() {
-					return callMaint(0, '').then(function() { setTimeout(function() { self.refreshNow(); }, 11000); });
+					return this.sendMaint(0, '', _('Maintenance ends within one interval.'), _('Could not end the maintenance.'));
 				}) }, _('End now'))
 			])
 		]);
@@ -2202,7 +2241,8 @@ return view.extend({
 
 	refreshNow: function() {
 		var self = this;
-		return Promise.all([ callStatus(), callEvents(200, '') ]).then(function(d) { self.last = [ d[0], d[1] ]; self.redraw(); });
+		/* (one that fails: the next poll, 5 s later) */
+		return Promise.all([ callStatus(), callEvents(200, '') ]).then(function(d) { self.last = [ d[0], d[1] ]; self.redraw(); }, function() {});
 	},
 
 	/* ---- clock: times are only worth something when it is synchronized */
@@ -2226,7 +2266,7 @@ return view.extend({
 		var targets = w.targets || [];
 		var rows = targets.map(function(t) {
 			return E('tr', {}, [
-				E('td', {}, [ dot(t.level), targetName(t.label, t.host),
+				E('td', { 'class': 'lbl' }, [ dot(t.level), targetName(t.label, t.host),
 					t.own ? E('small', { 'class': 'ispt-muted' }, ' – ' + _('this router\'s own address: does not test the line')) : '' ]),
 				E('td', { 'class': 'n' + (t.loss ? ' bad' : (t.loss === 0 ? ' zero' : '')) }, (t.loss == null) ? '–' : num(t.loss) + ' %'),
 				E('td', { 'class': 'n' }, fmtMs(t.rtt)),
@@ -2240,15 +2280,21 @@ return view.extend({
 		 * first target), the traffic */
 		var real = targets.filter(function(t) { return !t.own; });
 		var gw = real.filter(function(t) { return t.label === 'gateway'; })[0] || real[0];
+		/* a target is yellow for its loss or for its ping: each number is
+		 * coloured by its own (1 % loss was yellow for another target's ping,
+		 * a gateway's 4 ms red for its loss) */
+		var why = {};
+		(w.reasons || []).forEach(function(r) { if (r.t != null && r.why) why[r.t] = r.why; });
+		var byLoss = function(t) { return t.loss > 0 && (why[t.label] == null || why[t.label] === 'loss'); };
 		var worst = null, worstLvl = 'ok';
 		real.forEach(function(t) {
 			if (t.loss != null && (worst == null || t.loss > worst)) worst = t.loss;
-			if (t.level === 'fail' || (t.level === 'warn' && worstLvl !== 'fail')) worstLvl = t.level;
+			if (byLoss(t) && (t.level === 'fail' || (t.level === 'warn' && worstLvl !== 'fail'))) worstLvl = t.level;
 		});
 		var rx = rateParts(w.rx_kbps), tx = rateParts(w.tx_kbps);
 		var kpis = E('div', { 'class': 'ispt-kpis' }, [
 			kpi(_('Packet loss'), worst == null ? '–' : num(worst), worst == null ? '' : '%', worst ? worstLvl : 'ok', _('The highest loss of all targets')),
-			kpi(_('Ping'), gw && gw.rtt != null ? num(gw.rtt, 1) : '–', gw && gw.rtt != null ? 'ms' : '', gw ? lvl(gw.level) : 'ok', gw ? targetName(gw.label, gw.host) : ''),
+			kpi(_('Ping'), gw && gw.rtt != null ? num(gw.rtt, 1) : '–', gw && gw.rtt != null ? 'ms' : '', gw && !(gw.rtt != null && byLoss(gw)) ? lvl(gw.level) : 'ok', gw ? targetName(gw.label, gw.host) : ''),
 			kpi(_('Download'), rx[0], rx[1]),
 			kpi(_('Upload'), tx[0], tx[1])
 		]);
@@ -2314,7 +2360,7 @@ return view.extend({
 					'title': _('Since the previous statistics: %d sent, %d retried, %d failed').format(d.sent || 0, d.retried || 0, d.failed || 0) }, bits.join(' · ') || '–'));
 			});
 			/* only the WAN's servers are judged (entered there, else the ISP's) */
-			if (dn.only && !dn.logqueries && !dn.err && !(dn.servers || []).length)
+			if (dn.only && (dn.dump !== 0 || !dn.only.length) && !dn.logqueries && !dn.err && !(dn.servers || []).length)
 				dsub.push(dn.only.length
 					? _('WAN servers %s: no statistics yet').format(dn.only.join(', '))
 					: _('the WAN has no DNS servers (none entered, none from the ISP)'));
@@ -2323,6 +2369,10 @@ return view.extend({
 			if (dn.logqueries && !dn.err)
 				dsub.push(E('span', { 'title': _('dnsmasq logs every query, so it is not asked for its per-server statistics (it would also write its whole cache to the log).') },
 					_('no per-server statistics')));
+			/* never asked for (the system log is not read, or dns.dump 0): "no
+			 * statistics yet" waited for what does not come */
+			else if (dn.dump === 0 && !dn.err && dn.only && dn.only.length && !(dn.servers || []).length)
+				dsub.push(_('no per-server statistics'));
 			if (dsub.length)
 				dnskv.push(kk(_('Servers')), E('span', { 'class': 'ispt-muted' }, dsub.reduce(function(a, x, i) {
 					/* (one flat list: LuCI's E() prints a nested one as text) */
@@ -2389,6 +2439,9 @@ return view.extend({
 		else
 			where = [ kk(_('Device')), E('span', {}, '%s (%s)'.format(t.device, t.direction === 'tx' ? _('outgoing') : _('incoming'))) ];
 
+		/* (it was so already when the monitor (re)started: for at least that
+		 * long, as for the links under Ports) */
+		var stateFor = stateText + ' · ' + _('for %s').format((t.since <= st.started + (st.interval || 10) ? '≥ ' : '') + fmtDur(rnow() - t.since));
 		/* the key numbers: state, bitrate now and usually, packets */
 		/* (a new channel that did not start after a channel change is yellow on the
 		 * card, not a stop of the ISP: red here beside it) */
@@ -2396,15 +2449,15 @@ return view.extend({
 		var now = rateParts(t.kbps), avg = rateParts(t.avg || null);
 		var kpis = E('div', { 'class': 'ispt-kpis' }, [
 			kpi(_('Stream'), { playing: _('running'), stalled: _('STOPPED'), idle: _('none') }[t.state] || t.state || '–', '', stLvl,
-				stateText + ' · ' + _('for %s').format(fmtDur(rnow() - t.since))),
-			kpi(_('Bitrate'), now[0], now[1], t.kbps && t.avg && t.kbps < t.avg / 2 ? 'warn' : 'ok'),
+				stateFor),
+			/* (no stream: what trickles on in standby is not a channel gone low) */
+			kpi(_('Bitrate'), now[0], now[1], t.state !== 'idle' && t.kbps && t.avg && t.kbps < t.avg / 2 ? 'warn' : 'ok'),
 			kpi(_('Usual'), avg[0], avg[1]),
 			kpi(_('Packets/s'), t.pps != null ? num(t.pps) : '–', '')
 		]);
 
 		var head = [
-			E('span', { 'class': 'k' }, _('State')), E('span', { 'class': t.state === 'stalled' ? 'ispt-warn-text' : '' },
-				stateText + ' · ' + _('for %s').format(fmtDur(rnow() - t.since)))
+			E('span', { 'class': 'k' }, _('State')), E('span', { 'class': t.state === 'stalled' ? 'ispt-warn-text' : '' }, stateFor)
 		];
 		var kv = [], igmp = [], qry = [];
 
@@ -2644,6 +2697,9 @@ return view.extend({
 		if (p.su) notes.push(_('The router is starting: link changes now are not counted as flaps.'));
 		else if (bootF.length) notes.push(_('Link changes while the router started, not counted: %s').format(bootF.join(', ')));
 
+		/* a link that was up already when the monitor (re)started, settings saved
+		 * for one: up for at least that long - it read "10 s" for a link of days */
+		var upFor = function(x, f) { return (x.since <= st.started + (st.interval || 10) ? '≥ ' : '') + f(rnow() - x.since); };
 		var rows = p.list.map(function(x, i) {
 			var link = x.unused ? E('span', { 'class': 'ispt-muted', 'title': _('No link and no traffic since the router started: not counted until something is plugged in.') }, _('not used'))
 				: !x.present ? E('span', { 'class': 'ispt-warn-text' }, _('missing'))
@@ -2656,7 +2712,7 @@ return view.extend({
 			return E('tr', { 'title': (x.reasons || []).map(reasonText).concat(countersTitle(x.counters)).join('\n') }, [
 				E('td', { 'class': 'lbl' }, [ dot(x.level), x.label && x.label !== x.dev ? E('span', {}, [ x.label, ' ', E('span', { 'class': 'ispt-muted' }, x.dev) ]) : x.dev ]),
 				E('td', { 'class': 'n', 'style': 'text-align:left' }, link),
-				E('td', { 'class': 'n', 'title': x.up ? fmtDur(rnow() - x.since) : null }, x.up ? fmtDurShort(rnow() - x.since) : '–')
+				E('td', { 'class': 'n', 'title': x.up ? upFor(x, fmtDur) : null }, x.up ? upFor(x, fmtDurShort) : '–')
 			].concat(cols.map(function(k) { return COLS[k].cell(vals[i], x); })));
 		});
 
@@ -3048,13 +3104,14 @@ return view.extend({
 	writeReport: function(w, win, hr) {
 		var res = this.last && this.last[0], st = res && res.state;
 		var r = this.analyze(st, w, hr);
-		var inWin = this.events().filter(function(e) { return e.ts >= w.from && e.ts <= w.to; }).sort(function(a, b) { return a.ts - b.ts; });
+		/* (turned around first: the entries of one second in the order they came) */
+		var inWin = this.events().filter(function(e) { return e.ts >= w.from && e.ts <= w.to; }).reverse().sort(function(a, b) { return a.ts - b.ts; });
 		/* events of the chosen hours; start/end pairs below use all of them */
 		/* what happened during maintenance is not counted (e.m) */
 		var evs = inWin.filter(function(e) { return inHours(e.ts, hr) && !e.m; });
 		var ownAll = inWin.filter(function(e) { return !e.host; });
 		var own = evs.filter(function(e) { return !e.host; });
-		var ownLong = this.events().filter(function(e) { return !e.host && e.ts <= w.to; }).sort(function(a, b) { return a.ts - b.ts; });
+		var ownLong = this.events().filter(function(e) { return !e.host && e.ts <= w.to; }).reverse().sort(function(a, b) { return a.ts - b.ts; });
 
 		/* a freeze while a decoder restarted (on either router) is not the ISP's */
 		var decR = inWin.filter(function(e) { return e.type === 'decoder_restart'; });
@@ -3069,7 +3126,7 @@ return view.extend({
 		var mi = st.iptv && st.iptv.bridge && st.iptv.bridge.membership_interval;
 		var byDecoder = function(s) {
 			if (noQ.some(function(p) { return s.ts >= p.from - 30 && s.ts <= p.to + 30; })) return false;
-			return decR.some(function(r) { return !(r.d && r.d.alone === false) && s.ts >= r.ts - 15 && s.ts <= r.ts + ((r.d && r.d.dur) || 0) + 10; }) ||
+			return !diagnose.ispStopped(s) && decR.some(function(r) { return !(r.d && r.d.alone === false) && s.ts >= r.ts - 15 && s.ts <= r.ts + ((r.d && r.d.dur) || 0) + 10; }) ||
 				decO.some(function(r) { return diagnose.offCovers(r, s, again, mi); });
 		};
 
@@ -3085,7 +3142,7 @@ return view.extend({
 				if (e.type !== startType || e.m || startEv(e)) return;
 				/* the freezes the analysis counts, no others (one that began
 				 * before the chosen hours is not in it: judged here) */
-				if (startType === 'stream_stall' && (inHours(e.ts, hr) ? r.counted.indexOf(e) < 0 : byDecoder(e))) return;
+				if (startType === 'stream_stall' && (inHours(e.ts, hr) ? r.counted.indexOf(e) < 0 : (e.d && e.d.who === 'left') || byDecoder(e))) return;
 				/* (over a restart of the monitor too, see faultEnd: an outage
 				 * with the settings saved in between ended there) */
 				var end = diagnose.faultEnd(evl, i, function(x) { return x.type === startType && !startEv(x); },
@@ -3194,7 +3251,7 @@ return view.extend({
 			row(_('DNS failing (no answer from the upstream server)'), (function() { var v = sum('dns_fail', [ 'dns_ok' ]); return _('%d, total %s, longest %s').format(v.n, fmtDur(v.total), fmtDur(v.longest)); })() +
 				(count(function(e) { return e.type === 'dns_server_bad'; }) ? ' · ' + _('servers with many failed queries: %s').format(own.filter(function(e) { return e.type === 'dns_server_bad'; }).map(function(e) { return e.src; }).filter(function(v, i, a) { return a.indexOf(v) === i; }).join(', ')) : '')) +
 			row(_('IPTV freezes'), _('%d, total %s, longest %s').format(tv.n, fmtDur(tv.total), fmtDur(tv.longest)) + (r.zaps ? ' · ' + _('%d channel changes not counted').format(r.zaps) : '')) +
-			row(_('Decoder restarts'), _('%d×').format(evs.filter(function(e) { return e.type === 'decoder_restart'; }).length)) +
+			row(_('Decoder restarts'), _('%d×').format(diagnose.oneRestart(evs.filter(function(e) { return e.type === 'decoder_restart'; })).length)) +
 			row(_('Router overloaded'), _('%d×').format(count(function(e) { return e.type === 'cpu_high' || e.type === 'mem_low' || e.type === 'conntrack_full'; }))) +
 			/* (also when the module does not answer now: the faults are what the row is for) */
 			(st.wan && st.wan.sfp && (st.wan.sfp.ok || st.wan.sfp.gone || own.some(function(e) { return e.src === 'sfp'; })) ? row(_('Optical signal (SFP)'), _('weaker %d×, no light %d×').format(count(function(e) { return e.type === 'sfp_rx_drop'; }), count(function(e) { return e.type === 'sfp_los'; })) +
@@ -3246,6 +3303,9 @@ return view.extend({
 		/* events of the second router: '' = all routers, '-' = this one */
 		var hosts = [];
 		this.events().forEach(function(e) { if (e.host && hosts.indexOf(e.host) < 0) hosts.push(e.host); });
+		/* (its last entry is gone, the logs were cleared: the buttons vanish
+		 * with it and the timeline stayed empty) */
+		if (this.hostFilter && this.hostFilter !== '-' && hosts.indexOf(this.hostFilter) < 0) this.hostFilter = '';
 		if (this.hostFilter)
 			list = list.filter(function(e) { return self.hostFilter === '-' ? !e.host : e.host === self.hostFilter; });
 
@@ -3411,11 +3471,10 @@ return view.extend({
 
 	toggleEnabled: function(on) {
 		var self = this;
+		/* (the state asked for after it fails: the switch has worked, the next
+		 * poll shows it) */
 		return callSetEnabled(on).then(function() {
-			return callStatus().then(function(st) {
-				self.last = [ st, self.last[1] ];
-				self.redraw();
-			});
+			return self.refreshNow();
 		}).catch(function(e) {
 			ui.addNotification(null, E('p', _('Unable to change monitoring state: %s').format(e.message)), 'error');
 		});
@@ -3438,7 +3497,7 @@ return view.extend({
 						if (r.done) {
 							LAST_ST = LAST_EV = null;
 							LAST_MT = 0;
-							return Promise.all([ callStatus(), callEvents(200, '') ]).then(function(d) { self.last = d; self.redraw(); });
+							return Promise.all([ callStatus(), callEvents(200, '') ]).then(function(d) { self.last = d; self.redraw(); }, function() {});
 						}
 					}).catch(function(e) {
 						ui.addNotification(null, E('p', _('Could not clear the logs.') + ' ' + e.message), 'error');
@@ -3476,13 +3535,15 @@ return view.extend({
 		return Promise.all([ readJson('/tmp/isp-tester/events.json'), readJson('/tmp/isp-tester/history.json') ]).then(function(d) {
 			if (Array.isArray(d[0])) self.allEvents = d[0];
 			/* (gone after "Clear logs", also one asked for in another tab: the old
-			 * chart stayed until the page was opened again) */
-			self.minHist = (d[1] && d[1].t) ? d[1] : null;
+			 * chart stayed until the page was opened again. A read that failed -
+			 * Wi-Fi lost for a moment, uhttpd restarting - is not "gone": the
+			 * charts were "Collecting data…" for the next half minute) */
+			if (d[1] !== undefined) self.minHist = (d[1] && d[1].t) ? d[1] : null;
 		});
 	},
 
 	render: function(data) {
-		var self = this, ticks = 0;
+		var self = this, ticks = 0, lost = 0, hover = 0;
 		this.hiddenTicks = 0;
 		this.last = [ data[0], data[1] ];
 		if (Array.isArray(data[2])) this.allEvents = data[2];
@@ -3496,9 +3557,20 @@ return view.extend({
 			if (document.hidden && ++self.hiddenTicks % 6 !== 0) return Promise.resolve();
 			var slow = (++ticks % 6 === 0) ? self.refreshSlow() : Promise.resolve();
 			return Promise.all([ callStatus(), callEvents(200, ''), slow ]).then(function(d) {
+				lost = 0;
 				self.last = [ d[0], d[1] ];
-				/* do not re-render while the user hovers a chart (tooltip would jump) */
-				if (self.root.querySelector('.ispt-tip:not([style*="none"])')) return;
+				/* do not re-render while the user hovers a chart (tooltip would jump) -
+				 * for a minute at most: a mouse left there, or a tap on a phone (it
+				 * never "leaves"), kept the old state on the page for good */
+				if (self.root.querySelector('.ispt-tip:not([style*="none"])') && ++hover < 12) return;
+				hover = 0;
+				self.redraw();
+			}, function() {
+				/* the router cannot be reached at all (it restarts, the cable is
+				 * out): the call fails instead of coming back empty, and the page
+				 * went on with "Everything works, updated 3 s ago" */
+				if (++lost < 3) return;
+				self.last = [ { failed: true, enabled: null }, self.last[1] ];
 				self.redraw();
 			});
 		}, 5);

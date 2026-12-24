@@ -102,6 +102,7 @@ struct psibuf {
 
 struct service {
 	int sid, type;
+	int fresh;               /* read since the last psi_reset() */
 	char name[NAME_MAX_LEN * 3 + 1];
 	char provider[NAME_MAX_LEN * 3 + 1];
 };
@@ -168,6 +169,7 @@ struct group {
 	int pat_miss, pmt_miss, pcr_pid;
 	uint64_t tr_pat, tr_pmt, tr_pcr_gap, tr_pcr_ac, tr_pcr_n;
 	uint64_t pcr_last, pcr_lost, pcr_tei, nulls;
+	int pcr_held;            /* the stream paused since the last PCR */
 	int npcr;
 	/* PCR accuracy: an anchor PCR and the stream time / packets since it */
 	int pcr_mode;            /* PCRM_UNKNOWN, PCRM_CBR, PCRM_VBR */
@@ -314,7 +316,8 @@ static void utf8_clean(const uint8_t *s, int n, int p, char **o, char *end)
 			continue;
 		}
 		/* DVB control codes in UTF-8 text are U+E080..U+E09F */
-		if (!(cp >= 0xe080 && cp <= 0xe09f) && *o + k + 1 <= end) {
+		if (cp == 0xe08a) put_u8(o, end, ' ');       /* a line break */
+		else if (!(cp >= 0xe080 && cp <= 0xe09f) && *o + k + 1 <= end) {
 			memcpy(*o, s + p, k + 1);
 			*o += k + 1;
 		}
@@ -339,6 +342,7 @@ static void dvb_text(const uint8_t *s, int n, char *out, size_t outsz)
 		/* UCS-2, big-endian */
 		for (p = 1; p + 1 < n; p += 2) {
 			unsigned cp = (s[p] << 8) | s[p + 1];
+			if (cp == 0xe08a) cp = ' ';      /* a line break */
 			if (cp >= 0x20 && !(cp >= 0x7f && cp <= 0x9f) && !(cp >= 0xd800 && cp <= 0xdfff) && !(cp >= 0xe080 && cp <= 0xe09f))
 				put_u8(&o, end, cp);
 		}
@@ -427,6 +431,14 @@ static int crc32_ok(const uint8_t *s, int n)
 	return crc == 0;
 }
 
+/* the PAT of the stream names the service sid */
+static int in_pat(const struct group *g, int sid)
+{
+	for (int i = 0; i < g->npat; i++)
+		if (g->pat[i] == sid) return 1;
+	return 0;
+}
+
 static void parse_section(struct group *g, const uint8_t *s, int n)
 {
 	int tid = s[0];
@@ -511,10 +523,15 @@ static void parse_section(struct group *g, const uint8_t *s, int n)
 							for (i = 0; i < g->nsvc; i++)
 								if (g->svc[i].sid == sid) break;
 							if (i == g->nsvc && g->nsvc < MAX_SVC) g->nsvc++;
+							/* the table is full (the SDT of a whole transponder kept
+							 * on one channel): the PAT's own service goes first */
+							if (i == MAX_SVC && in_pat(g, sid))
+								for (i = 0; i < MAX_SVC && in_pat(g, g->svc[i].sid); i++);
 							if (i < g->nsvc) {
 								struct service *sv = &g->svc[i];
 								sv->sid = sid;
 								sv->type = st;
+								sv->fresh = 1;
 								strcpy(sv->name, name);
 								dvb_text(s + d + 4, pl, sv->provider, sizeof(sv->provider));
 								clean_name(sv->provider);
@@ -531,11 +548,12 @@ static void parse_section(struct group *g, const uint8_t *s, int n)
 	 * every 100 ms) comes long before the SDT (every 2 s), and the service
 	 * known from the last read matched it at once, so a renamed channel
 	 * kept its old name for good */
+	/* (the service itself, not only the SDT: it may be in a later section) */
 	/* (and the PMT read again: what the stream carries is wanted too) */
 	if (g->pat_new && g->sdt_new && g->nsvc && (g->pmt_new || !g->pmt_pid)) {
 		for (int i = 0; i < g->npat; i++)
 			for (int j = 0; j < g->nsvc; j++)
-				if (g->svc[j].sid == g->pat[i]) { g->psi_done = 1; return; }
+				if (g->svc[j].sid == g->pat[i] && g->svc[j].fresh) { g->psi_done = 1; return; }
 	}
 }
 
@@ -607,6 +625,7 @@ static void psi_reset(struct group *g)
 {
 	g->psi_done = 0;
 	g->pat_new = g->sdt_new = g->pmt_new = 0;
+	for (int i = 0; i < g->nsvc; i++) g->svc[i].fresh = 0;
 	g->psi[0].len = g->psi[1].len = g->psi[2].len = -1;
 }
 
@@ -617,6 +636,7 @@ static void cc_reset(struct group *g)
 	g->rtp_seq = -1;
 	g->rtp_back = 0;
 	g->tei_open = 0;
+	g->npcr = 0;             /* a new time base: its first PCR has none before it */
 }
 
 /* the last report sent towards the ISP per group, kept apart from the
@@ -1254,7 +1274,7 @@ static void pcr_note(struct group *g, const uint8_t *q, int pid)
 	 * the PCRs between them were lost on the way, not missing in the stream.
 	 * Every loss and every short outage was a "PCR gap", made at the source */
 	int lc = g->last_cc[pid], cc = q[3] & 15;
-	int lossy = g->pcr_lost != g->lost || g->pcr_tei != g->tei ||
+	int lossy = g->pcr_held || g->pcr_lost != g->lost || g->pcr_tei != g->tei ||
 		(lc != CC_NONE && cc != lc && cc != ((lc + 1) & 15));
 	uint64_t base = ((uint64_t)q[6] << 25) | ((uint64_t)q[7] << 17) | ((uint64_t)q[8] << 9) | ((uint64_t)q[9] << 1) | (q[10] >> 7);
 	uint64_t pcr = base * 300 + (((q[10] & 1) << 8) | q[11]);
@@ -1274,6 +1294,7 @@ static void pcr_note(struct group *g, const uint8_t *q, int pid)
 	g->pcr_last = pcr;
 	g->pcr_lost = g->lost;
 	g->pcr_tei = g->tei;
+	g->pcr_held = 0;
 	g->npcr = 1;
 }
 
@@ -1282,6 +1303,17 @@ static void mdi_put(struct group *g, unsigned df, unsigned mlr)
 	unsigned k = g->mdi_n++ % MDI_N;
 	g->df_ms[k] = df;
 	g->mlr[k] = mlr;
+}
+
+static void ts_datagram(uint32_t addr, const uint8_t *ts, int tlen, int rtp, int seq, int wirelen, double t);
+
+/* length of the RTP header at r (n bytes there, at least 12) */
+static int rtp_hdr(const uint8_t *r, int n)
+{
+	int hdr = 12 + 4 * (r[0] & 15);
+	if ((r[0] & 0x10) && n >= hdr + 4)
+		hdr += 4 + 4 * be16(r + hdr + 2);
+	return hdr;
 }
 
 /* frame: Ethernet frame as received (VLAN tag inline or already removed by
@@ -1338,24 +1370,44 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 
 	/* raw TS, or RTP (version 2) carrying TS */
 	const uint8_t *ts = f + pl;
-	int tlen = plen, rtp = 0, seq = 0;
-	if (ts[0] != 0x47) {
+	/* (one 0x47 is not enough here either: every 256th datagram of a data
+	 * group begins with it, which kept the group a "stream" for good) */
+	if (ts[0] != 0x47 || (plen >= 2 * 188 && ts[188] != 0x47)) {
 		const uint8_t *r = ts;
 		if ((r[0] >> 6) != 2) { other++; nonts_note(addr, t); return; }
-		int hdr = 12 + 4 * (r[0] & 15);
-		if ((r[0] & 0x10) && plen >= hdr + 4)
-			hdr += 4 + 4 * be16(r + hdr + 2);
+		int hdr = rtp_hdr(r, plen);
+		/* the kernel joins datagrams that arrive together into one (GRO,
+		 * for UDP on by default since OpenWrt 24.10): all but the last of
+		 * the same length, the RTP header of each in the middle of the
+		 * data. Read as one, everything after the first was "lost" */
+		int dl = hdr;
+		while (dl + 188 <= plen && r[dl] == 0x47) dl += 188;
+		if (dl <= hdr || dl + 12 > plen || (r[dl] >> 6) != 2 || (r[dl + 1] & 0x7f) != (r[1] & 0x7f) || memcmp(r + dl + 8, r + 8, 4))
+			dl = plen;
 		/* (one 0x47 is not enough: every 256th packet of the stream's error
 		 * correction (FEC, the same group on another port) begins its data
 		 * with it, and its own sequence numbers made a restart and thousands
 		 * of "lost" packets) */
-		if (plen <= hdr || r[hdr] != 0x47 || (plen >= hdr + 2 * 188 && r[hdr + 188] != 0x47)) { other++; nonts_note(addr, t); return; }
-		ts = r + hdr;
-		tlen = plen - hdr;
-		rtp = 1;
-		seq = be16(r + 2);
+		if (plen <= hdr || r[hdr] != 0x47 || (dl >= hdr + 2 * 188 && r[hdr + 188] != 0x47)) { other++; nonts_note(addr, t); return; }
+		ts_datagram(addr, r + hdr, dl - hdr, 1, be16(r + 2), wirelen - (plen - dl), t);
+		for (int o = dl; o + 12 < plen; o += dl) {
+			int n = plen - o < dl ? plen - o : dl;
+			/* (each its own: a header extension may come in some of them
+			 * only, and the shorter one without it ends the joined frame) */
+			hdr = rtp_hdr(r + o, n);
+			if (n <= hdr) continue;
+			ts_datagram(addr, r + o + hdr, n - hdr, 1, be16(r + o + 2), pl + n, t);
+		}
+		return;
 	}
+	/* (joined ones without RTP are just a longer run of TS packets) */
+	ts_datagram(addr, ts, plen, 0, 0, wirelen, t);
+}
 
+/* one datagram of the stream addr: tlen bytes of TS, from an RTP packet with
+ * the number seq (rtp); wirelen = the length of its frame */
+static void ts_datagram(uint32_t addr, const uint8_t *ts, int tlen, int rtp, int seq, int wirelen, double t)
+{
 	struct group *g = group_get(addr, t);
 	if (!g->ts_pkts) nonts_drop(addr);
 	if (want_igmp || want_members) join_data(addr, t);
@@ -1385,7 +1437,6 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 			g->t_psi = t;
 			psi_reset(g);
 			g->vb_skip = 2;
-			g->npcr = 0;
 			g->pcr_mode = PCRM_UNKNOWN;
 		}
 		else if (gap > 0) {
@@ -1447,6 +1498,9 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 		if (g->t_pat >= 0) g->t_pat = t;
 		if (g->t_pmt >= 0) g->t_pmt = t;
 	}
+	/* nor a missing PCR: when a PCR is the first packet after an outage, the
+	 * counters do not show the loss yet (never on a PID with PCRs only) */
+	if (gap > 0.1) g->pcr_held = 1;
 
 	g->t_last = t;
 	g->pkts++;
@@ -2358,11 +2412,13 @@ static void build_filter(struct prog *p, int vid)
 
 static void on_signal(int sig) { (void)sig; stop = 1; }
 
-/* datagrams per recvmmsg (at 20 Mbit/s ~1900 a second); RX_SNAP holds a
- * jumbo frame whole - a cut datagram would lose TS packets and their
- * counters would look like a loss. 16 x 9 kB of static buffers */
+/* datagrams per recvmmsg (at 20 Mbit/s ~1900 a second); RX_SNAP holds the
+ * longest IP packet whole: datagrams joined by the kernel (GRO, see
+ * handle_frame) come as one of up to 64 kB, and a cut one would lose TS
+ * packets and their counters would look like a loss (9 kB did, from 7
+ * datagrams on). Static: only the part really written takes memory */
 #define RX_BATCH 16
-#define RX_SNAP  9216
+#define RX_SNAP  (65536 + 64)
 static uint8_t rx_buf[RX_BATCH][RX_SNAP];
 static struct iovec rx_iov[RX_BATCH];
 static struct sockaddr_ll rx_from[RX_BATCH];
@@ -2487,6 +2543,12 @@ static int run_live(const char *dev, int vid, int dir_out, const char *state)
 			groups_expire(nowm);
 			members_expire(nowm);
 			update_rates(nowm, 1);
+			/* deleted after it was set down (a network restart): the kernel
+			 * reports only the "down", which looks like a link drop above.
+			 * The socket stayed bound to nothing, the state file fresh: no
+			 * stream and no operator's query until the collector restarted */
+			if (if_nametoindex(dev) != ifindex)
+				die(6, "%s: device went away", dev);
 			if (write_state(state, nowm, nowm - t_start, dev, vid) < 0)
 				die(7, "cannot write %s: %s", state, strerror(errno));
 			if (vs_path) vs_write();

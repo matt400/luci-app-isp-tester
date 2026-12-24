@@ -2,7 +2,7 @@
 
 /* luci-app-isp-tester: part of the collector (see ../collector.uc) */
 
-import { num, round } from './common.uc';
+import { num, round, absf } from './common.uc';
 
 function urlenc(s) {
 	let out = '';
@@ -125,7 +125,13 @@ function parse_log_line(line) {
 	let prog = replace(m[9], /\[[0-9]+\]$/, '');
 	/* the pid tells instances of one program apart (several dnsmasq) */
 	let pm = match(m[9], /\[([0-9]+)\]$/);
-	let ts = timelocal({ year: +m[6], mon: MONTHS[m[1]], mday: +m[2], hour: +m[3], min: +m[4], sec: +m[5] });
+	/* isdst -1: not known. Left out it is 0 (winter time): from March to
+	 * October every message was dated an hour ahead */
+	let tm = { year: +m[6], mon: MONTHS[m[1]], mday: +m[2], hour: +m[3], min: +m[4], sec: +m[5], isdst: -1 };
+	let ts = timelocal(tm);
+	/* the hour that comes twice in October: the one that is nearer to now */
+	for (let x in [ ts - 3600, ts + 3600 ])
+		if (absf(x - time()) < absf(ts - time()) && localtime(x).hour == tm.hour) { ts = x; break; }
 	/* the output of a program netifd runs is logged by netifd, wrapped:
 	 * "netifd: wan (1234): udhcpc: lease lost, entering init state". Taken as
 	 * the program's own message - the rules for udhcpc never matched on

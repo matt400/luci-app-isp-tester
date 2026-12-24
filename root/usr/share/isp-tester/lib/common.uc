@@ -120,7 +120,9 @@ function valid_ip(a) {
 
 function write_atomic(path, data) {
 	let tmp = path + '.tmp';
-	if (fs.writefile(tmp, data) == null) {
+	/* (the size too: the ucode of OpenWrt 24.10 does not say that the last part
+	 * did not fit, and a cut or empty file took the place of the good one) */
+	if (fs.writefile(tmp, data) == null || fs.stat(tmp)?.size != length(data)) {
 		/* no room (RAM or the USB stick full): the part that was written would
 		 * stay there and take the last free space from every later write */
 		fs.unlink(tmp);

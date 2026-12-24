@@ -1008,9 +1008,6 @@ msgstr ""
 msgid "%d IPTV interruptions were channel changes – ignored."
 msgstr ""
 
-msgid "%d of %d IPTV freezes happened when the multicast proxy stopped or restarted."
-msgstr ""
-
 msgid "Multicast proxy %s stopped or restarted (%d×) – router: check its configuration and the system log."
 msgstr ""
 
@@ -1044,7 +1041,7 @@ msgstr ""
 msgid "%d of %d of your reports match a measured problem."
 msgstr ""
 
-msgid "%d of %d of your reports have nothing measured around them – the problem is not visible on this router: check the IPTV device setting, or the cause is the decoder, the TV or Wi-Fi. With a bridged IPTV VLAN the stream is measured as it comes from the ISP: when the router stops passing a channel to one port only (another decoder keeps it), that is not seen either."
+msgid "%d of %d of your reports have nothing measured around them – the problem is not visible on this router: check the IPTV device setting, or the cause is the decoder, the TV or Wi-Fi. With a bridged IPTV VLAN, a channel the router stops passing to one port only (another decoder keeps it) is seen only with the isp-tester-tsmon package."
 msgstr ""
 
 msgid "%d of %d IPTV freezes: the router stopped sending to the decoder while everything else was fine – IGMP snooping/querier on the router."
@@ -1063,9 +1060,6 @@ msgid "Link renegotiated to a lower speed (%s, %d×) – damaged cable or connec
 msgstr ""
 
 msgid "Link drops on %s (%d×) – cable, connector, power of the connected device, or switch."
-msgstr ""
-
-msgid "Errors/drops on %s (%d×) – cable or connector."
 msgstr ""
 
 msgid "Network device %s disappeared (%d×) – driver, configuration or reboot."
@@ -2703,7 +2697,7 @@ msgstr ""
 msgid "Only the router (the ISP's queries are dropped)"
 msgstr ""
 
-msgid "<strong>Only the router</strong> – the ISP's queries arriving on the port towards the ISP are dropped (nftables table <code>bridge isp_tester</code>, needs <code>kmod-nft-bridge</code>), so the router asks every 125 s with no hand-overs. The router's own queries are not sent to the ISP either: towards the ISP go only the decoders' answers, as before. For an ISP that asks irregularly. The ISP's queries are still counted under “ISP IGMP queries”."
+msgid "<strong>Only the router</strong> – the ISP's queries arriving on the port towards the ISP are dropped (nftables table <code>bridge isp_tester</code>, needs <code>kmod-nft-bridge</code>), so the router asks every 125 s with no hand-overs. The router's own queries are not sent to the ISP either: towards the ISP go only the decoders' answers, as before. For an ISP that asks irregularly. The ISP's queries are still counted under “IGMP queries from the ISP”."
 msgstr ""
 
 msgid "The router's own queries kept from the ISP so far: %d"
@@ -4092,4 +4086,43 @@ msgid "notifications cannot be sent: %s"
 msgstr ""
 
 msgid "Logs cleared."
+msgstr ""
+
+msgid "pauses without a loss: %d×"
+msgstr ""
+
+msgid "%d× the channel switched to did not start in time after a channel change – not in the subscription, or the ISP does not send it. Not a freeze of a channel being watched."
+msgstr ""
+
+msgid "%d of %d IPTV freezes happened when the multicast proxy stopped, restarted or logged an error."
+msgstr ""
+
+msgid "the bridge has no per-VLAN IGMP snooping, so it does not look at this setting: choose “The ISP, the router as a backup” or “Only the router” under “IGMP querier” (they switch per-VLAN snooping on)"
+msgstr ""
+
+msgid "The IPTV stream paused %d× (for up to %d ms) without losing a packet – possibly a short freeze. Not counted against the ISP."
+msgstr ""
+
+msgid "Lost packets in the IPTV stream %d× while the port towards the ISP had errors or lost its link – that cable, its plug or the port, not the ISP's IPTV service."
+msgstr ""
+
+msgid "%d of %d IPTV freezes came when the router's network driver or switch chip hung – the router, not the ISP."
+msgstr ""
+
+msgid "Frames dropped on %s (%d×) – more traffic than the port or the router could take at that moment, not the cable."
+msgstr ""
+
+msgid "Errors on %s (%d×) – cable or connector."
+msgstr ""
+
+msgid "could not be measured"
+msgstr ""
+
+msgid "Could not extend the maintenance."
+msgstr ""
+
+msgid "Could not end the maintenance."
+msgstr ""
+
+msgid "Bufferbloat: not measured any more – how it ended is not known (at most +%d ms)"
 msgstr ""

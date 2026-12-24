@@ -126,7 +126,7 @@ msgid "%s: %d port errors, of them CRC/frame: %d"
 msgstr "%s: błędy portu: %d, w tym CRC/ramki: %d"
 
 msgid "%s: %d dropped packets"
-msgstr "%s: %d odrzuconych pakietów"
+msgstr "%s: odrzucone pakiety: %d"
 
 msgid "%s: %d%% packet loss (avg %s)"
 msgstr "%s: %d%% utraconych pakietów (śr. %s)"
@@ -255,10 +255,10 @@ msgid "channel change"
 msgstr "zmiana kanału"
 
 msgid "IGMP membership was dropped"
-msgstr "router przestał zamawiać kanał (IGMP)"
+msgstr "kanał wypadł z tablicy IGMP routera"
 
 msgid "still subscribed, data stopped"
-msgstr "kanał był zamówiony, a operator przestał nadawać"
+msgstr "kanał był nadal zamówiony, a dane przestały płynąć"
 
 msgid "Collecting data…"
 msgstr "Zbieram dane…"
@@ -306,10 +306,10 @@ msgid "Router / home %d%%"
 msgstr "Router / dom %d%%"
 
 msgid "%d problems, %d IPTV freezes"
-msgstr "%d problemów, %d zacięć IPTV"
+msgstr "problemy: %d, zacięcia IPTV: %d"
 
 msgid "%d channel changes ignored"
-msgstr "pominięto %d zmian kanału"
+msgstr "pominięte zmiany kanału: %d"
 
 msgid "Nothing was logged that points at a fault."
 msgstr "Nie zalogowano nic, co wskazywałoby na awarię."
@@ -351,10 +351,10 @@ msgid "Internet, IPTV and ports look healthy."
 msgstr "Internet, IPTV i porty wyglądają zdrowo."
 
 msgid "Last hour: %d errors, %d warnings"
-msgstr "Ostatnia godzina: %d błędów, %d ostrzeżeń"
+msgstr "Ostatnia godzina – błędy: %d, ostrzeżenia: %d"
 
 msgid "Last 24 h: %d errors, %d warnings"
-msgstr "Ostatnie 24 h: %d błędów, %d ostrzeżeń"
+msgstr "Ostatnie 24 h – błędy: %d, ostrzeżenia: %d"
 
 msgid "Updated %s ago · running for %s"
 msgstr "Aktualizacja %s temu · działa od %s"
@@ -411,7 +411,7 @@ msgid "Address"
 msgstr "Adres"
 
 msgid "%d reconnects since start"
-msgstr "%d ponownych połączeń od startu"
+msgstr "ponowne połączenia od startu: %d"
 
 msgid "Target"
 msgstr "Cel"
@@ -553,7 +553,7 @@ msgid "Problems per hour of the day (%s). A peak in the evening points at an ove
 msgstr "Problemy wg godziny dnia (%s). Szczyt wieczorem wskazuje na przeciążoną sieć operatora."
 
 msgid "%02d:00–%02d:59: %d problems"
-msgstr "%02d:00–%02d:59: %d problemów"
+msgstr "%02d:00–%02d:59 – problemy: %d"
 
 msgid "Connection fault report"
 msgstr "Raport usterek łącza"
@@ -604,10 +604,10 @@ msgid "Related messages in the system log"
 msgstr "Powiązane komunikaty w logu systemowym"
 
 msgid "IPTV freezes"
-msgstr "Zamrożenia IPTV"
+msgstr "Zacięcia IPTV"
 
 msgid "%d channel changes not counted"
-msgstr "nie liczono %d zmian kanału"
+msgstr "niepoliczone zmiany kanału: %d"
 
 msgid "Router overloaded"
 msgstr "Przeciążenie routera"
@@ -727,7 +727,7 @@ msgid "Keep data on"
 msgstr "Zapisuj dane w"
 
 msgid "Optional folder on a USB stick (e.g. <code>/mnt/sda1</code>, mounted via System → Mount Points). <code>/tmp/isp-tester</code> becomes a link to it, so the timeline, history and CSV survive a reboot. Written: every event, the history once a minute, one CSV line per interval. Do not use the internal flash. Empty = RAM."
-msgstr "Opcjonalny folder na pendrive (np. <code>/mnt/sda1</code>, zamontowany w System → Punkty montowania). <code>/tmp/isp-tester</code> staje się do niego dowiązaniem, więc oś czasu, historia i CSV przetrwają restart. Zapisy: każde zdarzenie, historia raz na minutę, jedna linia CSV na interwał. Nie używaj wewnętrznej pamięci flash. Puste = RAM."
+msgstr "Opcjonalny folder na pendrivie (np. <code>/mnt/sda1</code>, zamontowany w System → Punkty montowania). <code>/tmp/isp-tester</code> staje się do niego dowiązaniem, więc oś czasu, historia i CSV przetrwają restart. Zapisy: każde zdarzenie, historia raz na minutę, jedna linia CSV na interwał. Nie używaj wewnętrznej pamięci flash. Puste = RAM."
 
 msgid "Read the system log"
 msgstr "Czytaj log systemowy"
@@ -784,7 +784,7 @@ msgid "Outgoing traffic (port towards the decoder)"
 msgstr "Ruch wychodzący (port do dekodera)"
 
 msgid "Bridge for IGMP status"
-msgstr "Most do statusu IGMP"
+msgstr "Mostek do statusu IGMP"
 
 msgid "Stream threshold (kbit/s)"
 msgstr "Próg strumienia (kbit/s)"
@@ -793,16 +793,16 @@ msgid "Below this the stream counts as stopped. An HD channel usually uses 4000�
 msgstr "Poniżej tej wartości strumień uznawany jest za zatrzymany. Kanał HD to zwykle 4000–12000 kbit/s."
 
 msgid "Freeze after (s)"
-msgstr "Zawieszenie po (s)"
+msgstr "Zacięcie po (s)"
 
 msgid "How long the bitrate must stay below the threshold to log a freeze. 2 s ignores single short gaps the decoder buffer hides."
-msgstr "Jak długo bitrate musi być poniżej progu, żeby zapisać zawieszenie. 2 s pomija pojedyncze krótkie przerwy, które ukrywa bufor dekodera."
+msgstr "Jak długo bitrate musi być poniżej progu, żeby zapisać zacięcie. 2 s pomija pojedyncze krótkie przerwy, które ukrywa bufor dekodera."
 
 msgid "Watch IGMP"
 msgstr "Obserwuj IGMP"
 
 msgid "Tracks which multicast groups (channels) are joined and whether the multicast proxy (igmpproxy, mcproxy) is running. This tells a channel change from a freeze, and an IGMP timeout from the ISP not sending."
-msgstr "Śledzi, które grupy multicast (kanały) są subskrybowane i czy działa proxy multicast (igmpproxy, mcproxy). Pozwala odróżnić zmianę kanału od zamrożenia, a timeout IGMP od braku danych od operatora."
+msgstr "Śledzi, które grupy multicast (kanały) są subskrybowane i czy działa proxy multicast (igmpproxy, mcproxy). Pozwala odróżnić zmianę kanału od zacięcia, a timeout IGMP od braku danych od operatora."
 
 msgid "IGMP upstream device"
 msgstr "Urządzenie upstream IGMP"
@@ -814,7 +814,7 @@ msgid "Router load"
 msgstr "Obciążenie routera"
 
 msgid "An overloaded router drops packets too. Only read from /proc to explain problems in the timeline; for graphs use Status → Realtime Graphs or luci-app-statistics."
-msgstr "Przeciążony router też gubi pakiety. Tylko odczyt z /proc, by wyjaśniać problemy na osi czasu; wykresy znajdziesz w Status → Wykresy w czasie rzeczywistym lub luci-app-statistics."
+msgstr "Przeciążony router też gubi pakiety. Tylko odczyt z /proc, by wyjaśniać problemy na osi czasu; wykresy znajdziesz w Status → Wykresy bieżące lub luci-app-statistics."
 
 msgid "Watch router load"
 msgstr "Obserwuj obciążenie routera"
@@ -1003,16 +1003,13 @@ msgid "IPTV freezes repeat every ~%d s – typical IGMP membership timeout: chec
 msgstr "Zacięcia IPTV powtarzają się co ~%d s – typowe wygasanie IGMP. Sprawdź querier / snooping / proxy na routerze."
 
 msgid "%d of %d IPTV freezes started when the IGMP membership was dropped, then the decoder joined again – IGMP timeout on the router/switch (querier, snooping, proxy)."
-msgstr "%d z %d zacięć IPTV – router przestał zamawiać kanał, potem dekoder zamówił go ponownie. Przyczyna: IGMP na routerze/switchu (querier, snooping, proxy)."
+msgstr "%d z %d zacięć IPTV – kanał wypadł z tablicy IGMP routera, potem dekoder zamówił go ponownie. Przyczyna: IGMP na routerze/switchu (querier, snooping, proxy)."
 
 msgid "%d of %d IPTV freezes: the router stayed subscribed to the channel but the ISP stopped sending – ISP multicast side."
 msgstr "%d z %d zacięć IPTV – kanał był zamówiony, a operator przestał go nadawać. Przyczyna: operator."
 
 msgid "%d IPTV interruptions were channel changes – ignored."
-msgstr "%d przerw IPTV to zmiany kanału – pominięte."
-
-msgid "%d of %d IPTV freezes happened when the multicast proxy stopped or restarted."
-msgstr "%d z %d zacięć IPTV wystąpiło, gdy proxy multicast zatrzymało się lub zrestartowało."
+msgstr "Przerwy IPTV przy zmianie kanału: %d – pominięte."
 
 msgid "Multicast proxy %s stopped or restarted (%d×) – router: check its configuration and the system log."
 msgstr "Proxy multicast %s zatrzymało się lub zrestartowało (%d×) – router: sprawdź jego konfigurację i log systemowy."
@@ -1039,7 +1036,7 @@ msgid "Network driver / switch chip hung (%d×, kernel \"transmit timed out\") �
 msgstr "Sterownik sieci / układ switcha się zawiesił (%d×, jądro „transmit timed out”) – sprzęt lub sterownik routera."
 
 msgid "%d problems happened while the router was overloaded (CPU / RAM / connection table) – the router itself may be dropping packets."
-msgstr "%d problemów wystąpiło, gdy router był przeciążony (CPU / RAM / tablica połączeń) – sam router mógł gubić pakiety."
+msgstr "Problemy w czasie przeciążenia routera (CPU / RAM / tablica połączeń): %d – sam router mógł gubić pakiety."
 
 msgid "The router was overloaded %d× (no problems at those moments)."
 msgstr "Router był przeciążony %d× (bez problemów w tych chwilach)."
@@ -1047,8 +1044,8 @@ msgstr "Router był przeciążony %d× (bez problemów w tych chwilach)."
 msgid "%d of %d of your reports match a measured problem."
 msgstr "%d z %d Twoich zgłoszeń pokrywa się ze zmierzonym problemem."
 
-msgid "%d of %d of your reports have nothing measured around them – the problem is not visible on this router: check the IPTV device setting, or the cause is the decoder, the TV or Wi-Fi. With a bridged IPTV VLAN the stream is measured as it comes from the ISP: when the router stops passing a channel to one port only (another decoder keeps it), that is not seen either."
-msgstr "%d z %d Twoich zgłoszeń bez żadnego pomiaru w pobliżu – problemu nie widać na routerze. Przyczyną może być dekoder, telewizor, Wi-Fi albo zła konfiguracja IPTV w ustawieniach."
+msgid "%d of %d of your reports have nothing measured around them – the problem is not visible on this router: check the IPTV device setting, or the cause is the decoder, the TV or Wi-Fi. With a bridged IPTV VLAN, a channel the router stops passing to one port only (another decoder keeps it) is seen only with the isp-tester-tsmon package."
+msgstr "%d z %d Twoich zgłoszeń bez żadnego pomiaru w pobliżu – problemu nie widać na tym routerze: sprawdź ustawienie urządzenia IPTV albo przyczyną jest dekoder, telewizor lub Wi-Fi. Gdy w mostkowanym VLAN-ie IPTV router przestaje podawać kanał tylko na jeden port (inny dekoder nadal go dostaje), widać to tylko z pakietem isp-tester-tsmon."
 
 msgid "%d of %d IPTV freezes: the router stopped sending to the decoder while everything else was fine – IGMP snooping/querier on the router."
 msgstr "%d z %d zacięć IPTV – router przestał wysyłać kanał do dekodera. Przyczyna: IGMP snooping/querier na routerze."
@@ -1067,9 +1064,6 @@ msgstr "Łącze wynegocjowało niższą prędkość (%s, %d×) – uszkodzony ka
 
 msgid "Link drops on %s (%d×) – cable, connector, power of the connected device, or switch."
 msgstr "Zaniki łącza na %s (%d×) – kabel, wtyk, zasilanie podłączonego urządzenia albo switch."
-
-msgid "Errors/drops on %s (%d×) – cable or connector."
-msgstr "Błędy/odrzucenia na %s (%d×) – kabel lub wtyk."
 
 msgid "Network device %s disappeared (%d×) – driver, configuration or reboot."
 msgstr "Urządzenie sieciowe %s zniknęło (%d×) – sterownik, konfiguracja albo restart."
@@ -1165,7 +1159,7 @@ msgid "Service ID"
 msgstr "ID usługi"
 
 msgid "Learned names forgotten."
-msgstr "Zapomniano nauczone nazwy."
+msgstr "Odczytane nazwy zostały zapomniane."
 
 msgid "Learned names will be forgotten within one interval and read again from the streams."
 msgstr "Odczytane nazwy zostaną zapomniane w ciągu jednego interwału i odczytane ze strumieni na nowo."
@@ -1201,10 +1195,10 @@ msgid "unknown"
 msgstr "nieznany"
 
 msgid "%d lost-packet gaps (~%d packets) in the last minute"
-msgstr "%d przerw w pakietach (~%d pakietów) w ostatniej minucie"
+msgstr "przerwy w pakietach w ostatniej minucie: %d (pakiety: ~%d)"
 
 msgid "%d packets the router was too busy to count (last %s ago) – errors at that time are not logged"
-msgstr "%d pakietów, których router nie zdążył policzyć (ostatnio %s temu) – błędy z tego czasu nie są zapisywane"
+msgstr "pakiety, których router nie zdążył policzyć: %d (ostatnio %s temu) – błędy z tego czasu nie są zapisywane"
 
 msgid "%d since the channel started"
 msgstr "%d od włączenia kanału"
@@ -1273,7 +1267,7 @@ msgid "the measuring helper stopped, restarting"
 msgstr "program pomiarowy przestał działać, ponowne uruchamianie"
 
 msgid "%d of %d IPTV freezes seen by %s did not happen here – the stream is lost between the routers (cable, the second router, its Wi-Fi or switch), not at the ISP."
-msgstr "%d z %d zacięć IPTV z %s nie było tutaj – strumień ginie między routerami (kabel, drugi router, switch), nie u operatora."
+msgstr "%d z %d zacięć IPTV z %s nie było tutaj – strumień ginie między routerami (kabel, drugi router, jego Wi-Fi lub switch), nie u operatora."
 
 msgid "Router %s stopped reporting %d× – switched off, rebooted or the cable between the routers."
 msgstr "Router %s przestał się zgłaszać %d× – wyłączony, restart albo kabel między routerami."
@@ -1372,7 +1366,7 @@ msgid "receiving events of the second router on UDP port %d"
 msgstr "odbiór zdarzeń drugiego routera na porcie UDP %d"
 
 msgid "%d messages with a wrong key (last from %s)"
-msgstr "%d wiadomości ze złym kluczem (ostatnia z %s)"
+msgstr "wiadomości ze złym kluczem: %d (ostatnia z %s)"
 
 msgid "Two routers, one timeline: a router behind this one (e.g. an access point with a decoder, a phone or the TV behind it) sends every event it logs to the main router, which shows them on its timeline marked with the sender's name and uses them in the analysis. Install the package on both, choose “Send” on the second one and “Receive” on the main one, with the same key. Over UDP, signed with the key (HMAC-SHA256); events that cannot be delivered are sent again."
 msgstr "Dwa routery, jedna oś czasu: router za tym (np. punkt dostępowy z dekoderem, telefonem lub telewizorem) wysyła każde swoje zdarzenie do głównego routera, który pokazuje je na swojej osi czasu z nazwą nadawcy i uwzględnia w analizie. Zainstaluj pakiet na obu, na drugim wybierz „Wysyła”, na głównym „Odbiera”, z tym samym kluczem. Przez UDP, podpisane kluczem (HMAC-SHA256); niedostarczone zdarzenia są wysyłane ponownie."
@@ -1414,7 +1408,7 @@ msgid "Path snapshots (%d): the loss started already at the first hop (%s) – t
 msgstr "Traceroute (%d): straty od pierwszego hopa (%s) – łącze dostępowe lub pierwszy router operatora."
 
 msgid "Path snapshot (%s) to %s"
-msgstr "Sprawdzenie trasy (%s) do %s"
+msgstr "Migawka trasy (%s) do %s"
 
 msgid "(%s after the loss started)"
 msgstr "(%s po początku strat)"
@@ -1423,7 +1417,7 @@ msgid "no result"
 msgstr "brak wyniku"
 
 msgid "no loss to the destination any more – the loss was over, or only ICMP replies of a router on the way were slow"
-msgstr "bez strat do celu – straty już minęły"
+msgstr "bez strat do celu – straty już minęły albo to tylko router po drodze wolno odpowiadał na ICMP"
 
 msgid "loss from the first hop (%s) to the destination – the access line or the ISP's first router"
 msgstr "straty od pierwszego hopa (%s) do celu – łącze dostępowe lub pierwszy router operatora"
@@ -1465,7 +1459,7 @@ msgid "download and upload"
 msgstr "pobieranie i wysyłanie"
 
 msgid "%d high-ping warnings at those times are not counted against the ISP."
-msgstr "%d ostrzeżeń o wysokim pingu w tych chwilach nie liczy się przeciw operatorowi."
+msgstr "Ostrzeżenia o wysokim pingu w tych chwilach (%d) nie liczą się przeciw operatorowi."
 
 msgid "Ping is up by %d ms while the link is %d%% full (%s) – bufferbloat, not an outage"
 msgstr "Ping wyższy o %d ms przy łączu zajętym w %d%% (%s) – bufferbloat, nie awaria"
@@ -1543,7 +1537,7 @@ msgid "Decoder %s restarted %d× – power supply, firmware update or overheatin
 msgstr "Dekoder %s restartował się %d× – zasilacz, aktualizacja oprogramowania lub przegrzewanie (albo ktoś go wyłączył i włączył)."
 
 msgid "Decoders: cannot read the bridge MAC table (bridge fdb)"
-msgstr "Dekodery: nie można odczytać tablicy MAC mostu (bridge fdb)"
+msgstr "Dekodery: nie można odczytać tablicy MAC mostka (bridge fdb)"
 
 msgid "Decoder %s RESTARTED – away for %s on %s (%s)"
 msgstr "Dekoder %s ZRESTARTOWAŁ SIĘ – nie było go %s na %s (%s)"
@@ -1603,7 +1597,7 @@ msgid "Decoders"
 msgstr "Dekodery"
 
 msgid "Tells “the decoder restarted” from “the stream vanished”. In a bridged IPTV VLAN the decoders get their address from the ISP, so the router has no neighbour entry for them; it uses the bridge's MAC table instead: every device in the IPTV VLAN on a port other than the one to the ISP is a decoder. A restart is seen when the port's link goes down (decoder directly on the port), when it vanishes from the MAC table and comes back, or when it is silent while the stream stops. Behind a switch the port stays up – install the package on the router the decoder is plugged into and let it send its events here. Needs the IPTV VLAN set above and the <code>ip-bridge</code> package."
-msgstr "Odróżnia „dekoder się zrestartował” od „zniknął stream”. W mostkowanym VLAN-ie IPTV dekodery dostają adres od operatora, więc router nie ma ich w tablicy sąsiadów; korzysta zamiast tego z tablicy MAC mostu: każde urządzenie w VLAN-ie IPTV na porcie innym niż port do operatora to dekoder. Restart widać, gdy link portu zanika (dekoder wpięty bezpośrednio), gdy znika z tablicy MAC i wraca albo gdy milczy, gdy stream staje. Za switchem port pozostaje aktywny – zainstaluj pakiet na routerze, do którego wpięty jest dekoder, i niech wysyła zdarzenia tutaj. Wymaga ustawionego wyżej VLAN-u IPTV i pakietu <code>ip-bridge</code>."
+msgstr "Odróżnia „dekoder się zrestartował” od „zniknął stream”. W mostkowanym VLAN-ie IPTV dekodery dostają adres od operatora, więc router nie ma ich w tablicy sąsiadów; korzysta zamiast tego z tablicy MAC mostka: każde urządzenie w VLAN-ie IPTV na porcie innym niż port do operatora to dekoder. Restart widać, gdy link portu zanika (dekoder wpięty bezpośrednio), gdy znika z tablicy MAC i wraca albo gdy milczy, gdy stream staje. Za switchem port pozostaje aktywny – zainstaluj pakiet na routerze, do którego wpięty jest dekoder, i niech wysyła zdarzenia tutaj. Wymaga ustawionego wyżej VLAN-u IPTV i pakietu <code>ip-bridge</code>."
 
 msgid "Detect decoder restarts"
 msgstr "Wykrywaj restarty dekodera"
@@ -1786,16 +1780,16 @@ msgid "Clock set by %s%s"
 msgstr "Zegar przestawiony o %s%s"
 
 msgid "%d earlier entries of this boot moved to the right time"
-msgstr "%d wcześniejszych wpisów z tego uruchomienia przesunięto na właściwy czas"
+msgstr "wcześniejsze wpisy z tego uruchomienia przesunięte na właściwy czas: %d"
 
 msgid "%s MB"
 msgstr "%s MB"
 
 msgid "Share of the router's whole CPU (%d cores) used by the tester:"
-msgstr "Udział całego CPU routera (%d rdzeni) używany przez tester:"
+msgstr "Część całego CPU routera (rdzenie: %d) zajmowana przez tester:"
 
 msgid "collector (with logread, bridge, rrdtool it runs): now %s%%, average %s%%, at most %s%%, RAM %s"
-msgstr "collector (z uruchamianymi logread, bridge, rrdtool): teraz %s%%, średnio %s%%, najwyżej %s%%, RAM %s"
+msgstr "kolektor (z uruchamianymi logread, bridge, rrdtool): teraz %s%%, średnio %s%%, najwyżej %s%%, RAM %s"
 
 msgid "tsmon (IPTV picture): now %s%%, at most %s%%, RAM %s"
 msgstr "tsmon (obraz IPTV): teraz %s%%, najwyżej %s%%, RAM %s"
@@ -1807,13 +1801,13 @@ msgid "monitoring was turned off"
 msgstr "monitorowanie było wyłączone"
 
 msgid "the collector stopped unexpectedly"
-msgstr "collector nieoczekiwanie się zatrzymał"
+msgstr "kolektor nieoczekiwanie się zatrzymał"
 
 msgid "the collector hung and was restarted by the watchdog"
-msgstr "collector się zawiesił i został zrestartowany przez watchdog"
+msgstr "kolektor się zawiesił i został zrestartowany przez watchdog"
 
 msgid "the collector was blocked"
-msgstr "collector był zablokowany"
+msgstr "kolektor był zablokowany"
 
 msgid "DHCPv6: no answer or no prefix from the ISP"
 msgstr "DHCPv6: brak odpowiedzi lub brak prefiksu od operatora"
@@ -1834,10 +1828,10 @@ msgid "MONITOR IS NOT WORKING"
 msgstr "MONITOR NIE DZIAŁA"
 
 msgid "The collector has not reported for %s – it seems to hang. The watchdog restarts it automatically after %s."
-msgstr "Collector nie zgłasza się od %s – wygląda na zawieszony. Watchdog zrestartuje go automatycznie po %s."
+msgstr "Kolektor nie zgłasza się od %s – wygląda na zawieszony. Watchdog zrestartuje go automatycznie po %s."
 
 msgid "The collector has not reported for %s, and the watchdog (%s) did not restart it – see the system log (logread -e isp-tester)."
-msgstr "Collector nie zgłasza się od %s, a watchdog (%s) go nie zrestartował – zajrzyj do logu systemowego (logread -e isp-tester)."
+msgstr "Kolektor nie zgłasza się od %s, a watchdog (%s) go nie zrestartował – zajrzyj do logu systemowego (logread -e isp-tester)."
 
 msgid "Nothing is measured meanwhile; the gap will be in the report."
 msgstr "W tym czasie nic nie jest mierzone; przerwa będzie w raporcie."
@@ -1933,7 +1927,7 @@ msgid "%d%% unanswered"
 msgstr "%d%% bez odpowiedzi"
 
 msgid "Since the previous statistics: %d sent, %d retried, %d failed"
-msgstr "Od poprzednich statystyk: %d wysłanych, %d ponowionych, %d nieudanych"
+msgstr "Od poprzednich statystyk – wysłane: %d, ponowione: %d, nieudane: %d"
 
 msgid "%d%% bad"
 msgstr "%d%% złych"
@@ -1948,7 +1942,7 @@ msgid "renewed %s ago"
 msgstr "odnowiona %s temu"
 
 msgid "%d renewals"
-msgstr "%d odnowień"
+msgstr "odnowienia: %d"
 
 msgid "IP changed %d×"
 msgstr "zmiana IP %d×"
@@ -2017,7 +2011,7 @@ msgid "%s%% of the period"
 msgstr "%s%% okresu"
 
 msgid "not measured: %s in %d periods (listed below)"
-msgstr "brak pomiarów: %s w %d okresach (lista poniżej)"
+msgstr "brak pomiarów: %s, okresy: %d (lista poniżej)"
 
 msgid "without interruption"
 msgstr "bez przerw"
@@ -2143,7 +2137,7 @@ msgid "The received optical power fell %d× (by up to %s dB, down to %s dBm) –
 msgstr "Sygnał optyczny spadł %d× (o %s dB, do %s dBm) – zagięte włókno, brudne złącze, splitter albo operator. Mocny dowód dla operatora."
 
 msgid "%d Internet problems happened while the optical signal was weak or gone – they have the same cause, in the line."
-msgstr "%d problemów z Internetem przy słabym sygnale optycznym – wspólna przyczyna w linii."
+msgstr "Problemy z Internetem przy słabym lub zanikłym sygnale optycznym: %d – wspólna przyczyna w linii."
 
 msgid "The SFP module raised an alarm (%d×: %s) – overheating, laser current or voltage; the module may be failing."
 msgstr "Moduł SFP zgłosił alarm (%d×: %s) – przegrzanie, prąd lasera lub napięcie; moduł może się psuć."
@@ -2155,7 +2149,7 @@ msgid "The operator has stopped sending IGMP queries"
 msgstr "Operator przestał wysyłać zapytania IGMP"
 
 msgid "No light from the line (SFP RX) for %s – the fibre, the connector or the ISP's side"
-msgstr "Brak światła z linii (SFP RX) przez %s – włókno, złącze lub strona operatora"
+msgstr "Brak światła z linii (SFP RX) od %s – włókno, złącze lub strona operatora"
 
 msgid "Optical signal weaker: RX %s dBm, usually %s dBm"
 msgstr "Słabszy sygnał optyczny: RX %s dBm, zwykle %s dBm"
@@ -2266,7 +2260,7 @@ msgid "Watch the operator's IGMP queries"
 msgstr "Obserwuj zapytania IGMP operatora"
 
 msgid "Shows how long ago the operator sent its last IGMP general query and warns when they stop: without them the memberships expire after about two intervals and the stream freezes. Works on the port facing the ISP (incoming traffic). Needs the isp-tester-tsmon package."
-msgstr "Pokazuje, ile czasu temu operator wysłał ostatnie ogólne zapytanie IGMP, i ostrzega, gdy ustaną: bez nich członkostwa wygasają po ok. dwóch odstępach, a obraz się zawiesza. Działa na porcie w stronę operatora (ruch przychodzący). Wymaga pakietu isp-tester-tsmon."
+msgstr "Pokazuje, ile czasu temu operator wysłał ostatnie ogólne zapytanie IGMP, i ostrzega, gdy ustaną: bez nich członkostwa wygasają po ok. dwóch odstępach, a obraz się zacina. Działa na porcie w stronę operatora (ruch przychodzący). Wymaga pakietu isp-tester-tsmon."
 
 msgid "The port is not valid."
 msgstr "Port jest nieprawidłowy."
@@ -2482,7 +2476,7 @@ msgid "DNS server %s: no statistics any more (removed from the DNS settings, or 
 msgstr "Serwer DNS %s: brak statystyk (usunięty z ustawień DNS lub statystyki wyłączone)"
 
 msgid "Letters, digits and . _ - only, at most 32, not starting with -"
-msgstr "Tylko litery, cyfry oraz . _ -, najwyżej 32 znaki, nie na początku -"
+msgstr "Tylko litery, cyfry oraz . _ -, najwyżej 32 znaki, bez „-” na początku"
 
 msgid "Notifications are switched off in the saved settings: tick “Send notifications”, Save & Apply, then test."
 msgstr "Powiadomienia są wyłączone w zapisanych ustawieniach: zaznacz „Wysyłaj powiadomienia”, Zapisz i zastosuj, potem testuj."
@@ -2548,7 +2542,7 @@ msgid "since %s"
 msgstr "od %s"
 
 msgid "Who sends the IGMP queries on the IPTV VLAN right now, as elected by the bridge. Every change is in the timeline."
-msgstr "Kto teraz wysyła zapytania IGMP w VLAN-ie IPTV (wybrany przez bridge). Każda zmiana jest na osi czasu."
+msgstr "Kto teraz wysyła zapytania IGMP w VLAN-ie IPTV (wybrany przez mostek). Każda zmiana jest na osi czasu."
 
 msgid "Asks now"
 msgstr "Teraz pyta"
@@ -2563,7 +2557,7 @@ msgid "Querier setup"
 msgstr "Ustawienie queriera"
 
 msgid "Somebody has to send IGMP queries on the IPTV VLAN, or the decoders' channels expire: the ISP, or this router. Of several queriers the bridge elects one and stays silent while it asks; when the ISP stops, the router takes over only after 255 s – by then the ISP may have dropped the channel, and the picture stops although the decoder still watches. The overview shows who asks right now, and every hand-over is logged. Works with the IPTV VLAN set above (bridged VLAN)."
-msgstr "Ktoś musi wysyłać zapytania IGMP w VLAN-ie IPTV, inaczej kanały dekoderów wygasają: operator albo ten router. Z kilku querierów bridge wybiera jeden i milczy, dopóki ten pyta; gdy operator przestaje, router przejmuje dopiero po 255 s – do tego czasu operator mógł już odciąć kanał i obraz staje, choć dekoder nadal ogląda. Przegląd pokazuje, kto teraz pyta, a każde przejęcie trafia na oś czasu. Działa z VLAN-em IPTV ustawionym wyżej (VLAN mostkowany)."
+msgstr "Ktoś musi wysyłać zapytania IGMP w VLAN-ie IPTV, inaczej kanały dekoderów wygasają: operator albo ten router. Z kilku querierów mostek wybiera jeden i milczy, dopóki ten pyta; gdy operator przestaje, router przejmuje dopiero po 255 s – do tego czasu operator mógł już odciąć kanał i obraz staje, choć dekoder nadal ogląda. Przegląd pokazuje, kto teraz pyta, a każde przejęcie trafia na oś czasu. Działa z VLAN-em IPTV ustawionym wyżej (VLAN mostkowany)."
 
 msgid "unknown – the IPTV VLAN is not set or monitoring is off"
 msgstr "nieznany – VLAN IPTV nie jest ustawiony albo monitorowanie jest wyłączone"
@@ -2584,7 +2578,7 @@ msgid "Snooping only in the IPTV VLAN"
 msgstr "Snooping tylko w VLAN-ie IPTV"
 
 msgid "Switches IGMP snooping off in the bridge's other VLANs: they have no querier, and with snooping on their multicast (e.g. device discovery) could time out."
-msgstr "Wyłącza IGMP snooping w pozostałych VLAN-ach bridge'a: nie mają queriera, a przy włączonym snoopingu ich multicast (np. wykrywanie urządzeń) mógłby wygasać."
+msgstr "Wyłącza IGMP snooping w pozostałych VLAN-ach mostka: nie mają queriera, a przy włączonym snoopingu ich multicast (np. wykrywanie urządzeń) mógłby wygasać."
 
 msgid "%d of %d IPTV freezes came within a minute and a half of the IGMP querier passing from the ISP to the router – the ISP asks irregularly, and during the 255 s hand-over it lets the channel expire. Fix on the router: Settings → IPTV → IGMP querier → Who asks: “Only the router”; also worth reporting to the ISP."
 msgstr "%d z %d zacięć IPTV – do 1,5 min po przejęciu queriera IGMP przez router (operator pyta nieregularnie). Naprawa: Ustawienia → IPTV → Querier IGMP → „Tylko router”."
@@ -2596,7 +2590,7 @@ msgid "The IGMP querier script cannot be written: %s (Settings → IPTV → IGMP
 msgstr "Nie można zapisać skryptu queriera IGMP: %s (Ustawienia → IPTV → Querier IGMP)"
 
 msgid "The bridge does not match the IGMP querier setting (%s) – a network restart without the script, or the script was changed by hand"
-msgstr "Bridge nie zgadza się z ustawieniem queriera IGMP (%s) – restart sieci bez skryptu albo skrypt zmieniony ręcznie"
+msgstr "Mostek nie zgadza się z ustawieniem queriera IGMP (%s) – restart sieci bez skryptu albo skrypt zmieniony ręcznie"
 
 msgid "the ISP alone"
 msgstr "tylko operator"
@@ -2608,7 +2602,7 @@ msgid "only the router"
 msgstr "tylko router"
 
 msgid "the bridge differs (%s)"
-msgstr "bridge się różni (%s)"
+msgstr "mostek się różni (%s)"
 
 msgid "Settings → IPTV → IGMP querier, kept in the system script /etc/hotplug.d/iface/99-iptv-querier."
 msgstr "Ustawienia → IPTV → Querier IGMP, zapisane w skrypcie systemowym /etc/hotplug.d/iface/99-iptv-querier."
@@ -2617,7 +2611,7 @@ msgid "the IPTV VLAN is not set"
 msgstr "VLAN IPTV nie jest ustawiony"
 
 msgid "the bridge of the IPTV VLAN was not found"
-msgstr "nie znaleziono bridge'a VLAN-u IPTV"
+msgstr "nie znaleziono mostka VLAN-u IPTV"
 
 msgid "the bridge command is missing: install ip-bridge"
 msgstr "brakuje polecenia bridge: zainstaluj ip-bridge"
@@ -2674,13 +2668,13 @@ msgid "Cannot write the script: %s"
 msgstr "Nie można zapisać skryptu: %s"
 
 msgid "The bridge differs from the setting: %s"
-msgstr "Bridge różni się od ustawienia: %s"
+msgstr "Mostek różni się od ustawienia: %s"
 
 msgid "Who asks"
 msgstr "Kto pyta"
 
 msgid "Written into the system script <code>/etc/hotplug.d/iface/99-iptv-querier</code>, which is not part of the package: it stays when ISP Tester is removed, and it is listed in <code>/etc/sysupgrade.conf</code>, so it stays over a firmware upgrade. ISP Tester itself sets nothing, it only shows whether the bridge matches."
-msgstr "Zapisywane w skrypcie systemowym <code>/etc/hotplug.d/iface/99-iptv-querier</code>, który nie należy do pakietu: zostaje po usunięciu ISP Testera i jest wpisany do <code>/etc/sysupgrade.conf</code>, więc przetrwa aktualizację firmware. Sam ISP Tester niczego nie ustawia, tylko pokazuje, czy bridge się zgadza."
+msgstr "Zapisywane w skrypcie systemowym <code>/etc/hotplug.d/iface/99-iptv-querier</code>, który nie należy do pakietu: zostaje po usunięciu ISP Testera i jest wpisany do <code>/etc/sysupgrade.conf</code>, więc przetrwa aktualizację firmware. Sam ISP Tester niczego nie ustawia, tylko pokazuje, czy mostek się zgadza."
 
 msgid "<strong>Do not manage</strong> – the script is left as it is: yours, or none."
 msgstr "<strong>Nie zarządzaj</strong> – skrypt zostaje taki, jaki jest: Twój albo żaden."
@@ -2706,7 +2700,7 @@ msgstr "Operator, router jako rezerwa"
 msgid "Only the router (the ISP's queries are dropped)"
 msgstr "Tylko router (zapytania operatora odrzucane)"
 
-msgid "<strong>Only the router</strong> – the ISP's queries arriving on the port towards the ISP are dropped (nftables table <code>bridge isp_tester</code>, needs <code>kmod-nft-bridge</code>), so the router asks every 125 s with no hand-overs. The router's own queries are not sent to the ISP either: towards the ISP go only the decoders' answers, as before. For an ISP that asks irregularly. The ISP's queries are still counted under “ISP IGMP queries”."
+msgid "<strong>Only the router</strong> – the ISP's queries arriving on the port towards the ISP are dropped (nftables table <code>bridge isp_tester</code>, needs <code>kmod-nft-bridge</code>), so the router asks every 125 s with no hand-overs. The router's own queries are not sent to the ISP either: towards the ISP go only the decoders' answers, as before. For an ISP that asks irregularly. The ISP's queries are still counted under “IGMP queries from the ISP”."
 msgstr "<strong>Tylko router</strong> – zapytania operatora przychodzące portem od operatora są odrzucane (tabela nftables <code>bridge isp_tester</code>, wymaga <code>kmod-nft-bridge</code>), więc router pyta co 125 s bez przejęć. Własne zapytania routera też nie trafiają do operatora: do operatora idą tylko odpowiedzi dekoderów, jak wcześniej. Dla operatora, który pyta nieregularnie. Zapytania operatora są dalej liczone w „Zapytania IGMP od operatora”."
 
 msgid "The router's own queries kept from the ISP so far: %d"
@@ -2722,7 +2716,7 @@ msgid "Channel changes"
 msgstr "Zmiany kanału"
 
 msgid "%d errors right after a channel change not counted (zapping away and back restarts the stream at the operator)"
-msgstr "%d błędów tuż po zmianie kanału nie liczonych (szybkie przełączenie tam i z powrotem uruchamia strumień u operatora od nowa)"
+msgstr "błędy tuż po zmianie kanału, nie liczone: %d (szybkie przełączenie tam i z powrotem uruchamia strumień u operatora od nowa)"
 
 msgid "the ip command of busybox knows no bridge options: install ip-full"
 msgstr "polecenie ip z busyboksa nie zna opcji mostka: zainstaluj ip-full"
@@ -2785,7 +2779,7 @@ msgid "Decoders fetched data in standby (programme guide or update): up to %s, o
 msgstr "Dekodery pobrały dane w czuwaniu (EPG lub aktualizacja): do %s, w ciągu %s"
 
 msgid "Pages that do not open while ping works are often DNS. No own test: dnsmasq's statistics are read – over ubus every interval (queries sent upstream, answered from the cache, unanswered), and per upstream server from the statistics dnsmasq writes to the system log on SIGUSR1 (queries sent, retried = no answer in time, failed = SERVFAIL/REFUSED, average latency). Only the WAN's servers are judged: the ones entered on the WAN interface (Network → Interfaces → wan → Advanced → Use custom DNS servers), or, when none are entered, the ones the ISP gives it."
-msgstr "Strony, które się nie otwierają, choć ping działa, to często DNS. Bez własnego testu: czytane są statystyki dnsmasq – przez ubus co interwał (zapytania wysłane dalej, odpowiedzi z pamięci podręcznej, bez odpowiedzi) oraz dla każdego nadrzędnego serwera ze statystyk, które dnsmasq zapisuje do logu systemowego po SIGUSR1 (wysłane zapytania, ponowione = brak odpowiedzi na czas, nieudane = SERVFAIL/REFUSED, średnie opóźnienie). Oceniane są tylko serwery WAN: wpisane w interfejsie WAN (Sieć → Interfejsy → wan → Zaawansowane → Własne serwery DNS), a gdy żadnych nie wpisano – te, które daje operator."
+msgstr "Strony, które się nie otwierają, choć ping działa, to często DNS. Bez własnego testu: czytane są statystyki dnsmasq – przez ubus co interwał (zapytania wysłane dalej, odpowiedzi z pamięci podręcznej, bez odpowiedzi) oraz dla każdego nadrzędnego serwera ze statystyk, które dnsmasq zapisuje do logu systemowego po SIGUSR1 (wysłane zapytania, ponowione = brak odpowiedzi na czas, nieudane = SERVFAIL/REFUSED, średnie opóźnienie). Oceniane są tylko serwery WAN: wpisane w interfejsie WAN (Sieć → Interfejsy → wan → Ustawienia zaawansowane → Użyj własnych serwerów DNS), a gdy żadnych nie wpisano – te, które daje operator."
 
 msgid "%s: no link yet – the router is starting"
 msgstr "%s: łącze jeszcze nie wstało – router się uruchamia"
@@ -2920,10 +2914,10 @@ msgid "The port could not be put in promiscuous mode: VLANs not set up on the ro
 msgstr "Nie udało się przełączyć portu w tryb promiscuous: może brakować VLAN-ów, których router nie ma skonfigurowanych."
 
 msgid "%d frames of further VLANs were not listed."
-msgstr "%d ramek kolejnych VLAN-ów nie zostało wypisanych."
+msgstr "Ramki kolejnych VLAN-ów, które nie zostały wypisane: %d."
 
 msgid "%d frames were missed (router busy): the counts are a little low."
-msgstr "%d ramek pominięto (router zajęty): liczby są nieco zaniżone."
+msgstr "Pominięte ramki: %d (router zajęty) – liczby są nieco zaniżone."
 
 msgid "Some switch chips drop VLANs that are not set up on the router before they can be seen; a VLAN missing here may still be sent by the ISP."
 msgstr "Niektóre układy switcha odrzucają VLAN-y nieskonfigurowane na routerze, zanim da się je zobaczyć; VLAN, którego tu brak, operator może mimo to wysyłać."
@@ -2935,7 +2929,7 @@ msgid "VLANs from the ISP"
 msgstr "VLAN-y od operatora"
 
 msgid "Listens on the port towards the ISP for a few seconds and lists every VLAN tag that arrives on it – also the ones not set up on the router – and what each one carries. Only reads: nothing is changed."
-msgstr "Przez kilka sekund nasłuchuje na porcie od operatora i wypisuje każdy VLAN, który na niego przychodzi – także te nieskonfigurowane na routerze – oraz co każdy z nich przenosi. Tylko odczyt: nic nie jest zmieniane."
+msgstr "Przez kilka sekund nasłuchuje na porcie w stronę operatora i wypisuje każdy VLAN, który na niego przychodzi – także te nieskonfigurowane na routerze – oraz co każdy z nich przenosi. Tylko odczyt: nic nie jest zmieniane."
 
 msgid "Duration"
 msgstr "Czas"
@@ -2944,7 +2938,7 @@ msgid "Unable to start the scan: %s"
 msgstr "Nie udało się uruchomić skanowania: %s"
 
 msgid "%s (towards the ISP)"
-msgstr "%s (od operatora)"
+msgstr "%s (w stronę operatora)"
 
 msgid "Needs the isp-tester-tsmon package."
 msgstr "Wymaga pakietu isp-tester-tsmon."
@@ -3226,7 +3220,7 @@ msgid "When it helps: several decoders speaking IGMPv2 watch the same channel, a
 msgstr "Kiedy pomaga: kilka dekoderów IGMPv2 ogląda ten sam kanał i jeden z nich się zacina, a drugi gra. Takie dekodery słyszą nawzajem swoje raporty i przestają wysyłać własne; switch sam przekazuje te raporty między portami, więc router nie widzi raportu z portu milczącego dekodera i odcina tam kanał. Wybrany port dostaje każdy kanał oglądany w domu, niezależnie od raportów, które z niego przyszły."
 
 msgid "Not needed – IGMP snooping is off in the IPTV VLAN on this router: every port gets all of its channels anyway."
-msgstr "Niepotrzebne – snooping wyłączony: IGMP snooping w VLAN-ie IPTV na tym routerze jest wyłączony, więc każdy port i tak dostaje wszystkie kanały."
+msgstr "Niepotrzebne – IGMP snooping w VLAN-ie IPTV na tym routerze jest wyłączony: każdy port i tak dostaje wszystkie jego kanały."
 
 msgid "Cannot tell yet whether IGMP snooping is on in the IPTV VLAN (the IPTV VLAN is not set, or monitoring is off); the option is shown once it is known."
 msgstr "Nie wiadomo jeszcze, czy IGMP snooping w VLAN-ie IPTV jest włączony (VLAN IPTV nie jest ustawiony albo monitorowanie jest wyłączone); opcja pojawi się, gdy będzie to wiadomo."
@@ -3256,7 +3250,7 @@ msgid "The port towards the ISP cannot be chosen. On the main router this may be
 msgstr "Portu w stronę operatora nie da się wybrać. Na routerze głównym może to być port do drugiego routera, gdy zacinający się dekoder jest za nim."
 
 msgid "Sets the port as a permanent multicast router port of the IPTV VLAN only (<code>bridge vlan set vid … dev … mcast_router 2</code>); other VLANs and the port itself stay as they are. Written into the system script <code>/etc/hotplug.d/iface/98-iptv-tvport</code> (kept after removing ISP Tester, listed in <code>/etc/sysupgrade.conf</code>), set again when an interface comes up and when a chosen port's link comes up (needs <code>ip-full</code>). A port taken off the list gets <code>mcast_router 1</code> back."
-msgstr "Ustawia port jako stały port routera multicast tylko w VLAN-ie IPTV (<code>bridge vlan set vid … dev … mcast_router 2</code>); inne VLAN-y i sam port zostają bez zmian. Zapisywane w systemowym skrypcie <code>/etc/hotplug.d/iface/98-iptv-tvport</code> (zostaje po usunięciu ISP Tester, dopisany do <code>/etc/sysupgrade.conf</code>), ponawiane, gdy podnosi się interfejs i gdy podnosi się link wybranego portu (wymaga <code>ip-full</code>). Port usunięty z listy dostaje z powrotem <code>mcast_router 1</code>."
+msgstr "Ustawia port jako stały port routera multicast tylko w VLAN-ie IPTV (<code>bridge vlan set vid … dev … mcast_router 2</code>); inne VLAN-y i sam port zostają bez zmian. Zapisywane w systemowym skrypcie <code>/etc/hotplug.d/iface/98-iptv-tvport</code> (zostaje po usunięciu ISP Testera, dopisany do <code>/etc/sysupgrade.conf</code>), ponawiane, gdy podnosi się interfejs i gdy podnosi się link wybranego portu (wymaga <code>ip-full</code>). Port usunięty z listy dostaje z powrotem <code>mcast_router 1</code>."
 
 msgid "%s is the port towards the ISP: it cannot be chosen"
 msgstr "%s to port w stronę operatora: nie można go wybrać"
@@ -3289,7 +3283,7 @@ msgid "TV always fed to"
 msgstr "TV zawsze podawana na"
 
 msgid "Ports set as permanent multicast router ports of the IPTV VLAN (Settings → IPTV → Always feed TV to these ports): they get every channel watched at home. Read from the bridge once a minute."
-msgstr "Porty ustawione jako stałe porty routera multicast w VLAN-ie IPTV (Ustawienia → IPTV → Zawsze podawaj TV na te porty): dostają każdy kanał oglądany w domu. Odczytywane z bridge raz na minutę."
+msgstr "Porty ustawione jako stałe porty routera multicast w VLAN-ie IPTV (Ustawienia → IPTV → Zawsze podawaj TV na te porty): dostają każdy kanał oglądany w domu. Odczytywane z mostka raz na minutę."
 
 msgid "%s (cannot be read)"
 msgstr "%s (nie da się odczytać)"
@@ -3460,7 +3454,7 @@ msgid "watched already"
 msgstr "już obserwowany"
 
 msgid "%d of %d IPTV freezes: the IGMP messages on the ISP's port show the decoder kept reporting the channel, nobody left it, and the ISP stopped sending it anyway (%d of them: every channel at once) – ISP multicast side, with evidence."
-msgstr "%d z %d zamrożeń IPTV: komunikaty IGMP na porcie operatora pokazują, że dekoder zgłaszał kanał, nikt go nie opuścił, a operator i tak przestał go nadawać (z tego %d: wszystkie kanały naraz) – strona multicast operatora, z dowodem."
+msgstr "%d z %d zacięć IPTV: komunikaty IGMP na porcie operatora pokazują, że dekoder zgłaszał kanał, nikt go nie opuścił, a operator i tak przestał go nadawać (z tego %d: wszystkie kanały naraz) – strona multicast operatora, z dowodem."
 
 msgid "The ISP took over 3 s to start a channel a decoder asked for (%d×) – slow multicast start on the operator side."
 msgstr "Operator potrzebował ponad 3 s na uruchomienie kanału zamówionego przez dekoder (%d×) – wolny start multicastu po stronie operatora."
@@ -3574,13 +3568,13 @@ msgid "ethtool is not installed – the switch ports' errors, pause frames and t
 msgstr "ethtool nie jest zainstalowany – błędów, ramek pause portów przełącznika ani przepływności ruchu przełączanego sprzętowo nie da się odczytać:"
 
 msgid "%s: %d dropped packets, %d of them for lack of room in the switch"
-msgstr "%s: %d odrzuconych pakietów, w tym %d z braku miejsca w przełączniku"
+msgstr "%s: odrzucone pakiety: %d, w tym %d z braku miejsca w przełączniku"
 
 msgid "port towards the ISP"
 msgstr "port w stronę operatora"
 
 msgid "%s: pause frames – %d received, %d sent"
-msgstr "%s: ramki pause – %d odebrane, %d wysłane"
+msgstr "%s: ramki pause – odebrane: %d, wysłane: %d"
 
 msgid "the device on this port asked the router to stop sending for a moment (it cannot keep up)"
 msgstr "urządzenie na tym porcie poprosiło router o chwilowe wstrzymanie wysyłania (nie nadąża)"
@@ -3661,7 +3655,7 @@ msgid "%s: link at %s, expected %s – a damaged pair in the cable, a bad plug, 
 msgstr "%s: łącze %s, oczekiwane %s – uszkodzona para w kablu, zły wtyk albo urządzenie przełączyło się na niższą prędkość"
 
 msgid "%s: %d collisions / deferred frames on a link that reports full duplex – the other side runs half duplex (duplex mismatch): frames are lost under load"
-msgstr "%s: %d kolizji / opóźnionych ramek na łączu zgłaszającym full duplex – druga strona działa w half duplex (niedopasowanie duplexu): ramki giną pod obciążeniem"
+msgstr "%s: kolizje / opóźnione ramki (%d) na łączu zgłaszającym full duplex – druga strona działa w half duplex (niedopasowanie duplexu): ramki giną pod obciążeniem"
 
 msgid "the other side does not negotiate"
 msgstr "druga strona nie negocjuje"
@@ -3676,7 +3670,7 @@ msgid "not used"
 msgstr "nieużywany"
 
 msgid "%s: the router's own queue (%s) dropped %d packets – a shaper (SQM) does this on purpose under load; together with ping loss it is the router or the home line, not the ISP"
-msgstr "%s: własna kolejka routera (%s) odrzuciła %d pakietów – ogranicznik (SQM) robi to celowo pod obciążeniem; razem ze stratą pingów to router lub łącze domowe, nie operator"
+msgstr "%s: własna kolejka routera (%s) odrzuciła pakiety (%d) – ogranicznik (SQM) robi to celowo pod obciążeniem; razem ze stratą pingów to router lub łącze domowe, nie operator"
 
 msgid "up to %d packets waiting"
 msgstr "do %d pakietów w kolejce"
@@ -3860,7 +3854,7 @@ msgid "Channel change time (median, 95th percentile)"
 msgstr "Czas zmiany kanału (mediana, 95. percentyl)"
 
 msgid "%s to the first packet, %s to the picture, %d changes"
-msgstr "%s do pierwszego pakietu, %s do obrazu, %d zmian"
+msgstr "%s do pierwszego pakietu, %s do obrazu, zmiany kanału: %d"
 
 msgid "Channel started slowly at the ISP (over 3 s)"
 msgstr "Kanał wolno uruchomiony u operatora (ponad 3 s)"
@@ -3902,7 +3896,7 @@ msgid "%s to the first packet, %s to the picture"
 msgstr "%s do pierwszego pakietu, %s do obrazu"
 
 msgid "%d channel changes"
-msgstr "%d zmian kanału"
+msgstr "zmiany kanału: %d"
 
 msgid "Use of the ports (% of the link speed) – shown when a port was at least half full"
 msgstr "Wykorzystanie portów (% prędkości łącza) – pokazane, gdy port był zajęty co najmniej w połowie"
@@ -3999,7 +3993,7 @@ msgid "Could not clear the logs."
 msgstr "Nie udało się wyczyścić logów."
 
 msgid "Only the newest %d of %d entries are shown – choose a shorter period, or download the timeline."
-msgstr "Pokazano tylko %d najnowszych z %d wpisów – wybierz krótszy okres albo pobierz oś czasu."
+msgstr "Pokazano tylko najnowsze wpisy: %d z %d – wybierz krótszy okres albo pobierz oś czasu."
 
 msgid "Unable to read the timeline: %s"
 msgstr "Nie można odczytać osi czasu: %s"
@@ -4032,7 +4026,7 @@ msgid "no readings any more, how it ended is not known"
 msgstr "brak dalszych pomiarów, nie wiadomo, jak się skończyło"
 
 msgid "half duplex"
-msgstr "półdupleks"
+msgstr "half duplex"
 
 msgid "The SFP module on %s has not answered for %s"
 msgstr "Moduł SFP na %s nie odpowiada od %s"
@@ -4080,7 +4074,7 @@ msgid "No such events in this period."
 msgstr "Brak takich zdarzeń w tym okresie."
 
 msgid "%d older events never reached the main router (the queue was full)"
-msgstr "%d starszych zdarzeń nie dotarło do głównego routera (kolejka była pełna)"
+msgstr "starsze zdarzenia, które nie dotarły do głównego routera: %d (kolejka była pełna)"
 
 msgid "the bot token is missing"
 msgstr "brak tokenu bota"
@@ -4096,3 +4090,42 @@ msgstr "nie można wysłać powiadomień: %s"
 
 msgid "Logs cleared."
 msgstr "Logi wyczyszczone."
+
+msgid "pauses without a loss: %d×"
+msgstr "przerwy bez strat: %d×"
+
+msgid "%d× the channel switched to did not start in time after a channel change – not in the subscription, or the ISP does not send it. Not a freeze of a channel being watched."
+msgstr "%d× kanał, na który przełączono, nie ruszył na czas po zmianie kanału – poza pakietem albo operator go nie nadaje. To nie jest zacięcie oglądanego kanału."
+
+msgid "%d of %d IPTV freezes happened when the multicast proxy stopped, restarted or logged an error."
+msgstr "%d z %d zacięć IPTV wystąpiło, gdy proxy multicast zatrzymało się, zrestartowało lub zgłosiło błąd."
+
+msgid "the bridge has no per-VLAN IGMP snooping, so it does not look at this setting: choose “The ISP, the router as a backup” or “Only the router” under “IGMP querier” (they switch per-VLAN snooping on)"
+msgstr "mostek nie ma IGMP snoopingu per VLAN, więc nie uwzględnia tego ustawienia: wybierz „Operator, router jako rezerwa” albo „Tylko router” w „Querier IGMP” (te tryby włączają snooping per VLAN)"
+
+msgid "The IPTV stream paused %d× (for up to %d ms) without losing a packet – possibly a short freeze. Not counted against the ISP."
+msgstr "Strumień IPTV zatrzymał się na chwilę %d× (do %d ms) bez utraty pakietu – możliwe krótkie zacięcie. Nie liczone na niekorzyść operatora."
+
+msgid "Lost packets in the IPTV stream %d× while the port towards the ISP had errors or lost its link – that cable, its plug or the port, not the ISP's IPTV service."
+msgstr "Zgubione pakiety w strumieniu IPTV %d×, gdy port w stronę operatora miał błędy lub stracił link – ten kabel, jego wtyk albo port, a nie usługa IPTV operatora."
+
+msgid "%d of %d IPTV freezes came when the router's network driver or switch chip hung – the router, not the ISP."
+msgstr "%d z %d zacięć IPTV wystąpiło, gdy zawiesił się sterownik sieciowy lub układ switcha routera – router, a nie operator."
+
+msgid "Frames dropped on %s (%d×) – more traffic than the port or the router could take at that moment, not the cable."
+msgstr "Odrzucone ramki na %s (%d×) – więcej ruchu, niż port lub router mógł w tej chwili przyjąć, a nie kabel."
+
+msgid "Errors on %s (%d×) – cable or connector."
+msgstr "Błędy na %s (%d×) – kabel lub wtyk."
+
+msgid "could not be measured"
+msgstr "nie udało się zmierzyć"
+
+msgid "Could not extend the maintenance."
+msgstr "Nie udało się przedłużyć prac serwisowych."
+
+msgid "Could not end the maintenance."
+msgstr "Nie udało się zakończyć prac serwisowych."
+
+msgid "Bufferbloat: not measured any more – how it ended is not known (at most +%d ms)"
+msgstr "Bufferbloat: nie jest już mierzony – nie wiadomo, jak się skończył (najwyżej +%d ms)"

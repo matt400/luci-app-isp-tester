@@ -1,7 +1,7 @@
 'use strict';
 
 /* luci-app-isp-tester: clock / NTP tracking (see ../collector.uc); init(ctx) gives it
- * events(), history(), history_min(), agg_shift(by), shift_started(by), reset_alive(),
+ * events(), history(), history_min(), agg_shift(by), shift_started(by), shift_state(by), step_alive(by),
  * emit, save_events, uptime_s */
 
 import * as fs from 'fs';
@@ -37,6 +37,16 @@ function clk_fields(typ, d) {
 function clk_shift_hist(h, n, by) {
 	let len = length(h.t);
 	for (let i = max(0, len - n); i < len; i++) h.t[i] += by;
+}
+
+/* how many times at the end of the list `ts` this boot noted, with its clock
+ * not set yet: since t0, up to t1. By their place too, not by the time alone:
+ * the router starts with the time of its newest file, and what the boot before
+ * left on the USB stick (dated right, days later than that) was moved along */
+function clk_tail(ts, t0, t1) {
+	let i = length(ts), next = t1;
+	while (i > 0 && ts[i - 1] >= t0 && ts[i - 1] <= next) next = ts[--i];
+	return length(ts) - i;
 }
 
 /* points dated after `t` (the clock was set back while it was trusted, so
@@ -92,7 +102,7 @@ function clk_fix(by) {
 	clk_shift_hist(C.history_min(), clk.run_min, by);
 	C.agg_shift(by);
 	C.shift_started(by);
-	C.reset_alive();
+	C.step_alive(by);
 	return n;
 }
 
@@ -112,6 +122,16 @@ function clk_check() {
 		/* expected: the first NTP step after a boot (not a problem) */
 		let expected = clk.on;
 		let n = clk.on ? clk_fix(by) : 0;
+		/* a trusted clock (set only more than an hour after the start: the line
+		 * was down): the log stays as it is, but the times this run counts
+		 * from move - the step read as that long a silence of the ISP's
+		 * queries, as leases run out and decoders gone */
+		if (!clk.on) {
+			C.shift_state(by);
+			/* (a run started before the next sign of life found the step again,
+			 * and moved the charts and the CSV by it) */
+			C.step_alive(by);
+		}
 		if (!clk.on && by < 0) {
 			let t = now();
 			clk_trim_hist(C.history(), t);
@@ -220,4 +240,4 @@ function clk_init() {
 }
 
 
-export { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, ev_resort, ntp_poll, ntp_out, clk_init };
+export { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, clk_shift_hist, clk_tail, ev_resort, ntp_poll, ntp_out, clk_init };
