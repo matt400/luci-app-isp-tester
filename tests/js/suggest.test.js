@@ -33,10 +33,28 @@ test('regression: two decoders on one channel, one port loses it - a suggestion,
 	assert.equal(h.last, T + 600);
 });
 
-test('a foreign report on the second router uplink (received from it) is one too', () => {
-	const h = suppressHint([ foreign(T, 'router-b') ], W, { iptv: {} }, 0);
+test('a foreign report alone, no port lost a channel: nothing to suggest', () => {
+	assert.equal(suppressHint([ foreign(T, 'router-b') ], W, { iptv: {} }, 0), null);
+	assert.equal(suppressHint([ foreign(T) ], W, { iptv: {} }, 0), null);
+	/* beside a lost channel it is mentioned */
+	const h = suppressHint([ foreign(T, 'router-b'), portStall(T + 5, 'lan2') ], W, { iptv: {} }, 0);
 	assert.ok(h && h.foreign);
-	assert.deepEqual(h.ports, []);
+});
+
+test('a foreign report does not bring a closed suggestion back', () => {
+	assert.equal(suppressHint([ portStall(T, 'lan2'), foreign(T + 900, 'router-b') ], W, { iptv: {} }, T + 10), null);
+});
+
+test('IGMP snooping off on this router: no suggestion', () => {
+	const ev = [ portStall(T, 'lan2'), portStall(T + 5, 'lan2', 'router-b'), foreign(T + 9, 'router-b') ];
+	const at = (iptv) => suppressHint(ev, W, { iptv }, 0);
+	assert.equal(at({ querier: { conf: { snooping: 0 } } }), null);
+	assert.equal(at({ tvport: { snooping: 0, active: [] } }), null);
+	assert.equal(at({ querier: { conf: null }, bridge: { snooping: '0' } }), null);
+	assert.ok(at({ bridge: { snooping: '1' } }));
+	assert.ok(at({ bridge: { snooping: null } }));
+	/* the IPTV VLAN's own setting counts, not the whole bridge's */
+	assert.ok(at({ querier: { conf: { snooping: 1 } }, bridge: { snooping: '0' } }));
 });
 
 test('closed: hidden until it happens again', () => {
@@ -64,7 +82,7 @@ test('gone once the option is in effect on those ports, back while one is missin
 	assert.ok(suppressHint(ev, W, st([]), 0));
 });
 
-test('only the second router\'s ports or reports: gone once any port here has it', () => {
+test('only the second router\'s ports: gone once any port here has it', () => {
 	const ev = [ foreign(T, 'router-b'), portStall(T + 5, 'lan2', 'router-b') ];
 	assert.ok(suppressHint(ev, W, { iptv: { tvport: { active: [] } } }, 0));
 	assert.equal(suppressHint(ev, W, { iptv: { tvport: { active: [ 'lan2' ] } } }, 0), null);

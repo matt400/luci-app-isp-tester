@@ -1289,10 +1289,13 @@ function watching(t) {
 }
 
 /*
- * IGMPv2 report suppression, seen by what happened: a port of this router
- * lost a channel that still arrived and that another port kept (port_stall),
- * or another decoder's report came in on the second router's uplink
- * (igmp_foreign). A suggestion with its fix (Settings -> IPTV -> Always feed
+ * IGMPv2 report suppression, seen by what happened: a port of a router
+ * lost a channel that still arrived and that another port kept (port_stall).
+ * Another decoder's report on the second router's uplink (igmp_foreign) only
+ * says that it could happen: it is added to a suggestion, never one by
+ * itself, and does not bring a closed one back. Nothing either with IGMP
+ * snooping off on this router: every port gets all channels then, and the
+ * option is not offered. A suggestion with its fix (Settings -> IPTV -> Always feed
  * TV to these ports), not a warning; closed by the user, it comes back only
  * when it happens again after that.
  * events: the timeline, w: the window, st: the state, closed: when it was
@@ -1301,17 +1304,23 @@ function watching(t) {
  * with it), local: the ones of this router - the ports to choose
  */
 function suppressHint(events, w, st, closed) {
+	var t = st && st.iptv, sn = null;
+	/* the IPTV VLAN's own snooping first, then the whole bridge's */
+	if (t && t.querier && t.querier.conf) sn = t.querier.conf.snooping;
+	if (sn == null && t && t.tvport) sn = t.tvport.snooping;
+	if (sn == null && t && t.bridge) sn = t.bridge.snooping;
+	if (sn === 0 || sn === '0') return null;
 	var occ = events.filter(function(e) {
 		return (e.type === 'port_stall' || e.type === 'igmp_foreign') && !e.m && e.ts >= w.from && e.ts <= w.to;
 	});
-	if (!occ.length) return null;
-	var last = occ.reduce(function(a, e) { return e.ts > a.ts ? e : a; });
+	var lost = occ.filter(function(e) { return e.type === 'port_stall'; });
+	if (!lost.length) return null;
+	var last = lost.reduce(function(a, e) { return e.ts > a.ts ? e : a; });
 	if (closed && last.ts <= closed) return null;
 	/* (n, chs: of the ports that lost a channel; the reports of other
 	 * decoders were counted as "a port lost a channel" too) */
 	var ports = [], local = [], chs = [], n = 0;
-	occ.forEach(function(e) {
-		if (e.type !== 'port_stall') return;
+	lost.forEach(function(e) {
 		n++;
 		if (e.d.port) {
 			var p = (e.host ? e.host + ':' : '') + e.d.port;
@@ -1322,9 +1331,9 @@ function suppressHint(events, w, st, closed) {
 		if (c && chs.indexOf(c) < 0) chs.push(c);
 	});
 	/* gone while the option is in effect where it is needed: on every port of
-	 * this router that lost a channel, or (only the second router's ports or
-	 * reports) on any port of this router */
-	var tv = st && st.iptv && st.iptv.tvport;
+	 * this router that lost a channel, or (only the second router's ports) on
+	 * any port of this router */
+	var tv = t && t.tvport;
 	var on = (tv && tv.active) || [];
 	if (local.length ? local.every(function(p) { return on.indexOf(p) >= 0; }) : on.length > 0) return null;
 	return { last: last.ts, n: n, ports: ports, local: local, chs: chs,
