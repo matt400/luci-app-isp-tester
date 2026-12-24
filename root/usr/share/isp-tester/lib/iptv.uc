@@ -1615,6 +1615,11 @@ function jrn_left(grp, a, b) {
 	return lv;
 }
 
+/* the IPTV streams themselves are looked at only for the picture quality, the channel names and the decoders' DHCP */
+function tsm_stream() {
+	return C.cfg.iptv.quality || C.cfg.iptv.names || (C.cfg.iptv.dhcp && C.cfg.iptv.vlan);
+}
+
 /*
  * The helper writes what flows once a second, the tick read it every 10 s:
  * after a channel change the samples, the stall and the resume named the
@@ -1640,7 +1645,7 @@ function tsm_peek() {
 	jrn_ingest(r);
 	let named = [];
 	chn_kinds(r);
-	tsq.flow = { ts: t, groups: map(filter(r.groups, (g) => valid_group(g?.grp)), (g) => {
+	tsq.flow = !tsm_stream() ? null : { ts: t, groups: map(filter(r.groups, (g) => valid_group(g?.grp)), (g) => {
 		if (g.svc?.name) push(named, g);
 		return { grp: g.grp, kbps: g.kbps, idle: g.idle };
 	}) };
@@ -1789,7 +1794,7 @@ function igmpq_check(t) {
 	/* up to the helper's last report: while it hangs (up to 90 s before it is
 	 * started again) nothing is known, and with an operator that asks every
 	 * 20-60 s that alone was longer than the memberships last */
-	let sil = min(t, tsq.flow?.ts ?? t) - ref;
+	let sil = min(t, tsq.flow?.ts ?? tsq.r_ts ?? t) - ref;
 	if (sil > igmpq_limit()) {
 		igq.silent = true;
 		igq.silent_ref = ref;
@@ -1814,7 +1819,7 @@ function igmpq_check(t) {
 function igq_expired(t) {
 	if (!C.cfg.iptv.igmp_query || !igq.on || !igq.ever || C.querier_router()) return false;
 	/* (a helper that hangs reports nothing: no silence, as in igmpq_check) */
-	let upto = (tsq.flow != null && t - tsq.flow.ts > 30) ? tsq.flow.ts : t;
+	let rd_t = tsq.flow?.ts ?? tsq.r_ts, upto = (rd_t != null && t - rd_t > 30) ? rd_t : t;
 	return igq.silent || upto - max(igq.last_ts ?? 0, igq.since ?? t) > igmpq_limit() - 5;
 }
 
@@ -2608,6 +2613,11 @@ function watch_stayed(from) {
  */
 function last_stopped(from) {
 	let f = tsq.flow, w = iptv.watch;
+	/* no streams read: the channel is not known where no group is listed, or
+	 * is already the one just joined. The one left with the stop is it (each
+	 * switch-off and slower zap was a freeze) */
+	if (from != null && !f && jrn_fresh() && (w == null || (igmp.joined[w] ?? 0) >= from - 3))
+		iptv.watch = jrn_last('L', null, from - 3, from + max(C.cfg.iptv.sample_interval, 1) + 2)?.grp ?? w;
 	if (w == null || from == null || !f || now() - f.ts > 3) return;
 	let end = (e) => f.ts - (e.idle ?? 0), mine = filter(f.groups, (e) => e.grp == w)[0], best = null;
 	if (!mine || end(mine) >= from - 2) return;
@@ -2796,7 +2806,7 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 	/* something flows again, but the helper does not show it yet, or only a
 	 * guide: a guide that began in the freeze ended it, and a second freeze
 	 * followed. The next second's read tells (two at most) */
-	let back = (active && was_low && tsq.proc && iptv_fast() && C.cfg.iptv.sample_interval <= 2 && !iptv.unw &&
+	let back = (active && was_low && tsq.proc && tsm_stream() && iptv_fast() && C.cfg.iptv.sample_interval <= 2 && !iptv.unw &&
 		iptv.watch != null && !is_data(iptv.watch)) ? chn_playing() : false;
 	if ((back == null || is_data(back)) && (iptv.unseen ?? 0) < 2) {
 		iptv.unseen = (iptv.unseen ?? 0) + 1;
@@ -3523,11 +3533,6 @@ function sample_iptv(devres) {
  * reported separately and never counted as errors of the ISP.
  */
 
-/* the IPTV streams themselves are looked at only for the picture quality, the channel names and the decoders' DHCP */
-function tsm_stream() {
-	return C.cfg.iptv.quality || C.cfg.iptv.names || (C.cfg.iptv.dhcp && C.cfg.iptv.vlan);
-}
-
 /* the operator's queries come in on the port towards the ISP, not on a decoder's port */
 function igq_want() {
 	return C.cfg.iptv.igmp_query && C.cfg.iptv.igmp && tsq_target()?.dir == 'in';
@@ -3719,7 +3724,9 @@ function tsm_read() {
 	chn_kinds(r);
 	/* (as old as the helper wrote it: read as "now", up to 30 s old data was
 	 * fresh proof that a channel still came, or was gone) */
-	tsq.flow = { ts: min(t, int(r.ts ?? t)), groups: map(filter(r.groups, (g) => valid_group(g?.grp)),
+	/* (-I: the helper takes no streams in, its empty list says nothing - "no
+	 * channel flows" left a whole freeze unlogged; not known then) */
+	tsq.flow = !tsm_stream() ? null : { ts: min(t, int(r.ts ?? t)), groups: map(filter(r.groups, (g) => valid_group(g?.grp)),
 		(g) => ({ grp: g.grp, kbps: g.kbps, idle: g.idle })) };
 	dhcp_ingest(r);
 	igmpq_ingest(r.igmp, t, r.pid);
