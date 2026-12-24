@@ -69,7 +69,9 @@ let igq = { on: false, pid: null, gen: 0, total: 0, last_ts: null, ivals: [], sr
 	/* misses waiting to be judged (ans_settle), and how many of them the
 	 * channel outlived: the report reached the ISP unseen; ans_miss = the ones
 	 * confirmed (the channel did stop), the only ones shown as "none" */
-	ans_wait: [], ans_unseen: 0, ans_miss: 0 };
+	ans_wait: [], ans_unseen: 0, ans_miss: 0,
+	/* a report was seen going out with IGMP snooping off (ans_blind) */
+	ans_seen: false };
 
 /* declared here, before their first use: ucode does not hoist functions */
 function igmpq_expected() {
@@ -1692,12 +1694,25 @@ function tsm_peek() {
  * the ISP's query" on a channel that played on without a freeze. Judged
  * when that time has passed (ans_settle); counted apart then (unseen).
  */
+/* IGMP snooping off on the bridge the reports cross. The bridge's own switch
+ * (sysfs) first: off there is off in every VLAN, and it can be read without
+ * the bridge tool (ip-bridge), which querier_off() needs */
+function snoop_off() {
+	let c = C.cfg.iptv, dev = c.vlan ? null : tsq_target()?.dev;
+	/* the port towards the ISP is not in the bridge (routed, IGMP proxy): the
+	 * reports leave through the CPU whatever the home bridge does */
+	if (dev && !fs.stat(`${SYSNET}/${dev}/brport`)) return false;
+	let br = c.bridge || (c.vlan ? vl.bridge : null);
+	return (valid_dev(br) && rd(br, 'bridge/multicast_snooping') == '0') || !!C.querier_off?.();
+}
+
 /*
  * Can the answers be judged here at all? null = yes, else why not:
  *   router    the operator's queries are dropped (mode "only the router")
  *   snooping  IGMP snooping is off: the switch chip passes the decoders'
  *             reports from port to port by itself and the helper never sees
- *             them leave - all were "none" while the TV played
+ *             them leave - all were "none" while the TV played. Not where one
+ *             was seen leaving all the same (ports bridged by the CPU)
  *   ap        an access point (general.role): the main router answers the
  *             operator. Judged all the same when the user unlocked it
  *             (ap_keep igmpq); snooping off still counts then
@@ -1705,13 +1720,15 @@ function tsm_peek() {
 function ans_blind() {
 	if (C.cfg.querier?.mode == 'router') return 'router';
 	if (C.ap_skips?.('igmpq')) return 'ap';
-	return C.querier_off?.() ? 'snooping' : null;
+	return (snoop_off() && !igq.ans_seen) ? 'snooping' : null;
 }
 
 function ans_ingest(a, t) {
 	if (type(a) != 'object') return;
 	let p = igq.ans;
 	igq.ans = { ok: a.ok ?? 0, late: a.late ?? 0, miss: a.miss ?? 0, other: a.other ?? 0, lat_ms: a.lat_ms, lat_max_ms: a.lat_max_ms };
+	if (!snoop_off()) igq.ans_seen = false;
+	else if (p != null && igq.ans.ok + igq.ans.late > p.ok + p.late) igq.ans_seen = true;
 	/* (the ones waiting too: they came from the same blind spot) */
 	if (ans_blind()) { igq.ans_wait = []; return; }
 	if (p == null) return;
@@ -1767,6 +1784,7 @@ function igmpq_ingest(m, t, pid) {
 		/* its answer counters start from zero too: nothing is new yet */
 		igq.ans = null;
 		igq.ans_unseen = igq.ans_miss = 0;
+		igq.ans_seen = false;
 		/* a silence in progress stays open (and ends with igmp_noquery_ok at
 		 * the next query): reset quietly, it never ended on the timeline and
 		 * the analysis counted every later freeze as "no queries" */
