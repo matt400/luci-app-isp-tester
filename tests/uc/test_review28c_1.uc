@@ -8,7 +8,7 @@ import { iptv_init, iptv_update, iptv, igmp, tsq, chn, mem, vl, TSQ_STATE } from
 
 let evs = [];
 const CFG = { interval: 10, warn_window: 900, err_cooldown: 600, peer: {}, iptv: { enabled: true, dec_labels: {}, channels: {}, min_kbps: 500,
-	stall_after: 2, idle_after: 60, off_after: 15, dip_pct: 40, svc_kbps: 3000, igmp: true, vlan: 10, sample_interval: 1, q_gap: 0 } };
+	stall_after: 2, idle_after: 60, off_after: 15, dip_pct: 40, svc_kbps: 3000, igmp: true, vlan: 10, sample_interval: 1, q_gap: 0, names: true } };
 iptv_init({
 	cfg: CFG,
 	emit: (lvl, area, src, type, d, ts) => { push(evs, { ts: ts ?? time(), lvl, area, src, type, d: d ?? {} }); },

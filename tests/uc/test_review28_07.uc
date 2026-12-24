@@ -7,7 +7,7 @@ import { eq, ok, done } from './t.uc';
 import { iptv_init, tsq, tsm_read, TSQ_STATE } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
 iptv_init({
-	cfg: { interval: 10, warn_window: 900, err_cooldown: 300, iptv: { channels: {}, dec_labels: {}, min_kbps: 500 } },
+	cfg: { interval: 10, warn_window: 900, err_cooldown: 300, iptv: { channels: {}, dec_labels: {}, min_kbps: 500, names: true } },
 	emit: () => null, recent_level: () => 'ok', events: () => [], save_events: () => null,
 	querier_none: () => false, querier_query: () => null, querier_router: () => false
 });
