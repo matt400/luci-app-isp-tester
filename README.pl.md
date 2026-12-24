@@ -156,7 +156,7 @@ Włącz telewizor i sprawdź, czy przegląd pokazuje kilka Mbit/s, potem ustaw *
 | *Zapisuj dane w* | folder na zamontowanym pendrivie, żeby dane przetrwały restart |
 | *Przechowuj pomiary przez* | 6, 12, 24 albo 48 h pomiarów w RAM (lub w folderze na pendrivie), niezależnie od interwału |
 | *Wysyłanie danych na inne urządzenie* | cykliczne wysyłanie `.tar.gz` przez SSH (dropbear `dbclient`) – dłuższa historia |
-| *Rola routera* | *Router główny* (domyślnie) albo *Access point* – wybierasz ręcznie. Na access poincie Internet (WAN), DNS, zapytania IGMP operatora, querier i *Zawsze podawaj TV na ten port* są szare, bo zajmuje się nimi główny router – każdą z tych części odblokowuje *Włącz mimo to*. Rola niczego sama nie wyłącza: co było włączone, działa dalej |
+| *Rola routera* | *Główny router* (domyślnie) albo *Access point* – wybierasz ręcznie. Na access poincie Internet (WAN), DNS, zapytania IGMP operatora, querier i *Zawsze podawaj TV na ten port* są szare, bo zajmuje się nimi główny router – każdą z tych części odblokowuje *Włącz mimo to*. Rola niczego sama nie wyłącza: co było włączone, działa dalej |
 | *Drugi router* | AP za głównym routerem wysyła swoje zdarzenia przez UDP (port 51477, klucz HMAC) na wspólną oś czasu |
 | *Powiadomienia* | ntfy / Telegram / webhook; z `ucode-mod-uclient` sekrety nie trafiają na listę procesów |
 | *Dekodery* | nazwy dla adresów MAC dekoderów |

@@ -4147,3 +4147,45 @@ msgstr "Ten router jest access pointem: Internet obserwuje główny router, wię
 
 msgid "role: access point"
 msgstr "rola: access point"
+
+msgid "Router role"
+msgstr "Rola routera"
+
+msgid "On an access point (a second router behind the main one) the settings that only the main router needs are greyed out. Nothing is switched off by this."
+msgstr "Na access poincie (drugim routerze za głównym) ustawienia potrzebne tylko na głównym routerze są wyszarzone. Samo to niczego nie wyłącza."
+
+msgid "Main router"
+msgstr "Główny router"
+
+msgid "Access point (second router)"
+msgstr "Access point (drugi router)"
+
+msgid "Not needed on an access point: the main router has the Internet connection and watches it."
+msgstr "Niepotrzebne na access poincie: połączenie z Internetem ma główny router i to on je sprawdza."
+
+msgid "Not needed on an access point: the main router handles DNS and watches it."
+msgstr "Niepotrzebne na access poincie: DNS obsługuje i sprawdza główny router."
+
+msgid "Not needed on an access point: the main router watches the operator's queries."
+msgstr "Niepotrzebne na access poincie: zapytania operatora sprawdza główny router."
+
+msgid "Not needed on an access point: the main router takes care of the queries. A second querier in the network can break TV."
+msgstr "Niepotrzebne na access poincie: zapytaniami zajmuje się główny router. Drugi querier w sieci może zepsuć działanie telewizji."
+
+msgid "Not needed on an access point: the main router is the place to set this."
+msgstr "Niepotrzebne na access poincie: ustawia się to na głównym routerze."
+
+msgid "Enable anyway (at your own risk)"
+msgstr "Włącz mimo to (na własną odpowiedzialność)"
+
+msgid "It is still on: it was left as it was. Switching it off takes effect after Save & Apply."
+msgstr "Nadal włączone: zostało tak, jak było. Wyłączenie zadziała po „Zapisz i zastosuj”."
+
+msgid "Turn off"
+msgstr "Wyłącz"
+
+msgid "It will be switched off after Save & Apply."
+msgstr "Zostanie wyłączone po „Zapisz i zastosuj”."
+
+msgid "A value here is not valid: correct it, or the page cannot be saved."
+msgstr "Jedna z wartości jest nieprawidłowa: popraw ją, inaczej strony nie da się zapisać."
