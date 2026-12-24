@@ -113,6 +113,14 @@ done
 
 `--allow-untrusted` is needed because the packages are not signed with an OpenWrt key.
 
+**Upgrading from v0.2.25 – v0.2.32 on OpenWrt 24.10** with *Always feed TV to these ports* set (and `ip-full` installed): the old version can wait for ever while `opkg` stops it. Run this first, or from a second SSH session when `opkg` already hangs:
+
+```sh
+kill "$(cat /var/run/iptv-tvport.pid)"
+```
+
+The upgrade starts that process again. With `apk` (25.12+) the new package does this by itself; removing one of those versions needs the command on both.
+
 Released `tsmon` architectures: `aarch64_cortex-a53`, `aarch64_cortex-a72`, `aarch64_generic`, `arm_cortex-a7_neon-vfpv4`, `arm_cortex-a9_vfpv3-d16`, `arm_cortex-a15_neon-vfpv4`, `mipsel_24kc`, `mips_24kc`, `x86_64`. For others, build it yourself (see below).
 
 ## Configuration
