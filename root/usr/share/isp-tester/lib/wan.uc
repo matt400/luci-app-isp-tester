@@ -1190,7 +1190,9 @@ function dns_judge_servers() {
 		let worse = a.d.sent >= 10 && a.d.bad * 100 >= a.d.sent * C.cfg.dns.warn_pct;
 		if (worse && !dns.srv_bad[k]) {
 			dns.srv_bad[k] = true;
-			C.emit('warn', 'wan', k, 'dns_server_bad', { server: k, ...a.d, lat: a.lat });
+			/* (logged by the run before this one: found again only with the second
+			 * dump, 5 min after Save & Apply - it was logged and sent once more) */
+			if (!C.left_open?.('dns_server_bad', 'dns_server_ok', k)) C.emit('warn', 'wan', k, 'dns_server_bad', { server: k, ...a.d, lat: a.lat });
 		}
 		/* (bad before this run began: its first dumps came after it was good again) */
 		else if (!worse && a.d.sent >= 5 && (dns.srv_bad[k] || C.left_open?.('dns_server_bad', 'dns_server_ok', k))) {
