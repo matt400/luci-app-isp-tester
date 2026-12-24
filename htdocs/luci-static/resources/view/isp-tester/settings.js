@@ -330,6 +330,147 @@ function diffText(d) {
 	}
 }
 
+/* -------------------------------------------- main router / access point */
+
+/* what is not needed on an access point: [ section, option that switches it ].
+ * The names are the ones kept in the uci list general.ap_keep */
+var AP_PARTS = {
+	wan:     [ 'wan', 'enabled' ],
+	dns:     [ 'dns', 'enabled' ],
+	igmpq:   [ 'iptv', 'igmp_query' ],
+	querier: [ 'querier', 'mode' ],
+	tvport:  [ 'tvport', 'ports' ]
+};
+
+/* the role is chosen by hand; anything but "ap" is the main router */
+function roleNow(choice) {
+	return choice === 'ap' ? 'ap' : 'main';
+}
+
+/* is this part switched on, with this value of its option? */
+function apActive(part, value) {
+	if (part === 'querier') return value === 'backup' || value === 'router';
+	if (part === 'tvport') return (Array.isArray(value) ? value : String(value == null ? '' : value).split(/\s+/)).filter(Boolean).length > 0;
+	return value === '1';
+}
+
+/* the value that switches it off */
+function apOff(part) {
+	return part === 'querier' ? 'off' : part === 'tvport' ? [] : '0';
+}
+
+/* general.ap_keep with this part put in or taken out */
+function apKeep(list, part, on) {
+	var out = list.filter(function(x, i) { return x !== part && list.indexOf(x) === i; });
+	return on ? out.concat(part) : out;
+}
+
+/*
+ * How a part is shown: null = as always (main router), else
+ *   grey  not usable
+ *   note  'on' = still switched on; 'pending' = switched off on this page, not
+ *         saved yet; null = nothing to say (off, or unlocked by the user)
+ * now, saved: the option's value on the page and in the config; open: shown
+ * because a value in it stops the page from being saved
+ */
+function apView(role, keep, part, now, saved, open) {
+	if (role !== 'ap') return null;
+	if (keep.indexOf(part) >= 0) return { kept: true, grey: false, note: null };
+	return { kept: false, grey: !open,
+		note: apActive(part, now) ? 'on' : apActive(part, saved) ? 'pending' : null };
+}
+
+function apWhy(part) {
+	switch (part) {
+	case 'wan':     return _('Not needed on an access point: the main router has the Internet connection and watches it.');
+	case 'dns':     return _('Not needed on an access point: the main router handles DNS and watches it.');
+	case 'igmpq':   return _('Not needed on an access point: the main router watches the operator\'s queries.');
+	case 'querier': return _('Not needed on an access point: the main router takes care of the queries. A second querier in the network can break TV.');
+	default:        return _('Not needed on an access point: the main router is the place to set this.');
+	}
+}
+
+/* the fields of a part: what is greyed. Of a section all of them, but not its
+ * description; of the single option only the widget */
+function apBody(map, part) {
+	var p = AP_PARTS[part];
+	return part === 'igmpq' ? map.findElement('id', 'cbid.isp_tester.' + p.join('.')) : map.findElement('id', 'cbi-isp_tester-' + p[0]);
+}
+
+function apInvalid(body) {
+	return Array.prototype.some.call(body.querySelectorAll('.cbi-input-invalid, .cbi-value-error'), function(n) { return !n.closest('.hidden'); });
+}
+
+/*
+ * Lock or unlock the parts, from the page as it is now. Called after every
+ * drawing of the map (also after a save) and every change of a value, so
+ * nothing has to be remembered but map.apOpen. The widgets are not disabled:
+ * LuCI reads and saves them as always, a locked value is saved unchanged.
+ */
+function apApply(map) {
+	var sel = map.lookupOption('role', 'general');
+	var role = roleNow(sel && sel[0].formvalue('general'));
+	var keep = L.toArray(uci.get('isp_tester', 'general', 'ap_keep'));
+	var focus = document.activeElement && document.activeElement.id;
+
+	Object.keys(AP_PARTS).forEach(function(part) {
+		var body = apBody(map, part);
+		if (!body) return;
+		var p = AP_PARTS[part], opt = map.lookupOption(p[1], p[0]);
+		var saved = uci.get('isp_tester', p[0], p[1]);
+		var v = apView(role, keep, part, opt && opt[0].formvalue(p[0]),
+			saved != null ? saved : opt && opt[0].default, map.apOpen[part]);
+		var old = map.root.querySelector('.ispt-ap[data-part="' + part + '"]');
+		if (old) old.parentNode.removeChild(old);
+
+		var grey = !!(v && v.grey);
+		body.classList.toggle('ispt-locked', grey);
+		body.toggleAttribute('inert', grey);
+		/* a click on the option's title would still switch it */
+		if (part === 'igmpq') body.parentNode.parentNode.classList.toggle('ispt-locked-title', grey);
+		if (!v) return;
+
+		var box = E('input', { 'type': 'checkbox', 'id': 'ispt-ap-' + part, 'disabled': map.readonly || null, 'change': function(ev) {
+			var list = apKeep(L.toArray(uci.get('isp_tester', 'general', 'ap_keep')), part, ev.target.checked);
+			if (list.length) uci.set('isp_tester', 'general', 'ap_keep', list);
+			else uci.unset('isp_tester', 'general', 'ap_keep');
+			apApply(map);
+		} });
+		box.checked = v.kept;
+		var rows = [
+			E('div', {}, apWhy(part)),
+			E('label', {}, [ box, ' ', _('Enable anyway (at your own risk)') ])
+		];
+		if (v.note === 'on')
+			rows.push(E('div', {}, [
+				_('It is still on: it was left as it was. Switching it off takes effect after Save & Apply.'), ' ',
+				E('button', { 'class': 'cbi-button cbi-button-neutral', 'disabled': map.readonly || null, 'click': function(ev) {
+					ev.preventDefault();
+					var el = opt[0].getUIElement(p[0]);
+					el.setValue(apOff(part));
+					/* setValue tells nobody: fields that depend on it, and this note */
+					el.node.dispatchEvent(new CustomEvent('widget-change', { bubbles: true }));
+				} }, _('Turn off'))
+			]));
+		else if (v.note === 'pending')
+			rows.push(E('div', {}, _('It will be switched off after Save & Apply.')));
+		if (map.apOpen[part] && apInvalid(body))
+			rows.push(E('strong', {}, _('A value here is not valid: correct it, or the page cannot be saved.')));
+		body.parentNode.insertBefore(E('div', { 'class': 'ispt-ap', 'data-part': part }, rows), body);
+		/* drawn anew: the keyboard stays where it was */
+		if (focus === box.id) box.focus();
+	});
+}
+
+/* a value in a locked part stops the save: opened, so it can be corrected */
+function apReveal(map) {
+	Object.keys(AP_PARTS).forEach(function(part) {
+		var body = apBody(map, part);
+		if (body && body.classList.contains('ispt-locked') && apInvalid(body)) map.apOpen[part] = true;
+	});
+	apApply(map);
+}
+
 /* ------------------------------------------------- simple / advanced view */
 
 /* fine-tuning that most users never need: hidden until "Show advanced
@@ -367,7 +508,13 @@ var CSS = '.ispt-simple .ispt-adv{display:none!important}' +
 	'.ispt-advbar{display:flex;gap:1em;align-items:center;flex-wrap:wrap;margin:.5em 0 1em}' +
 	'.ispt-need{display:block;margin-top:.3em;color:#b26a00}' +
 	'.ispt-need code{white-space:normal}' +
-	'.ispt-reset{margin:1em 0 .5em;text-align:right}';
+	'.ispt-reset{margin:1em 0 .5em;text-align:right}' +
+	/* pointer-events: for browsers that do not know the inert attribute */
+	'.ispt-locked{opacity:.45;pointer-events:none}' +
+	'.ispt-locked-title>.cbi-value-title{pointer-events:none}' +
+	'.ispt-ap{margin:.5em 0 .8em;padding:.5em .8em;border-left:3px solid #b26a00}' +
+	'.ispt-ap>*{margin:.2em 0}' +
+	'.ispt-ap>label{display:block}';
 
 /* a folder for the data the init script would refuse, null = fine */
 function dataDirError(v) {
@@ -420,7 +567,7 @@ function collectdNote() {
 var RESET = {
 	general: [
 		{ sid: 'general', set: { interval: '10', keep_h: '24' },
-		  keep: [ 'enabled', 'logread', 'data_dir', 'wizard' ] },
+		  keep: [ 'enabled', 'role', 'ap_keep', 'logread', 'data_dir', 'wizard' ] },
 		{ sid: 'system', set: { cpu_warn: '90', mem_warn: '10', conntrack_warn: '90' }, keep: [ 'enabled' ] }
 	],
 	wan: [
@@ -522,8 +669,30 @@ function place(s, tab, keepTitle) {
  * after Save & Apply. A tab listed in RESET gets a "Restore defaults" button.
  */
 var TabbedMap = form.Map.extend({
+	/* ap_keep has no widget: "Reset" puts back what was loaded */
+	load: function() {
+		return this.super('load', arguments).then(L.bind(function(r) {
+			this.apSaved = L.toArray(uci.get('isp_tester', 'general', 'ap_keep'));
+			return r;
+		}, this));
+	},
+
+	reset: function() {
+		if (L.toArray(uci.get('isp_tester', 'general', 'ap_keep')).join(' ') !== this.apSaved.join(' ')) {
+			if (this.apSaved.length) uci.set('isp_tester', 'general', 'ap_keep', this.apSaved);
+			else uci.unset('isp_tester', 'general', 'ap_keep');
+		}
+		return this.super('reset', arguments);
+	},
+
 	renderContents: function() {
-		return this.super('renderContents', arguments).then(decorate);
+		return this.super('renderContents', arguments).then(decorate).then(L.bind(function(node) {
+			/* the root node stays when the map is drawn again */
+			if (!this.apOpen) node.addEventListener('widget-change', L.bind(function() { apApply(this); }, this));
+			this.apOpen = {};
+			apApply(this);
+			return node;
+		}, this));
 	},
 
 	renderChildren: function(tab_name) {
@@ -563,7 +732,8 @@ return view.extend({
 
 	/* a hidden advanced value that fails its check is shown, see advReveal */
 	handleSave: function(ev) {
-		return this.super('handleSave', [ ev ]).catch(function(e) { advReveal(); throw e; });
+		var map = this.apMap;
+		return this.super('handleSave', [ ev ]).catch(function(e) { advReveal(); apReveal(map); throw e; });
 	},
 
 	render: function(data) {
@@ -575,6 +745,8 @@ return view.extend({
 		m = new TabbedMap('isp_tester', _('ISP Tester – Settings'),
 			_('Changes are applied immediately after “Save & Apply”; the collector restarts, keeping the timeline and the charts.'));
 
+		this.apMap = m;
+
 		/* ---- general */
 		s = m.section(form.NamedSection, 'general', 'general', _('General'));
 		place(s, 'general');
@@ -582,6 +754,15 @@ return view.extend({
 		o = s.option(form.Flag, 'enabled', _('Enable monitoring'),
 			_('Turns the whole package on or off, including start at boot. Can also be switched on the overview page.'));
 		o.default = '1';
+		o.rmempty = false;
+
+		/* a change locks and unlocks the parts at once: apApply, called for
+		 * every change on the page */
+		o = s.option(form.ListValue, 'role', _('Router role'),
+			_('On an access point (a second router behind the main one) the settings that only the main router needs are greyed out. Nothing is switched off by this.'));
+		o.value('main', _('Main router'));
+		o.value('ap', _('Access point (second router)'));
+		o.default = 'main';
 		o.rmempty = false;
 
 		o = s.option(form.Value, 'interval', _('Sampling interval'), _('Seconds between measurements.'));

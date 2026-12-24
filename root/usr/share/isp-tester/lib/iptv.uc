@@ -67,8 +67,11 @@ let igq = { on: false, pid: null, gen: 0, total: 0, last_ts: null, ivals: [], sr
 	/* the answers to its queries (helper's "ans", cumulative per helper run): ans = the last read */
 	ans: null,
 	/* misses waiting to be judged (ans_settle), and how many of them the
-	 * channel outlived: the report reached the ISP unseen */
-	ans_wait: [], ans_unseen: 0 };
+	 * channel outlived: the report reached the ISP unseen; ans_miss = the ones
+	 * confirmed (the channel did stop), the only ones shown as "none" */
+	ans_wait: [], ans_unseen: 0, ans_miss: 0,
+	/* a report was seen going out with IGMP snooping off (ans_blind) */
+	ans_seen: false };
 
 /* declared here, before their first use: ucode does not hoist functions */
 function igmpq_expected() {
@@ -1691,13 +1694,46 @@ function tsm_peek() {
  * the ISP's query" on a channel that played on without a freeze. Judged
  * when that time has passed (ans_settle); counted apart then (unseen).
  */
+/* IGMP snooping off on the bridge the reports cross. The bridge's own switch
+ * (sysfs) first: off there is off in every VLAN, and it can be read without
+ * the bridge tool (ip-bridge), which querier_off() needs */
+function snoop_off() {
+	let c = C.cfg.iptv, dev = c.vlan ? null : tsq_target()?.dev;
+	/* the port towards the ISP is not in the bridge (routed, IGMP proxy): the
+	 * reports leave through the CPU whatever the home bridge does */
+	if (dev && !fs.stat(`${SYSNET}/${dev}/brport`)) return false;
+	let br = c.bridge || (c.vlan ? vl.bridge : null);
+	return (valid_dev(br) && rd(br, 'bridge/multicast_snooping') == '0') || !!C.querier_off?.();
+}
+
+/*
+ * Can the answers be judged here at all? null = yes, else why not:
+ *   router    the operator's queries are dropped (mode "only the router")
+ *   snooping  IGMP snooping is off: the switch chip passes the decoders'
+ *             reports from port to port by itself and the helper never sees
+ *             them leave - all were "none" while the TV played. Not where one
+ *             was seen leaving all the same (ports bridged by the CPU)
+ *   ap        an access point (general.role): the main router answers the
+ *             operator. Judged all the same when the user unlocked it
+ *             (ap_keep igmpq); snooping off still counts then
+ */
+function ans_blind() {
+	if (C.cfg.querier?.mode == 'router') return 'router';
+	if (C.ap_skips?.('igmpq')) return 'ap';
+	return (snoop_off() && !igq.ans_seen) ? 'snooping' : null;
+}
+
 function ans_ingest(a, t) {
 	if (type(a) != 'object') return;
 	let p = igq.ans;
 	igq.ans = { ok: a.ok ?? 0, late: a.late ?? 0, miss: a.miss ?? 0, other: a.other ?? 0, lat_ms: a.lat_ms, lat_max_ms: a.lat_max_ms };
+	if (!snoop_off()) igq.ans_seen = false;
+	else if (p != null && igq.ans.ok + igq.ans.late > p.ok + p.late) igq.ans_seen = true;
+	/* (the ones waiting too: they came from the same blind spot) */
+	if (ans_blind()) { igq.ans_wait = []; return; }
 	if (p == null) return;
 	let dm = igq.ans.miss - p.miss;
-	if (dm <= 0 || C.cfg.querier?.mode == 'router' || C.querier_router()) return;
+	if (dm <= 0 || C.querier_router()) return;
 	let grp = valid_group(a.miss_grp) ? a.miss_grp : null;
 	let f = ch_fields(grp);
 	/* dated when the answer was due */
@@ -1728,6 +1764,7 @@ function ans_settle(t) {
 		if (flowing) { if (w.pid == igq.pid) igq.ans_unseen += w.d.n; continue; }
 		let wanted = g == null || igmp.groups == null || index(igmp.groups, g) >= 0;
 		if (!wanted) continue;
+		if (w.pid == igq.pid) igq.ans_miss += w.d.n;
 		C.emit('warn', 'iptv', 'igmp', 'igmp_noanswer', w.d, w.ts);
 	}
 	igq.ans_wait = keep;
@@ -1746,7 +1783,8 @@ function igmpq_ingest(m, t, pid) {
 		igq.fresh = true;
 		/* its answer counters start from zero too: nothing is new yet */
 		igq.ans = null;
-		igq.ans_unseen = 0;
+		igq.ans_unseen = igq.ans_miss = 0;
+		igq.ans_seen = false;
 		/* a silence in progress stays open (and ends with igmp_noquery_ok at
 		 * the next query): reset quietly, it never ended on the timeline and
 		 * the analysis counted every later freeze as "no queries" */
@@ -1823,14 +1861,26 @@ function igq_expired(t) {
 	return igq.silent || upto - max(igq.last_ts ?? 0, igq.since ?? t) > igmpq_limit() - 5;
 }
 
+/* misses of this helper still waiting to be judged */
+function ans_pending() {
+	let n = 0;
+	for (let w in igq.ans_wait) if (w.pid == igq.pid) n += w.d.n;
+	return n;
+}
+
 function igmpq_out() {
 	if (!C.cfg.iptv.igmp_query || !igq.on) return null;
 	let t = now(), seen_for = t - (igq.since ?? t);
 	return { gen: igq.total, last: igq.last_ts, age: igq.last_ts != null ? round(t - igq.last_ts, 0) : null,
 		expected: igmpq_expected(), limit: igmpq_limit(), silent: igq.silent, router: igq.silent ? igq.silent_router : null, since: igq.silent ? igq.silent_ref : null,
 		src: igq.src, ver: igq.ver, qqic: igq.qqic, max_resp: igq.max_resp, seen_for: round(seen_for, 0),
-		/* misses the channel outlived are no misses: shown apart */
-		ans: igq.ans ? { ...igq.ans, miss: max(0, igq.ans.miss - igq.ans_unseen), unseen: igq.ans_unseen } : null, ans_judged: C.cfg.querier?.mode != 'router',
+		/* only confirmed misses are misses. The helper's own count was shown,
+		 * less the ones the channel outlived: "none" was red for the minutes
+		 * each waits to be judged, and for good when the viewer had changed the
+		 * channel meanwhile. pend = still waiting */
+		ans: igq.ans ? { ...igq.ans, miss: igq.ans_miss, unseen: igq.ans_unseen,
+			pend: ans_pending() } : null,
+		ans_judged: ans_blind() == null, ans_blind: ans_blind(),
 		/* nothing at all in more than the time the memberships last */
 		never: !igq.ever && seen_for > igmpq_limit() + 60 };
 }

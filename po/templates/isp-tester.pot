@@ -4126,3 +4126,63 @@ msgstr ""
 
 msgid "Bufferbloat: not measured any more – how it ended is not known (at most +%d ms)"
 msgstr ""
+
+msgid "not counted – IGMP snooping is off, so the switch passes the reports by itself and the router does not see them"
+msgstr ""
+
+msgid "%d being checked: did the channel stop"
+msgstr ""
+
+msgid "not counted on an access point – the main router passes the queries and the answers"
+msgstr ""
+
+msgid "Not needed on an access point – the main router watches the Internet."
+msgstr ""
+
+msgid "This router is an access point: the main router watches the Internet, so this card can be switched off in Settings → Internet (WAN)."
+msgstr ""
+
+msgid "role: access point"
+msgstr ""
+
+msgid "Router role"
+msgstr ""
+
+msgid "On an access point (a second router behind the main one) the settings that only the main router needs are greyed out. Nothing is switched off by this."
+msgstr ""
+
+msgid "Main router"
+msgstr ""
+
+msgid "Access point (second router)"
+msgstr ""
+
+msgid "Not needed on an access point: the main router has the Internet connection and watches it."
+msgstr ""
+
+msgid "Not needed on an access point: the main router handles DNS and watches it."
+msgstr ""
+
+msgid "Not needed on an access point: the main router watches the operator's queries."
+msgstr ""
+
+msgid "Not needed on an access point: the main router takes care of the queries. A second querier in the network can break TV."
+msgstr ""
+
+msgid "Not needed on an access point: the main router is the place to set this."
+msgstr ""
+
+msgid "Enable anyway (at your own risk)"
+msgstr ""
+
+msgid "It is still on: it was left as it was. Switching it off takes effect after Save & Apply."
+msgstr ""
+
+msgid "Turn off"
+msgstr ""
+
+msgid "It will be switched off after Save & Apply."
+msgstr ""
+
+msgid "A value here is not valid: correct it, or the page cannot be saved."
+msgstr ""

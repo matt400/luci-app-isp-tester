@@ -1183,6 +1183,23 @@ function traceTable(d) {
 	}))));
 }
 
+/* why the answers to the ISP's queries are not counted here (iptv.uc
+ * ans_blind), null = they are ("router": the queries are dropped, as set) */
+function ansBlindText(why) {
+	switch (why) {
+	case 'ap':       return _('not counted on an access point – the main router passes the queries and the answers');
+	case 'snooping': return _('not counted – IGMP snooping is off, so the switch passes the reports by itself and the router does not see them');
+	default:         return null;
+	}
+}
+
+/* this router is an access point and the part (wan, dns, igmpq, querier,
+ * tvport) was not kept on by the user: the main router does it */
+function apSkips(st, part) {
+	var r = st && st.role;
+	return !!r && r.role === 'ap' && (r.keep || []).indexOf(part) < 0;
+}
+
 /* events received from the second router carry its host name */
 function hostBadge(e) {
 	return e.host ? E('span', { 'class': 'ispt-host', 'title': _('Logged by router %s').format(e.host) }, e.host) : '';
@@ -2269,8 +2286,9 @@ return view.extend({
 	/* ---- cards */
 	renderWan: function(st) {
 		var w = st.wan;
+		var skip = apSkips(st, 'wan');
 		if (!w)
-			return this.disabledCard(_('Internet'));
+			return this.disabledCard(_('Internet'), skip ? _('Not needed on an access point – the main router watches the Internet.') : null);
 
 		var targets = w.targets || [];
 		var rows = targets.map(function(t) {
@@ -2413,6 +2431,7 @@ return view.extend({
 
 		return E('div', { 'class': 'ispt-card l-' + lvl(w.level) }, [
 			E('h3', {}, [ _('Internet'), chip(w.level) ]),
+			skip ? E('div', { 'class': 'ispt-muted' }, _('This router is an access point: the main router watches the Internet, so this card can be switched off in Settings → Internet (WAN).')) : '',
 			this.reasons(w.reasons),
 			kpis,
 			tscroll(E('table', { 'class': 'ispt-mini' }, [
@@ -2605,13 +2624,17 @@ return view.extend({
 					[], iq.never ? 'ispt-warn-text' : ''));
 			/* did a report for every playing channel go back to the ISP in time */
 			var a = iq.ans;
-			if (a && iq.ans_judged && (a.ok + a.late + a.miss) > 0)
+			var blind = ansBlindText(iq.ans_blind);
+			if (blind)
+				qry.push(kk(_('Answers to the ISP')), E('span', { 'class': 'ispt-muted' }, blind));
+			else if (a && iq.ans_judged && (a.ok + a.late + a.miss) > 0)
 				qry.push(kk(_('Answers to the ISP'), _('For every general query of the operator: did a report for each channel playing at that moment go out to the ISP within the query\'s response time? The router does not answer itself – it passes the query to the decoders and their reports back. Without answers the ISP stops the channel.')),
 					vv([ dot(a.miss ? 'warn' : 'ok'), E('span', { 'class': 'ispt-stats' }, [
 						E('span', { 'class': 'ispt-stat' }, [ _('in time'), E('b', {}, num(a.ok)) ]),
 						E('span', { 'class': 'ispt-stat' + (a.late ? ' bad' : '') }, [ _('late'), E('b', {}, num(a.late)) ]),
 						E('span', { 'class': 'ispt-stat' + (a.miss ? ' bad ispt-warn-text' : '') }, [ _('none'), E('b', {}, num(a.miss)) ]) ]) ],
-					[ a.lat_ms != null && (a.ok + a.late) ? _('last after %s, longest %s').format(num(a.lat_ms / 1000, 1) + ' s', num(a.lat_max_ms / 1000, 1) + ' s') : '' ]));
+					[ a.lat_ms != null && (a.ok + a.late) ? _('last after %s, longest %s').format(num(a.lat_ms / 1000, 1) + ' s', num(a.lat_max_ms / 1000, 1) + ' s') : '',
+						a.pend ? _('%d being checked: did the channel stop').format(a.pend) : '' ]));
 		}
 		/* Settings -> IPTV -> Always feed TV to these ports: what each port really has */
 		var tv = t.tvport;
@@ -3399,6 +3422,7 @@ return view.extend({
 	renderFooter: function(st) {
 		var bits = [];
 		bits.push(st.data && st.data.link ? _('Data kept in %s (survives a reboot)').format(st.data.link) : _('Data kept in RAM (lost on reboot)'));
+		if (st.role && st.role.role === 'ap') bits.push(_('role: access point'));
 		if (st.wan && st.wan.trace)
 			bits.push(st.wan.trace.tool ? _('path snapshot at a loss: %s%s').format(st.wan.trace.tool,
 				st.wan.trace.running ? ' (' + _('running now') + ')' : '')

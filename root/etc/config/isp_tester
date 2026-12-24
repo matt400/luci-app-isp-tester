@@ -26,6 +26,13 @@ config general 'general'
 	# turn messages of other services in the system log (pppd, udhcpc,
 	# igmpproxy, kernel, dnsmasq) into timeline events
 	option logread '1'
+	# what this router is: main | ap (an access point, a second router behind
+	# the main one). On an access point the settings it has no use for are grey
+	# and "Answers to the ISP" is not judged; nothing that is set is switched off
+	option role 'main'
+	# parts to keep available on an access point all the same:
+	# wan, dns, igmpq (answers to the ISP), querier, tvport
+	#list ap_keep 'igmpq'
 
 config wan 'wan'
 	option enabled '1'

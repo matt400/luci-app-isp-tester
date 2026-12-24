@@ -6,13 +6,13 @@ import { eq, ok, done } from './t.uc';
 import { round, mono } from '../../root/usr/share/isp-tester/lib/common.uc';
 import { tsm_gone, dhcp_ingest, dhcp_tick, nobody_subscribed, iptv_shift, from_isp, sample_iptv, dec_quiet_proof, link_bad, uplink_dev, dhcp_log_line, uplink_fields, hwp, port_hw, iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, vl, dec, home_held, igmpq_out, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, link_mark, uplink_trouble } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
-let log = [], evs = [];
+let log = [], evs = [], snoop_off = false, ap = [];
 const CFG = { interval: 10, iptv: { dhcp: true, dec_labels: {}, channels: {}, min_kbps: 500, stall_after: 2, idle_after: 60,
 	off_after: 15, dip_pct: 40, svc_kbps: 3000, igmp: false, vlan: null, sample_interval: 1 } };
 iptv_init({
 	cfg: CFG,
 	emit: (lvl, area, src, type, d, ts) => { push(log, type); push(evs, { ts: ts ?? time(), lvl, area, src, type, d: d ?? {} }); },
-	recent_level: () => 'ok', events: () => evs, save_events: () => null, querier_none: () => false, querier_query: () => null, querier_router: () => false
+	recent_level: () => 'ok', events: () => evs, save_events: () => null, querier_none: () => false, querier_query: () => null, querier_router: () => false, querier_off: () => snoop_off, ap_skips: (p) => index(ap, p) >= 0
 });
 
 const MAC = 'aa:bb:cc:dd:ee:01', T0 = 1700000000, LEASE = 3600;
@@ -365,6 +365,45 @@ CFG.querier = { mode: 'router' };
 igmpq_ingest(ansq(5), time(), 4343);
 eq('mode router: the ISP queries are dropped on purpose, no event', length(log), 1);
 ok('the counters are still kept', igq.ans.miss == 5);
+
+/* waiting to be judged: not "none" yet; left by the viewer meanwhile: never */
+CFG.querier = { mode: 'backup' };
+CFG.iptv.igmp_query = true;
+igmp.groups = [ '239.1.1.1' ];
+igmpq_ingest(ansq(2), time(), 4444);
+igmpq_ingest(ansq(3), time(), 4444);
+eq('a miss still being checked is not shown as one', [ igmpq_out().ans.miss, igmpq_out().ans.pend ], [ 0, 1 ]);
+flows('239.1.1.9', 11000);
+igmp.groups = [ '239.1.1.9' ];
+log = [];
+igmpq_ingest(ansq(3), time() + 400, 4444);
+eq('the channel was changed meanwhile: not a miss', [ igmpq_out().ans.miss, igmpq_out().ans.pend, log ], [ 0, 0, [] ]);
+/* IGMP snooping off (an access point): the reports pass in the switch chip */
+snoop_off = true;
+igmpq_ingest(ansq(7), time(), 4444);
+igmpq_ingest(ansq(7), time() + 400, 4444);
+eq('snooping off: nothing judged, nothing logged', [ igmpq_out().ans_judged, igmpq_out().ans_blind, igmpq_out().ans.miss, log ], [ false, 'snooping', 0, [] ]);
+/* an access point: the main router answers the operator */
+ap = [ 'wan', 'igmpq' ];
+eq('access point: not judged, and that is the reason shown', [ igmpq_out().ans_judged, igmpq_out().ans_blind ], [ false, 'ap' ]);
+snoop_off = false;
+igmpq_ingest(ansq(8), time(), 4444);
+igmpq_ingest(ansq(8), time() + 400, 4444);
+eq('access point, snooping on: nothing judged, nothing logged', [ igmpq_out().ans_blind, igmpq_out().ans.miss, log ], [ 'ap', 0, [] ]);
+CFG.querier = { mode: 'router' };
+eq('queries dropped here on purpose: said first', igmpq_out().ans_blind, 'router');
+CFG.querier = { mode: 'backup' };
+/* unlocked by the user (ap_keep igmpq): judged, unless snooping is off */
+ap = [ 'wan' ];
+snoop_off = true;
+eq('kept on an access point: snooping off still blinds it', igmpq_out().ans_blind, 'snooping');
+snoop_off = false;
+eq('kept on an access point: judged', [ igmpq_out().ans_judged, igmpq_out().ans_blind ], [ true, null ]);
+ap = [];
+igmpq_ingest(ansq(8), time(), 4444);
+eq('on again: the misses of that time do not come back', [ igmpq_out().ans_judged, igmpq_out().ans.miss, igmpq_out().ans.pend ], [ true, 0, 0 ]);
+CFG.iptv.igmp_query = false;
+igmp.groups = [ A, S ];
 CFG.querier = null;
 
 /* ---- two decoders on the same channel: one port loses it (report

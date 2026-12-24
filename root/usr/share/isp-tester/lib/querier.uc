@@ -436,8 +436,13 @@ function querier_router() {
 	return q.br != null && q.who == 'router';
 }
 
+/* IGMP snooping is off in the IPTV VLAN (null = not known yet) */
+function querier_off() {
+	return (q.br != null && q.conf?.snooping != null) ? q.conf.snooping === 0 : null;
+}
+
 function querier_query() {
 	return (q.br != null && q.who == 'router' && q.conf?.query > 0) ? q.conf.query : null;
 }
 
-export { querier_init, querier_tick, querier_out, querier_shift, querier_none, querier_query, querier_router };
+export { querier_init, querier_tick, querier_out, querier_shift, querier_none, querier_query, querier_router, querier_off };
