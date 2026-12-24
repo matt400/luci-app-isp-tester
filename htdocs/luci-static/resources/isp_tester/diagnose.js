@@ -185,8 +185,10 @@ function offCovers(r, s, starts, mi) {
 	if (!(r.d && r.d.alone === true)) return false;
 	/* the ISP stopped it first, the viewer pulled the plug then: a decoder that
 	 * only watches is dated off by its last frame, from before the stop. (A
-	 * report after that frame is a decoder in standby fetching its guide) */
-	if (ispStopped(s) && s.ts - s.d.ev.rep <= r.ts + 5) return false;
+	 * report after that frame is a decoder in standby fetching its guide). Not
+	 * when it left the channel itself before the stop (d.igmp): the freeze's own
+	 * evidence knows a leave of the last 10 s only */
+	if (ispStopped(s) && !(r.d.igmp && r.ts <= s.ts) && s.ts - s.d.ev.rep <= r.ts + 5) return false;
 	/* logged by the other router: with two channels or more subscribed here
 	 * another decoder watched (as for restarts) */
 	if ((r.host || '') !== (s.host || '') && s.d && s.d.groups >= 2) return false;
