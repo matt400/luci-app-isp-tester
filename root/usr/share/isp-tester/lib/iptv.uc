@@ -1845,8 +1845,9 @@ function igmpq_out() {
  *   - on a second router: somebody else's report for a channel playing here
  *     comes in on its uplink (igmp_foreign, below; sent to the main router
  *     like every event).
- * The overview turns both into a suggestion ("always feed TV to these
- * ports", tvport-gen.uc), not a warning. Nothing is changed here.
+ * The overview turns the first into a suggestion ("always feed TV to these
+ * ports", tvport-gen.uc), not a warning, and names the second with it; the
+ * second alone is only in the timeline. Nothing is changed here.
  */
 const SUP_EVERY = 1800;     /* s: one igmp_foreign per channel at most this often */
 let sup = { up: null, last: {} };

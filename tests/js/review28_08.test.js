@@ -49,7 +49,7 @@ test('reports of other decoders are not "a port lost a channel"', () => {
 	const stall = ev('port_stall', { port: 'lan2', ch: 'A', grp: '239.0.0.1' }, { area: 'iptv' });
 	const foreign = (n) => ev('igmp_foreign', { port: 'wan', ch: 'B', grp: '239.0.0.2' }, { area: 'iptv', host: 'r2', ts: T + n });
 	const h = V.suppressHint([ stall, foreign(1), foreign(2), foreign(3) ], { from: T - 10, to: T + 10 }, {}, 0);
-	assert.deepEqual([ h.n, h.chs, h.ports, h.foreign, h.last ], [ 1, [ 'A' ], [ 'lan2' ], true, T + 3 ]);
+	assert.deepEqual([ h.n, h.chs, h.ports, h.foreign, h.last ], [ 1, [ 'A' ], [ 'lan2' ], true, T ]);
 });
 
 const svg = (data, opts) => V.lineChart(data.map((v, i) => T + i * 60), [ { name: 'x', color: 'c', data } ], opts).kids[1].innerHTML;
