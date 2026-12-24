@@ -879,11 +879,15 @@ class TestPorts(unittest.TestCase):
 		s.start(env={'TZ': 'UTC'})
 		s.wait(4)
 		s.stop()
-		want = before + [ x + 7200 for x in this ]
+		with open(os.path.join(run, 'history.json')) as f:
+			got = json.load(f)['t'][:5]
+		# (the step is measured in whole seconds: 7200, or one more or less)
+		by = got[3] - this[0]
+		self.assertAlmostEqual(by, 7200, delta=1, msg=s.log)
+		want = before + [ x + by for x in this ]
+		self.assertEqual(got, want)
 		with open(os.path.join(run, 'samples.csv')) as f:
 			self.assertEqual([l.split(',')[0] for l in f.read().splitlines()[1:6]], [row(x) for x in want], s.log)
-		with open(os.path.join(run, 'history.json')) as f:
-			self.assertEqual(json.load(f)['t'][:5], want)
 
 	def test_maintenance_goes_on_when_the_clock_is_set_between_two_runs(self):
 		s = self.s
@@ -894,7 +898,7 @@ class TestPorts(unittest.TestCase):
 		s.start()
 		s.wait(4)
 		s.stop()
-		self.assertEqual(s.state()['maint']['until'], t + 1700, s.log)
+		self.assertAlmostEqual(s.state()['maint']['until'], t + 1700, delta=1, msg=s.log)
 		self.assertNotIn('maint_end', self.types())
 
 	def test_full_timeline_keeps_the_start(self):
