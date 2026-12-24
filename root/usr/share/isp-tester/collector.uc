@@ -2181,6 +2181,8 @@ function tick() {
 		ports: { level: ports_level, list: ports, nl: lm.on || null, boot: uptime_s() != null ? int(t - uptime_s()) : null, su: su.on || null },
 		own,
 		peer: peer_out(),
+		/* set by hand (general.role); keep = the parts unlocked on an access point */
+		role: { role: cfg.role, keep: cfg.ap_keep },
 		peers: peers ? peers : null,
 		counts: { h1: count_events(t - 3600), h24: count_events24(t) },
 		history,
@@ -2331,7 +2333,9 @@ let load_hist = (name, max) => {
 /* the chip counters of the ports: one ethtool call per port per this many s */
 pq_init({ iv: cfg.portq.interval || cfg.interval });
 iptv_init({ cfg, emit, recent_level, events: () => events, save_events, querier_none, querier_query, querier_router, querier_off,
-	left_open: open_before, chan_noted: peer_zap });
+	left_open: open_before, chan_noted: peer_zap, 
+	/* a part an access point has no use for, not unlocked by the user */
+	ap_skips: (part) => cfg.role == 'ap' && index(cfg.ap_keep, part) < 0 });
 querier_init({ cfg, emit, left_open: open_before });
 tvport_init({ cfg });
 wan_init({ cfg, emit, left_open: open_before, ubus: () => (ubus_conn ??= require('ubus').connect()), ubus_drop: () => { ubus_conn = null; }, ubus_objects });

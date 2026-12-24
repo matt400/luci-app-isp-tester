@@ -1187,9 +1187,17 @@ function traceTable(d) {
  * ans_blind), null = they are ("router": the queries are dropped, as set) */
 function ansBlindText(why) {
 	switch (why) {
+	case 'ap':       return _('not counted on an access point – the main router passes the queries and the answers');
 	case 'snooping': return _('not counted – IGMP snooping is off, so the switch passes the reports by itself and the router does not see them');
 	default:         return null;
 	}
+}
+
+/* this router is an access point and the part (wan, dns, igmpq, querier,
+ * tvport) was not kept on by the user: the main router does it */
+function apSkips(st, part) {
+	var r = st && st.role;
+	return !!r && r.role === 'ap' && (r.keep || []).indexOf(part) < 0;
 }
 
 /* events received from the second router carry its host name */
@@ -2278,8 +2286,9 @@ return view.extend({
 	/* ---- cards */
 	renderWan: function(st) {
 		var w = st.wan;
+		var skip = apSkips(st, 'wan');
 		if (!w)
-			return this.disabledCard(_('Internet'));
+			return this.disabledCard(_('Internet'), skip ? _('Not needed on an access point – the main router watches the Internet.') : null);
 
 		var targets = w.targets || [];
 		var rows = targets.map(function(t) {
@@ -2422,6 +2431,7 @@ return view.extend({
 
 		return E('div', { 'class': 'ispt-card l-' + lvl(w.level) }, [
 			E('h3', {}, [ _('Internet'), chip(w.level) ]),
+			skip ? E('div', { 'class': 'ispt-muted' }, _('This router is an access point: the main router watches the Internet, so this card can be switched off in Settings → Internet (WAN).')) : '',
 			this.reasons(w.reasons),
 			kpis,
 			tscroll(E('table', { 'class': 'ispt-mini' }, [
@@ -3412,6 +3422,7 @@ return view.extend({
 	renderFooter: function(st) {
 		var bits = [];
 		bits.push(st.data && st.data.link ? _('Data kept in %s (survives a reboot)').format(st.data.link) : _('Data kept in RAM (lost on reboot)'));
+		if (st.role && st.role.role === 'ap') bits.push(_('role: access point'));
 		if (st.wan && st.wan.trace)
 			bits.push(st.wan.trace.tool ? _('path snapshot at a loss: %s%s').format(st.wan.trace.tool,
 				st.wan.trace.running ? ' (' + _('running now') + ')' : '')

@@ -1127,6 +1127,18 @@ echo " backlog 3028b 2p requeues 0"
 		self.assertIn(('eth1', 'wan', 'link_down', 'err'), [(e['src'], e['area'], e['type'], e['lvl']) for e in s.events()])
 		self.assertEqual(s.state()['wan']['level'], 'fail')
 
+	def test_role_of_the_router(self):
+		"""the role set by hand is in state.json; it switches nothing off"""
+		s = self.s
+		s.port('eth1', speed=1000)
+		s.cfg['wan'] = {'enabled': True, 'device': 'eth1'}
+		s.cfg.update(role='ap', ap_keep=['igmpq'])
+		s.start()
+		s.wait(3)
+		s.stop()
+		self.assertEqual(s.state()['role'], {'role': 'ap', 'keep': ['igmpq']}, s.log)
+		self.assertTrue(s.state()['wan'])
+
 	def test_cable_out_under_a_vlan_told_once(self):
 		self.assertEqual(self.wan_over('eth1.10'), [('eth1.10', 'wan', 'link_down', 'err')])
 

@@ -156,6 +156,7 @@ Turn the TV on and check that the overview shows a few Mbit/s, then set *stream 
 | *Keep data on* | folder on a mounted USB stick, so data survives a reboot |
 | *Keep measurements for* | 6, 12, 24 or 48 h of measurements in RAM (or the USB folder), whatever the interval |
 | *Send data to another device* | periodic `.tar.gz` upload over SSH (dropbear `dbclient`) for a longer history |
+| *Router role* | *Main router* (default) or *Access point*, chosen by hand. On an access point Internet (WAN), DNS, the operator's IGMP queries, the querier and *Always feed TV to these ports* are greyed out, because the main router does them – *Enable anyway* unlocks each of them. The role switches nothing off by itself: what was on keeps working |
 | *Second router* | an AP behind the main router sends its events over UDP (port 51477, HMAC key) to one shared timeline |
 | *Notifications* | ntfy / Telegram / webhook; with `ucode-mod-uclient` secrets stay out of the process list |
 | *Decoders* | names for decoder MAC addresses |

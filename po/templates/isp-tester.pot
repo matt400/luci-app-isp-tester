@@ -4132,3 +4132,15 @@ msgstr ""
 
 msgid "%d being checked: did the channel stop"
 msgstr ""
+
+msgid "not counted on an access point – the main router passes the queries and the answers"
+msgstr ""
+
+msgid "Not needed on an access point – the main router watches the Internet."
+msgstr ""
+
+msgid "This router is an access point: the main router watches the Internet, so this card can be switched off in Settings → Internet (WAN)."
+msgstr ""
+
+msgid "role: access point"
+msgstr ""

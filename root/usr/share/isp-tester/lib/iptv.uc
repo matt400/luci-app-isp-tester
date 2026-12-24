@@ -1698,9 +1698,13 @@ function tsm_peek() {
  *   snooping  IGMP snooping is off: the switch chip passes the decoders'
  *             reports from port to port by itself and the helper never sees
  *             them leave - all were "none" while the TV played
+ *   ap        an access point (general.role): the main router answers the
+ *             operator. Judged all the same when the user unlocked it
+ *             (ap_keep igmpq); snooping off still counts then
  */
 function ans_blind() {
 	if (C.cfg.querier?.mode == 'router') return 'router';
+	if (C.ap_skips?.('igmpq')) return 'ap';
 	return C.querier_off?.() ? 'snooping' : null;
 }
 

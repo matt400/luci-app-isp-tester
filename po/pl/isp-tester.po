@@ -4135,3 +4135,15 @@ msgstr "nieliczone – IGMP snooping jest wyłączony, więc switch przekazuje r
 
 msgid "%d being checked: did the channel stop"
 msgstr "%d w trakcie sprawdzania: czy kanał się zatrzymał"
+
+msgid "not counted on an access point – the main router passes the queries and the answers"
+msgstr "nieliczone na access poincie – zapytania i odpowiedzi przekazuje główny router"
+
+msgid "Not needed on an access point – the main router watches the Internet."
+msgstr "Zbędne na access poincie – Internet obserwuje główny router."
+
+msgid "This router is an access point: the main router watches the Internet, so this card can be switched off in Settings → Internet (WAN)."
+msgstr "Ten router jest access pointem: Internet obserwuje główny router, więc tę kartę można wyłączyć w Ustawienia → Internet (WAN)."
+
+msgid "role: access point"
+msgstr "rola: access point"

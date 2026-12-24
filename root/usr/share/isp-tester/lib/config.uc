@@ -56,6 +56,13 @@ function wan_dns_set(ifaces, cur) {
 	return out;
 }
 
+const AP_PARTS = [ 'wan', 'dns', 'igmpq', 'querier', 'tvport' ];
+
+/* a list option, also when written as one string: uci set x.y.z='a b' */
+function words(v) {
+	return (type(v) == 'string') ? filter(split(v, /[ \t]+/), length) : aslist(v);
+}
+
 function default_config() {
 	return {
 		interval: 10,
@@ -70,6 +77,10 @@ function default_config() {
 		long_history: 1440,
 		warn_window: 900,
 		logread: true,
+		/* what this router is, set by hand: main | ap (access point) */
+		role: 'main',
+		/* parts the user unlocked on an access point */
+		ap_keep: [],
 		wan: {
 			enabled: true, interface: 'wan', device: '', gateway: '',
 			loss_warn: 5, loss_fail: 50, rtt_warn: 80, jitter_warn: 0,
@@ -169,8 +180,7 @@ function load_config() {
 		c.portq.interval = num(pqs.interval, c.portq.interval);
 		c.portq.pause_warn = num(pqs.pause_warn, c.portq.pause_warn);
 
-		/* (also written as one option: uci set isp_tester.tvport.ports='lan1 lan2') */
-		c.tvport.ports = (type(tp.ports) == 'string') ? filter(split(tp.ports, /[ \t]+/), length) : aslist(tp.ports);
+		c.tvport.ports = words(tp.ports);
 
 		c.querier.mode         = qr.mode ?? c.querier.mode;
 		c.querier.igmp_version = num(qr.igmp_version, c.querier.igmp_version);
@@ -191,6 +201,8 @@ function load_config() {
 		c.peer.key  = pr.key ?? '';
 
 		c.logread     = bool(g.logread, true);
+		c.role        = g.role ?? c.role;
+		c.ap_keep     = g.ap_keep;
 
 		c.wan.jitter_warn = num(w.jitter_warn, c.wan.jitter_warn);
 		c.wan.gateway     = w.gateway ?? '';
@@ -411,6 +423,9 @@ function load_config() {
 	if (!(c.wan.sfp_drop_db >= 1)) c.wan.sfp_drop_db = 3;
 	/* the settings page allows -50..-1 dBm: -50 was taken there and ignored here */
 	if (c.wan.sfp_rx_min != null && !(c.wan.sfp_rx_min < 0 && c.wan.sfp_rx_min >= -50)) c.wan.sfp_rx_min = null;
+
+	if (c.role != 'ap') c.role = 'main';
+	c.ap_keep = uniq(filter(words(c.ap_keep), (p) => index(AP_PARTS, p) >= 0));
 
 	c.querier.igmp_version = (int(c.querier.igmp_version) == 3) ? 3 : 2;
 	if (index([ 'unmanaged', 'off', 'backup', 'router' ], c.querier.mode) < 0) c.querier.mode = 'unmanaged';
