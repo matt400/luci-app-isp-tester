@@ -4126,3 +4126,9 @@ msgstr ""
 
 msgid "Bufferbloat: not measured any more – how it ended is not known (at most +%d ms)"
 msgstr ""
+
+msgid "not counted – IGMP snooping is off, so the switch passes the reports by itself and the router does not see them"
+msgstr ""
+
+msgid "%d being checked: did the channel stop"
+msgstr ""

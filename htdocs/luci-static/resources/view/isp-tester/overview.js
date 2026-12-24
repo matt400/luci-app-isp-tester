@@ -1183,6 +1183,15 @@ function traceTable(d) {
 	}))));
 }
 
+/* why the answers to the ISP's queries are not counted here (iptv.uc
+ * ans_blind), null = they are ("router": the queries are dropped, as set) */
+function ansBlindText(why) {
+	switch (why) {
+	case 'snooping': return _('not counted – IGMP snooping is off, so the switch passes the reports by itself and the router does not see them');
+	default:         return null;
+	}
+}
+
 /* events received from the second router carry its host name */
 function hostBadge(e) {
 	return e.host ? E('span', { 'class': 'ispt-host', 'title': _('Logged by router %s').format(e.host) }, e.host) : '';
@@ -2605,13 +2614,17 @@ return view.extend({
 					[], iq.never ? 'ispt-warn-text' : ''));
 			/* did a report for every playing channel go back to the ISP in time */
 			var a = iq.ans;
-			if (a && iq.ans_judged && (a.ok + a.late + a.miss) > 0)
+			var blind = ansBlindText(iq.ans_blind);
+			if (blind)
+				qry.push(kk(_('Answers to the ISP')), E('span', { 'class': 'ispt-muted' }, blind));
+			else if (a && iq.ans_judged && (a.ok + a.late + a.miss) > 0)
 				qry.push(kk(_('Answers to the ISP'), _('For every general query of the operator: did a report for each channel playing at that moment go out to the ISP within the query\'s response time? The router does not answer itself – it passes the query to the decoders and their reports back. Without answers the ISP stops the channel.')),
 					vv([ dot(a.miss ? 'warn' : 'ok'), E('span', { 'class': 'ispt-stats' }, [
 						E('span', { 'class': 'ispt-stat' }, [ _('in time'), E('b', {}, num(a.ok)) ]),
 						E('span', { 'class': 'ispt-stat' + (a.late ? ' bad' : '') }, [ _('late'), E('b', {}, num(a.late)) ]),
 						E('span', { 'class': 'ispt-stat' + (a.miss ? ' bad ispt-warn-text' : '') }, [ _('none'), E('b', {}, num(a.miss)) ]) ]) ],
-					[ a.lat_ms != null && (a.ok + a.late) ? _('last after %s, longest %s').format(num(a.lat_ms / 1000, 1) + ' s', num(a.lat_max_ms / 1000, 1) + ' s') : '' ]));
+					[ a.lat_ms != null && (a.ok + a.late) ? _('last after %s, longest %s').format(num(a.lat_ms / 1000, 1) + ' s', num(a.lat_max_ms / 1000, 1) + ' s') : '',
+						a.pend ? _('%d being checked: did the channel stop').format(a.pend) : '' ]));
 		}
 		/* Settings -> IPTV -> Always feed TV to these ports: what each port really has */
 		var tv = t.tvport;

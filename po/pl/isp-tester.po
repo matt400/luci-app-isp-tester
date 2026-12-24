@@ -4129,3 +4129,9 @@ msgstr "Nie udało się zakończyć prac serwisowych."
 
 msgid "Bufferbloat: not measured any more – how it ended is not known (at most +%d ms)"
 msgstr "Bufferbloat: nie jest już mierzony – nie wiadomo, jak się skończył (najwyżej +%d ms)"
+
+msgid "not counted – IGMP snooping is off, so the switch passes the reports by itself and the router does not see them"
+msgstr "nieliczone – IGMP snooping jest wyłączony, więc switch przekazuje raporty sam i router ich nie widzi"
+
+msgid "%d being checked: did the channel stop"
+msgstr "%d w trakcie sprawdzania: czy kanał się zatrzymał"
