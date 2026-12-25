@@ -4033,8 +4033,8 @@ function quality_more(g, d, t) {
 }
 
 /*
- * A delivery that gets worse slowly, below df_warn. Real case (24.12): TVN HD,
- * usually a DF of about 15 ms, went from 35 to 96 ms within 14 min and back to
+ * A delivery that gets worse slowly, below df_warn. Real case: a channel with
+ * usually a DF of about 15 ms went from 35 to 96 ms within 14 min and back to
  * 17 at once - with the limit at 100 nothing was in the log. Noted (info, no
  * status) when the median of the last DFR_WIN s is at least three times what
  * this channel usually has and 40 % of df_warn; once, until it is back. The

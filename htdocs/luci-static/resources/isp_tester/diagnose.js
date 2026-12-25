@@ -91,7 +91,7 @@ function uniq(list, key) {
 	var seen = {}, out = [];
 	list.forEach(function(e) {
 		var k = e[key] != null ? e[key] : (e.d && e.d[key]);
-		/* a port of the second router: "M477S:lan1" */
+		/* a port of the second router: "router2:lan1" */
 		if (key === 'src' && e.host) k = e.host + ':' + k;
 		if (!seen[k]) { seen[k] = true; out.push(k); }
 	});
