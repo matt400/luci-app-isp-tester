@@ -15,6 +15,7 @@ Pakiet OpenWrt z interfejsem LuCI, który pilnuje łącza internetowego, strumie
 - **Stan na pierwszy rzut oka** – zielony / żółty / czerwony baner oraz karty Internet, IPTV i porty.
 - **Prawdopodobna przyczyna** – werdykt *operator*, *router / sieć domowa* albo *mieszane*, wraz z ustaleniami.
 - **Historia (do 24 h) i oś czasu** – ping z pasmami strat, bitrate IPTV z pasmami zacięć, błędy interfejsów; kliknięcie zdarzenia przybliża wykresy.
+- **Test IPTV** – obserwacja, szybkie sprawdzenie i testy aktywne, które potwierdzają albo wykluczają przyczyny zacięć TV ([niżej](#test-iptv)).
 - **⚑ Problem teraz** – zaznacz moment, gdy obraz się zawiesza; analiza powie, czy router coś wtedy zmierzył.
 - **Raport dla operatora** – podsumowanie do druku (pokrycie pomiarem, awarie, zacięcia, werdykt, dziennik zdarzeń) z wyborem dni i godzin; eksport CSV.
 - **Pracuję przy sieci** – oznacz własne prace, żeby nie zostały policzone jako awaria. Usterka, która trwa po ich zakończeniu, jest zapisywana ponownie i liczona od tej chwili.
@@ -176,6 +177,31 @@ Co robi każda z nich, opisują komentarze w `/etc/config/isp_tester`.
 
 Zakładka **VLAN-y od operatora** pokazuje tagi VLAN, które operator faktycznie wysyła na danym porcie (wymaga `tsmon`). Ramki bez tagu służące tylko obsłudze łącza (LLDP, STP, wykrywanie pętli…) są nazwane i wypisane na końcu: to nie VLAN. Przy sprzętowym offloadzie większość ruchu internetowego omija CPU i nie jest liczona.
 
+## Test IPTV
+
+Zakładka **Test IPTV** (na routerze głównym) sprawdza, która z możliwych przyczyn zacięć TV zachodzi. Wymaga `isp-tester-tsmon` i ustawionego VLAN-u IPTV; testy aktywne także `kmod-nft-bridge`. Nic nie uruchamia się samo, a zamknięcie strony niczego nie przerywa.
+
+| Część | Co robi | Czas |
+|---|---|---|
+| **Obserwacja** | Nic nie wysyła. Śledzi każde pytanie operatora o konkretny kanał: czy ktoś w domu opuścił go tuż przedtem, czy dekoder odpowiedział na czas i czy kanał mimo to stanął | 1 h / 24 h / do wyłączenia |
+| **Szybkie sprawdzenie** | Nic nie wysyła. Querier, odpowiedzi na zapytanie ogólne, droga raportów z portów LAN do operatora, uciszanie się dekoderów, kanał na portach, błędy portów, jakość strumienia, obciążenie | ok. 70 s, najwyżej 150 s |
+| **Testy aktywne** (A1–A11) | `isp-tester-igmp` zamawia i opuszcza kanał, którego nikt w domu nie ogląda, i mierzy reakcję operatora: czas startu, limit odpowiedzi, odcięcia mimo odpowiedzi, powrót | pełny zestaw ok. 5 min |
+
+Kolejność: szybkie sprawdzenie → obserwacja przez dobę → A1–A3 → pełny zestaw. Każdy wynik to *OK*, *problem*, *nieustalone* albo *nie dotyczy*, a na górze zakładki jest wniosek: przyczyny *potwierdzone*, *prawdopodobne*, *wykluczone* lub *nieustalone* z liczbami. Jeden przypadek nigdy niczego nie potwierdza.
+
+**Ograniczenia**
+
+- Opuszczenia kanału przez sąsiada nie da się wywołać z własnego łącza. Testy aktywne pokazują reakcję operatora na Twoje zgłoszenia; przypadek z zewnątrz wyłapuje tylko obserwacja.
+- Widać, że odpowiedź wyszła z routera, ale nie, czy dotarła do operatora.
+- Testy wysyłają tylko raporty i opuszczenia IGMPv2, nigdy zapytań, z adresem 0.0.0.0 (na życzenie z adresem własnego włączonego dekodera). Limity są w kodzie: co najmniej 2 s między opuszczeniami, najwyżej 80 na uruchomienie, jeden pełny zestaw na 30 min.
+- Obaj „widzowie testowi” mają jeden adres. Operator, który liczy widzów po adresie, zatrzyma kanał bez pytania – A3, A6 i A11 są wtedy *nieustalone*.
+- W czasie testu łącze przenosi dodatkowo ok. 5–12 Mbit/s. Do domu kanał testowy nie trafia: odrzuca go reguła nft na wejściu mostka, która sama wygasa. Jeśli port do operatora należy do przełącznika w routerze, układ może przekazać go z pominięciem tej reguły – strona prosi wtedy o zgodę.
+- Gdy dekoder włączy kanał testowy, test się kończy, a dekoder ogląda dalej.
+
+Ostatnie 5 wyników jest zapisywanych w `/etc/isp-tester/tvtest.json` (zostają po sysupgrade); dwa można porównać obok siebie, np. sprzed i po aktualizacji OpenWrt. Wyniki są też w raporcie, a *Raport dla operatora* to krótka wersja bez adresów, MAC i VLAN.
+
+![Test IPTV](docs/screenshots/iptv-test.png)
+
 ## Jak ustalana jest prawdopodobna przyczyna
 
 Analiza patrzy na to, co działo się w tym samym czasie (do 30 s). Kilka przykładów:
@@ -203,7 +229,7 @@ Powtarzające się ustalenia liczą się maksymalnie 5×. Werdykt to *operator* 
 | `/tmp/isp-tester/samples.csv` | jeden wiersz na interwał (*Przechowuj pomiary przez*, domyślnie 24 h); pełny staje się `samples.prev.csv` i zaczyna się nowy – eksport łączy oba |
 | `/tmp/isp-tester/channels.json` | poznane nazwy kanałów |
 
-Domyślnie wszystkie pomiary są w RAM – pamięć flash jest zapisywana tylko przy zapisie ustawień, zamknięciu podpowiedzi i włączeniu trybu *Pracuję przy sieci* (żeby przetrwał restart routera). Przed restartem pobierz pliki CSV albo ustaw *Zapisuj dane w* na folder na pendrivie.
+Domyślnie wszystkie pomiary są w RAM – pamięć flash jest zapisywana tylko przy zapisie ustawień, zamknięciu podpowiedzi, po zakończonym teście IPTV i przy włączeniu trybu *Pracuję przy sieci* (żeby przetrwał restart routera). Przed restartem pobierz pliki CSV albo ustaw *Zapisuj dane w* na folder na pendrivie.
 
 ## Wiersz poleceń
 

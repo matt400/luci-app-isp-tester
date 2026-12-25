@@ -15,6 +15,7 @@ An OpenWrt package with a LuCI web interface that watches your Internet connecti
 - **Status at a glance** – green / yellow / red banner and cards for Internet, IPTV and ports.
 - **Probable cause** – verdict *ISP*, *router / home network* or *mixed*, with the findings behind it.
 - **History (up to 24 h) and timeline** – ping with loss bands, IPTV bitrate with freeze bands, interface errors; click an event to zoom in.
+- **IPTV test** – an observation, a quick check and active tests that confirm or rule out the causes of TV freezes ([below](#iptv-test)).
 - **⚑ Problem now** – mark the moment the TV freezes; the analysis tells you whether the router saw anything.
 - **Report for the ISP** – printable summary (coverage, outages, freezes, verdict, event log), filterable by days and hours; CSV export.
 - **Maintenance mode** – flag your own work on the network so it is not counted as an outage. A fault still there when it ends is logged again and counted from then on.
@@ -176,6 +177,31 @@ See the comments in `/etc/config/isp_tester` for what each does.
 
 The **VLANs from the ISP** tab lists the VLAN tags the ISP actually sends on a port (needs `tsmon`). Frames without a tag that only keep the link itself (LLDP, STP, loop detection…) are named and listed last: they are not a VLAN. With hardware flow offloading most Internet traffic passes the CPU by and is not counted.
 
+## IPTV test
+
+The **IPTV test** tab (on the main router) finds out which of the possible causes of TV freezes is there. It needs `isp-tester-tsmon` and the IPTV VLAN set; the active tests also `kmod-nft-bridge`. Nothing starts by itself, and closing the page stops nothing.
+
+| Part | What it does | Time |
+|---|---|---|
+| **Observation** | Sends nothing. Follows every question of the ISP about one channel: whether somebody at home left it just before, whether a decoder answered in time, and whether the channel stopped all the same | 1 h / 24 h / until switched off |
+| **Quick check** | Sends nothing. Querier, answers to the general query, the way of the reports from the LAN ports to the ISP, decoders silencing each other, the channel on the ports, port errors, stream quality, load | about 70 s, at most 150 s |
+| **Active tests** (A1–A11) | `isp-tester-igmp` asks for and leaves a channel nobody at home watches and measures how the ISP reacts: start time, time limit, cuts in spite of an answer, coming back | full set about 5 min |
+
+Order: quick check → observation for a day → A1–A3 → full set. Every result is *OK*, *problem*, *undetermined* or *not applicable*; the conclusion at the top lists the causes as *confirmed*, *probable*, *ruled out* or *undetermined*, with the numbers. One case never confirms anything.
+
+**Limits**
+
+- A neighbour leaving a channel cannot be brought about from your own line. The active tests show how the ISP reacts to your messages; the case from outside is caught only by the observation.
+- It is seen that an answer left the router, not whether it reached the ISP.
+- The tests send only IGMPv2 reports and leaves, never queries, with the address 0.0.0.0 (on request that of your own decoder that is on). The limits are in the code: at least 2 s between leaves, at most 80 per run, one full set per 30 min.
+- Both "test viewers" share one address. An ISP that counts viewers by address stops the channel without asking – A3, A6 and A11 are *undetermined* then.
+- The line carries about 5–12 Mbit/s more during a test. The test channel does not get into your home: an nft rule, which expires by itself, drops it where it enters the bridge. If the port towards the ISP belongs to the router's switch chip, the chip may pass it on past that rule – the page asks for your consent then.
+- When a decoder chooses the test channel, the test ends and the decoder goes on watching.
+
+The last 5 results are kept in `/etc/isp-tester/tvtest.json` (they survive a sysupgrade); two can be put side by side, e.g. from before and after an OpenWrt update. The results are in the report too, and *Report for the ISP* is a short version without addresses, MACs and VLANs.
+
+![IPTV test](docs/screenshots/iptv-test.png)
+
 ## How the probable cause is decided
 
 The analysis looks at what happened at the same time (within 30 s). A few examples:
@@ -203,7 +229,7 @@ Repeated findings count up to 5×. The verdict is *ISP* or *home* when one side 
 | `/tmp/isp-tester/samples.csv` | one row per interval (*Keep measurements for*, default 24 h); when full it becomes `samples.prev.csv` and a new one starts – the export joins the two |
 | `/tmp/isp-tester/channels.json` | learned channel names |
 
-Everything measured is in RAM by default – flash is written only when you save the settings, close a suggestion or start *Working on the network* (so that it lasts over a reboot). Download the CSVs before rebooting, or set *Keep data on* to a USB folder.
+Everything measured is in RAM by default – flash is written only when you save the settings, close a suggestion, end an IPTV test or start *Working on the network* (so that it lasts over a reboot). Download the CSVs before rebooting, or set *Keep data on* to a USB folder.
 
 ## Command line
 
