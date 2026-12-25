@@ -720,6 +720,10 @@ function areaName(a) {
 }
 
 function reasonText(r) {
+	return reasonText0(r) + (r.others_ok ? ' · ' + _('the other targets answer: this host, not the line') : '');
+}
+
+function reasonText0(r) {
 	switch (r.c) {
 	case 'dev_missing':     return _('Device %s does not exist').format(r.dev);
 	case 'link_down':       return _('%s: link down for %s').format(r.dev, fmtDur(rnow() - r.since));
@@ -828,6 +832,11 @@ function loadNote(l) {
 		: _('line load up to %d%%').format(l.max) + ' – ' + v;
 }
 
+/* a ping target that lost while the others answered */
+function lone(d) {
+	return d.others_ok ? ' · ' + _('the other targets answer: this host, not the line') : '';
+}
+
 function eventText0(e) {
 	var d = e.d || {};
 	switch (e.type) {
@@ -886,9 +895,9 @@ function eventText0(e) {
 	/* one ping per collectd reading (as luci-app-statistics ships it: ping every
 	 * 30 s): one lost ping is 100 % of that reading - no outage of 30 s */
 	case 'target_degraded': return d.one
-		? _('%s: 1 ping lost (collectd sends one ping every %s)').format(targetName(e.src, d.host), fmtDur(d.read_s || 30))
+		? _('%s: 1 ping lost (collectd sends one ping every %s)').format(targetName(e.src, d.host), fmtDur(d.read_s || 30)) + lone(d)
 		: (d.loss > 0 && (d.why == null || d.why === 'loss'))
-		? _('%s: %d%% packet loss (avg %s)').format(targetName(e.src, d.host), d.loss, fmtMs(d.rtt))
+		? _('%s: %d%% packet loss (avg %s)').format(targetName(e.src, d.host), d.loss, fmtMs(d.rtt)) + lone(d)
 		: (d.why === 'jitter')
 		? _('%s: high jitter %s (ping %s)').format(targetName(e.src, d.host), fmtMs(d.jitter), fmtMs(d.rtt))
 		: _('%s: high latency %s').format(targetName(e.src, d.host), fmtMs(d.rtt));
@@ -897,7 +906,7 @@ function eventText0(e) {
 	case 'target_fail':     return ((d.loss != null && d.loss < 100)
 		? _('%s: heavy packet loss (%d%%)').format(targetName(e.src, d.host), d.loss)
 		: _('%s: not responding (%d%% loss)').format(targetName(e.src, d.host), d.loss != null ? d.loss : 100)) +
-		(d.others_ok ? ' · ' + _('the other targets answer: this host, not the line') : '');
+		lone(d);
 	/* back at the next reading: the trouble was inside one reading (30 s by
 	 * default) - how long it really lasted is not known */
 	case 'target_ok':       return d.no_data ? _('%s: not measured any more – how the trouble ended is not known').format(targetName(e.src, d.host)) : d.read_s

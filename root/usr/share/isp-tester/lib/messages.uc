@@ -272,7 +272,7 @@ function event_text(e, lang) {
 	case 'speed_low': return sprintf(f, d.dev, d.speed ?? '?', d.expect ?? '?');
 	case 'duplex_mismatch': return sprintf(f, d.dev, d.n ?? 0);
 	case 'dev_missing': case 'dev_present': return sprintf(f, d.dev);
-	case 'target_degraded': return d.one ? sprintf(f, target_name(e, lang)) : sprintf(f, target_name(e, lang), d.loss, d.rtt ?? '-', d.jitter ?? '-');
+	case 'target_degraded': return (d.one ? sprintf(f, target_name(e, lang)) : sprintf(f, target_name(e, lang), d.loss, d.rtt ?? '-', d.jitter ?? '-')) + (d.others_ok ? m.target_lone : '');
 	case 'target_fail': case 'target_loss': return sprintf(f, target_name(e, lang), d.loss ?? 100) + (d.others_ok ? m.target_lone : '');
 	/* (read_s: the trouble was inside one reading, how long it lasted is not known) */
 	case 'target_ok': return d.no_data ? sprintf(m.target_gone, target_name(e, lang))

@@ -1077,6 +1077,25 @@ class TestWan(unittest.TestCase):
 		s.stop()
 		self.assertEqual(s.state()['self']['sec_timers'], 1)
 
+	def test_loss_to_one_target_is_over_when_it_is_over(self):
+		"""the others answered: the card is not yellow for 15 min after it"""
+		s = self.s
+		s.port('eth1', speed=1000)
+		s.cfg['ports'] = []
+		s.cfg['wan'] = {'enabled': True, 'device': 'eth1', 'interface': ''}
+		def level(d):
+			t = int(time.time()) - 60
+			with open(os.path.join(s.dir, 'run/events.json'), 'w') as f:
+				json.dump([{'ts': t, 'lvl': 'warn', 'area': 'wan', 'src': '192.0.2.8', 'type': 'target_degraded', 'd': dict({'loss': 7}, **d)}], f)
+			s.start()
+			s.wait(4)
+			s.stop()
+			w = s.state()['wan']
+			return w['level'], 'recent_events' in [r['c'] for r in w['reasons']]
+		self.assertEqual(level({'others_ok': 3}), ('ok', False))
+		self.assertEqual(level({}), ('warn', True))
+		self.assertEqual(level({'others_ok': 3, 'multi': 1}), ('warn', True))
+
 	def test_qdisc_drops(self):
 		"""the WAN device's own queue (SQM cake) dropping packets"""
 		s = self.s

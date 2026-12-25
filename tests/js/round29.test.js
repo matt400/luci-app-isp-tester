@@ -35,6 +35,12 @@ test('verdicts after a query', () => {
 	assert.match(text('stream_resume', { dur: 60, by: 'gq' }), /answer to the ISP's general query/);
 });
 
+test('a loss to one ping target says so', () => {
+	assert.match(text('target_degraded', { loss: 7, others_ok: 3 }, { area: 'wan', src: '192.0.2.8' }), /7% packet loss.*this host, not the line/);
+	assert.match(V.reasonText({ c: 'target_degraded', t: '192.0.2.8', loss: 7, others_ok: 1 }), /this host, not the line/);
+	assert.doesNotMatch(V.reasonText({ c: 'target_degraded', t: '192.0.2.8', loss: 7 }), /this host/);
+});
+
 test('the journal folds out and is short in the CSV', () => {
 	const d = { grp: '239.1.1.1', ch: 'A', who: 'isp_q', jr: [ [ -1.7, 'Q', '239.1.1.1', null, 1 ], [ -1, 'R', '239.1.1.1', 1, null ], [ 0.4, 'L', '239.1.1.2', 2, null ] ] };
 	assert.match(V.journalText(d), /: -1\.7 Q\(1\.0\); -1\.0 R D1; \+0\.4 L D2 239\.1\.1\.2$/);

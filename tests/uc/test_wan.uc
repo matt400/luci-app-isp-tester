@@ -65,6 +65,33 @@ rd(null, 7);
 rd(8, 7);
 ok('one lost ping of one host: back "at the next reading"', evs[1]?.type == 'target_ok' && evs[1]?.d?.read_s == 30);
 
+/* 30 pings per reading, four targets: a loss to one of them is that host */
+cfg.wan.ping_per_read = 30; cfg.wan.loss_warn = 5;
+{
+	for (let k in keys(targets)) delete targets[k];
+	let H = [ '1.1.1.1', '8.8.8.8', '8.8.4.4', '9.9.9.9' ];
+	let four = (l) => { ts += 30; let o = {}; for (let i = 0; i < 4; i++) o[H[i]] = { ts, ping: 8, ping_droprate: l[i] / 100.0, ping_stddev: 0.3 }; ping_judge(o); };
+	four([ 0, 0, 0, 0 ]);
+	evs = [];
+	four([ 0, 7, 0, 0 ]);
+	eq('7 % to one of four, no ping lost to the others', [ types(), targets['8.8.8.8'].lone ], [ [ '8.8.8.8:target_degraded+others' ], true ]);
+	four([ 0, 60, 0, 0 ]);
+	eq('60 %: the same', [ types()[1], evs[1].d.multi ], [ '8.8.8.8:target_fail+others', null ]);
+	four([ 0, 60, 3, 0 ]);
+	ok('the loss spreads to another one: not that host alone any more', !targets['8.8.8.8'].lone);
+	four([ 0, 0, 0, 0 ]);
+	evs = [];
+	four([ 0, 3, 7, 3 ]);
+	eq('7 % to one and a ping lost to two others at once: the line may be it', [ types(), targets['8.8.4.4'].lone ], [ [ '8.8.4.4:target_degraded' ], false ]);
+	four([ 0, 0, 0, 0 ]);
+	evs = [];
+	four([ 0, 3, 60, 0 ]);
+	eq('a heavy loss, another lost a ping: marked so', [ types(), evs[0].d.multi ], [ [ '8.8.4.4:target_fail+others' ], 1 ]);
+	four([ 0, 0, 0, 0 ]);
+	for (let k in keys(targets)) delete targets[k];
+}
+cfg.wan.loss_warn = 1;
+
 /* collectd stopped long ago, its RRD files stay: the last reading says nothing about now */
 evs = [];
 for (let k in keys(targets)) delete targets[k];

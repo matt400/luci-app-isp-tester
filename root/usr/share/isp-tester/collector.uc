@@ -538,6 +538,9 @@ function recent_level(area, src) {
 		if (e.ts < cutoff) break;
 		if (e.host || e.m) continue;
 		if (e.area != area || (src != null && e.src != src)) continue;
+		/* one ping target that lost while the others answered: that host. Over,
+		 * it is no trouble of the line (it kept the card yellow for 15 min) */
+		if (e.d?.others_ok && !e.d.multi) continue;
 		if (e.lvl == 'warn' || e.lvl == 'err') lvl = 'warn';
 	}
 	return lvl;
@@ -1918,9 +1921,10 @@ function tick() {
 			if (!r || t.own) continue;
 			n_active++;
 			if (lv == 'fail') n_fail++;
-			if (lv != 'ok') push(reasons, { c: lv == 'fail' ? 'target_fail' : 'target_degraded', t: t.label, loss: r.loss, rtt: r.rtt, jitter: r.jitter, why: target_why(r),
+			if (lv != 'ok') push(reasons, { c: lv == 'fail' ? 'target_fail' : 'target_degraded', ...(t.lone ? { others_ok: 1 } : {}), t: t.label, loss: r.loss, rtt: r.rtt, jitter: r.jitter, why: target_why(r),
 				...(r.one ? { one: true, read_s: cfg.wan.ping_read_s ?? 30 } : {}) });
-			level = worst(level, lv == 'fail' ? 'warn' : lv);
+			/* (only that host: marked in the list, the card says so) */
+			if (!t.lone) level = worst(level, lv == 'fail' ? 'warn' : lv);
 		}
 		if (n_active > 0 && n_fail == n_active) level = 'fail';
 		/* only while there is ping data: with collectd stopped (or its values
