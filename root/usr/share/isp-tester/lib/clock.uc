@@ -24,6 +24,7 @@ function clk_fields(typ, d) {
 	if (typ == 'decoder_off') return [ 'ts', 'd.left_at' ];
 	/* the moments an entry names in its text or is matched by */
 	if (typ == 'link_flap') return [ 'ts', 'd.at' ];
+	if (typ == 'link_standby') return [ 'ts', 'd.from', 'd.to' ];
 	if (typ == 'errors' || typ == 'drops' || typ == 'port_pause' || typ == 'qdisc_drops') return [ 'ts', 'd.from' ];
 	if (typ == 'maint_start') return [ 'ts', 'd.until' ];
 	if (typ == 'igmp_noquery') return [ 'ts', 'd.since' ];

@@ -8,6 +8,7 @@ import * as uloop from 'uloop';
 import * as fs from 'fs';
 import { VARDIR, LEVEL, now, write_atomic, worst, absf, cut_text } from './common.uc';
 import { clk_fields } from './clock.uc';
+import { sb_peer } from './standby.uc';
 
 let C = null;
 
@@ -113,6 +114,14 @@ function peer_queue(e) {
 		peer.kick = uloop.timer(300, () => { peer.kick = null; peer_flush_fn(null); });
 }
 
+/* sender: an entry sent already has changed (link_standby): sent once more,
+ * at most one copy of it waiting. One that is waiting may be on its way as it
+ * stood before: then again once that is confirmed (peer_acked) */
+function peer_update(e) {
+	for (let x in peer.out) if (x.e === e) { x.again = true; return; }
+	peer_queue(e);
+}
+
 function peer_pack(o) {
 	let j = sprintf('%J', o);
 	return hmac(j) + j;
@@ -173,7 +182,7 @@ function peer_flush(hb) {
 		 * printing the whole packet again after each one */
 		let size = length(sprintf('%J', o));
 		while (i < length(peer.out)) {
-			let x = peer_fit(peer.out[i]), xl = length(sprintf('%J', x)) + 2;
+			let x = peer_fit({ q: peer.out[i].q, e: peer.out[i].e }), xl = length(sprintf('%J', x)) + 2;
 			/* the first event always goes in - but not into the packet with the
 			 * status: status (up to 1200 bytes) plus an event (up to 1100) made
 			 * a datagram of twice the MTU, fragmented, and lost whole when one
@@ -195,7 +204,9 @@ function peer_flush(hb) {
 function peer_acked(o) {
 	if (o.ep != peer.ep || o.to != C.hostname) return;
 	let q = int(o.ack);
+	let again = filter(peer.out, (x) => x.q <= q && x.again);
 	peer.out = filter(peer.out, (x) => x.q > q);
+	for (let x in again) peer_queue(x.e);
 	peer.last_ack = now();
 	peer.send_err = null;
 }
@@ -529,6 +540,8 @@ function peer_ingest(o, addr) {
 		 * moved with its own entries when the clock is set (clock.uc) - they
 		 * kept the old time, minutes or hours before the second router's own */
 		if (C.untrusted && C.untrusted()) e._fix = peer_times(e.type, e.d, x.e._fix);
+		/* (its series of standby cycles takes the place of the single ones) */
+		sb_peer(e, C.events ? C.events() : []);
 		C.store_event(e);
 		if (e.type == 'router_reboot') peer_reboot_mark(name, e, p.seen_prev);
 		added++;
@@ -674,4 +687,4 @@ function peer_shift(by) {
 	peer_saved.ts = 0;
 }
 
-export { peer_out_save, peer_out_load, peer_event, peer_fit, peer_zap, peer_ingest, peer_reboot_mark, reboot_explain, peer_explain, peer, peer_shift, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_save, peer_load };
+export { peer_update, peer_acked, peer_out_save, peer_out_load, peer_event, peer_fit, peer_zap, peer_ingest, peer_reboot_mark, reboot_explain, peer_explain, peer, peer_shift, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_save, peer_load };

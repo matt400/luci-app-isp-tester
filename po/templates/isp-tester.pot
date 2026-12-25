@@ -4282,3 +4282,12 @@ msgstr ""
 
 msgid "%d of %d IPTV freezes came right after the ISP asked about the channel; whether it got an answer in time is undetermined – what is missing is in the timeline."
 msgstr ""
+
+msgid "%s: device in standby – the link came up %d× from %s to %s"
+msgstr ""
+
+msgid "for at most %s"
+msgstr ""
+
+msgid "pause frames – %d received, %d sent"
+msgstr ""

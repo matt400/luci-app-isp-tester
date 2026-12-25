@@ -851,6 +851,10 @@ function eventText0(e) {
 	case 'link_flap':       return (d.down ? _('%s: no link – it came up for a moment and was lost again (%d×)') : _('%s: link dropped and came back %d× between samples')).format(d.dev, d.n) +
 		(d.down_s != null ? ' · ' + _('down %s s in all, first at %s').format(dnum(d.down_s), fmtTime((d.at || [ e.ts ])[0])) : '') +
 		(d.boot ? ' · ' + _('router start') : '');
+	/* a TV or set-top box switched off that takes its link up now and then */
+	case 'link_standby':    return _('%s: device in standby – the link came up %d× from %s to %s').format(d.dev, d.n, fmtShort(d.from), fmtShort(d.to)) +
+		(d.max != null ? ', ' + _('for at most %s').format(fmtDur(d.max)) : '') +
+		(d.rx || d.tx ? ' · ' + _('pause frames – %d received, %d sent').format(d.rx || 0, d.tx || 0) : '');
 	case 'cable_test':      return _('%s: cable test – %s').format(d.dev, d.unsup ? _('not supported by this port') : d.err && !(d.pairs || []).length ? d.err
 		: (d.pairs || []).map(function(p) { return p.pair + ': ' + cableCode(p.code) + (p.len != null ? ' (' + _('%s m').format(dnum(p.len)) + ')' : ''); }).join(', ') || '?');
 	case 'speed_change':    return _('%s: link speed changed %s → %s').format(d.dev, fmtSpeed(d.from), fmtSpeed(d.to));

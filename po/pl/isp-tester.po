@@ -4285,3 +4285,12 @@ msgstr "%d z %d zacięć IPTV: jeden dekoder opuścił kanał, operator zapytał
 
 msgid "%d of %d IPTV freezes came right after the ISP asked about the channel; whether it got an answer in time is undetermined – what is missing is in the timeline."
 msgstr "%d z %d zacięć IPTV nastąpiło tuż po pytaniu operatora o kanał; nieustalone, czy dostał odpowiedź na czas – czego brakuje, podaje oś czasu."
+
+msgid "%s: device in standby – the link came up %d× from %s to %s"
+msgstr "%s: urządzenie w czuwaniu – łącze wstawało %d× od %s do %s"
+
+msgid "for at most %s"
+msgstr "najdłużej na %s"
+
+msgid "pause frames – %d received, %d sent"
+msgstr "ramki pause – odebrane: %d, wysłane: %d"

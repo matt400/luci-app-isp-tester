@@ -863,6 +863,34 @@ class TestPorts(unittest.TestCase):
 				'off': t - time.clock_gettime(time.CLOCK_MONOTONIC) - step}, f)
 		return t
 
+	def test_device_in_standby_is_one_entry(self):
+		"""a port that may be unplugged and blinks every few minutes: one entry;
+		a port that must be up: every drop"""
+		def cycles(expect_up):
+			s = self.s
+			s.cfg['interval'] = 1
+			s.cfg['ports'] = []
+			s.port('lan3', up=False, expect_up=expect_up)
+			s.start()
+			s.wait(3)
+			for i in range(4):
+				s.link('lan3', True)
+				s.write('lan3/carrier_changes', 2 + i * 2)
+				s.wait(2.2)
+				s.link('lan3', False)
+				s.write('lan3/carrier_changes', 3 + i * 2)
+				s.wait(2.2)
+			s.stop()
+			return s.events()
+		ev = [e for e in cycles(False) if e['type'].startswith('link_')]
+		self.assertEqual([e['type'] for e in ev], ['link_standby'], self.s.log)
+		self.assertEqual(ev[0]['d']['n'], 4)
+		shutil.rmtree(os.path.join(self.s.dir, 'run'))
+		os.makedirs(os.path.join(self.s.dir, 'run'))
+		ev = [e for e in cycles(True) if e['type'].startswith('link_')]
+		self.assertEqual([e['type'] for e in ev].count('link_down'), 4, ev)
+		self.assertNotIn('link_standby', [e['type'] for e in ev])
+
 	def test_clock_step_leaves_the_boot_before_alone(self):
 		"""data on a USB stick, the router starts 2 h behind: only what this boot
 		noted is moved, not the rows and points of 2 h ago the stick holds"""

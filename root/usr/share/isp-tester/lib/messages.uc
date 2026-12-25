@@ -14,6 +14,7 @@ const MSG = {
 		link_down: '%s: link DOWN', link_up: '%s: link up again after %s', link_up_first: '%s: link up', link_down_boot: '%s: no link yet (router starting)', link_flap: '%s: link dropped for a moment', link_flap_down: '%s: still no link - it came up only for a moment',
 		cable_unsup: 'not supported by this port',
 		speed_change: '%s: link speed %s -> %s Mbit/s', errors: '%s: %d port errors (%d CRC)', drops: '%s: %d dropped packets', drops_room: '%s: %d dropped packets (%d for lack of room in the switch)',
+		link_standby: '%s: device in standby - the link came up %d times from %s to %s, for at most %s',
 		port_pause: '%s: pause frames %d received, %d sent (flow control: one side cannot keep up)',
 		port_full: '%s: link full - %s%% of %s Mbit/s',
 		duplex_half: '%s: link in HALF duplex at %s Mbit/s - check the cable and the device settings',
@@ -79,6 +80,7 @@ const MSG = {
 		link_down: '%s: BRAK ŁĄCZA', link_up: '%s: łącze wróciło po %s', link_up_first: '%s: łącze działa', link_down_boot: '%s: łącze jeszcze nie wstało (start routera)', link_flap: '%s: łącze na chwilę zanikło', link_flap_down: '%s: nadal brak łącza - wstało tylko na chwilę',
 		cable_unsup: 'ten port go nie obsługuje',
 		speed_change: '%s: prędkość łącza %s -> %s Mbit/s', errors: '%s: błędy portu: %d (CRC: %d)', drops: '%s: odrzucone pakiety: %d', drops_room: '%s: odrzucone pakiety: %d (w tym z braku miejsca w przełączniku: %d)',
+		link_standby: '%s: urządzenie w czuwaniu - łącze wstawało %d razy od %s do %s, najdłużej na %s',
 		port_pause: '%s: ramki pause - odebrane: %d, wysłane: %d (sterowanie przepływem: jedna strona nie nadąża)',
 		port_full: '%s: łącze pełne - %s%% z %s Mbit/s',
 		duplex_half: '%s: łącze w trybie HALF duplex przy %s Mbit/s - sprawdź kabel i ustawienia urządzenia',
@@ -258,6 +260,7 @@ function event_text(e, lang) {
 	/* a chip without a CRC counter: nothing said about CRC (it read "CRC: 0") */
 	case 'errors': return (d.crc == null) ? replace(sprintf(f, d.dev, d.err ?? 0, 0), / \((CRC: 0|0 CRC)\)/, '') : sprintf(f, d.dev, d.err ?? d.crc, d.crc);
 	case 'drops': return d.room ? sprintf(m.drops_room, d.dev, d.n, d.room) : sprintf(f, d.dev, d.n);
+	case 'link_standby': return sprintf(f, d.dev, d.n, tstamp(d.from), tstamp(d.to), d.max != null ? dur_txt(d.max) : '?');
 	case 'port_pause': return sprintf(f, d.dev, d.rx ?? 0, d.tx ?? 0);
 	case 'port_full': return sprintf(f, d.dev, d.pct ?? '?', d.speed ?? '?');
 	case 'duplex_half': return sprintf(f, d.dev, d.speed ?? '?');
