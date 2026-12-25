@@ -16,6 +16,7 @@ import concurrent.futures
 import json
 import os
 import select
+import shlex
 import shutil
 import signal
 import socket
@@ -32,6 +33,7 @@ BUILD = os.environ.get('IGMP_BUILD') or tempfile.gettempdir()
 SHIPPED = os.path.join(BUILD, 'isp-tester-igmp')           # the real limits
 FAST = os.path.join(BUILD, 'isp-tester-igmp-fast')         # short times, few repeats
 SMALL = os.path.join(BUILD, 'isp-tester-igmp-small')       # FAST with a leave limit of 4
+SERIES = os.path.join(BUILD, 'isp-tester-igmp-series')     # short, but all 20 repeats
 FAST_DEF = dict(LEAVE_MIN_MS=700, CUT_MS=300, LISTEN_MS=400, JOIN_MS=1500, JOIN_AGAIN_MS=600, HOLD_MS=300,
 	PAIR_MS=100, WATCH_MS=2600, QWATCH_MS=1400, STOP_MS=6000, BACK_MS=2000, A8_LIMIT_MS=5000, A10_MS=1200,
 	N_CYC=2, N_LONG=2)
@@ -667,6 +669,106 @@ def t_shipped_cooldown(tmp):
 	r.stop()
 
 
+def verdict(st, tests):
+	"""what the collector makes of a measurement (tvactive.uc, tvcause.uc)"""
+	uc = shlex.split(os.environ['UCODE'])
+	p = subprocess.run(uc + [os.path.join(HERE, 'verdict.uc'), tests], input=json.dumps(st), stdout=subprocess.PIPE, text=True, check=True)
+	j = json.loads(p.stdout)
+	return {x['id']: (x['res'], x['why']) for x in j['res']}, {x['c']: x['v'] for x in j['causes']['list']}, j['causes']['helper']
+
+
+def verdicts(tmp, tests, **opts):
+	if not os.environ.get('UCODE') or not shutil.which(shlex.split(os.environ['UCODE'])[0]):
+		assert not os.environ.get('CI'), 'no ucode'
+		return None
+	r = Rig(tmp, **dict(dict(n=1, lmqi=0.3, mr=3), **opts))
+	st = r.run(tests, binary=SERIES)
+	r.stop()
+	return verdict(st, tests)
+
+
+def t_verdict_correct(tmp):
+	"""an operator that keeps to the rules, asks once, waits 0.3 s"""
+	v = verdicts(tmp, 'a1,a2,a3,a4,a5,a7,a11')
+	if not v:
+		return
+	res, cause, _ = v
+	assert res == {'a1': ('ok', 'came'), 'a2': ('ok', 'asks'), 'a3': ('ok', 'kept'), 'a4': ('ok', 'limit'), 'a5': ('na', 'one_question'),
+		'a7': ('ok', 'back'), 'a11': ('ok', 'kept')}, res
+	assert cause['cut_home'] == 'excluded' and cause['cut_out'] == 'unknown', cause
+
+
+def t_verdict_deaf(tmp):
+	"""one that cuts although it was answered"""
+	v = verdicts(tmp, 'a3,a11', deaf=True)
+	if not v:
+		return
+	res, cause, _ = v
+	assert res == {'a3': ('problem', 'cut'), 'a11': ('problem', 'cut')}, res
+	assert cause['cut_home'] == 'confirmed' and cause['cut_out'] == 'unknown', cause
+
+
+def t_verdict_twice(tmp):
+	"""one that asks twice; one that never sends to 0.0.0.0"""
+	v = verdicts(tmp, 'a5', n=2)
+	if not v:
+		return
+	assert v[0] == {'a5': ('ok', 'second')}, v[0]
+	v = verdicts(tmp, 'a1,a3', no0=True)
+	assert v[0] == {'a1': ('unknown', 'no_stream'), 'a3': ('unknown', 'no_stream')}, v[0]
+
+
+def t_filter(tmp):
+	"""the nft rule of an active test (tvtest.uc): on a real bridge the channel
+	reaches the packet sockets of the port, but no port at home, even one that is
+	fed everything; the ISP's query about it and other channels pass"""
+	uc = shlex.split(os.environ.get('UCODE', ''))
+	sh = lambda *c, **k: subprocess.run(c, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, **k)
+	if not uc or not shutil.which('nft') or not shutil.which('bridge') or sh('ip', 'link', 'add', 'brt', 'type', 'bridge', 'vlan_filtering', '1', 'mcast_snooping', '0').returncode:
+		print('     (filter: no ucode, nft or bridge here, skipped)')
+		return
+	for a, b in (('upt', 'ispt'), ('lant', 'homet')):
+		sh('ip', 'link', 'add', a, 'type', 'veth', 'peer', 'name', b, check=True)
+		sh('ip', 'link', 'set', a, 'master', 'brt', check=True)
+		sh('bridge', 'vlan', 'add', 'dev', a, 'vid', str(VID), check=True)
+		for d in (a, b):
+			sh('ip', 'link', 'set', d, 'up', check=True)
+	sh('ip', 'link', 'set', 'brt', 'up', check=True)
+	time.sleep(0.5)
+	isp, tap, home = raw_socket('ispt'), raw_socket('upt'), raw_socket('homet')
+
+	def seen(s, f):
+		s.settimeout(0.3)
+		try:
+			while True:
+				if raw_recv(s)[0][14:].startswith(f[14:60]):
+					return True
+		except socket.timeout:
+			return False
+	data = lambda g: frame(OP_MAC, OP_IP, g, 17, struct.pack('!HHHH', 5000, 5000, 108, 0) + bytes(100))
+	deadline = time.monotonic() + 40       # (the port of a new bridge may be learning first)
+	while True:
+		isp.send(data(G1))
+		if seen(home, data(G1)):
+			break
+		assert time.monotonic() < deadline, 'the bridge passes nothing'
+	text = subprocess.run(uc + ['-L', os.path.join(HERE, '../uc/stub/*.uc'), os.path.join(HERE, 'filter.uc'), 'upt', str(VID), G1], stdout=subprocess.PIPE, text=True, check=True).stdout
+	r = sh('nft', '-f', '-', input=text)
+	assert r.returncode == 0, r.stderr
+	seen(tap, b'x' * 60)
+	isp.send(data(G1))
+	assert seen(tap, data(G1)), 'the port itself sees it'
+	assert not seen(home, data(G1)), 'it got into the home'
+	isp.send(data(G2))
+	assert seen(home, data(G2)), 'another channel'
+	q = frame(OP_MAC, OP_IP, G1, 2, igmp(0x11, G1, 10), VID, RA)
+	isp.send(q)
+	assert seen(home, q), 'the query about it'
+	time.sleep(3)
+	isp.send(data(G1))
+	assert seen(home, data(G1)), 'the rule ends by itself'
+
+
 def t_arguments(tmp):
 	r = Rig(tmp)
 	good = {'-i': r.dev, '-v': '10', '-g': G1, '-t': 'a1', '-o': r.out, '-S': r.stamp}
@@ -692,14 +794,16 @@ def build():
 	base = ['gcc', '-std=gnu99', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-fsanitize=address,undefined',
 		'-fno-sanitize-recover=undefined', '-fno-omit-frame-pointer', SRC, '-o']
 	fast = ['-D%s=%d' % x for x in FAST_DEF.items()]
-	for cmd in (base + [SHIPPED], base + [FAST] + fast, base + [SMALL] + fast + ['-DMAX_LEAVES=4']):
+	series = ['-D%s=%d' % x for x in dict(FAST_DEF, LEAVE_MIN_MS=300, WATCH_MS=900, QWATCH_MS=800, N_LONG=20, MAX_LEAVES=80).items()]
+	for cmd in (base + [SERIES] + series, base + [SHIPPED], base + [FAST] + fast, base + [SMALL] + fast + ['-DMAX_LEAVES=4']):
 		subprocess.run(cmd, check=True)
 
 
 def reexec():
 	"""into a network namespace of our own; returns when there is no way"""
 	inner = [sys.executable, os.path.abspath(__file__)] + sys.argv[1:]
-	env = ['env', 'IGMP_NS=1', 'IGMP_BUILD=' + BUILD]
+	# (sudo drops the environment)
+	env = ['env', 'IGMP_NS=1', 'IGMP_BUILD=' + BUILD] + ['%s=%s' % (k, os.environ[k]) for k in ('CI', 'UCODE', 'LD_LIBRARY_PATH', 'PATH') if k in os.environ]
 	ways = [['unshare', '-n']] if os.geteuid() == 0 else [['sudo', '-n', 'unshare', '-n'], ['unshare', '-Urn']]
 	for w in ways:
 		if not shutil.which(w[0]):
