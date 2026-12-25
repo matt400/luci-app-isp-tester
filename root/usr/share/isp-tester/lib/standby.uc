@@ -55,7 +55,8 @@ function sb_of(dev) { return sb[dev] ??= { up_t: null, down_t: null, cyc: [], su
 
 /* the entries of dev (host: of the second router) a series replaces */
 function sb_covered(x, dev, from, to, host) {
-	return (x.host ?? null) == (host ?? null) && x.src == dev && x.lvl == 'info' && x.ts >= from - 1 && x.ts <= to + 1 &&
+	/* (the link_down from just before the first cycle is no part of it) */
+	return (x.host ?? null) == (host ?? null) && x.src == dev && x.lvl == 'info' && x.ts >= from - (x.type == 'link_down' ? 0 : 1) && x.ts <= to + 1 &&
 		(x.type == 'link_up' || x.type == 'link_down' || x.type == 'link_flap' || x.type == 'port_pause') && !x.d?.boot && !x.d?.ctest;
 }
 
@@ -73,7 +74,8 @@ function sb_fold(evs, dev, from, to, host) {
 }
 
 function sb_data(dev, u) {
-	return { dev, n: u.n, from: u.from, to: u.to, max: u.max, ...((u.rx || u.tx) ? { rx: u.rx, tx: u.tx } : {}) };
+	/* id: the same for as long as the series goes on, also when the clock is set */
+	return { dev, id: u.id, n: u.n, from: u.from, to: u.to, max: u.max, ...((u.rx || u.tx) ? { rx: u.rx, tx: u.tx } : {}) };
 }
 
 /* the entry of the open series, brought up to date */
@@ -81,7 +83,7 @@ function sb_write(dev, area, u) {
 	let evs = C.events();
 	for (let i = length(evs) - 1; i >= 0; i--) {
 		let x = evs[i];
-		if (x.host || x.type != 'link_standby' || x.src != dev || x.d.from != u.from) continue;
+		if (x.host || x.type != 'link_standby' || x.src != dev || x.d.id != u.id) continue;
 		x.d = sb_data(dev, u);
 		C.save_events();
 		C.peer_update(x);
@@ -103,7 +105,7 @@ function sb_add(dev, area, s, from, to, n, len) {
 	if (length(s.cyc) && from - s.cyc[length(s.cyc) - 1][1] > SB_GAP) s.cyc = [];
 	if (!length(s.cyc)) s.down_t = s.last_down;
 	push(s.cyc, [ from, to, n, len ]);
-	let sum = { from: s.cyc[0][0], to, n: 0, max: null, rx: 0, tx: 0 };
+	let sum = { id: s.cyc[0][0], from: s.cyc[0][0], to, n: 0, max: null, rx: 0, tx: 0 };
 	for (let c in s.cyc) { sum.n += c[2]; if (c[3] != null) sum.max = max(sum.max ?? 0, c[3]); }
 	if (sum.n < SB_MIN) return;
 	let r = sb_fold(C.events(), dev, sum.from, to, null);
@@ -116,14 +118,28 @@ function sb_add(dev, area, s, from, to, n, len) {
 
 /* the series is over when nothing came for SB_GAP s */
 function sb_stale(s, t) {
-	if (s.sum && t - s.sum.to > SB_GAP) { s.sum = null; s.cyc = []; }
+	/* (not while its link_up is held back: that is decided first) */
+	if (s.sum && s.up_t == null && t - s.sum.to > SB_GAP) { s.sum = null; s.cyc = []; }
+}
+
+/* up for longer than it was down before: in use, a loose plug - no standby */
+function sb_used(s, from, len) {
+	return (s.sum != null || length(s.cyc) > 0) && s.last_down != null && len != null && from - s.last_down < len;
+}
+
+/* the series ends with the link in use: the link_up held back is written */
+function sb_release(dev, area, s, up) {
+	if (s.sum && up != null) C.emit('info', area, dev, 'link_up', { dev, speed: s.speed, dur: max(0, up - (s.down_t ?? s.sum.to)) }, up);
+	s.sum = null;
+	s.cyc = [];
 }
 
 /* the link came up at t; true = held back (a series goes on) */
-function sb_up(dev, t) {
+function sb_up(dev, t, speed) {
 	let s = sb_of(dev);
 	sb_stale(s, t);
 	s.up_t = t;
+	s.speed = speed;
 	sb_save();
 	return s.sum != null;
 }
@@ -134,9 +150,8 @@ function sb_down(dev, area, t) {
 	let s = sb_of(dev), up = s.up_t;
 	s.up_t = null;
 	let open = s.sum != null;
-	if (up == null || t - up > SB_UP) {
-		s.sum = null;
-		s.cyc = [];
+	if (up == null || t - up > SB_UP || sb_used(s, up, t - up)) {
+		sb_release(dev, area, s, up);
 		s.last_down = t;
 		sb_save();
 		return false;
@@ -157,13 +172,20 @@ function sb_flap(dev, area, t, n, len, up, back) {
 	if (up) {
 		let since = s.up_t;
 		/* in use: a real drop */
-		if (since == null || t - since > SB_UP) { s.up_t = back ?? t; s.sum = null; s.cyc = []; sb_save(); return false; }
+		if (since == null || t - since > SB_UP || sb_used(s, since, t - since)) {
+			sb_release(dev, area, s, since);
+			s.up_t = back ?? t;
+			s.last_down = t;
+			sb_save();
+			return false;
+		}
 		from = since;
 		len = max(0, t - since);
 		s.up_t = back ?? t;
 	}
 	s.todo = [ from, t, n, len ];
-	if (open) { sb_add(dev, area, s, ...s.todo); s.todo = null; }
+	if (open) { sb_add(dev, area, s, ...s.todo); s.todo = null; s.last_down = t; }
+	else s.next_down = t;
 	sb_save();
 	return open;
 }
@@ -225,9 +247,9 @@ function sb_shift(by) {
 function sb_peer(e, evs) {
 	if (e.type != 'link_standby' || type(e.d?.from) != 'int' || type(e.d?.to) != 'int') return;
 	sb_fold(evs, e.src, e.d.from, e.d.to, e.host);
-	for (let i = length(evs) - 1; i >= 0 && evs[i].ts >= e.ts - 5; i--) {
+	for (let i = length(evs) - 1; i >= 0 && evs[i].ts >= e.ts - 120; i--) {
 		let x = evs[i];
-		if (x.host == e.host && x.type == e.type && x.src == e.src && x.ts <= e.ts + 5) splice(evs, i, 1);
+		if (x.host == e.host && x.type == e.type && x.src == e.src && x.d?.id === e.d.id) splice(evs, i, 1);
 	}
 }
 

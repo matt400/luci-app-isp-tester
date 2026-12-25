@@ -29,7 +29,7 @@ let first;
 for (let i = 0; i < 50; i++) { up(300); first ??= t; down(i == 7 ? 79 : 5); if (i == 1) eq('two cycles are still single entries', length(evs), 6); }
 let last = t;
 eq('50 cycles: switched off, then one entry', list(), [ [ 'link_up', on0 ], [ 'link_down', off ], [ 'link_standby', first ] ]);
-eq('how often, from when to when, the longest', evs[2].d, { dev: 'lan3', n: 50, from: first, to: last, max: 79 });
+eq('how often, from when to when, the longest', evs[2].d, { dev: 'lan3', id: first, n: 50, from: first, to: last, max: 79 });
 sent = [];
 
 ok('pause frames in it belong to it', sb_pause('lan3', 'ports', 3, 0));
@@ -70,6 +70,26 @@ for (let i = 0; i < 4; i++) {
 }
 eq('up for a moment between two readings: folded too', map(slice(evs, n0), (e) => [ e.type, e.d.n ]), [ [ 'link_standby', 4 ] ]);
 
+let series = () => { sb_clear(); evs = []; down(10); for (let i = 0; i < 3; i++) { up(300); down(5); } };
+/* on for good just before the series would be over */
+series(); up(1750); let on2 = t;
+for (let i = 0; i < 20; i++) tick(10, true);
+eq('its link_up is not lost', list()[2], [ 'link_up', on2 ]);
+/* up for a bit more than 2 min, lost before the next reading */
+series(); up(300); on2 = t; tick(118, true); down(7);
+eq('up for 125 s: both entries', slice(list(), 2), [ [ 'link_up', on2 ], [ 'link_down', t ] ]);
+/* the first cycle right after the switch-off */
+sb_clear(); evs = []; down(10); let d0 = t;
+up(1); down(3); for (let i = 0; i < 3; i++) { up(300); down(5); }
+eq('the link_down before it stays', list()[0], [ 'link_down', d0 ]);
+/* a loose plug: in use, a drop of a second every minute */
+sb_clear(); evs = []; up(10); t += 500;
+for (let i = 0; i < 10; i++) { t += 60; if (!sb_flap('lan3', 'ports', t, 1, null, true, t + 1)) emit('info', 'ports', 'lan3', 'link_flap', { dev: 'lan3' }, t); sb_folds('lan3', 'ports'); }
+eq('no standby: every drop', [ length(evs), evs[10].type ], [ 11, 'link_flap' ]);
+/* the clock, trusted, was corrected: the entries stay where they are */
+series(); sb_shift(-300); t -= 300; up(300); down(5);
+eq('a trusted clock set: still one entry', map(filter(evs, (e) => e.type == 'link_standby'), (e) => e.d.n), [ 4 ]);
+
 /* a cycle an hour is no series */
 sb_clear(); evs = [];
 down(10);
@@ -95,9 +115,9 @@ let q = 0, get = (l) => peer_ingest({ h: 'B', ep: 7, now: time(), iv: 10, ev: ma
 let pe = (dt, type, d) => ({ ts: NOW - 3000 + dt, lvl: 'info', area: 'ports', src: 'lan3', type, d: { dev: 'lan3', ...(d ?? {}) } });
 get([ pe(0, 'link_down'), pe(300, 'link_up'), pe(305, 'link_down'), pe(600, 'link_up'), pe(605, 'link_down') ]);
 store({ ...pe(400, 'link_up'), src: 'lan3' });     /* this router's own lan3 */
-get([ pe(300, 'link_standby', { n: 3, from: NOW - 2700, to: NOW - 2095, max: 5 }) ]);
+get([ pe(300, 'link_standby', { id: 1, n: 3, from: NOW - 2700, to: NOW - 2095, max: 5 }) ]);
 eq('single entries give way to the series', map(filter(main, (e) => e.host), (e) => e.type), [ 'link_down', 'link_standby' ]);
-get([ pe(300, 'link_standby', { n: 4, from: NOW - 2700, to: NOW - 1795, max: 5 }), pe(1500, 'link_up') ]);
+get([ pe(306, 'link_standby', { id: 1, n: 4, from: NOW - 2700, to: NOW - 1795, max: 5 }), pe(1500, 'link_up') ]);
 eq('its later state takes the place of the earlier', map(filter(main, (e) => e.host), (e) => [ e.type, e.d.n ]), [ [ 'link_down', null ], [ 'link_standby', 4 ], [ 'link_up', null ] ]);
 eq('the port of the same name here is another one', length(filter(main, (e) => !e.host)), 1);
 

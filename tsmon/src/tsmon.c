@@ -163,6 +163,8 @@ struct group {
 	uint64_t pj_pcr;         /* PCR ticks since it */
 	double pj_lo, pj_hi, pj_first, pj_last;
 	unsigned pj_n;
+	double pj_prev;          /* the last one of the window before: a pause between two windows */
+	int pj_cont;             /* pj_prev is of the same time base */
 	int pj_bad;              /* a new time base within the window: not comparable */
 	int vb_skip;             /* windows not judged (a new stream, a restart) */
 	int mdi_hold;            /* a window that ended in silence, judged by when the data goes on */
@@ -1353,14 +1355,18 @@ static void pcr_arrival(struct group *g, uint64_t d, int base, double t)
 {
 	if (base) {
 		if (g->pj_n) g->pj_bad = 1;
+		g->pj_cont = 0;
 		g->pj_t0 = t;
 		g->pj_pcr = 0;
 	}
 	else g->pj_pcr += d;
 	double x = (t - g->pj_t0) - (double)g->pj_pcr / 27e6;
-	if (!g->pj_n || x < g->pj_lo) g->pj_lo = x;
-	if (!g->pj_n || x > g->pj_hi) g->pj_hi = x;
+	if (!g->pj_n) g->pj_lo = g->pj_hi = g->pj_cont ? g->pj_prev : x;
+	if (x < g->pj_lo) g->pj_lo = x;
+	if (x > g->pj_hi) g->pj_hi = x;
 	if (!g->pj_n++) g->pj_first = t;
+	g->pj_prev = x;
+	g->pj_cont = 1;
 	g->pj_last = t;
 }
 
@@ -1911,7 +1917,8 @@ static void mdi_close(struct group *g, double t)
 			if (b > hi) hi = b;
 		}
 		double df = (hi - lo) / rate * 1000.0, sp = pcr_spread(g, dt);
-		if (sp >= 0 && sp < df) df = sp;
+		/* (a window that ends in silence: the PCR after it shows the pause) */
+		if (sp >= 0 && sp < df && t - g->t_last <= 0.1) df = sp;
 		unsigned d = df > 60000 ? 60000 : (unsigned)(df + 0.5);
 		unsigned m = (unsigned)((g->lost - g->win_lost) / dt + 0.5);
 		/* nothing at its end: a hiccup or a stop, the next datagram tells */

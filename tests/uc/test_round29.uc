@@ -7,7 +7,7 @@ import * as fs from 'fs';
 import { eq, ok, done } from './t.uc';
 import { VARDIR, mono } from '../../root/usr/share/isp-tester/lib/common.uc';
 import { zap_back, df_trend, iptv_update, iptv_out, dec_off_now, mem, vl, iptv_init, iptv, tsq, igmp, chn, tsm_read, TSQ_STATE } from '../../root/usr/share/isp-tester/lib/iptv.uc';
-import { peer_init, peer, peer_ingest, peer_local, peer_tick } from '../../root/usr/share/isp-tester/lib/peer.uc';
+import { peer_rejudged, peer_init, peer, peer_ingest, peer_local, peer_tick } from '../../root/usr/share/isp-tester/lib/peer.uc';
 
 fs.mkdir(VARDIR);
 const A = '239.9.1.1', B = '239.9.1.2';
@@ -57,8 +57,8 @@ eq('a pause of the stream (q_gap): a warning as before', lv(), [ 'warn' ]);
 fresh(); CFG.iptv.q_repeat = 1; rd(0, { [A]: [ 1, 1 ] });
 eq('q_repeat 1: each one', lv(), [ 'warn' ]);
 CFG.iptv.q_repeat = 3;
-fresh(); c[B] = [ 0, 0, 0 ]; rd(0); rd(300, { [A]: [ 1, 1 ], [B]: [ 1, 1 ] }); rd(0, { [A]: [ 1, 1 ] });
-eq('the same moment on two channels is one', lv(), [ 'info', 'info', 'info' ]);
+fresh(); c[B] = [ 0, 0, 0 ]; rd(0); rd(300, { [A]: [ 1, 1 ], [B]: [ 1, 1 ] }); rd(0, { [A]: [ 1, 1 ], [B]: [ 1, 1 ] });
+eq('the same moment on two channels is one', lv(), [ 'info', 'info', 'info', 'info' ]);
 /* within the pause between two entries: the third gap is not held back */
 fresh();
 c = { [A]: [ 0, 0, 0 ] }; tsq.seen = {};
@@ -111,6 +111,11 @@ df(1800, (s) => 30 + (s / 10) % 5);
 eq('a channel that is always at 30 ms: nothing', evs, []);
 iptv.state = 'idle';
 
+/* this router's verdict changed a few seconds later: on the second router's entry too */
+evs = [ { ts: NOW - 30, lvl: 'err', area: 'iptv', src: 'stream', type: 'stream_stall', host: 'B', d: { grp: A, mw: 'q_noans', mup: 'gone' } } ];
+peer_rejudged({ ts: NOW - 31, type: 'stream_stall', d: { grp: A, who: 'q_unsure', miss: 'edge', up: 'gone' } });
+eq('verdict passed on again', [ evs[0].d.mw, evs[0].d.mmiss ], [ 'q_unsure', 'edge' ]);
+
 /* ---- a decoder behind the second router switched off: this router sees its
  * leave and the stop, the second router only the stop (status red at once) */
 evs = [];
@@ -142,6 +147,10 @@ eq('the second router\'s red status is that', [ peer_tick(null).level, peer_tick
 evs = [];
 play(true, 1);
 ok('also in the first second, before anything is decided', dec_off_now());
+tsq.jrn_t = time();
+mem.ts = time(); mem.hosts = { 'aa:bb:cc:dd:ee:02': { groups: { [A]: time() - 40 } } };
+ok('another decoder still watches it: a freeze', !dec_off_now());
+mem.hosts = null;
 /* a freeze: no leave */
 evs = [];
 play(false, 3);

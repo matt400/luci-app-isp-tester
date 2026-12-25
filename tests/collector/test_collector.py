@@ -876,10 +876,10 @@ class TestPorts(unittest.TestCase):
 			for i in range(4):
 				s.link('lan3', True)
 				s.write('lan3/carrier_changes', 2 + i * 2)
-				s.wait(2.2)
+				s.wait(1.3)
 				s.link('lan3', False)
 				s.write('lan3/carrier_changes', 3 + i * 2)
-				s.wait(2.2)
+				s.wait(4.2)
 			s.stop()
 			return s.events()
 		ev = [e for e in cycles(False) if e['type'].startswith('link_')]
@@ -1083,10 +1083,10 @@ class TestWan(unittest.TestCase):
 		s.port('eth1', speed=1000)
 		s.cfg['ports'] = []
 		s.cfg['wan'] = {'enabled': True, 'device': 'eth1', 'interface': ''}
-		def level(d):
+		def level(d, more=()):
 			t = int(time.time()) - 60
 			with open(os.path.join(s.dir, 'run/events.json'), 'w') as f:
-				json.dump([{'ts': t, 'lvl': 'warn', 'area': 'wan', 'src': '192.0.2.8', 'type': 'target_degraded', 'd': dict({'loss': 7}, **d)}], f)
+				json.dump([{'ts': t, 'lvl': 'warn', 'area': 'wan', 'src': '192.0.2.8', 'type': 'target_degraded', 'd': dict({'loss': 7}, **d)}] + [dict(x, ts=t + 5) for x in more], f)
 			s.start()
 			s.wait(4)
 			s.stop()
@@ -1095,6 +1095,8 @@ class TestWan(unittest.TestCase):
 		self.assertEqual(level({'others_ok': 3}), ('ok', False))
 		self.assertEqual(level({}), ('warn', True))
 		self.assertEqual(level({'others_ok': 3, 'multi': 1}), ('warn', True))
+		other = {'lvl': 'warn', 'area': 'wan', 'src': '192.0.2.9', 'type': 'target_degraded', 'd': {'loss': 7, 'others_ok': 3}}
+		self.assertEqual(level({'others_ok': 3}, [other]), ('warn', True), 'now one target, now another: the line')
 
 	def test_qdisc_drops(self):
 		"""the WAN device's own queue (SQM cake) dropping packets"""

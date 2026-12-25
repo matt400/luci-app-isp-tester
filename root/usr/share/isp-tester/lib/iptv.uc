@@ -2325,6 +2325,9 @@ function dec_off_now() {
 	if (iptv.state != 'playing' || iptv.low_w == null || iptv.zap || iptv.unw || iptv.svc) return false;
 	let t = now() - iptv.low_w;
 	if (t < 0 || t > max(15, C.cfg.iptv.off_after) + C.cfg.interval) return false;
+	/* another decoder reported the channel and did not leave it: it froze */
+	for (let mac, h in (mem.ts != null && now() - mem.ts <= 30 ? mem.hosts ?? {} : {}))
+		if (now() - (h?.groups?.[iptv.watch] ?? 0) <= 260) return false;
 	if ((iptv.lv ?? leave_with_stop(iptv.low_w)) != null) {
 		let lv = iptv.lv;
 		iptv.lv ??= leave_with_stop(iptv.low_w);
@@ -2566,6 +2569,13 @@ function resume_by(grp, to, a, b) {
 	return { by: 'unk' };
 }
 
+/* until when a report may be the answer to these queries: that to a query
+ * just before the stop may come after it */
+function q_end(qs, ts) {
+	let q = qs[length(qs) - 1];
+	return max(ts + 1, q ? q.ts + (q.mr ?? 1) : 0);
+}
+
 /*
  * The ISP's last query about the channel before it stopped (from a on) and
  * the answer to it: { d: s from the query to the first report after it (null =
@@ -2580,9 +2590,7 @@ function q_answer(grp, a, ts, from) {
 	if (!n) return null;
 	let i = n - 1;
 	while (i > 0 && qs[i].ts - qs[i - 1].ts <= (qs[i - 1].mr ?? 1) + 0.5) i--;
-	/* (the answer to a query just before the stop may come after it) */
-	let end = max(ts + 1, qs[n - 1].ts + (qs[n - 1].mr ?? 1));
-	for (let r in jrn_all('R', grp, qs[i].ts, end)) {
+	for (let r in jrn_all('R', grp, qs[i].ts, q_end(qs, ts))) {
 		if (from && !from(r)) continue;
 		let q = qs[i];
 		for (let x in slice(qs, i)) if (x.ts <= r.ts) q = x;
@@ -2653,7 +2661,7 @@ function stall_ev(grp, ts, up, rep, nohome, f) {
 	 * or one that cannot be told apart from it (u) */
 	let o = null, u = null;
 	if (left)
-		for (let x in jrn_all('R', grp, left.ts, ts + 1)) {
+		for (let x in jrn_all('R', grp, left.ts, q_end(jrn_all('Q', grp, left.ts - 0.1, ts + 1.5), ts))) {
 			if (x.h != null && left.h != null) { if (x.h != left.h) o ??= x; }
 			else u ??= x;
 		}
@@ -2846,6 +2854,8 @@ function iptv_flag_stall(kbps, zap) {
 		e.d.ev = x.ev;
 		e.d.who = x.who;
 		if (x.miss) e.d.miss = x.miss;
+		/* the second router's entry of this freeze carries the verdict too */
+		if (C.rejudged) C.rejudged(e);
 	});
 	iptv.state = 'stalled';
 	iptv.stall_zap = !!zap;
@@ -3957,21 +3967,21 @@ function tsq_level(s) {
  * collector. p: what is about to be logged, or the last minute's sum
  */
 const QREP_WIN = 900;
-function ts_level(p, t, noted) {
+function ts_level(p, t, noted, grp) {
 	let lvl = tsq_level(p), n = p.cc + p.tei;
 	if (lvl != 'warn' || (C.cfg.iptv.q_gap > 0 && p.gaps > 0) || p.lost + p.tei > 2 * n) return lvl;
-	let evs = C.events ? C.events() : [], prev = 0, at = null, most = 0;
+	let evs = C.events ? C.events() : [], prev = noted ? 0 : n, at = noted ? null : t, most = prev;
 	for (let i = length(evs) - 1; i >= 0; i--) {
 		let e = evs[i];
 		if (e.ts <= t - QREP_WIN) break;
 		if (e.host || e.m || e.type != 'ts_errors' || e.ts > t) continue;
 		/* (the same loss on two channels, read together, is one) */
 		let c = (e.d.cc ?? 0) + (e.d.tei ?? 0);
-		if (e.ts === at) { if (c > most) { prev += c - most; most = c; } }
+		if (e.ts === at && !(e.ts == t && e.d.grp == grp)) { if (c > most) { prev += c - most; most = c; } }
 		else { prev += c; at = e.ts; most = c; }
 	}
 	/* (noted: what p counts is in the entries already) */
-	return ((noted ? max(prev, n) : prev + n) >= (C.cfg.iptv.q_repeat ?? 3)) ? 'warn' : 'info';
+	return (max(prev, n) >= (C.cfg.iptv.q_repeat ?? 3)) ? 'warn' : 'info';
 }
 
 /*
@@ -4218,7 +4228,7 @@ function tsm_read() {
 		let dfs = (type(g.df) == 'array') ? g.df : [], mlrs = (type(g.mlr) == 'array') ? g.mlr : [];
 		push(out, { grp: g.grp, ch: chn_name(g.grp), kbps: g.kbps, pps: g.pps, cc: s.cc, tei: s.tei, lost: s.lost,
 			gap: s.gap, gap_max: g.gap_max_ms, rtp_lost: g.rtp ? g.rtp_lost : null, total: (g.cc ?? 0) + (g.tei ?? 0),
-			age: g.age, lvl: (ts_level(s, t, true) == 'info') ? 'ok' : tsq_level(s),
+			age: g.age, lvl: (ts_level(s, t, true, g.grp) == 'info') ? 'ok' : tsq_level(s),
 			/* MDI of the last seconds (DF ms : MLR packets/s), TR 101 290 counts since the stream began */
 			...(length(dfs) ? { df: max(...dfs), mlr: length(mlrs) ? max(...mlrs) : 0 } : {}),
 			/* the accuracy only of a constant-rate stream (pcr_mode cbr); vbr =
@@ -4245,7 +4255,7 @@ function tsm_read() {
 		p.gaps += d.gaps;
 		if (s.gap > p.gap) p.gap = s.gap;
 		/* (the pending part alone may be under the limit of a minute) */
-		let pl = (lvl == 'warn') ? ts_level(p, t) : lvl;
+		let pl = (lvl == 'warn') ? ts_level(p, t, false, g.grp) : lvl;
 		p.lvl = worst(p.lvl, (pl == 'ok') ? 'warn' : pl);
 		p.kbps = g.kbps;
 	}
@@ -4255,7 +4265,7 @@ function tsm_read() {
 			continue;
 		/* the event's own level comes from what it reports (the minute's
 		 * level only decides when it is written) */
-		let el = ts_level(p, t);
+		let el = ts_level(p, t, false, grp);
 		if (el == 'ok') el = 'warn';
 		/* a second router whose switch passes the leaves by itself sees only the
 		 * pause and the counters of a zap away and back, the same as of a real

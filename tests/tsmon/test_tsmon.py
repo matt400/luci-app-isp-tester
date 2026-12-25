@@ -816,6 +816,12 @@ class TestQuality(unittest.TestCase):
 		g = one_group(run(fr))
 		self.assertGreaterEqual(max(g['df']), 250, g['df'])
 
+	def test_mdi_pause_between_two_windows(self):
+		"""300 ms without data, not caught up after it, wherever it falls"""
+		for at in (1005.5, 1005.8, 1005.9, 1006.0, 1006.2):
+			g = one_group(run([(t + (0.3 if t >= at else 0), f) for t, f in self.psi_pcr_stream(9)]))
+			self.assertGreaterEqual(max(g['df']), 250, (at, g['df']))
+
 	def test_mdi_new_time_base_is_no_jitter(self):
 		g = one_group(run(self.psi_pcr_stream(8, pcr_jump=1004.5)))
 		self.assertLessEqual(max(g['df']), 25, g['df'])

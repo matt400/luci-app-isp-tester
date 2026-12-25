@@ -400,6 +400,16 @@ function peer_verdict(e, x) {
 	return true;
 }
 
+/* this router judged its freeze again (the answer came into the journal later) */
+function peer_rejudged(e) {
+	if (C.cfg.peer?.role != 'receive' || !C.events) return;
+	for (let x in C.events()) {
+		if (!x.host || x.type != 'stream_stall' || x.d?.mw == null || x.d.mw == 'link' || !same_stall(x, e)) continue;
+		delete x.d.mw; delete x.d.mup; delete x.d.mmiss;
+		peer_verdict(x, e);
+	}
+}
+
 /* an event just received: explained by what this router logged already? */
 function peer_explain(e) {
 	if (reboot_explain(e)) return true;
@@ -741,4 +751,4 @@ function peer_shift(by) {
 	peer_saved.ts = 0;
 }
 
-export { peer_update, peer_acked, peer_out_save, peer_out_load, peer_event, peer_fit, peer_zap, peer_ingest, peer_reboot_mark, reboot_explain, peer_explain, peer, peer_shift, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_save, peer_load };
+export { peer_rejudged, peer_update, peer_acked, peer_out_save, peer_out_load, peer_event, peer_fit, peer_zap, peer_ingest, peer_reboot_mark, reboot_explain, peer_explain, peer, peer_shift, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_save, peer_load };

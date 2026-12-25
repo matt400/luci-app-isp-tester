@@ -53,7 +53,7 @@ import { tstamp_off } from './lib/messages.uc';
 import { zap_back, dec_off_now, late_run, iptv, zap_stats, link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
 import { wl_tick, wan_init, wan_shift, targets, source, wansess, wanst, trace, bloat, sfp, target_why, target_level, bloat_load_peak, bloat_tick, bloat_out, sample_sfp, sfp_out, gateway_ip, sample_pings, ping_coarse, v6s, v6_out, dns_log_line, dns_judge_servers, sample_dns, refresh_wan6, refresh_wan_device } from './lib/wan.uc';
 import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, clk_shift_hist, clk_tail, ev_resort, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
-import { peer_update, peer_out_save, peer_out_load, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift, peer_zap } from './lib/peer.uc';
+import { peer_rejudged, peer_update, peer_out_save, peer_out_load, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift, peer_zap } from './lib/peer.uc';
 import { querier_init, querier_tick, querier_out, querier_shift, querier_none, querier_query, querier_router, querier_off } from './lib/querier.uc';
 import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, boot_resume, restated, restate_on, full_dur, left_open, boot_step, prev_step, start_event, boot_shift, STARTUP_MAX } from './lib/boot.uc';
 import { tvport_init, tvport_tick, tvport_out } from './lib/tvport.uc';
@@ -528,7 +528,7 @@ function watchdog_ping() {
 /* the cards show this router only: events of the second router (e.host)
  * are skipped; they may also be a bit older than the newest own event */
 function recent_level(area, src) {
-	let lvl = 'ok', cutoff = now() - cfg.warn_window;
+	let lvl = 'ok', cutoff = now() - cfg.warn_window, alone = null;
 	for (let i = length(events) - 1; i >= 0; i--) {
 		let e = events[i];
 		/* the list is in time order: stop at the first old one, also when it
@@ -540,7 +540,11 @@ function recent_level(area, src) {
 		if (e.area != area || (src != null && e.src != src)) continue;
 		/* one ping target that lost while the others answered: that host. Over,
 		 * it is no trouble of the line (it kept the card yellow for 15 min) */
-		if (e.d?.others_ok && !e.d.multi) continue;
+		if (e.d?.others_ok && !e.d.multi) {
+			/* (now this one, now another: a line that loses a little at random) */
+			alone ??= e.src;
+			if (e.src == alone) continue;
+		}
 		if (e.lvl == 'warn' || e.lvl == 'err') lvl = 'warn';
 	}
 	return lvl;
@@ -1022,7 +1026,7 @@ function sample_device(m, dt) {
 				let z = lk?.downs?.[length(lk?.downs ?? []) - 1];
 				let at = (z?.dur != null) ? min(now(), int(z.t + z.dur + 0.5)) : now();
 				/* (in a series of standby cycles: written once it stays up) */
-				if (!may || !sb_up(m.dev, at)) emit((m.expect_up && !first) ? 'warn' : 'info', m.area, m.dev, 'link_up', { dev: m.dev, speed: cur.speed, dur: now() - ds.since,
+				if (!may || !sb_up(m.dev, at, cur.speed)) emit((m.expect_up && !first) ? 'warn' : 'info', m.area, m.dev, 'link_up', { dev: m.dev, speed: cur.speed, dur: now() - ds.since,
 					...(first ? { first: 1 } : {}), ...bootf });
 				ds.down_ev = false;
 				ds.link_n = null;
@@ -2367,7 +2371,7 @@ let load_hist = (name, max) => {
 /* the chip counters of the ports: one ethtool call per port per this many s */
 pq_init({ iv: cfg.portq.interval || cfg.interval });
 iptv_init({ cfg, emit, recent_level, events: () => events, save_events, querier_none, querier_query, querier_router, querier_off,
-	left_open: open_before, chan_noted: peer_zap, 
+	left_open: open_before, chan_noted: peer_zap, rejudged: peer_rejudged,
 	/* a part an access point has no use for, not unlocked by the user */
 	ap_skips: (part) => cfg.role == 'ap' && index(cfg.ap_keep, part) < 0 });
 querier_init({ cfg, emit, left_open: open_before });

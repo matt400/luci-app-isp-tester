@@ -826,6 +826,7 @@ eq('no answer: still q_noans', wm([ REP, [ -1.7, 'Q', J, -1, 10 ] ]), [ 'q_noans
 eq('no query, reports went out: still isp', wm([ REP ]), [ 'isp', null, null, null ]);
 /* a decoder here zapped away, another one still watched */
 eq('left by one, answered by another in time: zap_q', wm([ REP, [ -1.8, 'L', J, 1 ], [ -1.7, 'Q', J, -1, 10 ], [ -1.0, 'R', J, 2 ] ]), [ 'zap_q', null, 0.7, 1.0 ]);
+eq('... the time of the query ends after the stop', wm([ REP, [ -1.1, 'L', J, 1 ], [ -1.0, 'Q', J, -1, 25 ], [ 1.05, 'R', J, 2 ] ])[0], 'zap_q');
 eq('... too late: undetermined', wm([ REP, [ -2.2, 'L', J, 1 ], [ -2.1, 'Q', J, -1, 10 ], [ -1.0, 'R', J, 2 ] ]), [ 'q_unsure', 'late', 1.1, 1.0 ]);
 eq('... only the one that left reported it: left', wm([ REP, [ -1.8, 'L', J, 1 ], [ -1.7, 'Q', J, -1, 10 ], [ -1.0, 'R', J, 1 ] ])[0], 'left');
 eq('... nobody did: left', wm([ REP, [ -1.8, 'L', J, 1 ], [ -1.7, 'Q', J, -1, 10 ] ])[0], 'left');

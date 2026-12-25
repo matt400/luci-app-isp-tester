@@ -896,7 +896,7 @@ return baseclass.extend({
 		/* only a pause (q_gap): nothing was lost */
 		var isPause = function(e) { return !!(e.d && !e.d.cc && !e.d.tei && e.d.gap); };
 		var tsPause = tsFree.filter(function(e) { return isPause(e) && !onLine(e); });
-		add(ctx.iptv_direction === 'tx' ? 'info' : 'isp', 1.5, 'ts_errors', tsFree.filter(function(e) { return !isPause(e) && !onLine(e); }));
+		add(ctx.iptv_direction === 'tx' ? 'info' : 'isp', 1.5, 'ts_errors', tsFree.filter(function(e) { return !isPause(e) && !onLine(e) && e.lvl !== 'info'; }));
 		add('info', 0, 'ts_line', tsFree.filter(function(e) { return !isPause(e) && onLine(e); }));
 		add('info', 0, 'ts_pause', tsPause, { max: Math.max.apply(null, tsPause.map(function(e) { return e.d.gap; }).concat([ 0 ])) });
 		/* measured on the port towards the ISP: what the operator's network delivered */
