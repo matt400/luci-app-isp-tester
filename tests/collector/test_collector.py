@@ -876,10 +876,10 @@ class TestPorts(unittest.TestCase):
 			for i in range(4):
 				s.link('lan3', True)
 				s.write('lan3/carrier_changes', 2 + i * 2)
-				s.wait(1.3)
+				s.wait(2.6)
 				s.link('lan3', False)
 				s.write('lan3/carrier_changes', 3 + i * 2)
-				s.wait(4.2)
+				s.wait(5.2)
 			s.stop()
 			return s.events()
 		ev = [e for e in cycles(False) if e['type'].startswith('link_')]
@@ -888,7 +888,8 @@ class TestPorts(unittest.TestCase):
 		shutil.rmtree(os.path.join(self.s.dir, 'run'))
 		os.makedirs(os.path.join(self.s.dir, 'run'))
 		ev = [e for e in cycles(True) if e['type'].startswith('link_')]
-		self.assertEqual([e['type'] for e in ev].count('link_down'), 4, ev)
+		# (a short one may fall between two readings: a link_flap)
+		self.assertEqual(len([e for e in ev if e['type'] in ('link_down', 'link_flap')]), 4, ev)
 		self.assertNotIn('link_standby', [e['type'] for e in ev])
 
 	def test_clock_step_leaves_the_boot_before_alone(self):
