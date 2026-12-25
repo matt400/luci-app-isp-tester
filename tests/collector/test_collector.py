@@ -863,6 +863,35 @@ class TestPorts(unittest.TestCase):
 				'off': t - time.clock_gettime(time.CLOCK_MONOTONIC) - step}, f)
 		return t
 
+	def test_device_in_standby_is_one_entry(self):
+		"""a port that may be unplugged and blinks every few minutes: one entry;
+		a port that must be up: every drop"""
+		def cycles(expect_up):
+			s = self.s
+			s.cfg['interval'] = 1
+			s.cfg['ports'] = []
+			s.port('lan3', up=False, expect_up=expect_up)
+			s.start()
+			s.wait(3)
+			for i in range(4):
+				s.link('lan3', True)
+				s.write('lan3/carrier_changes', 2 + i * 2)
+				s.wait(2.6)
+				s.link('lan3', False)
+				s.write('lan3/carrier_changes', 3 + i * 2)
+				s.wait(5.2)
+			s.stop()
+			return s.events()
+		ev = [e for e in cycles(False) if e['type'].startswith('link_')]
+		self.assertEqual([e['type'] for e in ev], ['link_standby'], self.s.log)
+		self.assertEqual(ev[0]['d']['n'], 4)
+		shutil.rmtree(os.path.join(self.s.dir, 'run'))
+		os.makedirs(os.path.join(self.s.dir, 'run'))
+		ev = [e for e in cycles(True) if e['type'].startswith('link_')]
+		# (a short one may fall between two readings: a link_flap)
+		self.assertEqual(len([e for e in ev if e['type'] in ('link_down', 'link_flap')]), 4, ev)
+		self.assertNotIn('link_standby', [e['type'] for e in ev])
+
 	def test_clock_step_leaves_the_boot_before_alone(self):
 		"""data on a USB stick, the router starts 2 h behind: only what this boot
 		noted is moved, not the rows and points of 2 h ago the stick holds"""
@@ -1048,6 +1077,27 @@ class TestWan(unittest.TestCase):
 		s.wait(5)
 		s.stop()
 		self.assertEqual(s.state()['self']['sec_timers'], 1)
+
+	def test_loss_to_one_target_is_over_when_it_is_over(self):
+		"""the others answered: the card is not yellow for 15 min after it"""
+		s = self.s
+		s.port('eth1', speed=1000)
+		s.cfg['ports'] = []
+		s.cfg['wan'] = {'enabled': True, 'device': 'eth1', 'interface': ''}
+		def level(d, more=()):
+			t = int(time.time()) - 60
+			with open(os.path.join(s.dir, 'run/events.json'), 'w') as f:
+				json.dump([{'ts': t, 'lvl': 'warn', 'area': 'wan', 'src': '192.0.2.8', 'type': 'target_degraded', 'd': dict({'loss': 7}, **d)}] + [dict(x, ts=t + 5) for x in more], f)
+			s.start()
+			s.wait(4)
+			s.stop()
+			w = s.state()['wan']
+			return w['level'], 'recent_events' in [r['c'] for r in w['reasons']]
+		self.assertEqual(level({'others_ok': 3}), ('ok', False))
+		self.assertEqual(level({}), ('warn', True))
+		self.assertEqual(level({'others_ok': 3, 'multi': 1}), ('warn', True))
+		other = {'lvl': 'warn', 'area': 'wan', 'src': '192.0.2.9', 'type': 'target_degraded', 'd': {'loss': 7, 'others_ok': 3}}
+		self.assertEqual(level({'others_ok': 3}, [other]), ('warn', True), 'now one target, now another: the line')
 
 	def test_qdisc_drops(self):
 		"""the WAN device's own queue (SQM cake) dropping packets"""

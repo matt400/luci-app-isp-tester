@@ -297,6 +297,19 @@ test('pause frames on the port towards the ISP are not the home network', () => 
 	assert.ok(!codes(r).includes('stall_with_pause'), codes(r).join());
 });
 
+test('the ISP asked and was answered: probably the ISP, one left and another watched: the ISP, unsure: nobody', () => {
+	const e = [ 'isp_q', 'zap_q', 'q_unsure' ].map((who, i) => ev(i * 900, 'iptv', 'stream_stall', { lvl: 'err', d: { up: 'gone', who, grp: '239.9.0.1' } }));
+	const r = diagnose.analyze(e, T0, T0 + H, { iptv_on: true }), side = (c) => (r.findings.find((x) => x.code === c) || {}).side;
+	assert.deepEqual([ side('stall_isp_q'), side('stall_zap_q'), side('stall_q_unsure') ], [ 'isp', 'isp', 'info' ], codes(r).join());
+	assert.ok(!codes(r).includes('stall_isp_proof'));
+});
+
+test('a single lost packet (info) is nobody\'s fault', () => {
+	const e = (lvl) => [ ev(10, 'iptv', 'ts_errors', { lvl, src: 'quality', d: { grp: '239.9.0.1', cc: 1, lost: 1, tei: 0, gap: 0, win: 10 } }) ];
+	assert.ok(!codes(diagnose.analyze(e('info'), T0, T0 + H, { iptv_on: true })).includes('ts_errors'));
+	assert.ok(codes(diagnose.analyze(e('warn'), T0, T0 + H, { iptv_on: true })).includes('ts_errors'));
+});
+
 test('pause frames alone (no freeze) are context, no weight', () => {
 	const e = [ ev(100, 'ports', 'port_pause', { lvl: 'info', src: 'lan3', d: { dev: 'lan3', rx: 5, tx: 0 } }) ];
 	const r = diagnose.analyze(e, T0, T0 + H, {});

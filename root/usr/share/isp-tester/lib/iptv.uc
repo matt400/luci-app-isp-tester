@@ -88,6 +88,7 @@ let tsq = { proc: null, args: null, started: 0, fails: 0, next: 0, err: null, se
 	no_u: false,     /* the helper has no -u (older isp-tester-tsmon) */
 	reps: {},        /* group -> times of its last reports sent towards the ISP (see tsm_read) */
 	jrn: [], jrn_s: 0, jrn_pid: null, jrn_on: false, jrn_t: null, jrn_out: null,   /* IGMP journal (jrn_ingest) */
+	jrn_gaps: [], jrn_drops: 0,   /* times it may lack messages of (jrn_whole) */
 	join_s: 0, join_q: [],
 	peek_until: 0, peek_m: 0 };   /* read every second until then (channel change, see tsm_peek) */
 /* s the helper's output is read every second after a channel change or a
@@ -1538,26 +1539,54 @@ function zap_stats(since) {
 	return { n: length(z), med: pct(ms, 0.5), p95: pct(ms, 0.95), pmt_n: length(pm), pmt_med: pct(pm, 0.5), pmt_p95: pct(pm, 0.95) };
 }
 
+/*
+ * The journal proves "nobody left the channel" only where it is whole. It is
+ * not over a restart of the helper (from the last read of the old one to the
+ * start of the new one), when its ring ran over between two reads (a jump in
+ * the numbers), and when its socket dropped packets (an IGMP message may have
+ * been among them). Those times are kept as [ from, to ].
+ */
+function jrn_gap(a, b) {
+	push(tsq.jrn_gaps ??= [], [ a, b ]);
+}
+function jrn_whole(a, b) {
+	for (let g in (tsq.jrn_gaps ?? [])) if (g[0] <= b && g[1] >= a) return false;
+	return true;
+}
+
 function jrn_ingest(r) {
 	let t = now();
 	if (type(r?.jrn) != 'array') { tsq.jrn_on = false; return; }
 	if (r.pid != tsq.jrn_pid) {
-		/* a new helper numbers from 1 again */
+		/* a new helper numbers from 1 again. What the one before it reported
+		 * stays: a restart a minute before a freeze took the last reports and
+		 * leaves with it - only what went by in between is not known */
+		let up = (type(r.up) == 'int' || type(r.up) == 'double') ? t - r.up : null;
+		if (up != null) jrn_gap((tsq.jrn_pid != null && tsq.jrn_t != null) ? min(tsq.jrn_t - 1, up) : 0, up);
 		tsq.jrn_pid = r.pid;
-		tsq.jrn = [];
 		tsq.jrn_s = 0;
+		tsq.jrn_drops = 0;
 		tsq.join_s = 0;
 		tsq.join_q = [];
 	}
+	if ((r.drops ?? 0) > (tsq.jrn_drops ?? 0)) jrn_gap((tsq.jrn_t ?? t) - 1, t);
+	tsq.jrn_drops = r.drops ?? 0;
 	tsq.jrn_on = true;
 	tsq.jrn_t = t;
+	tsq.jrn_gaps = filter(tsq.jrn_gaps ?? [], (g) => t - g[1] <= JRN_KEEP && g[1] <= t + 5);
 	let l = filter(tsq.jrn ?? [], (e) => t - e.ts <= JRN_KEEP && e.ts <= t + 5);
 	for (let e in r.jrn) {
 		let s = int(e?.s ?? 0), k = e?.k, w = +(e?.w ?? 0);
 		if (s <= tsq.jrn_s || !(w > 0) || index([ 'G', 'Q', 'r', 'R', 'L' ], k) < 0) continue;
+		if (s > tsq.jrn_s + 1) jrn_gap(length(l) ? l[length(l) - 1].ts : 0, w);
 		tsq.jrn_s = s;
 		if (k != 'G' && (!valid_group(e.grp) || mc_ignored(e.grp))) continue;
-		push(l, { ts: w, k, grp: (k == 'G') ? null : e.grp });
+		/* h: which decoder sent it. The helper's numbers start anew with each run
+		 * of it: with the pid no two decoders share one */
+		push(l, { ts: w, k, grp: (k == 'G') ? null : e.grp,
+			...((type(e.h) == 'int' && e.h >= 0) ? { h: `${r.pid}:${e.h}` } : {}),
+			/* s, how long a query waits for its answer */
+			...((k == 'G' || k == 'Q') && type(e.mr) == 'int' && e.mr > 0 ? { mr: e.mr / 10.0 } : {}) });
 		if (k == 'R' || k == 'L') tsq.jrn_out = w;
 	}
 	tsq.jrn = l;
@@ -1600,6 +1629,28 @@ function jrn_last(k, grp, a, b) {
 	for (let e in (tsq.jrn ?? []))
 		if (e.k == k && (grp == null || e.grp == grp) && e.ts >= a && e.ts <= b) x = e;
 	return x;
+}
+
+/* all entries of kind k about grp between a and b, oldest first */
+function jrn_all(k, grp, a, b) {
+	return filter(tsq.jrn ?? [], (e) => e.k == k && e.grp == grp && e.ts >= a && e.ts <= b);
+}
+
+/* the journal as the helper has it now (written once a second, read by the
+ * tick every 10 s) */
+function jrn_now() {
+	if (!tsq.proc) return;
+	let r;
+	try { r = json(fs.readfile(TSQ_STATE) || 'null'); } catch (e) { return; }
+	if (type(r?.jrn) == 'array' && r.pid == tsq.proc.pid() && now() - (r.ts ?? 0) <= 3) jrn_ingest(r);
+}
+
+/* a decoder here left grp and asked for it again between a and b */
+function zap_back(grp, a, b) {
+	jrn_now();
+	if (!jrn_fresh()) return false;
+	for (let l in jrn_all('L', grp, a, b)) if (jrn_last('R', grp, l.ts, b) != null) return true;
+	return false;
 }
 
 /* the decoders' own messages are seen on this port at all (in the last hour):
@@ -1998,6 +2049,8 @@ function port_hw(dev) {
 	return s.rate;
 }
 
+/* (dec_off_now, declared further down) */
+let dec_off_fn = null;
 function iptv_out(devres) {
 	let level = 'ok', reasons = [];
 
@@ -2040,8 +2093,10 @@ function iptv_out(devres) {
 		}
 	}
 
+	/* (the decoder went off, its entry waits: nothing plays) */
+	let off = dec_off_fn ? dec_off_fn() : false;
 	let o = {
-		level, reasons, state: iptv.state, since: iptv.state == 'stalled' ? iptv.stall_since : iptv.since,
+		level, reasons, state: off ? 'idle' : iptv.state, since: off ? iptv.low_w : iptv.state == 'stalled' ? iptv.stall_since : iptv.since,
 		kbps: iptv.kbps, pps: iptv.pps, avg: round(iptv.avg, 0),
 		device: C.cfg.iptv.vlan ? sprintf('VLAN %d', C.cfg.iptv.vlan) : C.cfg.iptv.device,
 		direction: C.cfg.iptv.direction, min_kbps: C.cfg.iptv.min_kbps,
@@ -2258,6 +2313,33 @@ function lv_rejoined() {
 }
 
 /*
+ * This router saw the decoder go off just now: the data stopped, its own
+ * leave came with it, and nobody here asked for the channel again. The entry
+ * (stream_off) waits off_after s - a decoder may only be changing the channel -
+ * but the card, the samples and the second router's status need not say
+ * "playing" and "fault" meanwhile. Not for longer than about that: then it is
+ * decided. Without a leave of its own (the bridge's list ran empty) the same,
+ * once that was seen (held).
+ */
+function dec_off_now() {
+	if (iptv.state != 'playing' || iptv.low_w == null || iptv.zap || iptv.unw || iptv.svc) return false;
+	let t = now() - iptv.low_w;
+	if (t < 0 || t > max(15, C.cfg.iptv.off_after) + C.cfg.interval) return false;
+	/* another decoder reported the channel and did not leave it: it froze */
+	for (let mac, h in (mem.ts != null && now() - mem.ts <= 30 ? mem.hosts ?? {} : {}))
+		if (now() - (h?.groups?.[iptv.watch] ?? 0) <= 260) return false;
+	if ((iptv.lv ?? leave_with_stop(iptv.low_w)) != null) {
+		let lv = iptv.lv;
+		iptv.lv ??= leave_with_stop(iptv.low_w);
+		let again = lv_rejoined();
+		iptv.lv = lv;
+		return !again;
+	}
+	return !!iptv.held && nobody_subscribed();
+}
+dec_off_fn = dec_off_now;
+
+/*
  * s from the start of a stop until a channel that is still subscribed may be
  * called a freeze. A decoder switched off (standby) sends an IGMP leave; the
  * bridge keeps the group in its table for its last-member time after it
@@ -2435,13 +2517,108 @@ function home_held(grp, ts) {
 }
 
 /*
+ * The journal around a freeze, for its details: [ [ s relative to the stop,
+ * kind (G Q r R L), channel, decoder (1, 2... in the order they appear here,
+ * never a MAC), s a query waits ], ... ]. At most JR_MAX entries, those about
+ * the channel that stopped first; null = nothing seen.
+ */
+const JR_FROM = 10, JR_TO = 3, JR_MAX = 12;
+function jrn_slice(grp, ts) {
+	if (!jrn_fresh() || ts == null) return null;
+	/* (a second router whose switch passes the decoders' messages by itself
+	 * would show queries nobody seems to answer) */
+	if (C.cfg.peer?.role == 'send' && !jrn_out_seen()) return null;
+	let l = [];
+	for (let e in (tsq.jrn ?? []))
+		if (e.ts >= ts - JR_FROM && e.ts <= ts + JR_TO) push(l, e);
+	if (length(l) > JR_MAX) {
+		let rank = map(l, (e, i) => ({ i, r: ((grp != null && e.grp == grp) ? 0 : (e.k == 'G' || e.k == 'L') ? 100 : 200) + absf(e.ts - ts) }));
+		let keep = {};
+		for (let x in slice(sort(rank, (a, b) => a.r - b.r), 0, JR_MAX)) keep[`${x.i}`] = true;
+		l = filter(l, (e, i) => keep[`${i}`]);
+	}
+	if (!length(l)) return null;
+	let num = {}, n = 0;
+	return map(l, (e) => {
+		if (e.h != null) num[e.h] ??= ++n;
+		return [ round(e.ts - ts, 1), e.k, e.grp, (e.h != null) ? num[e.h] : null, e.mr ? round(e.mr, 1) : null ];
+	});
+}
+
+/*
+ * What came before the data did again (stream_resume d.by), a = when it
+ * stopped, b = when it was back, to = the channel it came back on:
+ *   join  another channel was asked for (the viewer switched)
+ *   gq    the decoder's answer to the ISP's general query
+ *   rep   a report for the channel on its own (joined again)
+ *   unk   nothing of it seen
+ * The ISP starts a channel within a second or two of the report: older
+ * messages than that are not taken for the reason. null = no journal here.
+ */
+const BY_WIN = 5;
+function resume_by(grp, to, a, b) {
+	if (grp == null || C.cfg.peer?.role == 'send' || !jrn_fresh() || !jrn_out_seen()) return null;
+	if (to != null && to != grp) return jrn_last('R', to, a - 3, b + 1) ? { by: 'join' } : { by: 'unk' };
+	let r = jrn_last('R', grp, max(a, b - BY_WIN), b + 1);
+	if (r) {
+		let g = jrn_last('G', null, a - 10, r.ts);
+		/* (a decoder that left it and asks again is no answer) */
+		let l = jrn_last('L', grp, g?.ts ?? r.ts, r.ts);
+		return { by: (g && r.ts - g.ts <= (g.mr ?? 10) + 1 && !l) ? 'gq' : 'rep', by_s: round(max(0, b - r.ts), 0) };
+	}
+	return { by: 'unk' };
+}
+
+/* until when a report may be the answer to these queries: that to a query
+ * just before the stop may come after it */
+function q_end(qs, ts) {
+	let q = qs[length(qs) - 1];
+	return max(ts + 1, q ? q.ts + (q.mr ?? 1) : 0);
+}
+
+/*
+ * The ISP's last query about the channel before it stopped (from a on) and
+ * the answer to it: { d: s from the query to the first report after it (null =
+ * none), lim: s the query waits (null = not known) }, null = no query. It is
+ * often sent several times within a second (last member query count): an answer
+ * to any of them counts, measured from the last query before it. from(x): only
+ * reports it takes.
+ */
+const Q_EDGE = 0.9;     /* an answer later than this part of the time is "on the edge" */
+function q_answer(grp, a, ts, from) {
+	let qs = jrn_all('Q', grp, a, ts + 1.5), n = length(qs);
+	if (!n) return null;
+	let i = n - 1;
+	while (i > 0 && qs[i].ts - qs[i - 1].ts <= (qs[i - 1].mr ?? 1) + 0.5) i--;
+	for (let r in jrn_all('R', grp, qs[i].ts, q_end(qs, ts))) {
+		if (from && !from(r)) continue;
+		let q = qs[i];
+		for (let x in slice(qs, i)) if (x.ts <= r.ts) q = x;
+		return { d: r.ts - q.ts, lim: q.mr };
+	}
+	return { d: null, lim: qs[n - 1].mr };
+}
+
+/*
  * The evidence of a freeze from the IGMP journal, and who it points at
  * (d.who). Seconds relative to the stop (negative = before it):
  *   ev.lv   a leave of the channel went out          ev.q   the ISP asked about just this channel
  *   ev.rep  s since the last report for it went out  ev.gq  s since the ISP's last general query
  *   ev.on / ev.off  other channels still flowing on the uplink / stopped in the same seconds
+ *   ev.ans / ev.lim  s from the query to the answer, and how long the query waits for one
  * who:
- *   left     a decoder here left the channel with the stop: the viewer or the decoder, not the ISP
+ *   left     a decoder here left the channel with the stop and nobody else here reported it: the viewer or the decoder, not the ISP
+ *   isp_q    nobody here left it, the ISP asked, the answer went out in time, it stopped anyway: probably
+ *            the ISP (whether the answer got there is not seen; the query probably came from another
+ *            subscriber's leave)
+ *   zap_q    one decoder here left it, the ISP asked, ANOTHER one here answered in time, it stopped anyway:
+ *            the ISP cut a channel that was still watched
+ *   q_unsure the ISP asked and an answer went out, but it cannot be told whether that was enough (miss):
+ *            edge / late  the answer came at 90-100 % of the time / after it
+ *            lim   how long the query waits is not known (an older helper)
+ *            gap   the journal may lack messages of these seconds
+ *            dec   it is not known which decoder answered
+ *            noq   another decoder reported it after the leave, but no query was seen
  *   q_noans  the ISP asked about the channel and nothing here answered: the home side
  *   norep    the ISP had heard nothing about it for longer than it keeps one: the home side
  *   isp_all  every channel from the ISP stopped at once: the ISP (or the line to it)
@@ -2456,7 +2633,12 @@ function stall_ev(grp, ts, up, rep, nohome, f) {
 	/* a leave after the stop, and the same channel joined again: the decoder
 	 * retrying because the data stopped, not the reason why it did */
 	let retry = (x) => x.ts > ts + 1.5 && jrn_last('R', grp, x.ts + 0.001, now() + 5) != null;
-	let lv = jrn_last('L', grp, ts - 10, ts + 3), q = jrn_last('Q', grp, ts - 10, ts + 3);
+	/* (not simply the last one: the viewer who zaps after the freeze sends a
+	 * leave and gets a query for it, and these hid the ones from before the
+	 * stop - a query nobody answered read "reports went out ... the ISP") */
+	let lvs = jrn_all('L', grp, ts - 10, ts + 3), qs = jrn_all('Q', grp, ts - 10, ts + 3);
+	let real = filter(lvs, (x) => !retry(x)), lv = real[length(real) - 1] ?? lvs[length(lvs) - 1];
+	let before = filter(qs, (x) => x.ts <= ts + 1.5), q = before[length(before) - 1] ?? qs[length(qs) - 1];
 	let rp = jrn_last('R', grp, ts - JRN_KEEP, ts + 1), gq = jrn_last('G', null, ts - JRN_KEEP, ts);
 	if (lv) ev.lv = r1(lv.ts - ts);
 	if (q) ev.q = r1(q.ts - ts);
@@ -2473,18 +2655,50 @@ function stall_ev(grp, ts, up, rep, nohome, f) {
 		}
 	ev.on = on;
 	ev.off = off;
-	/* an answer to its query about the channel: a report after it */
-	let ans = q && jrn_last('R', grp, q.ts, ts + 1) != null;
-	let who = null;
-	if (lv && !retry(lv)) who = 'left';
-	else if (!jrn_out_seen()) who = 'blind';
+	let who = null, miss = null, all_off = up == 'gone' && off > 0 && on == 0;
+	let left = length(real) ? lv : null;
+	/* a decoder other than the one that left reported it after the leave (o),
+	 * or one that cannot be told apart from it (u) */
+	let o = null, u = null;
+	if (left)
+		for (let x in jrn_all('R', grp, left.ts, q_end(jrn_all('Q', grp, left.ts - 0.1, ts + 1.5), ts))) {
+			if (x.h != null && left.h != null) { if (x.h != left.h) o ??= x; }
+			else u ??= x;
+		}
+	/* the answer to the ISP's query (after the leave, if there was one) */
+	let an = q_answer(grp, left ? left.ts - 0.1 : ts - 10, ts, (left && o) ? ((x) => x.h != null && x.h != left.h) : null);
+	if (an?.d != null) { ev.ans = round(an.d, 2); if (an.lim) ev.lim = round(an.lim, 1); }
+	/* what keeps the answer from proving anything, null = nothing */
+	let doubt = () => !jrn_whole(ts - 10, ts + 1) ? 'gap' : !(an.lim > 0) ? 'lim' :
+		(an.d > an.lim) ? 'late' : (an.d >= an.lim * Q_EDGE) ? 'edge' : null;
+	if (left && !o && !u) who = 'left';
+	else if (!left && !jrn_out_seen()) who = 'blind';
+	else if (left) {
+		/* somebody else here still watched it */
+		if (all_off) who = 'isp_all';
+		else if (!o) { who = 'q_unsure'; miss = 'dec'; }
+		else if (!an) { who = 'q_unsure'; miss = 'noq'; }
+		else if (an.d == null) who = 'left';
+		else {
+			miss = doubt();
+			who = miss ? 'q_unsure' : 'zap_q';
+		}
+		if (who != 'left' && up != 'gone') who = miss = null;
+	}
 	/* (a query after the stop, the ISP's reaction to such a leave, stopped nothing) */
-	else if (q && !ans && q.ts <= ts + 1.5) who = 'q_noans';
+	else if (an && an.d == null) {
+		if (jrn_whole(ts - 10, ts + 1)) who = 'q_noans';
+		else { who = 'q_unsure'; miss = 'gap'; }
+	}
+	else if (an && up == 'gone' && !all_off) {
+		miss = doubt();
+		who = miss ? 'q_unsure' : 'isp_q';
+	}
 	else if (nohome != null && up != 'flowing') who = 'norep';
 	else if (rep?.limit && rep.rep_ago != null && rep.rep_ago > rep.limit) who = 'norep';
-	else if (up == 'gone' && off > 0 && on == 0) who = 'isp_all';
+	else if (all_off) who = 'isp_all';
 	else if (up == 'gone' && (rp != null || rep?.rep_ago != null)) who = 'isp';
-	return { ev, ...(who ? { who } : {}) };
+	return { ev, ...(who ? { who } : {}), ...(miss ? { miss } : {}) };
 }
 
 /*
@@ -2570,8 +2784,8 @@ function link_mark(e) {
 		if (x.area != 'iptv' || x.d?.zap || x.d?.main) continue;
 		let near = x.ts >= sp[0] - LINK_WIN && x.ts <= sp[1] + LINK_WIN;
 		if (x.type == 'stream_stall' && near && x.d?.who != 'left') {
-			if (x.host) { if (x.d.mw != 'link') { x.d.mw = 'link'; x.d.mlink = dev; x.d.mlink_why = link_why(e); n++; } }
-			else if (x.d.who != 'link') { x.d.who = 'link'; x.d.link = dev; x.d.link_why = link_why(e); n++; }
+			if (x.host) { if (x.d.mw != 'link') { x.d.mw = 'link'; delete x.d.mmiss; x.d.mlink = dev; x.d.mlink_why = link_why(e); n++; } }
+			else if (x.d.who != 'link') { x.d.who = 'link'; delete x.d.miss; x.d.link = dev; x.d.link_why = link_why(e); n++; }
 			stalled[x.host ?? ''] = x.ts;
 		}
 	}
@@ -2579,6 +2793,33 @@ function link_mark(e) {
 	for (let x in evs)
 		if (x.area == 'iptv' && x.type == 'stream_resume' && stalled[x.host ?? ''] != null &&
 		    x.ts >= stalled[x.host ?? ''] && x.ts - stalled[x.host ?? ''] <= 300 && x.d?.link == null) { x.d.link = dev; x.d.link_why = link_why(e); n++; }
+	if (n && C.save_events) C.save_events();
+}
+
+/* the helper writes the journal once a second and a freeze is judged about
+ * 2 s after the stop: what came just after it is added a few seconds later.
+ * e = the entry, m = when (monotonic), fn = what to add */
+let late = [];
+const LATE_S = 5;
+function late_add(typ, ts, s, fn) {
+	let evs = C.events ? C.events() : [];
+	for (let i = length(evs) - 1; i >= 0; i--) {
+		let e = evs[i];
+		if (e.ts < ts - 5) break;
+		if (e.host || e.type != typ || e.area != 'iptv' || e.ts != ts) continue;
+		push(late, { e, m: mono() + s, fn });
+		return;
+	}
+}
+function late_run(force) {
+	if (!length(late)) return;
+	let m = mono(), n = 0, keep = [];
+	for (let x in late) {
+		if (!force && m < x.m) { push(keep, x); continue; }
+		x.fn(x.e);
+		n++;
+	}
+	late = keep;
 	if (n && C.save_events) C.save_events();
 }
 
@@ -2594,13 +2835,28 @@ function iptv_flag_stall(kbps, zap) {
 	let fl = (kbps >= C.cfg.iptv.min_kbps) ? iptv.low_f : null;
 	let up = zap ? null : uplink_state(f.grp, iptv.low_w, fl), rep = stall_rep(f.grp, iptv.low_w);
 	let nh = (!zap && f.grp != null) ? home_held(f.grp, iptv.low_w) : null;
+	let at = iptv.low_w, jr = jrn_slice(f.grp, at), fj = fl ?? tsq.flow;
 	C.emit(zap ? 'warn' : 'err', 'iptv', 'stream', 'stream_stall', { kbps, avg: round(iptv.avg, 0),
 		groups: igmp.groups != null ? length(igmp.groups) : null, ch: f.ch, grp: f.grp, zap: zap ? 1 : null,
 		...(to != null ? { to_ch: chn_label(to), to_grp: to } : {}),
 		...(zap ? {} : { up }),
 		...(nh != null ? { nohome: nh } : {}),
 		...rep,
-		...(zap ? {} : ((ev, ln) => ln ? { ...ev, who: 'link', ...ln } : ev)(stall_ev(f.grp, iptv.low_w, up, rep, nh, fl), uplink_fields(iptv.low_w))) }, iptv.low_w);
+		...(zap ? {} : ((ev, ln) => ln ? { ...ev, who: 'link', miss: null, ...ln } : ev)(stall_ev(f.grp, iptv.low_w, up, rep, nh, fl), uplink_fields(iptv.low_w))),
+		...(jr ? { jr } : {}) }, iptv.low_w);
+	late_add('stream_stall', at, LATE_S, (e) => {
+		let j = jrn_slice(f.grp, e.ts);
+		if (j) e.d.jr = j;
+		/* the answer (or the query) came into the journal only now */
+		if (zap || (e.d.who != 'q_noans' && e.d.who != 'isp')) return;
+		let by = e.ts - at, x = stall_ev(f.grp, e.ts, up, rep, nh, fj ? { ...fj, ts: fj.ts + by } : fj);
+		if (x.who == null || x.who == e.d.who) return;
+		e.d.ev = x.ev;
+		e.d.who = x.who;
+		if (x.miss) e.d.miss = x.miss;
+		/* the second router's entry of this freeze carries the verdict too */
+		if (C.rejudged) C.rejudged(e);
+	});
 	iptv.state = 'stalled';
 	iptv.stall_zap = !!zap;
 	iptv.stall_to = to;
@@ -3067,9 +3323,15 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 			/* (a second decoder's channel change, see watch_stayed) */
 			if (ig == 'zap' && !iptv.stall_zap && watch_stayed(iptv.stall_since)) ig = 'joined';
 			let ln = iptv.stall_zap ? null : uplink_fields(iptv.stall_since);
+			let wh = iptv.stall_zap ? null : resume_by(stopped, other ? f.grp : null, iptv.stall_since, from_w);
+			let ats = now(), st0 = iptv.stall_since;
 			C.emit('warn', 'iptv', 'stream', 'stream_resume', { dur: dur < 1 ? 1 : dur, kbps, ...(ln ?? {}),
 				igmp: ig, ch: other ? chn_label(stopped) : f.ch, grp: other ? stopped : f.grp,
-				...(other ? { to_ch: f.ch, to_grp: f.grp } : {}) });
+				...(other ? { to_ch: f.ch, to_grp: f.grp } : {}), ...(wh ?? {}) }, ats);
+			if (wh?.by == 'unk') late_add('stream_resume', ats, 3, (e) => {
+				let x = resume_by(stopped, other ? f.grp : null, st0 + (e.ts - ats), from_w + (e.ts - ats));
+				if (x) e.d = { ...e.d, ...x };
+			});
 			iptv.state = 'playing';
 			iptv.stall_zap = false;
 			iptv.dip = false;
@@ -3343,6 +3605,7 @@ let tsm_read_fn = null;
 
 /* fast sampler: one counter reading per sample_interval */
 function iptv_fast_sample() {
+	late_run();
 	if (C.cfg.iptv.vlan) vlan_sample();
 	igmp_poll();
 	/* with a long sampling interval (up to 300 s) the helper was read that
@@ -3394,6 +3657,7 @@ const CH_SETTLE = 30;
 
 /* called once per main tick: summary of the fast samples, dip detection */
 function sample_iptv(devres) {
+	late_run();
 	if (!iptv_on()) return null;
 
 	let kbps = 0, pps = 0, ok = false;
@@ -3696,6 +3960,31 @@ function tsq_level(s) {
 }
 
 /*
+ * One packet lost now and then (one gap of one or two packets) is hardly seen
+ * and turned the status yellow for 15 min each time: noted (info), but a
+ * warning only when it is more, or when it comes again - q_repeat gaps within
+ * QREP_WIN s, counted from the entries, so also over a restart of the
+ * collector. p: what is about to be logged, or the last minute's sum
+ */
+const QREP_WIN = 900;
+function ts_level(p, t, noted, grp) {
+	let lvl = tsq_level(p), n = p.cc + p.tei;
+	if (lvl != 'warn' || (C.cfg.iptv.q_gap > 0 && p.gaps > 0) || p.lost + p.tei > 2 * n) return lvl;
+	let evs = C.events ? C.events() : [], prev = noted ? 0 : n, at = noted ? null : t, most = prev;
+	for (let i = length(evs) - 1; i >= 0; i--) {
+		let e = evs[i];
+		if (e.ts <= t - QREP_WIN) break;
+		if (e.host || e.m || e.type != 'ts_errors' || e.ts > t) continue;
+		/* (the same loss on two channels, read together, is one) */
+		let c = (e.d.cc ?? 0) + (e.d.tei ?? 0);
+		if (e.ts === at && !(e.ts == t && e.d.grp == grp)) { if (c > most) { prev += c - most; most = c; } }
+		else { prev += c; at = e.ts; most = c; }
+	}
+	/* (noted: what p counts is in the entries already) */
+	return (max(prev, n) >= (C.cfg.iptv.q_repeat ?? 3)) ? 'warn' : 'info';
+}
+
+/*
  * The delivery and structure of a channel that plays (tsmon B1 / B2):
  *   stream_jitter - the Delay Factor (RFC 4445: how far the stream's
  *     arrival swung against its own rate, in ms) at df_warn or more in at
@@ -3741,6 +4030,39 @@ function quality_more(g, d, t) {
 			...(ac ? { pcr_ac: ac } : {}), prio: p1 > 0 ? 1 : 2 }, t);
 		tsq_seen('tr290', t);
 	}
+}
+
+/*
+ * A delivery that gets worse slowly, below df_warn. Real case: a channel with
+ * usually a DF of about 15 ms went from 35 to 96 ms within 14 min and back to
+ * 17 at once - with the limit at 100 nothing was in the log. Noted (info, no
+ * status) when the median of the last DFR_WIN s is at least three times what
+ * this channel usually has and 40 % of df_warn; once, until it is back. The
+ * usual value is learned per channel: down quickly, up slowly.
+ */
+const DFR_WIN = 300;
+function df_trend(g, t) {
+	let w = C.cfg.iptv.df_warn, dfs = (type(g.df) == 'array') ? g.df : [];
+	if (!(w > 0) || !length(dfs) || iptv.state != 'playing' || (g.age ?? 0) < JIT_SETTLE) return;
+	let s = (tsq.dfr ??= {})[g.grp] ??= { h: [], usual: null, on: false, t: 0 };
+	/* (not watched for a while: the median starts anew, the usual stays) */
+	if (t - s.t > 60 + C.cfg.interval || t < s.t) s.h = [];
+	s.t = t;
+	push(s.h, { t, v: pct(dfs, 0.5) });
+	while (length(s.h) && t - s.h[0].t > DFR_WIN) shift(s.h);
+	if (t - s.h[0].t < DFR_WIN * 0.8) return;
+	let med = pct(map(s.h, (x) => x.v), 0.5), lim = max(w * 0.4, 3 * (s.usual ?? med));
+	if (s.on) {
+		if (med < max(w * 0.3, 2 * s.usual)) s.on = false;
+		return;
+	}
+	if (s.usual != null && med >= lim) {
+		s.on = true;
+		let f = ch_fields(g.grp);
+		C.emit('info', 'iptv', 'quality', 'df_rise', { ch: f.ch, grp: f.grp, df: med, usual: round(s.usual, 0), min: DFR_WIN / 60 }, t);
+		return;
+	}
+	s.usual = (s.usual == null) ? med : (med < s.usual) ? s.usual * 0.8 + med * 0.2 : s.usual * 0.998 + med * 0.002;
 }
 
 function tsm_read() {
@@ -3866,7 +4188,7 @@ function tsm_read() {
 		 * decoder's data fetch */
 		let tv = !is_data(g.grp) && (is_av(g.grp) || chn_name(g.grp) != null);
 		let settled = tsq.seen[key] != null && (g.age ?? 0) >= C.cfg.interval + 5 && !length(filter(keys(zj), (x) => x != g.grp));
-		if (tv && settled && ddrop == 0) quality_more(g, d, t);
+		if (tv && settled && ddrop == 0) { quality_more(g, d, t); df_trend(g, t); }
 		let bad = d.cc + d.tei + (C.cfg.iptv.q_gap > 0 ? d.gaps : 0);
 		/* the first read of a group that just began to flow: the start of a
 		 * channel just switched to comes in bursts and pauses for a few
@@ -3906,7 +4228,7 @@ function tsm_read() {
 		let dfs = (type(g.df) == 'array') ? g.df : [], mlrs = (type(g.mlr) == 'array') ? g.mlr : [];
 		push(out, { grp: g.grp, ch: chn_name(g.grp), kbps: g.kbps, pps: g.pps, cc: s.cc, tei: s.tei, lost: s.lost,
 			gap: s.gap, gap_max: g.gap_max_ms, rtp_lost: g.rtp ? g.rtp_lost : null, total: (g.cc ?? 0) + (g.tei ?? 0),
-			age: g.age, lvl: tsq_level(s),
+			age: g.age, lvl: (ts_level(s, t, true, g.grp) == 'info') ? 'ok' : tsq_level(s),
 			/* MDI of the last seconds (DF ms : MLR packets/s), TR 101 290 counts since the stream began */
 			...(length(dfs) ? { df: max(...dfs), mlr: length(mlrs) ? max(...mlrs) : 0 } : {}),
 			/* the accuracy only of a constant-rate stream (pcr_mode cbr); vbr =
@@ -3932,7 +4254,9 @@ function tsm_read() {
 		p.lost += d.lost;
 		p.gaps += d.gaps;
 		if (s.gap > p.gap) p.gap = s.gap;
-		p.lvl = worst(p.lvl, lvl);
+		/* (the pending part alone may be under the limit of a minute) */
+		let pl = (lvl == 'warn') ? ts_level(p, t, false, g.grp) : lvl;
+		p.lvl = worst(p.lvl, (pl == 'ok') ? 'warn' : pl);
 		p.kbps = g.kbps;
 	}
 	for (let grp, p in tsq.pend) {
@@ -3941,9 +4265,16 @@ function tsm_read() {
 			continue;
 		/* the event's own level comes from what it reports (the minute's
 		 * level only decides when it is written) */
-		C.emit(worst('warn', tsq_level(p)), 'iptv', 'quality', 'ts_errors', { grp, ch: chn_name(grp), cc: p.cc, lost: p.lost, tei: p.tei,
+		let el = ts_level(p, t, false, grp);
+		if (el == 'ok') el = 'warn';
+		/* a second router whose switch passes the leaves by itself sees only the
+		 * pause and the counters of a zap away and back, the same as of a real
+		 * break: the main router knows, it judges (peer.uc) */
+		let ask = C.cfg.peer?.role == 'send' && p.gaps > 0 && !jrn_out_seen();
+		if (ask) el = 'info';
+		C.emit(el, 'iptv', 'quality', 'ts_errors', { ...(ask ? { ask: 1 } : {}), grp, ch: chn_name(grp), cc: p.cc, lost: p.lost, tei: p.tei,
 			gap: p.gap, win: max(1, round(t - p.since, 0)), kbps: p.kbps }, t);
-		tsq_seen('ts_errors', t);
+		if (el != 'info') tsq_seen('ts_errors', t);
 		tsq.last_ev[grp] = t;
 		tsq.last_lvl[grp] = p.lvl;
 		delete tsq.pend[grp];
@@ -4029,8 +4360,10 @@ function iptv_shift(by) {
 	for (let k in [ 'q_recent', 'qm_last' ]) for (let x, ts in (tsq[k] ?? {})) tsq[k][x] = ts + by;
 	mv(tsq, [ 'jrn_t', 'jrn_out' ]);
 	for (let e in tsq.jrn) e.ts += by;
+	for (let g, s in (tsq.dfr ?? {})) { s.t += by; for (let x in s.h) x.t += by; }
+	tsq.jrn_gaps = map(tsq.jrn_gaps ?? [], (g) => [ g[0] + by, g[1] + by ]);
 	for (let j in tsq.join_q) mv(j, [ 'ts', 'due' ]);
 	for (let z in (tsq.zaps ?? [])) z.ts += by;
 }
 
-export { dec_alone, dec_off_logged, leave_with_stop, lv_rejoined, dec_is_quiet, dec_quiet_proof, from_isp, quality_more, tsq_recent_reason, JIT_SETTLE, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_dev, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igq_expired, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_gone, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { zap_back, df_trend, dec_off_now, ts_level, jrn_slice, resume_by, late_run, dec_alone, dec_off_logged, leave_with_stop, lv_rejoined, dec_is_quiet, dec_quiet_proof, from_isp, quality_more, tsq_recent_reason, JIT_SETTLE, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_dev, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_whole, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igq_expired, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_gone, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };

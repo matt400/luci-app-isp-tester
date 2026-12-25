@@ -99,12 +99,12 @@ def igmp_query_v2(src=ISP_IP, maxresp=100):
 	return eth(mcast_mac('224.0.0.1'), ISP_MAC, ipv4(src, '224.0.0.1', 2, igmp(0x11, maxresp, '0.0.0.0'), opts=RA))
 
 
-def igmp_report_v2(grp=GRP):
-	return eth(mcast_mac(grp), DEC_MAC, ipv4(DEC_IP, grp, 2, igmp(0x16, 0, grp), opts=RA))
+def igmp_report_v2(grp=GRP, vid=None, mac=DEC_MAC):
+	return eth(mcast_mac(grp), mac, ipv4(DEC_IP, grp, 2, igmp(0x16, 0, grp), opts=RA), vid)
 
 
-def igmp_leave_v2(grp=GRP):
-	return eth(mcast_mac('224.0.0.2'), DEC_MAC, ipv4(DEC_IP, '224.0.0.2', 2, igmp(0x17, 0, grp), opts=RA))
+def igmp_leave_v2(grp=GRP, vid=None, mac=DEC_MAC):
+	return eth(mcast_mac('224.0.0.2'), mac, ipv4(DEC_IP, '224.0.0.2', 2, igmp(0x17, 0, grp), opts=RA), vid)
 
 
 def write_pcap(path, frames):
@@ -506,6 +506,86 @@ class TestJournal(unittest.TestCase):
 		self.assertAlmostEqual(w[3] - w[0], 23.0, delta=0.01)
 		self.assertEqual(j['jrn_seq'], 4)
 
+	def test_leave_is_noted_tagged_and_untagged(self):
+		"""an IGMPv2 leave goes to 224.0.0.2, the channel is only in the IGMP
+		message: not taken for a message about 224.0.0.x"""
+		for vid in (None, 20):
+			fr = [(1000.0, igmp_report_v2(vid=vid)), (1001.0, igmp_leave_v2(vid=vid))]
+			j = run(fr, '-Q', '-M')
+			self.assertEqual([(e['k'], e['grp']) for e in j['jrn']], [('R', GRP), ('L', GRP)], vid)
+
+	def test_a_burst_of_channel_changes_is_kept(self):
+		fr = []
+		for i in range(40):
+			fr += [(1000 + i * 0.2, igmp_leave_v2()), (1000 + i * 0.2 + 0.05, igmp_report_v2())]
+		j = run(fr, '-Q', '-M')
+		self.assertEqual([e['s'] for e in j['jrn']], list(range(1, 81)))
+
+	def test_which_decoder_and_how_long_a_query_waits(self):
+		other = bytes.fromhex('020000000003')
+		fr = [(1000.0, igmp_report_v2()), (1001.0, igmp_report_v2(mac=other)), (1002.0, igmp_leave_v2()),
+			(1002.1, self.gsq()), (1002.5, igmp_report_v2(mac=other)), (1003.0, igmp_query_v2()), (1004.0, igmp_query_v2(maxresp=0))]
+		j = run(fr, '-Q', '-M')
+		self.assertEqual([(e['k'], e['h']) for e in j['jrn']],
+			[('R', 1), ('R', 2), ('L', 1), ('Q', -1), ('R', 2), ('G', -1), ('G', -1)])
+		self.assertEqual([e['mr'] for e in j['jrn'] if 'mr' in e], [10, 100, 100], 'IGMPv1 has none: 10 s')
+		self.assertNotIn('02:00', json.dumps(j['jrn']), 'no MAC in the journal')
+
+	def test_a_decoder_keeps_its_number(self):
+		"""the place of a decoder forgotten goes to another one, its number does not"""
+		fr = [(1000 + i, igmp_report_v2(mac=bytes([2, 0, 0, 0, 1, i]))) for i in range(40)]
+		hs = [e['h'] for e in run(fr, '-Q', '-M')['jrn']]
+		self.assertEqual(hs, list(range(1, 41)))
+
+	def zap_back(self, leave, report, other=False, resume=None, back_from=None):
+		"""a channel at 50 datagrams/s; the data stops 1 s after the leave at 1010
+		and goes on with other counters just after the report"""
+		mac2 = bytes.fromhex('020000000003')
+		stop, resume = 1011.0, resume or 1013.35
+		s, fr = Stream(), []
+		if other:
+			fr.append((1005.0, igmp_report_v2(mac=mac2)))
+		if leave:
+			fr.append((1010.0, igmp_leave_v2()))
+		if report:
+			fr.append((resume - 0.05, igmp_report_v2()))
+		i, first = 0, True
+		while i < 1000:
+			t = 1000.0 + i * 0.02
+			i += 1
+			if stop <= t < resume:
+				continue
+			fr.append((t, stream_frame(s.datagram(skip_ts=5 if t >= resume and first else 0))))
+			if t >= resume:
+				first = False
+		fr.append((1000.0, igmp_report_v2()))
+		fr.sort(key=lambda x: x[0])
+		g = one_group(run(fr, '-Q', '-M', '-g', '500'))
+		return g['cc'], g['gaps'], g['restarts']
+
+	def test_zapped_away_and_back_is_no_loss(self):
+		self.assertEqual(self.zap_back(True, True), (0, 0, 1))
+		self.assertEqual(self.zap_back(True, True, resume=1014.9), (0, 0, 1))
+
+	def test_the_same_break_without_a_leave_is_a_loss(self):
+		self.assertEqual(self.zap_back(False, False), (1, 1, 0))
+		self.assertEqual(self.zap_back(False, True), (1, 1, 0), 'a report alone')
+		self.assertEqual(self.zap_back(True, False), (1, 1, 0), 'a leave alone')
+
+	def test_a_break_while_another_decoder_watches_is_a_loss(self):
+		self.assertEqual(self.zap_back(True, True, other=True), (1, 1, 0))
+
+	def test_loss_while_another_decoder_watches_on(self):
+		"""one leaves and comes back, the stream never stops: 6 packets lost count"""
+		for other in (True, False):
+			s, fr = Stream(), [(1000.0, igmp_report_v2()), (1005.0, igmp_leave_v2()), (1007.3, igmp_report_v2())]
+			if other:
+				fr.append((1004.0, igmp_report_v2(mac=bytes.fromhex('020000000003'))))
+			fr += [(1000.0 + i * 0.02, stream_frame(s.datagram(skip_ts=6 if i == 370 else 0))) for i in range(600)]
+			fr.sort(key=lambda x: x[0])
+			g = one_group(run(fr, '-Q', '-M'))
+			self.assertEqual((g['cc'], g['lost'], g['restarts']), (1, 6, 0))
+
 	def test_join_answered_late(self):
 		# asked for at 999, the first datagram at 1004: 5 s
 		fr = [(999.0, igmp_report_v2())] + self.stream(5, t0=1004.0)
@@ -693,6 +773,58 @@ class TestQuality(unittest.TestCase):
 		g = one_group(run(fr))
 		self.assertTrue(g['df'], g)
 		self.assertLessEqual(max(g['df']), 40, g['df'])
+
+	def vbr_stream(self, secs, hold=None, pcr=True):
+		"""a rate that changes within each second (30 datagrams/s for 0.5 s, then
+		90), delivered on time by the stream's own clock; hold = (from, s)"""
+		fr, cc, cc0, cc1, at, i = [], 0, 0, 0, 1000.0, 0
+		while at < 1000.0 + secs:
+			d = b''
+			if i % 5 == 0:
+				d += psi_ts(0, pat(), cc0) + psi_ts(0x1000, pmt([(0x1b, 0x100, b'')]), cc1)
+				cc0 += 1
+				cc1 += 1
+			if pcr:
+				d += pcr_ts(0x100, cc, int(round((at - 1000.0) * 27000000)))
+				cc += 1
+			while len(d) < 7 * 188:
+				d += ts_packet(0x100, cc)
+				cc += 1
+			t = at
+			if hold and hold[0] <= at < hold[0] + hold[1]:
+				t = hold[0] + hold[1]
+			fr.append((t, stream_frame(d)))
+			at += 1 / 30 if (at % 1) < 0.5 else 1 / 90
+			i += 1
+		return fr
+
+	def test_mdi_rate_change_within_a_second_is_no_jitter(self):
+		g = one_group(run(self.vbr_stream(8)))
+		self.assertGreaterEqual(len(g['df']), 4)
+		self.assertLessEqual(max(g['df']), 25, g['df'])
+		# without the stream's clock it cannot be told apart
+		g = one_group(run(self.vbr_stream(8, pcr=False)))
+		self.assertGreaterEqual(max(g['df']), 100, g['df'])
+
+	def test_mdi_jitter_on_a_variable_rate(self):
+		"""the same channel with its packets held back for 0.3 s: still found"""
+		g = one_group(run(self.vbr_stream(8, hold=(1005.4, 0.3))))
+		self.assertGreaterEqual(max(g['df']), 200, g['df'])
+
+	def test_mdi_jitter_with_pcrs_on_a_constant_rate(self):
+		fr = [(1003.5 if 1003.2 <= t < 1003.5 else t, f) for t, f in self.psi_pcr_stream(6)]
+		g = one_group(run(fr))
+		self.assertGreaterEqual(max(g['df']), 250, g['df'])
+
+	def test_mdi_pause_between_two_windows(self):
+		"""300 ms without data, not caught up after it, wherever it falls"""
+		for at in (1005.5, 1005.8, 1005.9, 1006.0, 1006.2):
+			g = one_group(run([(t + (0.3 if t >= at else 0), f) for t, f in self.psi_pcr_stream(9)]))
+			self.assertGreaterEqual(max(g['df']), 250, (at, g['df']))
+
+	def test_mdi_new_time_base_is_no_jitter(self):
+		g = one_group(run(self.psi_pcr_stream(8, pcr_jump=1004.5)))
+		self.assertLessEqual(max(g['df']), 25, g['df'])
 
 	def test_mdi_loss_rate(self):
 		s, fr = Stream(), []
@@ -883,6 +1015,49 @@ class TestLive(unittest.TestCase):
 			self.skipTest('the loopback does not carry multicast here')
 		self.assertEqual(g[0]['pkts'], n)
 		self.assertEqual((g[0]['cc'], g[0]['lost'], j['drops']), (0, 0, 0))
+
+
+class TestLiveIgmp(unittest.TestCase):
+	"""what the router sends out of the port (the way a leave from home goes
+	towards the ISP) through the kernel's filter, on a tap device"""
+
+	def live(self, args, vid):
+		dev = 'ispl%d' % (os.getpid() % 100000)
+		try:
+			fd = os.open('/dev/net/tun', os.O_RDWR)
+			fcntl.ioctl(fd, 0x400454ca, struct.pack('16sH22x', dev.encode(), 0x1002))   # TUNSETIFF, tap
+		except OSError as e:
+			self.skipTest('no tap device here: %s' % e)
+		try:
+			with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+				fcntl.ioctl(s, 0x8914, struct.pack('16sH22x', dev.encode(), 1))
+			with tempfile.TemporaryDirectory() as d:
+				st = os.path.join(d, 'st.json')
+				p = subprocess.Popen([TSMON, '-i', dev, '-d', 'in', '-o', st, '-Q', '-M'] + args, stderr=subprocess.DEVNULL)
+				try:
+					time.sleep(0.5)
+					if p.poll() is not None:
+						self.skipTest('no packet socket here')
+					with socket.socket(socket.AF_PACKET, socket.SOCK_RAW) as s:
+						s.bind((dev, 0))
+						for f in (igmp_report_v2(vid=vid), igmp_leave_v2(vid=vid)):
+							s.send(f + b'\0' * max(0, 60 - len(f)))
+					os.write(fd, eth(mcast_mac(GRP), ISP_MAC, ipv4(ISP_IP, GRP, 2, igmp(0x11, 10, GRP), opts=RA), vid))
+					time.sleep(1.6)
+					with open(st) as f:
+						return [(e['k'], e['grp']) for e in json.load(f)['jrn']]
+				finally:
+					p.kill()
+					p.wait()
+		finally:
+			os.close(fd)
+
+	def test_leave_going_out(self):
+		want = [('R', GRP), ('L', GRP), ('Q', GRP)]
+		self.assertEqual(self.live([], None), want, 'no tag')
+		self.assertEqual(self.live(['-v', '20'], 20), want, 'tagged')
+		self.assertEqual(self.live(['-v', '20', '-u'], None), want, "the port's own VLAN, no tag")
+		self.assertEqual(self.live(['-v', '20'], 10), [], 'another VLAN')
 
 
 def igmp_v3(*recs):

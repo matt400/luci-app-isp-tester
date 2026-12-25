@@ -143,6 +143,9 @@ config iptv 'iptv'
 	# lost-packet gaps within one minute for a warning / a fault
 	option q_warn '1'
 	option q_fail '30'
+	# one lost packet now and then is only noted: this many gaps within 15 min
+	# turn the status yellow (1 = each one)
+	option q_repeat '3'
 	# also warn when the stream pauses this long (ms), 0 = off
 	option q_gap '500'
 	# Delay Factor of the stream (MDI, RFC 4445, ms): this much in at least

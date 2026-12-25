@@ -8,6 +8,7 @@ import * as uloop from 'uloop';
 import * as fs from 'fs';
 import { VARDIR, LEVEL, now, write_atomic, worst, absf, cut_text } from './common.uc';
 import { clk_fields } from './clock.uc';
+import { sb_peer } from './standby.uc';
 
 let C = null;
 
@@ -113,6 +114,14 @@ function peer_queue(e) {
 		peer.kick = uloop.timer(300, () => { peer.kick = null; peer_flush_fn(null); });
 }
 
+/* sender: an entry sent already has changed (link_standby): sent once more,
+ * at most one copy of it waiting. One that is waiting may be on its way as it
+ * stood before: then again once that is confirmed (peer_acked) */
+function peer_update(e) {
+	for (let x in peer.out) if (x.e === e) { x.again = true; return; }
+	peer_queue(e);
+}
+
 function peer_pack(o) {
 	let j = sprintf('%J', o);
 	return hmac(j) + j;
@@ -132,9 +141,24 @@ function peer_unpack(data) {
 function peer_fit(x) {
 	/* (the clock-fix field list _fix, set shortly after boot, goes along: it
 	 * tells the receiver which times are of the clock not set yet) */
-	if (length(sprintf('%J', x)) <= PEER_MAXPKT - 250) return x;
+	let fits = (e) => length(sprintf('%J', { q: x.q, e })) <= PEER_MAXPKT - 250;
+	if (fits(x.e)) return x;
+	/* a freeze: its slice of the IGMP journal is cut first, from the ends -
+	 * the verdict and the times stay */
+	if (type(x.e.d?.jr) == 'array') {
+		let jr = sort([ ...x.e.d.jr ], (a, b) => absf(a?.[0] ?? 0) - absf(b?.[0] ?? 0));
+		while (length(jr)) {
+			pop(jr);
+			let e = { ...x.e, d: { ...x.e.d, jr: sort([ ...jr ], (a, b) => (a?.[0] ?? 0) - (b?.[0] ?? 0)) } };
+			if (!length(jr)) delete e.d.jr;
+			if (fits(e)) return { q: x.q, e };
+		}
+	}
 	let d = {};
 	for (let k, v in x.e.d) {
+		if (k == 'jr') continue;
+		/* (the times of the verdict: a few numbers) */
+		if (k == 'ev' && type(v) == 'object' && length(sprintf('%J', v)) < 200) { d[k] = v; continue; }
 		if (type(v) == 'string') d[k] = cut_text(v, 120);
 		else if (type(v) == 'array') d[k] = slice(v, 0, 8);
 		else if (type(v) != 'object') d[k] = v;
@@ -158,7 +182,7 @@ function peer_flush(hb) {
 		 * printing the whole packet again after each one */
 		let size = length(sprintf('%J', o));
 		while (i < length(peer.out)) {
-			let x = peer_fit(peer.out[i]), xl = length(sprintf('%J', x)) + 2;
+			let x = peer_fit({ q: peer.out[i].q, e: peer.out[i].e }), xl = length(sprintf('%J', x)) + 2;
 			/* the first event always goes in - but not into the packet with the
 			 * status: status (up to 1200 bytes) plus an event (up to 1100) made
 			 * a datagram of twice the MTU, fragmented, and lost whole when one
@@ -180,7 +204,9 @@ function peer_flush(hb) {
 function peer_acked(o) {
 	if (o.ep != peer.ep || o.to != C.hostname) return;
 	let q = int(o.ack);
+	let again = filter(peer.out, (x) => x.q <= q && x.again);
 	peer.out = filter(peer.out, (x) => x.q > q);
+	for (let x in again) peer_queue(x.e);
 	peer.last_ack = now();
 	peer.send_err = null;
 }
@@ -268,7 +294,28 @@ function peer_load() {
  * timeline showed each one twice. The second router's copy of an entry this
  * router already has (same type, device, address, <= 15 s apart) is dropped.
  */
+/* the same packets of the same channel lost at the same time (each router
+ * reads its counters once an interval): x here, e on the second router */
+function same_loss(e, x) {
+	if (x.type != 'ts_errors' || e.type != 'ts_errors' || x.d?.grp == null || x.d.grp != e.d?.grp ||
+	    absf(x.ts - e.ts) > max(10, C.cfg.interval ?? 10) + 2) return false;
+	let a = (x.d.lost ?? 0) + (x.d.tei ?? 0), b = (e.d.lost ?? 0) + (e.d.tei ?? 0);
+	/* (much more of it there: lost on the way between them, two faults) */
+	return absf(a - b) <= max(2, (a > b ? a : b) / 2);
+}
+
+function both_saw(own, host, lvl) {
+	own.d = { ...own.d, both: host };
+	own.lvl = worst(own.lvl, lvl);
+}
+
 function peer_dup(e) {
+	if (e.type == 'ts_errors' && C.events) {
+		let evs = C.events();
+		for (let i = length(evs) - 1; i >= 0 && evs[i].ts >= e.ts - 60; i--)
+			if (!evs[i].host && !evs[i].d?.both && same_loss(e, evs[i])) { both_saw(evs[i], e.host, e.lvl); C.save_events(); return true; }
+		return false;
+	}
 	if (!match(e.type, /^dhcp_/) || !C.events) return false;
 	let evs = C.events();
 	for (let i = length(evs) - 1; i >= 0; i--) {
@@ -348,9 +395,19 @@ function peer_verdict(e, x) {
 	if (e.d?.mw != null || e.d?.mup != null) return false;
 	/* (with the port and what it was: without them a full buffer of this
 	 * router's port was "cable or plug" on the second router's entry) */
-	e.d = { ...e.d, ...(x.d?.who ? { mw: x.d.who } : {}), ...(x.d?.up ? { mup: x.d.up } : {}),
+	e.d = { ...e.d, ...(x.d?.who ? { mw: x.d.who } : {}), ...(x.d?.miss ? { mmiss: x.d.miss } : {}), ...(x.d?.up ? { mup: x.d.up } : {}),
 		...(x.d?.who == 'link' ? { mlink: x.d.link, mlink_why: x.d.link_why } : {}) };
 	return true;
+}
+
+/* this router judged its freeze again (the answer came into the journal later) */
+function peer_rejudged(e) {
+	if (C.cfg.peer?.role != 'receive' || !C.events) return;
+	for (let x in C.events()) {
+		if (!x.host || x.type != 'stream_stall' || x.d?.mw == null || x.d.mw == 'link' || !same_stall(x, e)) continue;
+		delete x.d.mw; delete x.d.mup; delete x.d.mmiss;
+		peer_verdict(x, e);
+	}
 }
 
 /* an event just received: explained by what this router logged already? */
@@ -413,6 +470,19 @@ function peer_local(e) {
 		if (n) C.save_events();
 		return;
 	}
+	/* the second router's entry of the same loss came first: one is enough */
+	if (e.type == 'ts_errors') {
+		let evs = C.events();
+		for (let i = length(evs) - 1; i >= 0 && evs[i].ts >= e.ts - 60; i--) {
+			let x = evs[i];
+			if (!x.host || !same_loss(x, e)) continue;
+			both_saw(e, x.host, x.lvl);
+			splice(evs, i, 1);
+			C.save_events();
+			return;
+		}
+		return;
+	}
 	if (e.type != 'stream_off') return;
 	let from = e.d?.svc ? e.ts - int(e.d.dur ?? 0) - 15 : e.ts - 10, evs = C.events(), n = 0;
 	for (let i = length(evs) - 1; i >= 0; i--) {
@@ -467,6 +537,21 @@ function peer_reboot_mark(name, r, seen) {
 	return n;
 }
 
+/*
+ * Lost packets with a pause of the stream, where the second router does not
+ * see the decoders' leaves (d.ask): a channel left and chosen again looks the
+ * same there as a break. This router saw the leave and the new report: no
+ * loss, no entry (true). Else its own counters judge: the same loss here is
+ * one entry (peer_dup, peer_local); none here = lost between the routers.
+ */
+function peer_asks(e) {
+	if (e.type != 'ts_errors' || !e.d?.ask) return false;
+	if (C.zap_back && C.zap_back(e.d.grp, e.ts - int(e.d.win ?? 10) - 10, e.ts + 2)) return true;
+	delete e.d.ask;
+	if (C.cfg.iptv?.quality && e.lvl == 'info') e.lvl = 'warn';
+	return false;
+}
+
 function peer_ingest(o, addr) {
 	let name = `${o.h ?? ''}`;
 	if (!match(name, /^[A-Za-z0-9._-]{1,32}$/)) return;
@@ -507,13 +592,15 @@ function peer_ingest(o, addr) {
 		if (lo != null && q != p.last + 1) break;
 		let e = peer_event(x.e, name, off);
 		p.last = q;
-		if (!e || peer_dup(e)) continue;
+		if (!e || peer_dup(e) || peer_asks(e)) continue;
 		/* a freeze there that this router cannot explain: its status counts again */
 		if (!peer_explain(e) && e.type == 'stream_stall' && e.lvl == 'err') p.expl_until = null;
 		/* turned into this router's time while its own clock is not set yet:
 		 * moved with its own entries when the clock is set (clock.uc) - they
 		 * kept the old time, minutes or hours before the second router's own */
 		if (C.untrusted && C.untrusted()) e._fix = peer_times(e.type, e.d, x.e._fix);
+		/* (its series of standby cycles takes the place of the single ones) */
+		sb_peer(e, C.events ? C.events() : []);
 		C.store_event(e);
 		if (e.type == 'router_reboot') peer_reboot_mark(name, e, p.seen_prev);
 		added++;
@@ -624,6 +711,11 @@ function peer_tick(hb) {
 		if (p.online && p.expl_until && t < p.expl_until && (pl == 'warn' || pl == 'fail') &&
 		    p.hb?.iptv?.lvl == pl && !length(filter(p.hb?.ports ?? [], (x) => x?.lvl == pl)))
 			pl = 'ok';
+		/* the stop it reports is the decoder this router just saw going off (the
+		 * entry that explains it comes only when that is certain): no red sample */
+		else if (p.online && pl == 'fail' && p.hb?.iptv?.lvl == pl && p.hb.iptv.state == 'stalled' && C.dec_off && C.dec_off() &&
+		    !length(filter(p.hb?.ports ?? [], (x) => x?.lvl == pl)))
+			pl = 'ok';
 		if (!p.online && pl == 'warn') push(reasons, { c: 'peer_offline', name: n, since: p.seen });
 		else if (pl == 'warn' || pl == 'fail') push(reasons, { c: 'peer_level', name: n, lvl: pl });
 		if (LEVEL[pl] != null) level = worst(level, pl);
@@ -659,4 +751,4 @@ function peer_shift(by) {
 	peer_saved.ts = 0;
 }
 
-export { peer_out_save, peer_out_load, peer_event, peer_fit, peer_zap, peer_ingest, peer_reboot_mark, reboot_explain, peer_explain, peer, peer_shift, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_save, peer_load };
+export { peer_rejudged, peer_update, peer_acked, peer_out_save, peer_out_load, peer_event, peer_fit, peer_zap, peer_ingest, peer_reboot_mark, reboot_explain, peer_explain, peer, peer_shift, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_save, peer_load };

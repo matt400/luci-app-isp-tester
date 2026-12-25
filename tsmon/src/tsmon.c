@@ -157,6 +157,15 @@ struct group {
 	uint32_t vb_lo[VB_NB], vb_hi[VB_NB];
 	float vb_t0[VB_NB], vb_t1[VB_NB];   /* the slot's first / last datagram, s into the window */
 	uint64_t win_bytes, win_lost;
+	/* the same delivery against the stream's own clock (see mdi_close):
+	 * arrival time minus PCR of the window's PCRs, lowest and highest */
+	double pj_t0;            /* arrival of the PCR counted from */
+	uint64_t pj_pcr;         /* PCR ticks since it */
+	double pj_lo, pj_hi, pj_first, pj_last;
+	unsigned pj_n;
+	double pj_prev;          /* the last one of the window before: a pause between two windows */
+	int pj_cont;             /* pj_prev is of the same time base */
+	int pj_bad;              /* a new time base within the window: not comparable */
 	int vb_skip;             /* windows not judged (a new stream, a restart) */
 	int mdi_hold;            /* a window that ended in silence, judged by when the data goes on */
 	unsigned hold_df, hold_mlr;
@@ -211,6 +220,7 @@ static int want_members;
 #define MEM_HOST_KEEP 3600.0     /* s: a host silent this long is forgotten */
 struct mem_host {
 	int used;
+	unsigned num;                /* its number in this run, never given to another decoder (the slot is) */
 	uint8_t mac[6];
 	uint32_t ip;                 /* IPv4 source of its last message */
 	double t_last;               /* last report or leave */
@@ -222,6 +232,7 @@ struct mem_host {
 	int ver;                     /* version of its last report */
 };
 static struct mem_host members[MEM_HOSTS];
+static unsigned mem_next;
 static struct {
 	uint64_t total, general;
 	double t_gen, t_any;             /* monotonic time of the last general / any query, < 0 = none */
@@ -793,6 +804,7 @@ static struct mem_host *mem_get(const uint8_t *mac, double t)
 	struct mem_host *h = free_h ? free_h : oldest;
 	memset(h, 0, sizeof(*h));
 	h->used = 1;
+	h->num = ++mem_next;
 	memcpy(h->mac, mac, 6);
 	h->t_leave = -1;
 	for (int i = 0; i < MEM_GROUPS; i++) h->t_grp[i] = -1;
@@ -990,6 +1002,7 @@ static void ans_expire(double t)
  * order tells the operator's fault from the home side's.
  *   G general query in   Q group-specific query in   r another subscriber's report in
  *   R report out (join or refresh)   L leave out
+ * h = the number of the decoder that sent it, mr = a query's max response time (1/10 s)
  */
 #define JRN_RING 96
 #define JRN_KEEP 180.0
@@ -999,7 +1012,8 @@ struct jrn_ev {
 	double wall;             /* realtime, s with ms */
 	char k;
 	uint32_t grp;            /* 0 = general query */
-	int host;                /* members[] slot of a decoder's own message, -1 = none */
+	int host;                /* number (members[].num) of the decoder that sent it, -1 = not known */
+	unsigned mr;             /* a query's max response time, 1/10 s */
 };
 static struct jrn_ev jrn[JRN_RING];
 static unsigned jrn_seq;
@@ -1017,15 +1031,15 @@ static double jrn_wall(double t)
 	return pcap_mode ? t : wall_now();
 }
 
-static int host_slot(const uint8_t *mac)
+static int host_num(const uint8_t *mac)
 {
 	if (!mac) return -1;
 	for (int i = 0; i < MEM_HOSTS; i++)
-		if (members[i].used && !memcmp(members[i].mac, mac, 6)) return i;
+		if (members[i].used && !memcmp(members[i].mac, mac, 6)) return (int)members[i].num;
 	return -1;
 }
 
-static void jrn_add(char k, uint32_t grp, double t, const uint8_t *mac)
+static void jrn_add(char k, uint32_t grp, double t, const uint8_t *mac, unsigned mr)
 {
 	if (grp && mem_skip(grp)) return;
 	struct jrn_ev *e = &jrn[++jrn_seq % JRN_RING];
@@ -1034,7 +1048,8 @@ static void jrn_add(char k, uint32_t grp, double t, const uint8_t *mac)
 	e->wall = jrn_wall(t);
 	e->k = k;
 	e->grp = grp;
-	e->host = host_slot(mac);
+	e->host = host_num(mac);
+	e->mr = mr;
 }
 
 /*
@@ -1130,6 +1145,63 @@ static void join_expire(double t)
 	}
 }
 
+/*
+ * A decoder here left a channel and asked for it again soon after (zapped away
+ * and back): the ISP stops sending it for a moment and the counters start
+ * over, as after GAP_RESET - compared with those from before, every such zap
+ * was up to 15 packets "lost" per PID and a pause of seconds. Only when nobody
+ * else here watched it at the leave (-M): with another decoder on it the
+ * stream has no reason to stop, and what it misses is a loss.
+ */
+#define REJOIN_MAX  16
+#define REJOIN_GAP  0.1      /* s: the stream really stopped */
+#define REJOIN_TAIL 5.0      /* s the ISP may go on sending after a leave */
+#define REJOIN_WAIT 5.0      /* s from the report to the data */
+#define REJOIN_FLOW 1.5      /* s the old data may still flow after the report */
+#define WATCH_KEEP  260.0    /* s a report counts as watching (IGMPv2 membership) */
+static struct { uint32_t addr; double t_lv, t_rj; } rejoin[REJOIN_MAX];
+
+static void rejoin_leave(uint32_t grp, double t)
+{
+	if (mem_skip(grp)) return;
+	int slot = 0;
+	for (int i = 0; i < REJOIN_MAX; i++) {
+		if (rejoin[i].addr == grp) { slot = i; break; }
+		if (rejoin[i].t_lv < rejoin[slot].t_lv) slot = i;
+	}
+	/* (its own place in members[] was cleared before, see handle_frame) */
+	for (int i = 0; i < MEM_HOSTS; i++)
+		for (int j = 0; members[i].used && j < MEM_GROUPS; j++)
+			if (members[i].t_grp[j] >= 0 && members[i].grp[j] == grp && t - members[i].t_grp[j] <= WATCH_KEEP) {
+				if (rejoin[slot].addr == grp) rejoin[slot].addr = 0;
+				return;
+			}
+	rejoin[slot].addr = grp;
+	rejoin[slot].t_lv = t;
+	rejoin[slot].t_rj = -1;
+}
+
+static void rejoin_report(uint32_t grp, double t)
+{
+	for (int i = 0; i < REJOIN_MAX; i++)
+		if (rejoin[i].addr == grp && rejoin[i].t_rj < 0) rejoin[i].t_rj = t;
+}
+
+/* the data of addr goes on at t after a pause that began at t_last: because it
+ * was left and asked for again? */
+static int rejoined(uint32_t addr, double t_last, double t)
+{
+	if (t - t_last < REJOIN_GAP) return 0;
+	for (int i = 0; i < REJOIN_MAX; i++) {
+		if (rejoin[i].addr != addr || rejoin[i].t_rj < 0) continue;
+		int yes = t_last - rejoin[i].t_lv <= REJOIN_TAIL && t - rejoin[i].t_rj <= REJOIN_WAIT &&
+			t_last - rejoin[i].t_rj <= REJOIN_FLOW;
+		rejoin[i].addr = 0;
+		return yes;
+	}
+	return 0;
+}
+
 /* a decoder's own message going out: the journal and the join timer */
 static void jrn_out(const uint8_t *g, int n, const uint8_t *mac, double t)
 {
@@ -1137,8 +1209,9 @@ static void jrn_out(const uint8_t *g, int n, const uint8_t *mac, double t)
 	if (n < 8) return;
 	if (g[0] == 0x12 || g[0] == 0x16 || g[0] == 0x17) {
 		memcpy(&grp, g + 4, 4);
-		jrn_add(g[0] == 0x17 ? 'L' : 'R', grp, t, mac);
-		if (g[0] != 0x17) join_note(grp, t); else join_left(grp);
+		jrn_add(g[0] == 0x17 ? 'L' : 'R', grp, t, mac, 0);
+		if (g[0] != 0x17) { join_note(grp, t); rejoin_report(grp, t); }
+		else { join_left(grp); rejoin_leave(grp, t); }
 		return;
 	}
 	if (g[0] != 0x22) return;
@@ -1147,12 +1220,22 @@ static void jrn_out(const uint8_t *g, int n, const uint8_t *mac, double t)
 		int type = g[p], aux = g[p + 1], ns = be16(g + p + 2);
 		memcpy(&grp, g + p + 4, 4);
 		if (type == 2 || type == 4 || type == 5 || ((type == 1 || type == 3) && ns > 0)) {
-			jrn_add('R', grp, t, mac);
+			jrn_add('R', grp, t, mac, 0);
 			join_note(grp, t);
+			rejoin_report(grp, t);
 		}
-		else if (((type == 1 || type == 3) && ns == 0) || (type == 6 && v3_block_leave(g, n, grp))) { jrn_add('L', grp, t, mac); join_left(grp); }
+		else if (((type == 1 || type == 3) && ns == 0) || (type == 6 && v3_block_leave(g, n, grp))) { jrn_add('L', grp, t, mac, 0); join_left(grp); rejoin_leave(grp, t); }
 		p += 8 + 4 * ns + 4 * aux;
 	}
+}
+
+/* the max response time of a query, 1/10 s: IGMPv3's code is floating point
+ * from 128 on (RFC 3376 4.1.1); IGMPv1 has none, its hosts take 10 s */
+static unsigned igmp_max_resp(const uint8_t *g, int n)
+{
+	unsigned mr = g[1];
+	if (n >= 12 && mr >= 128) mr = ((mr & 0x0f) | 0x10) << (((mr >> 4) & 7) + 3);
+	return mr || n >= 12 ? mr : 100;
 }
 
 /* IGMP membership query (type 0x11), g = IGMP message, n bytes of it, src = the IP source */
@@ -1164,13 +1247,13 @@ static void igmp_frame(const uint8_t *g, int n, const uint8_t *src, double t)
 	if (g[0] != 0x11) {
 		if (!pcap_mode || pcap_in) {
 			ans_frame(g, n, t, 0);
-			if (g[0] == 0x12 || g[0] == 0x16) { uint32_t rg; memcpy(&rg, g + 4, 4); jrn_add('r', rg, t, NULL); }
+			if (g[0] == 0x12 || g[0] == 0x16) { uint32_t rg; memcpy(&rg, g + 4, 4); jrn_add('r', rg, t, NULL, 0); }
 		}
 		return;
 	}
 	uint32_t grp;
 	memcpy(&grp, g + 4, 4);
-	jrn_add(grp ? 'Q' : 'G', grp, t, NULL);
+	jrn_add(grp ? 'Q' : 'G', grp, t, NULL, igmp_max_resp(g, n));
 	igmpq.total++;
 	igmpq.t_any = t;
 	if (grp) return;                   /* group-specific: sent after a leave, not the periodic one */
@@ -1179,11 +1262,10 @@ static void igmp_frame(const uint8_t *g, int n, const uint8_t *src, double t)
 	memcpy(&igmpq.src, src, 4);
 	if (n >= 12) {
 		/* IGMPv3: max response code and QQIC are floating point when >= 128 */
-		unsigned mr = g[1], q = g[9];
-		if (mr >= 128) mr = ((mr & 0x0f) | 0x10) << (((mr >> 4) & 7) + 3);
+		unsigned q = g[9];
 		if (q >= 128) q = ((q & 0x0f) | 0x10) << (((q >> 4) & 7) + 3);
 		igmpq.ver = 3;
-		igmpq.max_resp_ds = mr;
+		igmpq.max_resp_ds = igmp_max_resp(g, n);
 		igmpq.qqic = q;
 		igmpq.qrv = g[8] & 7;
 	}
@@ -1268,7 +1350,27 @@ static void pcr_accuracy(struct group *g, uint64_t d, uint64_t pos)
 	g->ac_pd = D; g->ac_pn = N;
 }
 
-static void pcr_note(struct group *g, const uint8_t *q, int pid)
+/* arrival of a PCR against its value; base = it starts a new time base */
+static void pcr_arrival(struct group *g, uint64_t d, int base, double t)
+{
+	if (base) {
+		if (g->pj_n) g->pj_bad = 1;
+		g->pj_cont = 0;
+		g->pj_t0 = t;
+		g->pj_pcr = 0;
+	}
+	else g->pj_pcr += d;
+	double x = (t - g->pj_t0) - (double)g->pj_pcr / 27e6;
+	if (!g->pj_n) g->pj_lo = g->pj_hi = g->pj_cont ? g->pj_prev : x;
+	if (x < g->pj_lo) g->pj_lo = x;
+	if (x > g->pj_hi) g->pj_hi = x;
+	if (!g->pj_n++) g->pj_first = t;
+	g->pj_prev = x;
+	g->pj_cont = 1;
+	g->pj_last = t;
+}
+
+static void pcr_note(struct group *g, const uint8_t *q, int pid, double t)
 {
 	/* packets lost since the last PCR, a jump right at this packet included:
 	 * the PCRs between them were lost on the way, not missing in the stream.
@@ -1289,8 +1391,13 @@ static void pcr_note(struct group *g, const uint8_t *q, int pid)
 		 * stream still being learned was called variable-rate) */
 		if (lossy || !d || d >= PCR_WRAP / 2 || pos <= g->ac_pos) pcr_anchor(g, pos);
 		else pcr_accuracy(g, d, pos);
+		/* (a step of more than 10 s, or backwards: another time base) */
+		pcr_arrival(g, d, d > 10ULL * 27000000, t);
 	}
-	else pcr_anchor(g, pos);
+	else {
+		pcr_anchor(g, pos);
+		pcr_arrival(g, 0, 1, t);
+	}
 	g->pcr_last = pcr;
 	g->pcr_lost = g->lost;
 	g->pcr_tei = g->tei;
@@ -1427,7 +1534,7 @@ static void ts_datagram(uint32_t addr, const uint8_t *ts, int tlen, int rtp, int
 		mdi_put(g, g->hold_df, g->hold_mlr);
 	}
 	if (gap >= 0) {
-		if (gap >= GAP_RESET) {
+		if (gap >= GAP_RESET || rejoined(addr, g->t_last, t)) {
 			g->mdi_n = 0;    /* the delivery of the stream before */
 			g->restarts++;
 			cc_reset(g);
@@ -1540,7 +1647,7 @@ static void ts_datagram(uint32_t addr, const uint8_t *ts, int tlen, int rtp, int
 			if (join_wait_pmt && (x1 & 0x40)) join_pmt(g->addr, t);
 		}
 		if (g->pcr_pid && pid == g->pcr_pid && (afc & 2) && q[4] >= 7 && (q[5] & 0x10))
-			pcr_note(g, q, pid);
+			pcr_note(g, q, pid, t);
 		/* PAT / SDT / PMT for the channel name and the content, until known */
 		if (!g->psi_done && (pid == 0 || pid == 0x11 || (g->pmt_pid && pid == g->pmt_pid)) && (afc & 1))
 			psi_packet(g, pid, q, x1, afc);
@@ -1748,8 +1855,10 @@ static void write_json(FILE *o, double t, double up, const char *dev, int vid, t
 			const struct jrn_ev *e = &jrn[s % JRN_RING];
 			if (e->seq != s || t - e->t > JRN_KEEP) continue;
 			if (e->grp) inet_ntop(AF_INET, &e->grp, a, sizeof(a)); else a[0] = 0;
-			fprintf(o, "%s{\"s\":%u,\"w\":%.3f,\"k\":\"%c\",\"grp\":\"%s\",\"h\":%d}",
+			fprintf(o, "%s{\"s\":%u,\"w\":%.3f,\"k\":\"%c\",\"grp\":\"%s\",\"h\":%d",
 				first ? "" : ",", e->seq, e->wall, e->k, a, e->host);
+			if (e->k == 'G' || e->k == 'Q') fprintf(o, ",\"mr\":%u", e->mr);
+			fputc('}', o);
 			first = 0;
 		}
 		fprintf(o, "],\"join_seq\":%u,\"joins\":[", join_seq);
@@ -1765,6 +1874,25 @@ static void write_json(FILE *o, double t, double up, const char *dev, int vid, t
 		fputc(']', o);
 	}
 	fputs("}\n", o);
+}
+
+/*
+ * The DF above is RFC 4445's: the swing of a buffer drained at the media rate,
+ * taken as the window's own average. That is right for a constant rate. A
+ * variable-rate channel whose rate changes within the second (3.7 to 11.7
+ * Mbit/s: a cut, a sports scene) swings it although every packet came on time
+ * - 0.5 s at 3 and 0.5 s at 9 Mbit/s read as 250 ms. The stream says itself
+ * when its bytes are due: the PCR. The spread of (arrival - PCR) within the
+ * window is the delivery's own share, whatever the rate does; a packet held
+ * back for 300 ms is 300 ms there as well. Reported is the lower one: uneven
+ * only if both say so (the other way round, an operator that smooths a
+ * variable rate to a constant one is off its PCRs, but delivers evenly).
+ * -1 = too few PCRs in the window, or none (no PMT read): only the first.
+ */
+static double pcr_spread(const struct group *g, double dt)
+{
+	if (g->pj_bad || g->pj_n < 5 || g->pj_last - g->pj_first < dt * 0.5) return -1;
+	return (g->pj_hi - g->pj_lo) * 1000.0;
 }
 
 /* MDI of the window that ends: DF in ms, MLR in lost TS packets/s; not for
@@ -1788,7 +1916,9 @@ static void mdi_close(struct group *g, double t)
 			if (a < lo) lo = a;
 			if (b > hi) hi = b;
 		}
-		double df = (hi - lo) / rate * 1000.0;
+		double df = (hi - lo) / rate * 1000.0, sp = pcr_spread(g, dt);
+		/* (a window that ends in silence: the PCR after it shows the pause) */
+		if (sp >= 0 && sp < df && t - g->t_last <= 0.1) df = sp;
 		unsigned d = df > 60000 ? 60000 : (unsigned)(df + 0.5);
 		unsigned m = (unsigned)((g->lost - g->win_lost) / dt + 0.5);
 		/* nothing at its end: a hiccup or a stop, the next datagram tells */
@@ -1799,6 +1929,8 @@ static void mdi_close(struct group *g, double t)
 	g->win_t = t;
 	g->win_bytes = 0;
 	g->win_lost = g->lost;
+	g->pj_n = 0;
+	g->pj_bad = 0;
 }
 
 /* mdi: close the MDI windows too (live, every second); not at the end of a

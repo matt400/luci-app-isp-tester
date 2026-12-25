@@ -6,7 +6,7 @@
 
 import * as fs from 'fs';
 import * as uloop from 'uloop';
-import { RUNDIR, VARDIR, SYSNET, NO_UBUS, LOGREAD, MTR, TRACEROUTE, TRACEROUTE6, ETHTOOL, now, mono, num, round, valid_dev, valid_host, write_atomic, kill_pids } from './common.uc';
+import { absf, RUNDIR, VARDIR, SYSNET, NO_UBUS, LOGREAD, MTR, TRACEROUTE, TRACEROUTE6, ETHTOOL, now, mono, num, round, valid_dev, valid_host, write_atomic, kill_pids } from './common.uc';
 import { trace_parse_mtr, trace_parse_tr, trace_judge, median, sfp_median, uniq_list } from './parsers.uc';
 import { default_gateway, local_addrs, sfp_read, cd_unixsock, cd_rrd, dnsmasq_pids } from './sysinfo.uc';
 import { dnsmasq_logqueries, wan_dns_set } from './config.uc';
@@ -769,8 +769,23 @@ function ping_judge(hosts) {
 	 * "ok" - "1.1.1.1: the other targets answer: this host, not the line" in
 	 * the same second as "8.8.8.8: not responding" and "Internet down" */
 	for (let x in changed) x.t.new_lvl = x.lvl;
+	/* only this target loses, the others (of the same family) answered every
+	 * ping of the same reading: that host, not the line. Looked at with each
+	 * reading: a loss that spreads to the others is the line's */
+	let alone = (t, v) => {
+		let n = 0;
+		for (let k, y in targets) {
+			if (y == t || !y.active || y.own || y.fam != t.fam || !y.res) continue;
+			if (y.res.loss > 0 || (y.new_lvl ?? y.state) != 'ok') return 0;
+			/* (a value of another reading says nothing about this one) */
+			if (absf(y.res.ts - v.ts) <= max(10, (C.cfg.wan.ping_read_s ?? 30) / 2)) n++;
+		}
+		return n;
+	};
 	for (let x in changed) {
 		let t = x.t, lvl = x.lvl, res = x.res, v = x.v;
+		let single = (lvl != 'ok' && res.loss > 0) ? alone(t, v) : 0;
+		t.lone = single > 0;
 		if (lvl != t.state) {
 			let fam = (t.fam == 6) ? 6 : null;
 			if (t.state == 'ok') { t.bad_since = t_now; t.bad_src = t.label; }
@@ -794,11 +809,14 @@ function ping_judge(hosts) {
 				for (let k, y in targets)
 					if (y != t && y.active && !y.own && y.fam == t.fam && y.res && (y.new_lvl ?? y.state) == 'ok') others++;
 				let lone = lvl == 'fail' && others > 0;
+				if (lvl != 'fail') others = single;
 				/* the line's load in the seconds of this reading (D1) */
 				let ld = (res.loss > 0) ? wan_load_at(v.ts - (C.cfg.wan.ping_read_s ?? 30), v.ts + 1) : null;
 				C.emit((lvl == 'fail' && !lone) ? 'err' : 'warn', 'wan', t.bad_src ?? t.label, lvl == 'fail' ? 'target_fail' : 'target_degraded',
 					{ host: t.host, loss: res.loss, rtt: res.rtt, jitter: res.jitter, why: target_why(res), fam,
-						...(lone ? { others_ok: others } : {}),
+						...((lone || t.lone) ? { others_ok: others } : {}),
+						/* (some of the others lost a ping too: the line may have a part in it) */
+						...((lone && !t.lone) ? { multi: 1 } : {}),
 						...(res.one ? { one: true, read_s: C.cfg.wan.ping_read_s ?? 30 } : {}),
 						...(ld ? { load: ld } : {}) }, v.ts);
 			}

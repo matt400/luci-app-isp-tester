@@ -46,13 +46,14 @@ import { pq_init, pq_read, pq_delta, pq_sum, pq_forget, pq_link, link_news } fro
 import { pu, peak_set, peak_tick, peak_take, peak_wanted, port_use } from './lib/portu.uc';
 import { TC, qdisc_devs, qdisc_tick } from './lib/qdisc.uc';
 import { lm, lm_watch, lm_start, lm_take, lm_down, lm_shift } from './lib/linkmon.uc';
+import { standby_init, sb_clear, sb_up, sb_down, sb_flap, sb_folds, sb_pause, sb_tick, sb_shift } from './lib/standby.uc';
 import { ls, ls_start, ls_tick, ls_take, ls_stop } from './lib/logstream.uc';
 import { load_config } from './lib/config.uc';
 import { tstamp_off } from './lib/messages.uc';
-import { iptv, zap_stats, link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
+import { zap_back, dec_off_now, late_run, iptv, zap_stats, link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
 import { wl_tick, wan_init, wan_shift, targets, source, wansess, wanst, trace, bloat, sfp, target_why, target_level, bloat_load_peak, bloat_tick, bloat_out, sample_sfp, sfp_out, gateway_ip, sample_pings, ping_coarse, v6s, v6_out, dns_log_line, dns_judge_servers, sample_dns, refresh_wan6, refresh_wan_device } from './lib/wan.uc';
 import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, clk_shift_hist, clk_tail, ev_resort, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
-import { peer_out_save, peer_out_load, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift, peer_zap } from './lib/peer.uc';
+import { peer_rejudged, peer_update, peer_out_save, peer_out_load, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift, peer_zap } from './lib/peer.uc';
 import { querier_init, querier_tick, querier_out, querier_shift, querier_none, querier_query, querier_router, querier_off } from './lib/querier.uc';
 import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, boot_resume, restated, restate_on, full_dur, left_open, boot_step, prev_step, start_event, boot_shift, STARTUP_MAX } from './lib/boot.uc';
 import { tvport_init, tvport_tick, tvport_out } from './lib/tvport.uc';
@@ -527,7 +528,7 @@ function watchdog_ping() {
 /* the cards show this router only: events of the second router (e.host)
  * are skipped; they may also be a bit older than the newest own event */
 function recent_level(area, src) {
-	let lvl = 'ok', cutoff = now() - cfg.warn_window;
+	let lvl = 'ok', cutoff = now() - cfg.warn_window, alone = null;
 	for (let i = length(events) - 1; i >= 0; i--) {
 		let e = events[i];
 		/* the list is in time order: stop at the first old one, also when it
@@ -537,6 +538,13 @@ function recent_level(area, src) {
 		if (e.ts < cutoff) break;
 		if (e.host || e.m) continue;
 		if (e.area != area || (src != null && e.src != src)) continue;
+		/* one ping target that lost while the others answered: that host. Over,
+		 * it is no trouble of the line (it kept the card yellow for 15 min) */
+		if (e.d?.others_ok && !e.d.multi) {
+			/* (now this one, now another: a line that loses a little at random) */
+			alone ??= e.src;
+			if (e.src == alone) continue;
+		}
 		if (e.lvl == 'warn' || e.lvl == 'err') lvl = 'warn';
 	}
 	return lvl;
@@ -1007,11 +1015,18 @@ function sample_device(m, dt) {
 		 * moment: counted like the router's start - information only */
 		let ct = ctest_on(m.dev), boot = booting() || ct;
 		let bootf = ct ? { ctest: 1 } : boot ? { boot: 1 } : {};
+		/* a home port that may be unplugged: a device in standby takes its link
+		 * up for a moment again and again (standby.uc) */
+		let may = !m.expect_up && !boot && !up && !isp_side(m.dev, m.area);
 		if (ds.link != null && cur.up != ds.link) {
 			/* a port that may be unplugged (decoder switched on) coming up is not a problem */
 			if (cur.up) {
 				let first = !ds.down_ev;
-				emit((m.expect_up && !first) ? 'warn' : 'info', m.area, m.dev, 'link_up', { dev: m.dev, speed: cur.speed, dur: now() - ds.since,
+				/* when it really came up, with the kernel's announcements */
+				let z = lk?.downs?.[length(lk?.downs ?? []) - 1];
+				let at = (z?.dur != null) ? min(now(), int(z.t + z.dur + 0.5)) : now();
+				/* (in a series of standby cycles: written once it stays up) */
+				if (!may || !sb_up(m.dev, at, cur.speed)) emit((m.expect_up && !first) ? 'warn' : 'info', m.area, m.dev, 'link_up', { dev: m.dev, speed: cur.speed, dur: now() - ds.since,
 					...(first ? { first: 1 } : {}), ...bootf });
 				ds.down_ev = false;
 				ds.link_n = null;
@@ -1020,8 +1035,9 @@ function sample_device(m, dt) {
 				/* the second the kernel announced it, not the reading's (up
 				 * to an interval later): matched against a freeze */
 				let at = (lk?.first_down != null && lk.first_down <= now()) ? lk.first_down : null;
-				emit((m.expect_up && !boot) ? 'err' : 'info', m.area, m.dev, 'link_down', { dev: m.dev, ...bootf,
+				if (!may || !sb_down(m.dev, m.area, at ?? now())) emit((m.expect_up && !boot) ? 'err' : 'info', m.area, m.dev, 'link_down', { dev: m.dev, ...bootf,
 					...(at != null ? { nl: 1 } : {}) }, at);
+				if (may) sb_folds(m.dev, m.area);
 				ds.down_ev = !boot;
 				if (m.expect_up && !boot) uplink_lost(m.dev, m.area);
 			}
@@ -1033,12 +1049,22 @@ function sample_device(m, dt) {
 			let fl = filter(lk?.downs ?? [], (x) => !x.cont && x.dur != null);
 			let sum = 0;
 			for (let x in fl) sum += x.dur;
-			emit((m.expect_up && !boot) ? 'warn' : 'info', m.area, m.dev, 'link_flap', { dev: m.dev, n: int((cur.carrier_changes - p.carrier_changes) / 2),
+			let nf = int((cur.carrier_changes - p.carrier_changes) / 2), taken = false;
+			if (may) {
+				/* how long it was up between two downs (not known without them) */
+				let len = null, dn = lk?.downs ?? [];
+				if (!cur.up) for (let i = 1; i < length(dn); i++)
+					if (dn[i - 1].dur != null) len = max(len ?? 0, int(dn[i].t - dn[i - 1].t - dn[i - 1].dur + 0.5));
+				let z = length(fl) ? fl[length(fl) - 1] : null;
+				taken = sb_flap(m.dev, m.area, length(fl) ? fl[0].t : now(), nf, len, cur.up, z ? min(now(), int(z.t + z.dur + 0.5)) : now());
+			}
+			if (!taken) emit((m.expect_up && !boot) ? 'warn' : 'info', m.area, m.dev, 'link_flap', { dev: m.dev, n: int((cur.carrier_changes - p.carrier_changes) / 2),
 				...bootf,
 				/* no link before and after: it came up for a moment */
 				...(!cur.up ? { down: 1 } : {}),
 				...(length(fl) ? { at: map(slice(fl, 0, 10), (x) => x.t), down_s: int(sum * 1000 + 0.5) / 1000.0 } : {}) },
 				length(fl) ? fl[0].t : null);
+			if (may) sb_folds(m.dev, m.area);
 			/* the link is up since it came back, not since before it dropped */
 			if (cur.up) {
 				let z = length(fl) ? fl[length(fl) - 1] : null;
@@ -1099,7 +1125,7 @@ function sample_device(m, dt) {
 		}
 		if (ds.pause_acc && due(t, ds.last_pause_ev ?? 0, cfg.err_cooldown)) {
 			let a = ds.pause_acc, pw = cfg.portq.pause_warn;
-			emit((pw > 0 && a.max >= pw && !boot) ? 'warn' : 'info', m.area, m.dev, 'port_pause',
+			if (!may || !sb_pause(m.dev, m.area, a.rx, a.tx)) emit((pw > 0 && a.max >= pw && !boot) ? 'warn' : 'info', m.area, m.dev, 'port_pause',
 				{ dev: m.dev, rx: a.rx, tx: a.tx, from: a.from, ...(up ? { up: 1 } : {}) });
 			ds.pause_acc = null;
 			ds.last_pause_ev = t;
@@ -1119,6 +1145,15 @@ function sample_device(m, dt) {
 		 * no end, the report counted it as down from then on */
 		emit(m.expect_up ? 'warn' : 'info', m.area, m.dev, 'link_up', { dev: m.dev, speed: cur.speed, dur: now() - ds.since });
 		ds.down_ev = false;
+	}
+
+	/* standby cycles: the link stayed up, the device is on again */
+	if (!m.expect_up && !booting()) {
+		let on = sb_tick(m.dev, m.area, cur.up, now());
+		if (on) {
+			emit('info', m.area, m.dev, 'link_up', { dev: m.dev, speed: cur.speed, dur: on.dur }, on.ts);
+			ds.down_ev = false;
+		}
 	}
 
 	if (ds.link != cur.up && ds.link == null) ds.since = now();
@@ -1823,6 +1858,7 @@ function handle_clear_request() {
 	csv_tl = [];
 	csv_dl = [];
 	csv_rows = 0;
+	sb_clear();
 	emit('info', 'system', 'collector', 'cleared', {});
 	/* the maintenance goes on: without its start in the log the rest of it was
 	 * ordinary time for the charts and the report */
@@ -1889,9 +1925,10 @@ function tick() {
 			if (!r || t.own) continue;
 			n_active++;
 			if (lv == 'fail') n_fail++;
-			if (lv != 'ok') push(reasons, { c: lv == 'fail' ? 'target_fail' : 'target_degraded', t: t.label, loss: r.loss, rtt: r.rtt, jitter: r.jitter, why: target_why(r),
+			if (lv != 'ok') push(reasons, { c: lv == 'fail' ? 'target_fail' : 'target_degraded', ...(t.lone ? { others_ok: 1 } : {}), t: t.label, loss: r.loss, rtt: r.rtt, jitter: r.jitter, why: target_why(r),
 				...(r.one ? { one: true, read_s: cfg.wan.ping_read_s ?? 30 } : {}) });
-			level = worst(level, lv == 'fail' ? 'warn' : lv);
+			/* (only that host: marked in the list, the card says so) */
+			if (!t.lone) level = worst(level, lv == 'fail' ? 'warn' : lv);
 		}
 		if (n_active > 0 && n_fail == n_active) level = 'fail';
 		/* only while there is ping data: with collectd stopped (or its values
@@ -2233,6 +2270,7 @@ function shift_state(by) {
 	for (let k, st in logst.kinds) { if (st.n > 0) st.ts += by; if (st.inc_ts != null) st.inc_ts += by; }
 	maint_shift(by);
 	if (maint_last != null && !maint_last.abs) { maint_last.until += by; maint_last.since += by; }
+	sb_shift(by);
 	peer_shift(by);
 	wan_shift(by);
 	iptv_shift(by);
@@ -2333,7 +2371,7 @@ let load_hist = (name, max) => {
 /* the chip counters of the ports: one ethtool call per port per this many s */
 pq_init({ iv: cfg.portq.interval || cfg.interval });
 iptv_init({ cfg, emit, recent_level, events: () => events, save_events, querier_none, querier_query, querier_router, querier_off,
-	left_open: open_before, chan_noted: peer_zap, 
+	left_open: open_before, chan_noted: peer_zap, rejudged: peer_rejudged,
 	/* a part an access point has no use for, not unlocked by the user */
 	ap_skips: (part) => cfg.role == 'ap' && index(cfg.ap_keep, part) < 0 });
 querier_init({ cfg, emit, left_open: open_before });
@@ -2346,8 +2384,9 @@ clock_init({ events: () => events, history: () => history, history_min: () => hi
 	step_alive: (by) => { moved += by; alive_save(now()); }, emit, save_events, uptime_s });
 peer_init({ cfg, hostname: HOSTNAME, started: () => started, maint_on, maint_until: () => maint.until,
 	store_event, save_events, emit, clock_check: clk_check, events: () => events,
-	isp_side, own_restart, untrusted: () => clk.on, chan_changed: () => iptv.chan_t, STARTUP_MAX });
+	isp_side, own_restart, untrusted: () => clk.on, chan_changed: () => iptv.chan_t, dec_off: dec_off_now, zap_back, STARTUP_MAX });
 try { peer_out_load(); } catch (e) {}
+standby_init({ events: () => events, emit, save_events, peer_update });
 boot_init({ cfg, events: () => events, uptime_s, ntp: () => ntp, targets: () => targets, wansess: () => wansess });
 maint_load();
 history = load_hist('state.json', cfg.history);
@@ -2430,6 +2469,7 @@ uloop.run();
  * messages of the system log): Save & Apply within a minute of the last entry
  * lost it - CRC errors counted and never written */
 function flush_waiting() {
+	late_run(true);
 	for (let dev, ds in devstate) write_acc(ds, dev, ds.area ?? 'ports');
 	for (let k, st in logst.kinds) if (st.n > 0) log_emit(k);
 }

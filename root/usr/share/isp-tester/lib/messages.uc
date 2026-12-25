@@ -14,6 +14,8 @@ const MSG = {
 		link_down: '%s: link DOWN', link_up: '%s: link up again after %s', link_up_first: '%s: link up', link_down_boot: '%s: no link yet (router starting)', link_flap: '%s: link dropped for a moment', link_flap_down: '%s: still no link - it came up only for a moment',
 		cable_unsup: 'not supported by this port',
 		speed_change: '%s: link speed %s -> %s Mbit/s', errors: '%s: %d port errors (%d CRC)', drops: '%s: %d dropped packets', drops_room: '%s: %d dropped packets (%d for lack of room in the switch)',
+		link_standby: '%s: device in standby - the link came up %d times from %s to %s, for at most %s',
+		df_rise: '%s: delivery getting less even - %d ms of buffer needed in the last %d min, usually %d ms; no packet lost',
 		port_pause: '%s: pause frames %d received, %d sent (flow control: one side cannot keep up)',
 		port_full: '%s: link full - %s%% of %s Mbit/s',
 		duplex_half: '%s: link in HALF duplex at %s Mbit/s - check the cable and the device settings',
@@ -34,6 +36,7 @@ const MSG = {
 		stream_dip: 'IPTV bitrate dropped to %d kbit/s',
 		port_stall: 'IPTV: the router stopped passing %s to %s (the channel still arrives)', port_resume: 'IPTV: %s is passed to %s again after %s',
 		ts_gap: '%s: the IPTV stream paused for up to %d ms, no packet lost - possible short freeze',
+		ts_gap_ask: '%s: the stream paused for %d ms and went on elsewhere - a channel change or a loss, the main router judges',
 		ts_errors: '%s: ~%d IPTV packets lost in %ss (%d gaps) - possible picture glitch',
 		proxy_down: 'Multicast proxy %s is not running', proxy_up: 'Multicast proxy %s running again', proxy_restart: 'Multicast proxy %s restarted',
 		cpu_high: 'Router CPU busy: %d%% (softirq %d%%)', mem_low: 'Router RAM low: %d%% free', conntrack_full: 'Connection table %d%% full',
@@ -79,6 +82,8 @@ const MSG = {
 		link_down: '%s: BRAK ŁĄCZA', link_up: '%s: łącze wróciło po %s', link_up_first: '%s: łącze działa', link_down_boot: '%s: łącze jeszcze nie wstało (start routera)', link_flap: '%s: łącze na chwilę zanikło', link_flap_down: '%s: nadal brak łącza - wstało tylko na chwilę',
 		cable_unsup: 'ten port go nie obsługuje',
 		speed_change: '%s: prędkość łącza %s -> %s Mbit/s', errors: '%s: błędy portu: %d (CRC: %d)', drops: '%s: odrzucone pakiety: %d', drops_room: '%s: odrzucone pakiety: %d (w tym z braku miejsca w przełączniku: %d)',
+		link_standby: '%s: urządzenie w czuwaniu - łącze wstawało %d razy od %s do %s, najdłużej na %s',
+		df_rise: '%s: dostarczanie coraz mniej równe - potrzeba %d ms bufora (ostatnie %d min), zwykle %d ms; bez strat',
 		port_pause: '%s: ramki pause - odebrane: %d, wysłane: %d (sterowanie przepływem: jedna strona nie nadąża)',
 		port_full: '%s: łącze pełne - %s%% z %s Mbit/s',
 		duplex_half: '%s: łącze w trybie HALF duplex przy %s Mbit/s - sprawdź kabel i ustawienia urządzenia',
@@ -99,6 +104,7 @@ const MSG = {
 		stream_dip: 'Bitrate IPTV spadł do %d kbit/s',
 		port_stall: 'IPTV: router przestał podawać kanał %s na %s (kanał nadal przychodzi)', port_resume: 'IPTV: kanał %s znów jest podawany na %s, po %s',
 		ts_gap: '%s: przerwa w strumieniu IPTV do %d ms, bez zgubionych pakietów - możliwe krótkie zacięcie',
+		ts_gap_ask: '%s: strumień stanął na %d ms i wrócił w innym miejscu - zmiana kanału albo strata, ocenia router główny',
 		ts_errors: '%s: zgubione pakiety IPTV ~%d w %ss (przerw: %d) - możliwe zakłócenie obrazu',
 		proxy_down: 'Proxy multicast %s nie działa', proxy_up: 'Proxy multicast %s znów działa', proxy_restart: 'Proxy multicast %s zrestartowany',
 		cpu_high: 'Router przeciążony: CPU %d%% (softirq %d%%)', mem_low: 'Mało RAM: wolne %d%%', conntrack_full: 'Tablica połączeń zajęta w %d%%',
@@ -164,10 +170,25 @@ const WHO = {
 	norep: [ 'no report for it reached the ISP - home side', 'żaden raport o nim nie dotarł do operatora - strona domowa' ],
 	isp_all: [ 'every channel from the ISP stopped at once - ISP', 'wszystkie kanały od operatora stanęły naraz - operator' ],
 	isp: [ 'reports went out, no leave, the ISP stopped the channel - ISP', 'raporty szły, nikt nie opuścił kanału, operator przestał nadawać - operator' ],
+	isp_q: [ 'the ISP asked about the channel, the answer left the router in time, it stopped anyway - probably the ISP; whether the answer got there is not known',
+		'operator zapytał o kanał, odpowiedź wyszła z routera na czas, a mimo to kanał stanął - prawdopodobnie strona operatora; nie wiadomo, czy odpowiedź do niego dotarła' ],
+	zap_q: [ 'the ISP cut the channel after one decoder left it, although another one here answered in time that it still watched - ISP',
+		'operator odciął kanał po zmianie kanału w domu, choć inny dekoder odpowiedział na czas, że go ogląda - operator' ],
+	q_unsure: [ 'the ISP asked about the channel - undetermined whether it got an answer in time', 'operator pytał o kanał - nieustalone, czy dostał odpowiedź na czas' ],
 	link: [ 'errors or a dropped link on the port towards the ISP at that moment - cable or plug', 'błędy lub zanik łącza na porcie do operatora w tej chwili - kabel lub wtyk' ],
 	overflow: [ 'the router\'s port towards the ISP could not take the data in - the router, not the ISP', 'port routera do operatora nie przyjął danych - router, nie operator' ],
 	pause: [ 'the router asked the ISP\'s device to pause - the router, not the ISP', 'router prosił urządzenie operatora o wstrzymanie - router, nie operator' ],
 	blind: [ 'decoder IGMP not visible on the ISP port - undetermined', 'IGMP dekoderów niewidoczne na porcie operatora - nieustalone' ],
+};
+
+/* what keeps a freeze undetermined (d.miss, see iptv.uc stall_ev) */
+const MISS = {
+	edge: [ 'the answer went out at the very end of the time', 'odpowiedź wyszła na granicy limitu czasu' ],
+	late: [ 'the answer went out too late', 'odpowiedź wyszła po limicie czasu' ],
+	lim: [ 'the time limit of the query is not known', 'limit czasu z pytania nieznany' ],
+	gap: [ 'the IGMP journal has a gap then', 'luka w dzienniku IGMP' ],
+	dec: [ 'which decoder answered is not known', 'nie wiadomo, który dekoder odpowiedział' ],
+	noq: [ 'another decoder reported the channel, no query of the ISP was seen', 'inny dekoder zgłosił kanał, nie widać pytania operatora' ]
 };
 
 /* a stop of the second router explained by this one (d.main, see peer.uc) */
@@ -243,6 +264,8 @@ function event_text(e, lang) {
 	/* a chip without a CRC counter: nothing said about CRC (it read "CRC: 0") */
 	case 'errors': return (d.crc == null) ? replace(sprintf(f, d.dev, d.err ?? 0, 0), / \((CRC: 0|0 CRC)\)/, '') : sprintf(f, d.dev, d.err ?? d.crc, d.crc);
 	case 'drops': return d.room ? sprintf(m.drops_room, d.dev, d.n, d.room) : sprintf(f, d.dev, d.n);
+	case 'df_rise': return sprintf(f, d.ch ?? d.grp ?? '?', d.df, d.min, d.usual);
+	case 'link_standby': return sprintf(f, d.dev, d.n, tstamp(d.from), tstamp(d.to), d.max != null ? dur_txt(d.max) : '?');
 	case 'port_pause': return sprintf(f, d.dev, d.rx ?? 0, d.tx ?? 0);
 	case 'port_full': return sprintf(f, d.dev, d.pct ?? '?', d.speed ?? '?');
 	case 'duplex_half': return sprintf(f, d.dev, d.speed ?? '?');
@@ -254,7 +277,7 @@ function event_text(e, lang) {
 	case 'speed_low': return sprintf(f, d.dev, d.speed ?? '?', d.expect ?? '?');
 	case 'duplex_mismatch': return sprintf(f, d.dev, d.n ?? 0);
 	case 'dev_missing': case 'dev_present': return sprintf(f, d.dev);
-	case 'target_degraded': return d.one ? sprintf(f, target_name(e, lang)) : sprintf(f, target_name(e, lang), d.loss, d.rtt ?? '-', d.jitter ?? '-');
+	case 'target_degraded': return (d.one ? sprintf(f, target_name(e, lang)) : sprintf(f, target_name(e, lang), d.loss, d.rtt ?? '-', d.jitter ?? '-')) + (d.others_ok ? m.target_lone : '');
 	case 'target_fail': case 'target_loss': return sprintf(f, target_name(e, lang), d.loss ?? 100) + (d.others_ok ? m.target_lone : '');
 	/* (read_s: the trouble was inside one reading, how long it lasted is not known) */
 	case 'target_ok': return d.no_data ? sprintf(m.target_gone, target_name(e, lang))
@@ -270,10 +293,13 @@ function event_text(e, lang) {
 	case 'port_stall': return sprintf(f, d.ch ?? d.grp ?? '?', d.port ?? '?') + (d.expired
 		? ((lang == 'pl') ? ' - z tego portu nie przyszedł raport IGMP, członkostwo wygasło' : ' - no IGMP report came from that port, its membership ran out') : '');
 	case 'port_resume': return sprintf(f, d.ch ?? d.grp ?? '?', d.port ?? '?', dur_txt(d.dur));
-	case 'ts_errors':
+	case 'ts_errors': {
+		if (d.ask) return sprintf(m.ts_gap_ask, d.ch ? `${d.ch} (${d.grp})` : (d.grp ?? '?'), d.gap);
+		let both = d.both ? ((lang == 'pl') ? ' - widziały oba routery: strata przed routerem głównym lub na jego wejściu' : ' - both routers saw it: lost before the main router or at its input') : '';
 		/* only a pause (q_gap), nothing lost: it read "~0 packets lost (0 gaps)" */
-		if (!(d.cc > 0) && !(d.tei > 0) && d.gap > 0) return sprintf(m.ts_gap, d.ch ? `${d.ch} (${d.grp})` : (d.grp ?? '?'), d.gap);
-		return sprintf(f, d.ch ? `${d.ch} (${d.grp})` : (d.grp ?? '?'), d.lost, d.win, d.cc + (d.tei ?? 0));
+		if (!(d.cc > 0) && !(d.tei > 0) && d.gap > 0) return sprintf(m.ts_gap, d.ch ? `${d.ch} (${d.grp})` : (d.grp ?? '?'), d.gap) + both;
+		return sprintf(f, d.ch ? `${d.ch} (${d.grp})` : (d.grp ?? '?'), d.lost, d.win, d.cc + (d.tei ?? 0)) + both;
+	}
 	case 'proxy_down': case 'proxy_up': case 'proxy_restart': return sprintf(f, d.name);
 	case 'cpu_high': return sprintf(f, d.cpu, d.sirq);
 	case 'mem_low': return sprintf(f, d.pct);
@@ -346,7 +372,7 @@ function event_text(e, lang) {
 }
 
 /* the texts that name the channel themselves: it stood there twice */
-const NAMES_CH = { ts_errors: 1, stream_jitter: 1, tr290: 1, port_stall: 1, port_resume: 1, igmp_noanswer: 1, join_slow: 1, igmp_foreign: 1 };
+const NAMES_CH = { ts_errors: 1, df_rise: 1, stream_jitter: 1, tr290: 1, port_stall: 1, port_resume: 1, igmp_noanswer: 1, join_slow: 1, igmp_foreign: 1 };
 
 function event_msg(e, lang) {
 	let s = event_text(e, lang), d = e.d ?? {};
@@ -366,7 +392,8 @@ function event_msg(e, lang) {
 	/* (link: the router's port full or pausing is no cable - as the web UI says) */
 	let why = (who == 'link') ? (d.who == 'link' ? d.link_why : d.mlink_why) : null;
 	if (why == 'overflow' || why == 'pause') who = why;
-	if (who && WHO[who]) s += ` (${WHO[who][(lang == 'pl') ? 1 : 0]})`;
+	let miss = (who == 'q_unsure') ? MISS[d.who ? d.miss : d.mmiss] : null;
+	if (who && WHO[who]) s += ` (${WHO[who][(lang == 'pl') ? 1 : 0]}${miss ? ': ' + miss[(lang == 'pl') ? 1 : 0] : ''})`;
 	/* received from the second router */
 	if (e.host) s = `[${e.host}] ${s}`;
 	return s;

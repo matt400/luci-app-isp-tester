@@ -1215,9 +1215,6 @@ msgstr ""
 msgid "Lost-packet gaps within one minute that are logged as a fault."
 msgstr ""
 
-msgid "Lost-packet gaps within one minute that turn the status yellow and are logged."
-msgstr ""
-
 msgid "Measuring"
 msgstr ""
 
@@ -3480,15 +3477,6 @@ msgstr ""
 msgid "the main router judged: %s"
 msgstr ""
 
-msgid "last report %s before"
-msgstr ""
-
-msgid "ISP query about the channel %s s"
-msgstr ""
-
-msgid "leave %s s"
-msgstr ""
-
 msgid "%d other channel(s) kept coming"
 msgstr ""
 
@@ -4185,4 +4173,136 @@ msgid "It will be switched off after Save & Apply."
 msgstr ""
 
 msgid "A value here is not valid: correct it, or the page cannot be saved."
+msgstr ""
+
+msgid "the ISP asked about this channel, the answer left the router in time, and the channel stopped anyway – probably the ISP side; whether the answer reached it is not known"
+msgstr ""
+
+msgid "one decoder left the channel, another one here answered the ISP in time that it still watched, and the ISP cut the channel anyway – ISP side"
+msgstr ""
+
+msgid "the ISP asked about this channel; whether it got an answer in time is undetermined"
+msgstr ""
+
+msgid "the answer went out at the very end of the time"
+msgstr ""
+
+msgid "the answer went out after the time was over"
+msgstr ""
+
+msgid "how long the query waited is not known"
+msgstr ""
+
+msgid "the IGMP journal has a gap then"
+msgstr ""
+
+msgid "which decoder answered is not known"
+msgstr ""
+
+msgid "another decoder reported the channel after the leave, but no query of the ISP was seen"
+msgstr ""
+
+msgid "%s s"
+msgstr ""
+
+msgid "%s after"
+msgstr ""
+
+msgid "%s before"
+msgstr ""
+
+msgid "leave %s"
+msgstr ""
+
+msgid "ISP query about the channel %s"
+msgstr ""
+
+msgid "report %s"
+msgstr ""
+
+msgid "answered after %s s of %s s"
+msgstr ""
+
+msgid "answered after %s s"
+msgstr ""
+
+msgid "ISP: general query"
+msgstr ""
+
+msgid "ISP: query about the channel"
+msgstr ""
+
+msgid "another subscriber's report"
+msgstr ""
+
+msgid "report (watching)"
+msgstr ""
+
+msgid "leave"
+msgstr ""
+
+msgid "Time from the stop"
+msgstr ""
+
+msgid "IGMP message"
+msgstr ""
+
+msgid "Channel"
+msgstr ""
+
+msgid "waits %s s"
+msgstr ""
+
+msgid "Nobody here left the channel before the query: it was probably caused by another subscriber."
+msgstr ""
+
+msgid "IGMP journal (s from the stop): %s"
+msgstr ""
+
+msgid "came back after a decoder's report"
+msgstr ""
+
+msgid "came back after the answer to the ISP's general query"
+msgstr ""
+
+msgid "came back when another channel was asked for"
+msgstr ""
+
+msgid "what brought it back is undetermined"
+msgstr ""
+
+msgid "%d of %d IPTV freezes: the ISP asked about the channel although nobody here had left it (probably another subscriber did), the answer left the router in time, and the channel stopped anyway – probably the ISP side; whether the answer reached the ISP cannot be seen here."
+msgstr ""
+
+msgid "%d of %d IPTV freezes: one decoder left the channel, the ISP asked, another decoder here answered in time that it still watched, and the ISP cut the channel anyway – ISP side."
+msgstr ""
+
+msgid "%d of %d IPTV freezes came right after the ISP asked about the channel; whether it got an answer in time is undetermined – what is missing is in the timeline."
+msgstr ""
+
+msgid "%s: device in standby – the link came up %d× from %s to %s"
+msgstr ""
+
+msgid "for at most %s"
+msgstr ""
+
+msgid "pause frames – %d received, %d sent"
+msgstr ""
+
+msgid "Lost-packet gaps within one minute that are logged. They turn the status yellow when more than one or two packets are lost, or when it happens again."
+msgstr ""
+
+msgid "Warn when repeated (gaps in 15 min)"
+msgstr ""
+
+msgid "A single gap of one or two packets is only noted in the timeline. This many of them within 15 minutes turn the status yellow. 1 = each one."
+msgstr ""
+
+msgid "both routers saw it: lost before the main router or at its input"
+msgstr ""
+
+msgid "%s: the delivery is getting less even – the decoder needed %d ms of buffer in the last %d min, usually %d ms (Delay Factor, MDI); no packet was lost"
+msgstr ""
+
+msgid "%s: the stream paused for %d ms and went on elsewhere – a channel change or a loss; the main router judges it"
 msgstr ""
