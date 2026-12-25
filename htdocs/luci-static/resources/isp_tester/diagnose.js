@@ -166,7 +166,7 @@ function inPeriods(list, ts, slack) {
  */
 function ispStopped(s) {
 	var d = (s && s.d) || {}, v = d.ev || {};
-	return (d.who === 'isp' || d.who === 'isp_all') && v.lv == null && v.rep != null && v.gq != null && v.rep <= v.gq;
+	return (d.who === 'isp' || d.who === 'isp_all' || d.who === 'isp_q') && v.lv == null && v.rep != null && v.gq != null && v.rep <= v.gq;
 }
 
 /*
@@ -643,13 +643,14 @@ return baseclass.extend({
 		}));
 		/* the WAN's network card vanished: this router's fault (see wanCardGone) */
 		var cardGone = by(wanCardGone);
-		var withWan = [], withPort = [], withNic = [], withPause = [], withFull = [], withDev = [], withProxy = [], withNoQuery = [], withQSwitch = [], withNoQuerier = [], withNoReport = [], withIspProof = [], lonely = [];
+		var withWan = [], withPort = [], withNic = [], withPause = [], withFull = [], withDev = [], withProxy = [], withNoQuery = [], withQSwitch = [], withNoQuerier = [], withNoReport = [], withIspProof = [], withUnsure = [], lonely = [];
 		/* the ISP had no report for the channel for longer than it keeps one
 		 * (d.rep_ago, d.limit: stream_stall), or a query about it went
 		 * unanswered shortly before: the answer did not get from here to the ISP */
 		var noAnswer = by(function(e) { return e.type === 'igmp_noanswer'; });
 		/* the order of the IGMP messages on the ISP's port proved it (d.who) */
-		var ispProven = function(s) { return !!(s.d && (s.d.who === 'isp' || s.d.who === 'isp_all')); };
+		/* (isp_q / zap_q: its query was answered from here in time) */
+		var ispProven = function(s) { return !!(s.d && [ 'isp', 'isp_all', 'isp_q', 'zap_q' ].indexOf(s.d.who) >= 0); };
 		var unheard = function(s) {
 			if (s.d && (s.d.who === 'q_noans' || s.d.who === 'norep')) return true;
 			/* reports went out and the ISP stopped it: not "unheard" */
@@ -688,6 +689,8 @@ return baseclass.extend({
 			else if (near(qSwitch, s.ts, 90)) withQSwitch.push(s);
 			else if (inPeriods(noQuerier, s.ts, 30)) withNoQuerier.push(s);
 			else if (inPeriods(noQuery, s.ts, 30)) withNoQuery.push(s);
+			/* it asked, an answer went out, whether that was enough is not known */
+			else if (s.d && s.d.who === 'q_unsure') withUnsure.push(s);
 			else if (unheard(s)) withNoReport.push(s);
 			else if (ispProven(s)) withIspProof.push(s);
 			else lonely.push(s);
@@ -741,8 +744,13 @@ return baseclass.extend({
 		add('isp', 3, 'stall_querier_switch', withQSwitch, { total: stalls.length });
 		add('home', 3, 'stall_no_querier', withNoQuerier, { total: stalls.length });
 		add('home', 3, 'stall_no_report', withNoReport, { total: stalls.length });
-		add('isp', 3, 'stall_isp_proof', withIspProof, { total: stalls.length,
-			all: withIspProof.filter(function(s) { return s.d.who === 'isp_all'; }).length });
+		var byWho = function(w) { return withIspProof.filter(function(s) { return s.d.who === w; }); };
+		add('isp', 3, 'stall_isp_proof', withIspProof.filter(function(s) { return s.d.who === 'isp' || s.d.who === 'isp_all'; }), { total: stalls.length,
+			all: byWho('isp_all').length });
+		/* (weaker: whether the answer got to the ISP is not seen here) */
+		add('isp', 2, 'stall_isp_q', byWho('isp_q'), { total: stalls.length });
+		add('isp', 2.5, 'stall_zap_q', byWho('zap_q'), { total: stalls.length });
+		add('info', 0, 'stall_q_unsure', withUnsure, { total: stalls.length });
 		/* the ISP took seconds to start a channel a decoder asked for */
 		add('isp', 1, 'join_slow', by(function(e) { return e.type === 'join_slow'; }));
 		if (!withNoReport.length)
@@ -1049,6 +1057,9 @@ return baseclass.extend({
 		case 'stall_querier_switch': return _('%d of %d IPTV freezes came within a minute and a half of the IGMP querier passing from the ISP to the router – the ISP asks irregularly, and during the 255 s hand-over it lets the channel expire. Fix on the router: Settings → IPTV → IGMP querier → Who asks: “Only the router”; also worth reporting to the ISP.').format(f.n, a.total);
 		case 'stall_no_querier': return _('%d of %d IPTV freezes happened while nobody sent IGMP queries on the IPTV VLAN – the channels expire. Switch the router\'s querier on: Settings → IPTV → IGMP querier → Who asks.').format(f.n, a.total);
 		case 'stall_isp_proof': return _('%d of %d IPTV freezes: the IGMP messages on the ISP\'s port show the decoder kept reporting the channel, nobody left it, and the ISP stopped sending it anyway (%d of them: every channel at once) – ISP multicast side, with evidence.').format(f.n, a.total, a.all || 0);
+		case 'stall_isp_q':     return _('%d of %d IPTV freezes: the ISP asked about the channel although nobody here had left it (probably another subscriber did), the answer left the router in time, and the channel stopped anyway – probably the ISP side; whether the answer reached the ISP cannot be seen here.').format(f.n, a.total);
+		case 'stall_zap_q':     return _('%d of %d IPTV freezes: one decoder left the channel, the ISP asked, another decoder here answered in time that it still watched, and the ISP cut the channel anyway – ISP side.').format(f.n, a.total);
+		case 'stall_q_unsure':  return _('%d of %d IPTV freezes came right after the ISP asked about the channel; whether it got an answer in time is undetermined – what is missing is in the timeline.').format(f.n, a.total);
 		case 'join_slow':       return _('The ISP took over 3 s to start a channel a decoder asked for (%d×) – slow multicast start on the operator side.').format(f.n);
 		case 'stall_no_report': return _('%d of %d IPTV freezes: the ISP had not received an IGMP report for the channel for longer than it keeps one, or its query shortly before went unanswered – it stopped the channel because no answer came from here. The router (query not passed to the decoder, report not passed to the ISP) or the decoder, not the ISP\'s network; compare with the decoder connected straight to the ISP\'s line.').format(f.n, a.total);
 		case 'igmp_noanswer':   return _('%d× an IGMP query of the operator got no answer from here while the channel was playing (no freeze followed) – see the timeline.').format(f.n);

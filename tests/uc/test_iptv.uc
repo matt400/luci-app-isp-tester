@@ -4,7 +4,7 @@
 
 import { eq, ok, done } from './t.uc';
 import { round, mono } from '../../root/usr/share/isp-tester/lib/common.uc';
-import { tsm_gone, dhcp_ingest, dhcp_tick, nobody_subscribed, iptv_shift, from_isp, sample_iptv, dec_quiet_proof, link_bad, uplink_dev, dhcp_log_line, uplink_fields, hwp, port_hw, iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, vl, dec, home_held, igmpq_out, jrn_ingest, jrn_fresh, jrn_whole, jrn_zap, stall_ev, link_mark, uplink_trouble } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { tsm_gone, dhcp_ingest, dhcp_tick, nobody_subscribed, iptv_shift, from_isp, sample_iptv, dec_quiet_proof, link_bad, uplink_dev, dhcp_log_line, uplink_fields, hwp, port_hw, iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, vl, dec, home_held, igmpq_out, jrn_ingest, jrn_fresh, jrn_whole, jrn_slice, resume_by, late_run, iptv_flag_stall, jrn_zap, stall_ev, link_mark, uplink_trouble } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
 let log = [], evs = [], snoop_off = false, ap = [];
 const CFG = { interval: 10, iptv: { dhcp: true, dec_labels: {}, channels: {}, min_kbps: 500, stall_after: 2, idle_after: 60,
@@ -783,7 +783,7 @@ const J = '239.9.1.1', K = '239.9.1.2';
 let JT = time(), jp = 7000;
 function jrn(list, joins) {
 	tsq.jrn = []; tsq.jrn_gaps = [];
-	jrn_ingest({ pid: ++jp, jrn: map(list, (e, i) => ({ s: i + 1, w: JT + e[0], k: e[1], grp: e[2] ?? '', h: -1 })), joins: joins ?? [] });
+	jrn_ingest({ pid: ++jp, jrn: map(list, (e, i) => ({ s: i + 1, w: JT + e[0], k: e[1], grp: e[2] ?? '', h: e[3] ?? -1, ...(e[4] ? { mr: e[4] } : {}) })), joins: joins ?? [] });
 }
 tsq.reps = {}; tsq.rep_ever = true;
 igq.on = false;
@@ -812,7 +812,63 @@ ok('left and joined the same channel again: retrying, no zap', !jrn_zap(J, JT, 1
 jrn([ [ -40, 'G' ], [ -39, 'R', J ], [ -1.5, 'Q', J ] ]);
 eq('the ISP asked about the channel, nothing answered: q_noans', stall_ev(J, JT, 'gone', NO_REP, null).who, 'q_noans');
 jrn([ [ -40, 'G' ], [ -39, 'R', J ], [ -1.5, 'Q', J ], [ -1.0, 'R', J ] ]);
-eq('the ISP asked, a report answered, it stopped anyway: isp', stall_ev(J, JT, 'gone', NO_REP, null).who, 'isp');
+eq('answered, how long the query waits not known (an older helper): undetermined', ((x) => [ x.who, x.miss ])(stall_ev(J, JT, 'gone', NO_REP, null)), [ 'q_unsure', 'lim' ]);
+/* the freeze of 25.12 10:13:54: nobody here had left it, asked, answered after 0.7 s of 1 s */
+let wm = (l) => { jrn(l); let x = stall_ev(J, JT, 'gone', NO_REP, null); return [ x.who, x.miss, x.ev.ans, x.ev.lim ]; };
+const REP = [ -39, 'R', J, 1 ];
+eq('the ISP asked, a report answered in time, it stopped anyway: isp_q', wm([ REP, [ -1.7, 'Q', J, -1, 10 ], [ -1.0, 'R', J, 1 ] ]), [ 'isp_q', null, 0.7, 1.0 ]);
+eq('the times in the evidence', stall_ev(J, JT, 'gone', NO_REP, null).ev, { q: -1.7, rep: 1.0, on: 0, off: 0, ans: 0.7, lim: 1.0 });
+eq('answered after the time was over', wm([ REP, [ -2.1, 'Q', J, -1, 10 ], [ -1.0, 'R', J, 1 ] ]), [ 'q_unsure', 'late', 1.1, 1.0 ]);
+eq('answered at the very end of the time', wm([ REP, [ -2.0, 'Q', J, -1, 10 ], [ -1.05, 'R', J, 1 ] ]), [ 'q_unsure', 'edge', 0.95, 1.0 ]);
+eq('asked 4 times within a second: measured from the last query before the answer',
+	wm([ REP, [ -2.6, 'Q', J, -1, 10 ], [ -2.3, 'Q', J, -1, 10 ], [ -2.0, 'Q', J, -1, 10 ], [ -1.7, 'Q', J, -1, 10 ], [ -1.5, 'R', J, 1 ] ]), [ 'isp_q', null, 0.2, 1.0 ]);
+eq('no answer: still q_noans', wm([ REP, [ -1.7, 'Q', J, -1, 10 ] ]), [ 'q_noans', null, null, null ]);
+eq('no query, reports went out: still isp', wm([ REP ]), [ 'isp', null, null, null ]);
+/* a decoder here zapped away, another one still watched */
+eq('left by one, answered by another in time: zap_q', wm([ REP, [ -1.8, 'L', J, 1 ], [ -1.7, 'Q', J, -1, 10 ], [ -1.0, 'R', J, 2 ] ]), [ 'zap_q', null, 0.7, 1.0 ]);
+eq('... too late: undetermined', wm([ REP, [ -2.2, 'L', J, 1 ], [ -2.1, 'Q', J, -1, 10 ], [ -1.0, 'R', J, 2 ] ]), [ 'q_unsure', 'late', 1.1, 1.0 ]);
+eq('... only the one that left reported it: left', wm([ REP, [ -1.8, 'L', J, 1 ], [ -1.7, 'Q', J, -1, 10 ], [ -1.0, 'R', J, 1 ] ])[0], 'left');
+eq('... nobody did: left', wm([ REP, [ -1.8, 'L', J, 1 ], [ -1.7, 'Q', J, -1, 10 ] ])[0], 'left');
+eq('... which decoder it was is not known', slice(wm([ REP, [ -1.8, 'L', J, 1 ], [ -1.7, 'Q', J, -1, 10 ], [ -1.0, 'R', J ] ]), 0, 2), [ 'q_unsure', 'dec' ]);
+eq('... no query seen', slice(wm([ REP, [ -1.8, 'L', J, 1 ], [ -1.0, 'R', J, 2 ] ]), 0, 2), [ 'q_unsure', 'noq' ]);
+jrn([ REP, [ -1.7, 'Q', J, -1, 10 ], [ -1.0, 'R', J, 1 ] ]);
+tsq.jrn_gaps = [ [ JT - 5, JT - 4 ] ];
+eq('a gap in the journal: undetermined', ((x) => [ x.who, x.miss ])(stall_ev(J, JT, 'gone', NO_REP, null)), [ 'q_unsure', 'gap' ]);
+tsq.jrn_gaps = [];
+eq('the channel still arriving: nothing is said of the ISP', stall_ev(J, JT, 'flowing', NO_REP, null).who, null);
+tsq.flow = { ts: JT + 3, groups: [ { grp: K, kbps: 0, idle: 3 } ] };
+eq('every channel at once: isp_all, whatever was asked', stall_ev(J, JT, 'gone', NO_REP, null).who, 'isp_all');
+tsq.flow = { ts: JT + 3, groups: [] };
+
+/* the slice of the journal in the entry: decoders by number, never a MAC */
+jrn([ [ -30, 'R', J, 5 ], [ -8, 'G', null, -1, 100 ], [ -7, 'R', K, 9 ], [ -1.8, 'L', J, 5 ], [ -1.7, 'Q', J, -1, 10 ], [ -1.0, 'R', J, 9 ], [ 5, 'R', J, 5 ] ]);
+eq('journal slice', jrn_slice(J, JT), [ [ -8.0, 'G', null, null, 10.0 ], [ -7.0, 'R', K, 1, null ], [ -1.8, 'L', J, 2, null ], [ -1.7, 'Q', J, null, 1.0 ], [ -1.0, 'R', J, 1, null ] ]);
+{
+	let l = [ [ -9, 'L', J, 1 ] ];
+	for (let i = 0; i < 30; i++) push(l, [ -8 + i * 0.3, 'R', K, 2 ]);
+	jrn(l);
+	let s = jrn_slice(J, JT);
+	eq('at most 12, those of the channel kept', [ length(s), s[0][1] ], [ 12, 'L' ]);
+}
+
+/* the answer comes into the journal after the freeze was judged */
+evs = [];
+iptv.watch = J; iptv.low_w = JT; iptv.low_m = mono(); iptv.avg = 8000; iptv.acc = null; iptv.low_f = null;
+vl.upstream = 'eth1'; vl.error = null; CFG.iptv.vlan = 20;
+jrn([ REP, [ 0.4, 'Q', J, -1, 10 ] ]);
+iptv_flag_stall(10);
+eq('judged at once: no answer yet', evs[0].d.who, 'q_noans');
+jrn([ REP, [ 0.4, 'Q', J, -1, 10 ], [ 1.1, 'R', J, 1 ] ]);
+late_run(true);
+eq('judged again a few seconds later', [ evs[0].d.who, evs[0].d.ev.ans, length(evs[0].d.jr) ], [ 'isp_q', 0.7, 2 ]);
+CFG.iptv.vlan = null; vl.upstream = null; iptv.state = 'idle';
+
+/* what came before the data did again */
+let by = (l, to) => { jrn(l); return resume_by(J, to, JT - 60, JT); };
+eq('back after the answer to the general query', by([ [ -60, 'R', J, 1 ], [ -9, 'G', null, -1, 100 ], [ -1, 'R', J, 1 ] ]), { by: 'gq', by_s: 1 });
+eq('back after a report of its own', by([ [ -40, 'G', null, -1, 100 ], [ -1, 'L', J, 1 ], [ -0.4, 'R', J, 1 ] ])?.by, 'rep');
+eq('back on another channel', by([ [ -1, 'L', J, 1 ], [ -0.4, 'R', K, 1 ] ], K), { by: 'join' });
+eq('nothing seen: undetermined', by([ [ -30, 'R', J, 1 ] ]), { by: 'unk' });
 
 /* the viewer zaps after the freeze: that leave, and the query it brings, hid
  * the ones from before the stop */

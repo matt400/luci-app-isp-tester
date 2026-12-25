@@ -2477,6 +2477,9 @@ function home_held(grp, ts) {
 const JR_FROM = 10, JR_TO = 3, JR_MAX = 12;
 function jrn_slice(grp, ts) {
 	if (!jrn_fresh() || ts == null) return null;
+	/* (a second router whose switch passes the decoders' messages by itself
+	 * would show queries nobody seems to answer) */
+	if (C.cfg.peer?.role == 'send' && !jrn_out_seen()) return null;
 	let l = [];
 	for (let e in (tsq.jrn ?? []))
 		if (e.ts >= ts - JR_FROM && e.ts <= ts + JR_TO) push(l, e);
@@ -2519,13 +2522,50 @@ function resume_by(grp, to, a, b) {
 }
 
 /*
+ * The ISP's last query about the channel before it stopped (from a on) and
+ * the answer to it: { d: s from the query to the first report after it (null =
+ * none), lim: s the query waits (null = not known) }, null = no query. It is
+ * often sent several times within a second (last member query count): an answer
+ * to any of them counts, measured from the last query before it. from(x): only
+ * reports it takes.
+ */
+const Q_EDGE = 0.9;     /* an answer later than this part of the time is "on the edge" */
+function q_answer(grp, a, ts, from) {
+	let qs = jrn_all('Q', grp, a, ts + 1.5), n = length(qs);
+	if (!n) return null;
+	let i = n - 1;
+	while (i > 0 && qs[i].ts - qs[i - 1].ts <= (qs[i - 1].mr ?? 1) + 0.5) i--;
+	/* (the answer to a query just before the stop may come after it) */
+	let end = max(ts + 1, qs[n - 1].ts + (qs[n - 1].mr ?? 1));
+	for (let r in jrn_all('R', grp, qs[i].ts, end)) {
+		if (from && !from(r)) continue;
+		let q = qs[i];
+		for (let x in slice(qs, i)) if (x.ts <= r.ts) q = x;
+		return { d: r.ts - q.ts, lim: q.mr };
+	}
+	return { d: null, lim: qs[n - 1].mr };
+}
+
+/*
  * The evidence of a freeze from the IGMP journal, and who it points at
  * (d.who). Seconds relative to the stop (negative = before it):
  *   ev.lv   a leave of the channel went out          ev.q   the ISP asked about just this channel
  *   ev.rep  s since the last report for it went out  ev.gq  s since the ISP's last general query
  *   ev.on / ev.off  other channels still flowing on the uplink / stopped in the same seconds
+ *   ev.ans / ev.lim  s from the query to the answer, and how long the query waits for one
  * who:
- *   left     a decoder here left the channel with the stop: the viewer or the decoder, not the ISP
+ *   left     a decoder here left the channel with the stop and nobody else here reported it: the viewer or the decoder, not the ISP
+ *   isp_q    nobody here left it, the ISP asked, the answer went out in time, it stopped anyway: probably
+ *            the ISP (whether the answer got there is not seen; the query probably came from another
+ *            subscriber's leave)
+ *   zap_q    one decoder here left it, the ISP asked, ANOTHER one here answered in time, it stopped anyway:
+ *            the ISP cut a channel that was still watched
+ *   q_unsure the ISP asked and an answer went out, but it cannot be told whether that was enough (miss):
+ *            edge / late  the answer came at 90-100 % of the time / after it
+ *            lim   how long the query waits is not known (an older helper)
+ *            gap   the journal may lack messages of these seconds
+ *            dec   it is not known which decoder answered
+ *            noq   another decoder reported it after the leave, but no query was seen
  *   q_noans  the ISP asked about the channel and nothing here answered: the home side
  *   norep    the ISP had heard nothing about it for longer than it keeps one: the home side
  *   isp_all  every channel from the ISP stopped at once: the ISP (or the line to it)
@@ -2562,18 +2602,50 @@ function stall_ev(grp, ts, up, rep, nohome, f) {
 		}
 	ev.on = on;
 	ev.off = off;
-	/* an answer to its query about the channel: a report after it */
-	let ans = q && jrn_last('R', grp, q.ts, ts + 1) != null;
-	let who = null;
-	if (lv && !retry(lv)) who = 'left';
-	else if (!jrn_out_seen()) who = 'blind';
+	let who = null, miss = null, all_off = up == 'gone' && off > 0 && on == 0;
+	let left = length(real) ? lv : null;
+	/* a decoder other than the one that left reported it after the leave (o),
+	 * or one that cannot be told apart from it (u) */
+	let o = null, u = null;
+	if (left)
+		for (let x in jrn_all('R', grp, left.ts, ts + 1)) {
+			if (x.h != null && left.h != null) { if (x.h != left.h) o ??= x; }
+			else u ??= x;
+		}
+	/* the answer to the ISP's query (after the leave, if there was one) */
+	let an = q_answer(grp, left ? left.ts - 0.1 : ts - 10, ts, (left && o) ? ((x) => x.h != null && x.h != left.h) : null);
+	if (an?.d != null) { ev.ans = round(an.d, 2); if (an.lim) ev.lim = round(an.lim, 1); }
+	/* what keeps the answer from proving anything, null = nothing */
+	let doubt = () => !jrn_whole(ts - 10, ts + 1) ? 'gap' : !(an.lim > 0) ? 'lim' :
+		(an.d > an.lim) ? 'late' : (an.d >= an.lim * Q_EDGE) ? 'edge' : null;
+	if (left && !o && !u) who = 'left';
+	else if (!left && !jrn_out_seen()) who = 'blind';
+	else if (left) {
+		/* somebody else here still watched it */
+		if (all_off) who = 'isp_all';
+		else if (!o) { who = 'q_unsure'; miss = 'dec'; }
+		else if (!an) { who = 'q_unsure'; miss = 'noq'; }
+		else if (an.d == null) who = 'left';
+		else {
+			miss = doubt();
+			who = miss ? 'q_unsure' : 'zap_q';
+		}
+		if (who != 'left' && up != 'gone') who = miss = null;
+	}
 	/* (a query after the stop, the ISP's reaction to such a leave, stopped nothing) */
-	else if (q && !ans && q.ts <= ts + 1.5) who = 'q_noans';
+	else if (an && an.d == null) {
+		if (jrn_whole(ts - 10, ts + 1)) who = 'q_noans';
+		else { who = 'q_unsure'; miss = 'gap'; }
+	}
+	else if (an && up == 'gone' && !all_off) {
+		miss = doubt();
+		who = miss ? 'q_unsure' : 'isp_q';
+	}
 	else if (nohome != null && up != 'flowing') who = 'norep';
 	else if (rep?.limit && rep.rep_ago != null && rep.rep_ago > rep.limit) who = 'norep';
-	else if (up == 'gone' && off > 0 && on == 0) who = 'isp_all';
+	else if (all_off) who = 'isp_all';
 	else if (up == 'gone' && (rp != null || rep?.rep_ago != null)) who = 'isp';
-	return { ev, ...(who ? { who } : {}) };
+	return { ev, ...(who ? { who } : {}), ...(miss ? { miss } : {}) };
 }
 
 /*
@@ -2659,8 +2731,8 @@ function link_mark(e) {
 		if (x.area != 'iptv' || x.d?.zap || x.d?.main) continue;
 		let near = x.ts >= sp[0] - LINK_WIN && x.ts <= sp[1] + LINK_WIN;
 		if (x.type == 'stream_stall' && near && x.d?.who != 'left') {
-			if (x.host) { if (x.d.mw != 'link') { x.d.mw = 'link'; x.d.mlink = dev; x.d.mlink_why = link_why(e); n++; } }
-			else if (x.d.who != 'link') { x.d.who = 'link'; x.d.link = dev; x.d.link_why = link_why(e); n++; }
+			if (x.host) { if (x.d.mw != 'link') { x.d.mw = 'link'; delete x.d.mmiss; x.d.mlink = dev; x.d.mlink_why = link_why(e); n++; } }
+			else if (x.d.who != 'link') { x.d.who = 'link'; delete x.d.miss; x.d.link = dev; x.d.link_why = link_why(e); n++; }
 			stalled[x.host ?? ''] = x.ts;
 		}
 	}
@@ -2710,18 +2782,25 @@ function iptv_flag_stall(kbps, zap) {
 	let fl = (kbps >= C.cfg.iptv.min_kbps) ? iptv.low_f : null;
 	let up = zap ? null : uplink_state(f.grp, iptv.low_w, fl), rep = stall_rep(f.grp, iptv.low_w);
 	let nh = (!zap && f.grp != null) ? home_held(f.grp, iptv.low_w) : null;
-	let at = iptv.low_w, jr = jrn_slice(f.grp, at);
+	let at = iptv.low_w, jr = jrn_slice(f.grp, at), fj = fl ?? tsq.flow;
 	C.emit(zap ? 'warn' : 'err', 'iptv', 'stream', 'stream_stall', { kbps, avg: round(iptv.avg, 0),
 		groups: igmp.groups != null ? length(igmp.groups) : null, ch: f.ch, grp: f.grp, zap: zap ? 1 : null,
 		...(to != null ? { to_ch: chn_label(to), to_grp: to } : {}),
 		...(zap ? {} : { up }),
 		...(nh != null ? { nohome: nh } : {}),
 		...rep,
-		...(zap ? {} : ((ev, ln) => ln ? { ...ev, who: 'link', ...ln } : ev)(stall_ev(f.grp, iptv.low_w, up, rep, nh, fl), uplink_fields(iptv.low_w))),
+		...(zap ? {} : ((ev, ln) => ln ? { ...ev, who: 'link', miss: null, ...ln } : ev)(stall_ev(f.grp, iptv.low_w, up, rep, nh, fl), uplink_fields(iptv.low_w))),
 		...(jr ? { jr } : {}) }, iptv.low_w);
 	late_add('stream_stall', at, LATE_S, (e) => {
 		let j = jrn_slice(f.grp, e.ts);
 		if (j) e.d.jr = j;
+		/* the answer (or the query) came into the journal only now */
+		if (zap || (e.d.who != 'q_noans' && e.d.who != 'isp')) return;
+		let by = e.ts - at, x = stall_ev(f.grp, e.ts, up, rep, nh, fj ? { ...fj, ts: fj.ts + by } : fj);
+		if (x.who == null || x.who == e.d.who) return;
+		e.d.ev = x.ev;
+		e.d.who = x.who;
+		if (x.miss) e.d.miss = x.miss;
 	});
 	iptv.state = 'stalled';
 	iptv.stall_zap = !!zap;

@@ -164,10 +164,25 @@ const WHO = {
 	norep: [ 'no report for it reached the ISP - home side', 'żaden raport o nim nie dotarł do operatora - strona domowa' ],
 	isp_all: [ 'every channel from the ISP stopped at once - ISP', 'wszystkie kanały od operatora stanęły naraz - operator' ],
 	isp: [ 'reports went out, no leave, the ISP stopped the channel - ISP', 'raporty szły, nikt nie opuścił kanału, operator przestał nadawać - operator' ],
+	isp_q: [ 'the ISP asked about the channel, the answer left the router in time, it stopped anyway - probably the ISP; whether the answer got there is not known',
+		'operator zapytał o kanał, odpowiedź wyszła z routera na czas, a mimo to kanał stanął - prawdopodobnie strona operatora; nie wiadomo, czy odpowiedź do niego dotarła' ],
+	zap_q: [ 'the ISP cut the channel after one decoder left it, although another one here answered in time that it still watched - ISP',
+		'operator odciął kanał po zmianie kanału w domu, choć inny dekoder odpowiedział na czas, że go ogląda - operator' ],
+	q_unsure: [ 'the ISP asked about the channel - undetermined whether it got an answer in time', 'operator pytał o kanał - nieustalone, czy dostał odpowiedź na czas' ],
 	link: [ 'errors or a dropped link on the port towards the ISP at that moment - cable or plug', 'błędy lub zanik łącza na porcie do operatora w tej chwili - kabel lub wtyk' ],
 	overflow: [ 'the router\'s port towards the ISP could not take the data in - the router, not the ISP', 'port routera do operatora nie przyjął danych - router, nie operator' ],
 	pause: [ 'the router asked the ISP\'s device to pause - the router, not the ISP', 'router prosił urządzenie operatora o wstrzymanie - router, nie operator' ],
 	blind: [ 'decoder IGMP not visible on the ISP port - undetermined', 'IGMP dekoderów niewidoczne na porcie operatora - nieustalone' ],
+};
+
+/* what keeps a freeze undetermined (d.miss, see iptv.uc stall_ev) */
+const MISS = {
+	edge: [ 'the answer went out at the very end of the time', 'odpowiedź wyszła na granicy limitu czasu' ],
+	late: [ 'the answer went out too late', 'odpowiedź wyszła po limicie czasu' ],
+	lim: [ 'the time limit of the query is not known', 'limit czasu z pytania nieznany' ],
+	gap: [ 'the IGMP journal has a gap then', 'luka w dzienniku IGMP' ],
+	dec: [ 'which decoder answered is not known', 'nie wiadomo, który dekoder odpowiedział' ],
+	noq: [ 'another decoder reported the channel, no query of the ISP was seen', 'inny dekoder zgłosił kanał, nie widać pytania operatora' ]
 };
 
 /* a stop of the second router explained by this one (d.main, see peer.uc) */
@@ -366,7 +381,8 @@ function event_msg(e, lang) {
 	/* (link: the router's port full or pausing is no cable - as the web UI says) */
 	let why = (who == 'link') ? (d.who == 'link' ? d.link_why : d.mlink_why) : null;
 	if (why == 'overflow' || why == 'pause') who = why;
-	if (who && WHO[who]) s += ` (${WHO[who][(lang == 'pl') ? 1 : 0]})`;
+	let miss = (who == 'q_unsure') ? MISS[d.who ? d.miss : d.mmiss] : null;
+	if (who && WHO[who]) s += ` (${WHO[who][(lang == 'pl') ? 1 : 0]}${miss ? ': ' + miss[(lang == 'pl') ? 1 : 0] : ''})`;
 	/* received from the second router */
 	if (e.host) s = `[${e.host}] ${s}`;
 	return s;

@@ -169,6 +169,21 @@ eq('and moved with it at the step', [ clk_fix_events(STEP), PE[0].ts ], [ 1, REA
 UNTRUSTED = false; evs = []; PE = [];
 const OFF = 7200, NB = time();
 let pk = (x) => peer_fit({ q: 1, e: x }).e;
+{
+	/* a freeze with a long slice of the IGMP journal: the verdict and the times get through */
+	let jr = [];
+	for (let i = 0; i < 12; i++) push(jr, [ i - 9.5, 'R', '239.100.100.10' + i, i, null ]);
+	let ev = { q: -1.7, rep: 1.0, ans: 0.7, lim: 1.0, on: 0, off: 0 };
+	let big = { ts: 1700000000, lvl: 'err', area: 'iptv', src: 'stream', type: 'stream_stall', d: { kbps: 10, avg: 8000, who: 'isp_q', up: 'gone', ev, jr, note: join('', map(jr, () => 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx')) } };
+	let e = pk(big);
+	eq('too big: verdict and times kept, nothing "cut"', [ e.d.who, e.d.ev, e.d.cut ], [ 'isp_q', ev, null ]);
+	ok('the journal shortened, the entries nearest the stop kept', length(e.d.jr) > 0 && length(e.d.jr) < 12 && length(filter(e.d.jr, (x) => x[0] == -0.5)) == 1);
+	ok('fits a datagram', length(sprintf('%J', { q: 1, e })) <= 1100);
+	eq('the entry here is whole', length(big.d.jr), 12);
+	big.d.note += big.d.note;
+	e = pk(big);
+	eq('no room for the journal at all', [ e.d.who, e.d.ev, e.d.jr, e.d.cut ], [ 'isp_q', ev, null, null ]);
+}
 let gone = pk({ ts: NB - 90, lvl: 'info', area: 'system', src: 'collector', type: 'data_gap', d: { from: NB - 90, to: NB - 10 - OFF, len: 80 - OFF, why: 'reboot' }, _fix: clk_fields('data_gap', { why: 'reboot' }) });
 let rb = pk({ ts: NB - 40 - OFF, lvl: 'warn', area: 'system', src: 'router', type: 'router_reboot', d: { boot: NB - 40 - OFF, last: NB - 90 }, _fix: clk_fields('router_reboot', {}) });
 send([ { q: 1, e: rb }, { q: 2, e: gone } ], 6, NB - OFF);

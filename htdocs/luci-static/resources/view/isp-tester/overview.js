@@ -910,7 +910,7 @@ function eventText0(e) {
 		(d.zap && d.to_ch ? ' · ' + _('switched to %s').format(d.to_ch) : '') + (d.main ? '' : (d.nohome != null && d.up !== 'flowing'
 			/* no home port had the channel any more: nothing reported it to the ISP */
 			? ' · ' + _('no decoder here had the channel in this router\'s table for %s before – no report went to the ISP, so it stopped sending (router side, not the ISP)').format(fmtDur(d.nohome))
-			: (d.who === 'link' ? '' : uplinkNote(d.up)))) + mainNote(d.main) + whoNote(d.who, false, d.link_why) + whoNote(d.mw, true, d.mlink_why) + evNote(d.ev) +
+			: (d.who === 'link' ? '' : uplinkNote(d.up)))) + mainNote(d.main) + whoNote(d.who, false, d.link_why, d.miss) + whoNote(d.mw, true, d.mlink_why, d.mmiss) + evNote(d.ev) +
 		/* the ISP had heard nothing about this channel for longer than it keeps one */
 		/* (not beyond about twice that: the channel kept coming, so the reports
 		 * went where this router does not see them - older entries said "5 d") */
@@ -1362,7 +1362,7 @@ function suppressHint(events, w, st, closed) {
 /* whose freeze it was, judged by the order of the IGMP messages on the
  * ISP's port (collector: stall_ev); main: the main router's verdict on a
  * freeze of the second router */
-function whoNote(who, main, why) {
+function whoNote(who, main, why, miss) {
 	var t;
 	switch (who) {
 	case 'left':    t = _('a decoder at home left the channel just then (channel change or standby) – not the ISP'); break;
@@ -1370,6 +1370,9 @@ function whoNote(who, main, why) {
 	case 'norep':   t = _('no IGMP report about the channel reached the ISP for longer than it keeps one – home side'); break;
 	case 'isp_all': t = _('every channel from the ISP stopped at the same moment – ISP side or the line to it'); break;
 	case 'isp':     t = _('reports went out, no decoder left the channel, the ISP stopped it anyway – ISP side'); break;
+	case 'isp_q':   t = _('the ISP asked about this channel, the answer left the router in time, and the channel stopped anyway – probably the ISP side; whether the answer reached it is not known'); break;
+	case 'zap_q':   t = _('one decoder left the channel, another one here answered the ISP in time that it still watched, and the ISP cut the channel anyway – ISP side'); break;
+	case 'q_unsure': t = _('the ISP asked about this channel; whether it got an answer in time is undetermined') + (missNote(miss) ? ' (' + missNote(miss) + ')' : ''); break;
 	case 'link':    t = why === 'overflow' ? _('the router\'s port towards the ISP could not take the data in at that moment (receive buffer overflow) – the router, not the ISP')
 			: why === 'pause' ? _('the router asked the ISP\'s device to pause (its port\'s buffer was full) at that moment – the router, not the ISP')
 			: _('CRC errors or a dropped link on the port towards the ISP at that moment – cable or plug (crimp), not the ISP'); break;
@@ -1379,13 +1382,34 @@ function whoNote(who, main, why) {
 	return ' · ' + (main ? _('the main router judged: %s').format(t) : t);
 }
 
-/* the IGMP evidence of a freeze (s relative to the stop) */
+/* what keeps the verdict of a freeze undetermined (d.miss) */
+function missNote(miss) {
+	switch (miss) {
+	case 'edge': return _('the answer went out at the very end of the time');
+	case 'late': return _('the answer went out after the time was over');
+	case 'lim':  return _('how long the query waited is not known');
+	case 'gap':  return _('the IGMP journal has a gap then');
+	case 'dec':  return _('which decoder answered is not known');
+	case 'noq':  return _('another decoder reported the channel after the leave, but no query of the ISP was seen');
+	default:     return '';
+	}
+}
+
+/* a moment relative to the stop: "1.7 s before", "0.4 s after" */
+function relStop(s) {
+	var a = Math.abs(s), v = a >= 60 ? fmtDur(a) : _('%s s').format(num(a, 1));
+	return (s > 0 ? _('%s after') : _('%s before')).format(v);
+}
+
+/* the IGMP evidence of a freeze (s relative to the stop), in order of time */
 function evNote(ev) {
 	if (!ev) return '';
 	var p = [];
-	if (ev.rep != null) p.push(_('last report %s before').format(fmtDur(Math.round(ev.rep))));
-	if (ev.q != null) p.push(_('ISP query about the channel %s s').format((ev.q > 0 ? '+' : '') + dnum(ev.q)));
-	if (ev.lv != null) p.push(_('leave %s s').format((ev.lv > 0 ? '+' : '') + dnum(ev.lv)));
+	if (ev.lv != null) p.push([ ev.lv, _('leave %s').format(relStop(ev.lv)) ]);
+	if (ev.q != null) p.push([ ev.q, _('ISP query about the channel %s').format(relStop(ev.q)) ]);
+	if (ev.rep != null) p.push([ -ev.rep, _('report %s').format(relStop(-ev.rep)) +
+		(ev.ans != null ? ' (' + (ev.lim ? _('answered after %s s of %s s').format(num(ev.ans, 2), num(ev.lim, 1)) : _('answered after %s s').format(num(ev.ans, 2))) + ')' : '') ]);
+	p = p.sort(function(a, b) { return a[0] - b[0]; }).map(function(x) { return x[1]; });
 	if (ev.on) p.push(_('%d other channel(s) kept coming').format(ev.on));
 	if (ev.off) p.push(_('%d other channel(s) stopped too').format(ev.off));
 	return p.length ? ' · IGMP: ' + p.join(', ') : '';
