@@ -88,6 +88,7 @@ let tsq = { proc: null, args: null, started: 0, fails: 0, next: 0, err: null, se
 	no_u: false,     /* the helper has no -u (older isp-tester-tsmon) */
 	reps: {},        /* group -> times of its last reports sent towards the ISP (see tsm_read) */
 	jrn: [], jrn_s: 0, jrn_pid: null, jrn_on: false, jrn_t: null, jrn_out: null,   /* IGMP journal (jrn_ingest) */
+	jrn_gaps: [], jrn_drops: 0,   /* times it may lack messages of (jrn_whole) */
 	join_s: 0, join_q: [],
 	peek_until: 0, peek_m: 0 };   /* read every second until then (channel change, see tsm_peek) */
 /* s the helper's output is read every second after a channel change or a
@@ -1538,23 +1539,46 @@ function zap_stats(since) {
 	return { n: length(z), med: pct(ms, 0.5), p95: pct(ms, 0.95), pmt_n: length(pm), pmt_med: pct(pm, 0.5), pmt_p95: pct(pm, 0.95) };
 }
 
+/*
+ * The journal proves "nobody left the channel" only where it is whole. It is
+ * not over a restart of the helper (from the last read of the old one to the
+ * start of the new one), when its ring ran over between two reads (a jump in
+ * the numbers), and when its socket dropped packets (an IGMP message may have
+ * been among them). Those times are kept as [ from, to ].
+ */
+function jrn_gap(a, b) {
+	push(tsq.jrn_gaps ??= [], [ a, b ]);
+}
+function jrn_whole(a, b) {
+	for (let g in (tsq.jrn_gaps ?? [])) if (g[0] <= b && g[1] >= a) return false;
+	return true;
+}
+
 function jrn_ingest(r) {
 	let t = now();
 	if (type(r?.jrn) != 'array') { tsq.jrn_on = false; return; }
 	if (r.pid != tsq.jrn_pid) {
-		/* a new helper numbers from 1 again */
+		/* a new helper numbers from 1 again. What the one before it reported
+		 * stays: a restart a minute before a freeze took the last reports and
+		 * leaves with it - only what went by in between is not known */
+		let up = (type(r.up) == 'int' || type(r.up) == 'double') ? t - r.up : null;
+		if (up != null) jrn_gap((tsq.jrn_pid != null && tsq.jrn_t != null) ? min(tsq.jrn_t - 1, up) : 0, up);
 		tsq.jrn_pid = r.pid;
-		tsq.jrn = [];
 		tsq.jrn_s = 0;
+		tsq.jrn_drops = 0;
 		tsq.join_s = 0;
 		tsq.join_q = [];
 	}
+	if ((r.drops ?? 0) > (tsq.jrn_drops ?? 0)) jrn_gap((tsq.jrn_t ?? t) - 1, t);
+	tsq.jrn_drops = r.drops ?? 0;
 	tsq.jrn_on = true;
 	tsq.jrn_t = t;
+	tsq.jrn_gaps = filter(tsq.jrn_gaps ?? [], (g) => t - g[1] <= JRN_KEEP && g[1] <= t + 5);
 	let l = filter(tsq.jrn ?? [], (e) => t - e.ts <= JRN_KEEP && e.ts <= t + 5);
 	for (let e in r.jrn) {
 		let s = int(e?.s ?? 0), k = e?.k, w = +(e?.w ?? 0);
 		if (s <= tsq.jrn_s || !(w > 0) || index([ 'G', 'Q', 'r', 'R', 'L' ], k) < 0) continue;
+		if (s > tsq.jrn_s + 1) jrn_gap(length(l) ? l[length(l) - 1].ts : 0, w);
 		tsq.jrn_s = s;
 		if (k != 'G' && (!valid_group(e.grp) || mc_ignored(e.grp))) continue;
 		push(l, { ts: w, k, grp: (k == 'G') ? null : e.grp });
@@ -1600,6 +1624,11 @@ function jrn_last(k, grp, a, b) {
 	for (let e in (tsq.jrn ?? []))
 		if (e.k == k && (grp == null || e.grp == grp) && e.ts >= a && e.ts <= b) x = e;
 	return x;
+}
+
+/* all entries of kind k about grp between a and b, oldest first */
+function jrn_all(k, grp, a, b) {
+	return filter(tsq.jrn ?? [], (e) => e.k == k && e.grp == grp && e.ts >= a && e.ts <= b);
 }
 
 /* the decoders' own messages are seen on this port at all (in the last hour):
@@ -2456,7 +2485,12 @@ function stall_ev(grp, ts, up, rep, nohome, f) {
 	/* a leave after the stop, and the same channel joined again: the decoder
 	 * retrying because the data stopped, not the reason why it did */
 	let retry = (x) => x.ts > ts + 1.5 && jrn_last('R', grp, x.ts + 0.001, now() + 5) != null;
-	let lv = jrn_last('L', grp, ts - 10, ts + 3), q = jrn_last('Q', grp, ts - 10, ts + 3);
+	/* (not simply the last one: the viewer who zaps after the freeze sends a
+	 * leave and gets a query for it, and these hid the ones from before the
+	 * stop - a query nobody answered read "reports went out ... the ISP") */
+	let lvs = jrn_all('L', grp, ts - 10, ts + 3), qs = jrn_all('Q', grp, ts - 10, ts + 3);
+	let real = filter(lvs, (x) => !retry(x)), lv = real[length(real) - 1] ?? lvs[length(lvs) - 1];
+	let before = filter(qs, (x) => x.ts <= ts + 1.5), q = before[length(before) - 1] ?? qs[length(qs) - 1];
 	let rp = jrn_last('R', grp, ts - JRN_KEEP, ts + 1), gq = jrn_last('G', null, ts - JRN_KEEP, ts);
 	if (lv) ev.lv = r1(lv.ts - ts);
 	if (q) ev.q = r1(q.ts - ts);
@@ -4029,8 +4063,9 @@ function iptv_shift(by) {
 	for (let k in [ 'q_recent', 'qm_last' ]) for (let x, ts in (tsq[k] ?? {})) tsq[k][x] = ts + by;
 	mv(tsq, [ 'jrn_t', 'jrn_out' ]);
 	for (let e in tsq.jrn) e.ts += by;
+	tsq.jrn_gaps = map(tsq.jrn_gaps ?? [], (g) => [ g[0] + by, g[1] + by ]);
 	for (let j in tsq.join_q) mv(j, [ 'ts', 'due' ]);
 	for (let z in (tsq.zaps ?? [])) z.ts += by;
 }
 
-export { dec_alone, dec_off_logged, leave_with_stop, lv_rejoined, dec_is_quiet, dec_quiet_proof, from_isp, quality_more, tsq_recent_reason, JIT_SETTLE, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_dev, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igq_expired, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_gone, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { dec_alone, dec_off_logged, leave_with_stop, lv_rejoined, dec_is_quiet, dec_quiet_proof, from_isp, quality_more, tsq_recent_reason, JIT_SETTLE, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_dev, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_whole, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igq_expired, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_gone, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };

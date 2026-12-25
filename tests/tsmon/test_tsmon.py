@@ -99,12 +99,12 @@ def igmp_query_v2(src=ISP_IP, maxresp=100):
 	return eth(mcast_mac('224.0.0.1'), ISP_MAC, ipv4(src, '224.0.0.1', 2, igmp(0x11, maxresp, '0.0.0.0'), opts=RA))
 
 
-def igmp_report_v2(grp=GRP):
-	return eth(mcast_mac(grp), DEC_MAC, ipv4(DEC_IP, grp, 2, igmp(0x16, 0, grp), opts=RA))
+def igmp_report_v2(grp=GRP, vid=None, mac=DEC_MAC):
+	return eth(mcast_mac(grp), mac, ipv4(DEC_IP, grp, 2, igmp(0x16, 0, grp), opts=RA), vid)
 
 
-def igmp_leave_v2(grp=GRP):
-	return eth(mcast_mac('224.0.0.2'), DEC_MAC, ipv4(DEC_IP, '224.0.0.2', 2, igmp(0x17, 0, grp), opts=RA))
+def igmp_leave_v2(grp=GRP, vid=None, mac=DEC_MAC):
+	return eth(mcast_mac('224.0.0.2'), mac, ipv4(DEC_IP, '224.0.0.2', 2, igmp(0x17, 0, grp), opts=RA), vid)
 
 
 def write_pcap(path, frames):
@@ -506,6 +506,21 @@ class TestJournal(unittest.TestCase):
 		self.assertAlmostEqual(w[3] - w[0], 23.0, delta=0.01)
 		self.assertEqual(j['jrn_seq'], 4)
 
+	def test_leave_is_noted_tagged_and_untagged(self):
+		"""an IGMPv2 leave goes to 224.0.0.2, the channel is only in the IGMP
+		message: not taken for a message about 224.0.0.x"""
+		for vid in (None, 20):
+			fr = [(1000.0, igmp_report_v2(vid=vid)), (1001.0, igmp_leave_v2(vid=vid))]
+			j = run(fr, '-Q', '-M')
+			self.assertEqual([(e['k'], e['grp']) for e in j['jrn']], [('R', GRP), ('L', GRP)], vid)
+
+	def test_a_burst_of_channel_changes_is_kept(self):
+		fr = []
+		for i in range(40):
+			fr += [(1000 + i * 0.2, igmp_leave_v2()), (1000 + i * 0.2 + 0.05, igmp_report_v2())]
+		j = run(fr, '-Q', '-M')
+		self.assertEqual([e['s'] for e in j['jrn']], list(range(1, 81)))
+
 	def test_join_answered_late(self):
 		# asked for at 999, the first datagram at 1004: 5 s
 		fr = [(999.0, igmp_report_v2())] + self.stream(5, t0=1004.0)
@@ -883,6 +898,49 @@ class TestLive(unittest.TestCase):
 			self.skipTest('the loopback does not carry multicast here')
 		self.assertEqual(g[0]['pkts'], n)
 		self.assertEqual((g[0]['cc'], g[0]['lost'], j['drops']), (0, 0, 0))
+
+
+class TestLiveIgmp(unittest.TestCase):
+	"""what the router sends out of the port (the way a leave from home goes
+	towards the ISP) through the kernel's filter, on a tap device"""
+
+	def live(self, args, vid):
+		dev = 'ispl%d' % (os.getpid() % 100000)
+		try:
+			fd = os.open('/dev/net/tun', os.O_RDWR)
+			fcntl.ioctl(fd, 0x400454ca, struct.pack('16sH22x', dev.encode(), 0x1002))   # TUNSETIFF, tap
+		except OSError as e:
+			self.skipTest('no tap device here: %s' % e)
+		try:
+			with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+				fcntl.ioctl(s, 0x8914, struct.pack('16sH22x', dev.encode(), 1))
+			with tempfile.TemporaryDirectory() as d:
+				st = os.path.join(d, 'st.json')
+				p = subprocess.Popen([TSMON, '-i', dev, '-d', 'in', '-o', st, '-Q', '-M'] + args, stderr=subprocess.DEVNULL)
+				try:
+					time.sleep(0.5)
+					if p.poll() is not None:
+						self.skipTest('no packet socket here')
+					with socket.socket(socket.AF_PACKET, socket.SOCK_RAW) as s:
+						s.bind((dev, 0))
+						for f in (igmp_report_v2(vid=vid), igmp_leave_v2(vid=vid)):
+							s.send(f + b'\0' * max(0, 60 - len(f)))
+					os.write(fd, eth(mcast_mac(GRP), ISP_MAC, ipv4(ISP_IP, GRP, 2, igmp(0x11, 10, GRP), opts=RA), vid))
+					time.sleep(1.6)
+					with open(st) as f:
+						return [(e['k'], e['grp']) for e in json.load(f)['jrn']]
+				finally:
+					p.kill()
+					p.wait()
+		finally:
+			os.close(fd)
+
+	def test_leave_going_out(self):
+		want = [('R', GRP), ('L', GRP), ('Q', GRP)]
+		self.assertEqual(self.live([], None), want, 'no tag')
+		self.assertEqual(self.live(['-v', '20'], 20), want, 'tagged')
+		self.assertEqual(self.live(['-v', '20', '-u'], None), want, "the port's own VLAN, no tag")
+		self.assertEqual(self.live(['-v', '20'], 10), [], 'another VLAN')
 
 
 def igmp_v3(*recs):

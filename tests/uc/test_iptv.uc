@@ -4,7 +4,7 @@
 
 import { eq, ok, done } from './t.uc';
 import { round, mono } from '../../root/usr/share/isp-tester/lib/common.uc';
-import { tsm_gone, dhcp_ingest, dhcp_tick, nobody_subscribed, iptv_shift, from_isp, sample_iptv, dec_quiet_proof, link_bad, uplink_dev, dhcp_log_line, uplink_fields, hwp, port_hw, iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, vl, dec, home_held, igmpq_out, jrn_ingest, jrn_fresh, jrn_zap, stall_ev, link_mark, uplink_trouble } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { tsm_gone, dhcp_ingest, dhcp_tick, nobody_subscribed, iptv_shift, from_isp, sample_iptv, dec_quiet_proof, link_bad, uplink_dev, dhcp_log_line, uplink_fields, hwp, port_hw, iptv_init, iptv_update, iptv, igmpq_ingest, igq, dhcp_seen, dhl, igmp, tsq, chn, chn_now, chn_learn, chn_kinds, chn_current, min_note, svc_stream, ZAP_MAX, mem, unwatched, stall_rep, igmpq_limit, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, vl, dec, home_held, igmpq_out, jrn_ingest, jrn_fresh, jrn_whole, jrn_zap, stall_ev, link_mark, uplink_trouble } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 
 let log = [], evs = [], snoop_off = false, ap = [];
 const CFG = { interval: 10, iptv: { dhcp: true, dec_labels: {}, channels: {}, min_kbps: 500, stall_after: 2, idle_after: 60,
@@ -782,6 +782,7 @@ eq('no_rep: a report from an earlier session does not count, this one had none',
 const J = '239.9.1.1', K = '239.9.1.2';
 let JT = time(), jp = 7000;
 function jrn(list, joins) {
+	tsq.jrn = []; tsq.jrn_gaps = [];
 	jrn_ingest({ pid: ++jp, jrn: map(list, (e, i) => ({ s: i + 1, w: JT + e[0], k: e[1], grp: e[2] ?? '', h: -1 })), joins: joins ?? [] });
 }
 tsq.reps = {}; tsq.rep_ever = true;
@@ -812,6 +813,35 @@ jrn([ [ -40, 'G' ], [ -39, 'R', J ], [ -1.5, 'Q', J ] ]);
 eq('the ISP asked about the channel, nothing answered: q_noans', stall_ev(J, JT, 'gone', NO_REP, null).who, 'q_noans');
 jrn([ [ -40, 'G' ], [ -39, 'R', J ], [ -1.5, 'Q', J ], [ -1.0, 'R', J ] ]);
 eq('the ISP asked, a report answered, it stopped anyway: isp', stall_ev(J, JT, 'gone', NO_REP, null).who, 'isp');
+
+/* the viewer zaps after the freeze: that leave, and the query it brings, hid
+ * the ones from before the stop */
+jrn([ [ -39, 'R', J ], [ -2, 'L', J ], [ 2, 'L', J ], [ 2.4, 'R', J ] ]);
+eq('a leave before the stop, a retry after it: left', stall_ev(J, JT, 'gone', NO_REP, null).who, 'left');
+jrn([ [ -39, 'R', J ], [ -3, 'Q', J ], [ 2, 'L', J ], [ 2.1, 'Q', J ], [ 2.4, 'R', J ] ]);
+eq('a query before the stop unanswered, another after it: q_noans', stall_ev(J, JT, 'gone', NO_REP, null).who, 'q_noans');
+
+/* is the journal whole? */
+{
+	let t = time(), pid = 9100, e = (s, w, k) => ({ s, w: t + w, k, grp: (k == 'G') ? '' : J, h: 1 });
+	tsq.jrn = []; tsq.jrn_gaps = []; tsq.jrn_pid = null; tsq.jrn_t = null;
+	jrn_ingest({ pid, up: 100, drops: 0, jrn: [ e(1, -50, 'R'), e(2, -40, 'L') ] });
+	ok('whole since the helper started', jrn_whole(t - 90, t));
+	ok('not before it did', !jrn_whole(t - 120, t));
+	jrn_ingest({ pid, up: 100, drops: 0, jrn: [ e(2, -40, 'L'), e(3, -30, 'R') ] });
+	ok('read on: whole', jrn_whole(t - 90, t));
+	jrn_ingest({ pid, up: 100, drops: 0, jrn: [ e(7, -10, 'R') ] });
+	ok('the ring ran over (3, then 7): not between them', !jrn_whole(t - 20, t - 15));
+	ok('whole after it', jrn_whole(t - 9, t));
+	tsq.jrn_t = t - 5;
+	jrn_ingest({ pid, up: 100, drops: 4, jrn: [ e(8, -2, 'R') ] });
+	ok('the socket dropped packets: a message may be among them', !jrn_whole(t - 3, t));
+	tsq.jrn_gaps = []; tsq.jrn_t = t - 20;
+	jrn_ingest({ pid: pid + 1, up: 8, drops: 0, jrn: [ e(1, -3, 'R') ] });
+	eq('the helper restarted: what the one before it saw stays', map(tsq.jrn, (x) => x.k), [ 'R', 'L', 'R', 'R', 'R', 'R' ]);
+	ok('not whole over the restart', !jrn_whole(t - 15, t));
+	ok('whole after it', jrn_whole(t - 7, t));
+}
 
 /* the decoders' messages never seen on this port (passed in hardware) */
 tsq.jrn_out = null;
