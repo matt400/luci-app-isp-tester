@@ -3905,6 +3905,31 @@ function tsq_level(s) {
 }
 
 /*
+ * One packet lost now and then (one gap of one or two packets) is hardly seen
+ * and turned the status yellow for 15 min each time: noted (info), but a
+ * warning only when it is more, or when it comes again - q_repeat gaps within
+ * QREP_WIN s, counted from the entries, so also over a restart of the
+ * collector. p: what is about to be logged, or the last minute's sum
+ */
+const QREP_WIN = 900;
+function ts_level(p, t, noted) {
+	let lvl = tsq_level(p), n = p.cc + p.tei;
+	if (lvl != 'warn' || (C.cfg.iptv.q_gap > 0 && p.gaps > 0) || p.lost + p.tei > 2 * n) return lvl;
+	let evs = C.events ? C.events() : [], prev = 0, at = null, most = 0;
+	for (let i = length(evs) - 1; i >= 0; i--) {
+		let e = evs[i];
+		if (e.ts <= t - QREP_WIN) break;
+		if (e.host || e.m || e.type != 'ts_errors' || e.ts > t) continue;
+		/* (the same loss on two channels, read together, is one) */
+		let c = (e.d.cc ?? 0) + (e.d.tei ?? 0);
+		if (e.ts === at) { if (c > most) { prev += c - most; most = c; } }
+		else { prev += c; at = e.ts; most = c; }
+	}
+	/* (noted: what p counts is in the entries already) */
+	return ((noted ? max(prev, n) : prev + n) >= (C.cfg.iptv.q_repeat ?? 3)) ? 'warn' : 'info';
+}
+
+/*
  * The delivery and structure of a channel that plays (tsmon B1 / B2):
  *   stream_jitter - the Delay Factor (RFC 4445: how far the stream's
  *     arrival swung against its own rate, in ms) at df_warn or more in at
@@ -4115,7 +4140,7 @@ function tsm_read() {
 		let dfs = (type(g.df) == 'array') ? g.df : [], mlrs = (type(g.mlr) == 'array') ? g.mlr : [];
 		push(out, { grp: g.grp, ch: chn_name(g.grp), kbps: g.kbps, pps: g.pps, cc: s.cc, tei: s.tei, lost: s.lost,
 			gap: s.gap, gap_max: g.gap_max_ms, rtp_lost: g.rtp ? g.rtp_lost : null, total: (g.cc ?? 0) + (g.tei ?? 0),
-			age: g.age, lvl: tsq_level(s),
+			age: g.age, lvl: (ts_level(s, t, true) == 'info') ? 'ok' : tsq_level(s),
 			/* MDI of the last seconds (DF ms : MLR packets/s), TR 101 290 counts since the stream began */
 			...(length(dfs) ? { df: max(...dfs), mlr: length(mlrs) ? max(...mlrs) : 0 } : {}),
 			/* the accuracy only of a constant-rate stream (pcr_mode cbr); vbr =
@@ -4141,7 +4166,9 @@ function tsm_read() {
 		p.lost += d.lost;
 		p.gaps += d.gaps;
 		if (s.gap > p.gap) p.gap = s.gap;
-		p.lvl = worst(p.lvl, lvl);
+		/* (the pending part alone may be under the limit of a minute) */
+		let pl = (lvl == 'warn') ? ts_level(p, t) : lvl;
+		p.lvl = worst(p.lvl, (pl == 'ok') ? 'warn' : pl);
 		p.kbps = g.kbps;
 	}
 	for (let grp, p in tsq.pend) {
@@ -4150,9 +4177,11 @@ function tsm_read() {
 			continue;
 		/* the event's own level comes from what it reports (the minute's
 		 * level only decides when it is written) */
-		C.emit(worst('warn', tsq_level(p)), 'iptv', 'quality', 'ts_errors', { grp, ch: chn_name(grp), cc: p.cc, lost: p.lost, tei: p.tei,
+		let el = ts_level(p, t);
+		if (el == 'ok') el = 'warn';
+		C.emit(el, 'iptv', 'quality', 'ts_errors', { grp, ch: chn_name(grp), cc: p.cc, lost: p.lost, tei: p.tei,
 			gap: p.gap, win: max(1, round(t - p.since, 0)), kbps: p.kbps }, t);
-		tsq_seen('ts_errors', t);
+		if (el != 'info') tsq_seen('ts_errors', t);
 		tsq.last_ev[grp] = t;
 		tsq.last_lvl[grp] = p.lvl;
 		delete tsq.pend[grp];
@@ -4243,4 +4272,4 @@ function iptv_shift(by) {
 	for (let z in (tsq.zaps ?? [])) z.ts += by;
 }
 
-export { jrn_slice, resume_by, late_run, dec_alone, dec_off_logged, leave_with_stop, lv_rejoined, dec_is_quiet, dec_quiet_proof, from_isp, quality_more, tsq_recent_reason, JIT_SETTLE, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_dev, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_whole, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igq_expired, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_gone, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { ts_level, jrn_slice, resume_by, late_run, dec_alone, dec_off_logged, leave_with_stop, lv_rejoined, dec_is_quiet, dec_quiet_proof, from_isp, quality_more, tsq_recent_reason, JIT_SETTLE, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_dev, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_whole, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igq_expired, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_gone, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };

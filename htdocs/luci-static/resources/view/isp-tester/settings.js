@@ -579,7 +579,7 @@ var RESET = {
 	iptv: [
 		{ sid: 'iptv', set: { dec_silence: '40', dec_off: '600', min_kbps: '500', sample_interval: '1',
 			stall_after: '2', idle_after: '60', off_after: '15', dip_pct: '40', svc_kbps: '3000',
-			q_warn: '1', q_fail: '30', q_gap: '500', df_warn: '100' },
+			q_warn: '1', q_fail: '30', q_gap: '500', q_repeat: '3', df_warn: '100' },
 		  keep: [ 'enabled', 'vlan', 'upstream', 'device', 'direction', 'bridge', 'igmp_device', 'quality',
 			'decoders', 'dhcp', 'igmp', 'igmp_query', 'names' ] }
 	],
@@ -1016,7 +1016,7 @@ return view.extend({
 		need(o, DEPS && DEPS.tsmon, [ 'isp-tester-tsmon' ]);
 
 		o = s.option(form.Value, 'q_warn', _('Warn from (errors per minute)'),
-			_('Lost-packet gaps within one minute that turn the status yellow and are logged.'));
+			_('Lost-packet gaps within one minute that are logged. They turn the status yellow when more than one or two packets are lost, or when it happens again.'));
 		o.datatype = 'min(1)';
 		o.placeholder = '1';
 		o.depends({ quality: '1' });
@@ -1026,6 +1026,13 @@ return view.extend({
 			_('Lost-packet gaps within one minute that are logged as a fault.'));
 		o.datatype = 'min(1)';
 		o.placeholder = '30';
+		o.depends({ quality: '1' });
+		adv(o);
+
+		o = s.option(form.Value, 'q_repeat', _('Warn when repeated (gaps in 15 min)'),
+			_('A single gap of one or two packets is only noted in the timeline. This many of them within 15 minutes turn the status yellow. 1 = each one.'));
+		o.datatype = 'range(1,1000)';
+		o.placeholder = '3';
 		o.depends({ quality: '1' });
 		adv(o);
 

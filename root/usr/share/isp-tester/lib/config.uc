@@ -102,7 +102,7 @@ function default_config() {
 			igmp: true, igmp_device: '',
 			/* the operator's IGMP queries on the IPTV VLAN (needs isp-tester-tsmon) */
 			igmp_query: true,
-			quality: false, q_warn: 1, q_fail: 30, q_gap: 500,
+			quality: false, q_warn: 1, q_fail: 30, q_gap: 500, q_repeat: 3,
 			/* Delay Factor (MDI, ms) that makes delivery jitter, 0 = not judged */
 			df_warn: 100,
 			names: true, channels: {},
@@ -301,6 +301,7 @@ function load_config() {
 		c.iptv.q_warn     = num(t.q_warn, c.iptv.q_warn);
 		c.iptv.q_fail     = num(t.q_fail, c.iptv.q_fail);
 		c.iptv.q_gap      = num(t.q_gap, c.iptv.q_gap);
+		c.iptv.q_repeat   = num(t.q_repeat, c.iptv.q_repeat);
 		c.iptv.df_warn    = num(t.df_warn, c.iptv.df_warn);
 		c.iptv.names      = bool(t.names, true);
 
@@ -380,6 +381,8 @@ function load_config() {
 	if (c.iptv.q_warn < 1) c.iptv.q_warn = 1;
 	if (c.iptv.q_fail < c.iptv.q_warn) c.iptv.q_fail = c.iptv.q_warn;
 	if (c.iptv.q_gap < 0) c.iptv.q_gap = 0;
+	c.iptv.q_repeat = int(c.iptv.q_repeat);
+	if (!(c.iptv.q_repeat >= 1)) c.iptv.q_repeat = 3;
 	c.iptv.df_warn = int(c.iptv.df_warn);
 	if (!(c.iptv.df_warn >= 0)) c.iptv.df_warn = 100;
 	if (c.iptv.df_warn > 0 && c.iptv.df_warn < 20) c.iptv.df_warn = 20;

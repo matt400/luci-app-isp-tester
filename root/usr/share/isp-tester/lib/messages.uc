@@ -288,10 +288,12 @@ function event_text(e, lang) {
 	case 'port_stall': return sprintf(f, d.ch ?? d.grp ?? '?', d.port ?? '?') + (d.expired
 		? ((lang == 'pl') ? ' - z tego portu nie przyszedł raport IGMP, członkostwo wygasło' : ' - no IGMP report came from that port, its membership ran out') : '');
 	case 'port_resume': return sprintf(f, d.ch ?? d.grp ?? '?', d.port ?? '?', dur_txt(d.dur));
-	case 'ts_errors':
+	case 'ts_errors': {
+		let both = d.both ? ((lang == 'pl') ? ' - widziały oba routery: strata przed routerem głównym lub na jego wejściu' : ' - both routers saw it: lost before the main router or at its input') : '';
 		/* only a pause (q_gap), nothing lost: it read "~0 packets lost (0 gaps)" */
-		if (!(d.cc > 0) && !(d.tei > 0) && d.gap > 0) return sprintf(m.ts_gap, d.ch ? `${d.ch} (${d.grp})` : (d.grp ?? '?'), d.gap);
-		return sprintf(f, d.ch ? `${d.ch} (${d.grp})` : (d.grp ?? '?'), d.lost, d.win, d.cc + (d.tei ?? 0));
+		if (!(d.cc > 0) && !(d.tei > 0) && d.gap > 0) return sprintf(m.ts_gap, d.ch ? `${d.ch} (${d.grp})` : (d.grp ?? '?'), d.gap) + both;
+		return sprintf(f, d.ch ? `${d.ch} (${d.grp})` : (d.grp ?? '?'), d.lost, d.win, d.cc + (d.tei ?? 0)) + both;
+	}
 	case 'proxy_down': case 'proxy_up': case 'proxy_restart': return sprintf(f, d.name);
 	case 'cpu_high': return sprintf(f, d.cpu, d.sirq);
 	case 'mem_low': return sprintf(f, d.pct);

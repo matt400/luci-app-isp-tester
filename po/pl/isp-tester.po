@@ -1218,9 +1218,6 @@ msgstr "Zgubione pakiety w strumieniu IPTV (%d×) – przyszły już od operator
 msgid "Lost-packet gaps within one minute that are logged as a fault."
 msgstr "Przerwy w pakietach w ciągu jednej minuty, od których zapisywana jest awaria."
 
-msgid "Lost-packet gaps within one minute that turn the status yellow and are logged."
-msgstr "Przerwy w pakietach w ciągu jednej minuty, od których status robi się żółty i zdarzenie jest zapisywane."
-
 msgid "Measuring"
 msgstr "Pomiar"
 
@@ -4294,3 +4291,15 @@ msgstr "najdłużej na %s"
 
 msgid "pause frames – %d received, %d sent"
 msgstr "ramki pause – odebrane: %d, wysłane: %d"
+
+msgid "Lost-packet gaps within one minute that are logged. They turn the status yellow when more than one or two packets are lost, or when it happens again."
+msgstr "Ile przerw ze zgubionymi pakietami w ciągu minuty trafia do logu. Status zmienia się na żółty, gdy zginie więcej niż jeden–dwa pakiety albo gdy to się powtarza."
+
+msgid "Warn when repeated (gaps in 15 min)"
+msgstr "Ostrzegaj przy powtórzeniu (przerw w 15 min)"
+
+msgid "A single gap of one or two packets is only noted in the timeline. This many of them within 15 minutes turn the status yellow. 1 = each one."
+msgstr "Pojedyncza przerwa z jednym lub dwoma pakietami jest tylko zapisywana na osi czasu. Tyle takich przerw w 15 minut zmienia status na żółty. 1 = każda."
+
+msgid "both routers saw it: lost before the main router or at its input"
+msgstr "widziały oba routery: strata powstała przed routerem głównym lub na jego wejściu"

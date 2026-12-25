@@ -294,7 +294,28 @@ function peer_load() {
  * timeline showed each one twice. The second router's copy of an entry this
  * router already has (same type, device, address, <= 15 s apart) is dropped.
  */
+/* the same packets of the same channel lost at the same time (each router
+ * reads its counters once an interval): x here, e on the second router */
+function same_loss(e, x) {
+	if (x.type != 'ts_errors' || e.type != 'ts_errors' || x.d?.grp == null || x.d.grp != e.d?.grp ||
+	    absf(x.ts - e.ts) > max(10, C.cfg.interval ?? 10) + 2) return false;
+	let a = (x.d.lost ?? 0) + (x.d.tei ?? 0), b = (e.d.lost ?? 0) + (e.d.tei ?? 0);
+	/* (much more of it there: lost on the way between them, two faults) */
+	return absf(a - b) <= max(2, (a > b ? a : b) / 2);
+}
+
+function both_saw(own, host, lvl) {
+	own.d = { ...own.d, both: host };
+	own.lvl = worst(own.lvl, lvl);
+}
+
 function peer_dup(e) {
+	if (e.type == 'ts_errors' && C.events) {
+		let evs = C.events();
+		for (let i = length(evs) - 1; i >= 0 && evs[i].ts >= e.ts - 60; i--)
+			if (!evs[i].host && !evs[i].d?.both && same_loss(e, evs[i])) { both_saw(evs[i], e.host, e.lvl); C.save_events(); return true; }
+		return false;
+	}
 	if (!match(e.type, /^dhcp_/) || !C.events) return false;
 	let evs = C.events();
 	for (let i = length(evs) - 1; i >= 0; i--) {
@@ -437,6 +458,19 @@ function peer_local(e) {
 			if (x.host && x.type == 'stream_stall' && !x.d?.zap && !x.d?.main && same_stall(x, e) && peer_verdict(x, e)) n++;
 		}
 		if (n) C.save_events();
+		return;
+	}
+	/* the second router's entry of the same loss came first: one is enough */
+	if (e.type == 'ts_errors') {
+		let evs = C.events();
+		for (let i = length(evs) - 1; i >= 0 && evs[i].ts >= e.ts - 60; i--) {
+			let x = evs[i];
+			if (!x.host || !same_loss(x, e)) continue;
+			both_saw(e, x.host, x.lvl);
+			splice(evs, i, 1);
+			C.save_events();
+			return;
+		}
 		return;
 	}
 	if (e.type != 'stream_off') return;

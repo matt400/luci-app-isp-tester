@@ -961,7 +961,8 @@ function eventText0(e) {
 		? _('%s: the IPTV stream paused for up to %d ms, no packet lost – possible short freeze').format(d.ch ? '%s (%s)'.format(d.ch, d.grp) : (d.grp || '?'), d.gap)
 		: _('%s: ~%d IPTV packets lost in %s (%d gaps) – possible picture glitch').format(
 			d.ch ? '%s (%s)'.format(d.ch, d.grp) : (d.grp || '?'), d.lost, fmtDur(d.win), d.cc + (d.tei || 0)) +
-		(d.gap >= 100 ? ' · ' + _('longest pause %d ms').format(d.gap) : '');
+		(d.gap >= 100 ? ' · ' + _('longest pause %d ms').format(d.gap) : '') +
+		(d.both ? ' · ' + _('both routers saw it: lost before the main router or at its input') : '');
 	case 'wan_if_down':     return _('WAN interface %s DOWN (PPPoE/DHCP session lost)').format(d.iface);
 	/* first: down since monitoring started (boot) - no outage was logged */
 	case 'wan_if_up':       return (d.first
