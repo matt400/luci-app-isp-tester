@@ -588,7 +588,7 @@ var RESET = {
 	],
 	notify: [
 		{ sid: 'notify', set: { min_level: 'err', cooldown: '300', lang: 'auto' },
-		  keep: [ 'enabled', 'service', 'url', 'token', 'chat_id', 'lang_auto' ] }
+		  keep: [ 'enabled', 'service', 'url', 'token', 'chat_id', 'lang_auto', 'tests' ] }
 	]
 };
 
@@ -1356,6 +1356,10 @@ return view.extend({
 		o.value('err', _('Faults only (and when they end)'));
 		o.value('warn', _('Faults and warnings'));
 		o.default = 'err';
+
+		o = s.option(form.Flag, 'tests', _('Ended IPTV tests'), _('Also send a message when a test started on the “IPTV test” tab has ended.'));
+		o.default = '0';
+		adv(o);
 
 		o = s.option(form.Value, 'cooldown', _('At most one message every (s)'),
 			_('Events in between are collected into one message.'));

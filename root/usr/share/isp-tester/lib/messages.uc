@@ -52,6 +52,7 @@ const MSG = {
 		sfp_alarm_ok: 'SFP module alarm over after %s', sfp_gone_ok: 'SFP module on %s answers again after %s',
 		cpu_high_ok: 'Router CPU load normal again after %s', mem_low_ok: 'Router RAM OK again after %s',
 		conntrack_full_ok: 'Connection table OK again after %s',
+		iptv_test: 'IPTV test - %s: %s',
 		user_mark: 'Problem reported by user: %s', test: 'Test message - notifications work.',
 		peer_lost: 'Router %s does not report any more', peer_back: 'Router %s reports again after %s',
 		trace: 'Traceroute to %s: %s',
@@ -120,6 +121,7 @@ const MSG = {
 		sfp_alarm_ok: 'Alarm modułu SFP minął po %s', sfp_gone_ok: 'Moduł SFP na %s znów odpowiada po %s',
 		cpu_high_ok: 'Obciążenie CPU routera znów w normie po %s', mem_low_ok: 'RAM routera znów w normie po %s',
 		conntrack_full_ok: 'Tablica połączeń znów w normie po %s',
+		iptv_test: 'Test IPTV - %s: %s',
 		user_mark: 'Problem zgłoszony ręcznie: %s', test: 'Wiadomość testowa - powiadomienia działają.',
 		peer_lost: 'Router %s przestał się zgłaszać', peer_back: 'Router %s znów się zgłasza po %s',
 		trace: 'Traceroute do %s: %s',
@@ -198,6 +200,23 @@ const MAIN = {
 	zap: [ 'the channel was changed at that moment - not an outage', 'w tej chwili zmieniono kanał - nie awaria' ],
 	reboot: [ 'the main router was restarting - not an outage', 'router główny się restartował - nie awaria' ]
 };
+
+/* the TV test tab (tvtest.uc): which part, and why one ended early */
+const TV_WHAT = { obs: [ 'observation', 'obserwacja' ], quick: [ 'quick check', 'szybkie sprawdzenie' ], active: [ 'active tests', 'testy aktywne' ] };
+const TV_WHY = {
+	stopped: [ 'stopped by the user', 'zatrzymane ręcznie' ], decoder: [ 'a decoder chose the test channel', 'dekoder włączył kanał testowy' ],
+	restart: [ 'the monitor was restarted', 'monitor został zrestartowany' ], no_stream: [ 'the ISP did not send the channel', 'operator nie przysłał kanału' ],
+	flowing: [ 'the channel was arriving already', 'kanał już przychodził' ], too_long: [ 'took too long', 'trwały za długo' ]
+};
+
+function tv_text(d, lang) {
+	let i = (lang == 'pl') ? 1 : 0, w = TV_WHY[d.why]?.[i];
+	if (d.op == 'start') return i ? 'start' : 'started';
+	if (d.stopped) return TV_WHY.stopped[i];
+	if (d.what == 'obs') return sprintf(i ? 'koniec, pytań operatora: %d, kanał stanął: %d' : 'finished, questions of the ISP: %d, the channel stopped: %d', d.n ?? 0, d.stop ?? 0);
+	if (d.ok == null) return w ?? (i ? 'przerwane' : 'broken off');
+	return sprintf(i ? 'koniec, OK: %d, problem: %d, nieustalone: %d' : 'finished, OK: %d, problem: %d, undetermined: %d', d.ok, d.problem, d.unknown) + (w ? ` (${w})` : '');
+}
 
 function dur_txt(s) {
 	s = int(s ?? 0);
@@ -327,6 +346,7 @@ function event_text(e, lang) {
 		let w = ((lang == 'pl') ? MARK_PL : MARK_EN)[d.what] ?? ((lang == 'pl') ? MARK_PL : MARK_EN).other;
 		return sprintf(f, d.note ? `${w} - ${d.note}` : w);
 	}
+	case 'iptv_test': return sprintf(f, TV_WHAT[d.what]?.[(lang == 'pl') ? 1 : 0] ?? '?', tv_text(d, lang));
 	case 'peer_lost': return sprintf(f, e.src);
 	case 'peer_back': return sprintf(f, e.src, dur_txt(d.dur));
 	case 'trace': return sprintf(f, d.host, d.first_bad

@@ -7,6 +7,7 @@
 'require dom';
 'require isp_tester.diagnose as diagnose';
 'require isp_tester.wizard as wizard';
+'require isp_tester.tvtext as tv';
 
 /*
  * Text children of E() become text nodes. LuCI's dom.append() puts a plain
@@ -641,6 +642,31 @@ function reportTv(st, evs, count, x, row) {
 	return '<h2>' + x(_('TV stream quality')) + '</h2><table>' + rows + '</table>';
 }
 
+/* the report: the last results of the IPTV test tab, null = nothing tested. No
+ * address, MAC or VLAN is in them */
+function reportTest(st, x, row) {
+	var t = st.iptv_test, h = '';
+	var rows = function(list) { return list.map(function(r) { return row(r[0], r[1]); }).join(''); };
+	var parts = [ [ t.quick, _('Quick check') ], [ t.active, _('Active tests') ] ];
+	h += '<table>' + rows([ [ _('Measured with'), tv.versions(t.ver) ] ].concat(((st.peers && st.peers.list) || []).filter(function(p) { return p.hb && p.hb.ver; })
+		.map(function(p) { return [ _('Router %s').format(p.name), tv.versions(p.hb.ver) ]; }))) + '</table>';
+	if (t.causes)
+		h += '<h3>' + x(_('Conclusion of the tests')) + '</h3><table>' + rows(t.causes.list.map(function(c) {
+			return [ tv.causeText(c.c), tv.verdictText(c.v) + (c.ev || []).map(function(e) { return ' · ' + tv.evText(e); }).join('') ];
+		})) + '</table><p>' + tv.helperText(t.causes.helper).map(x).join('<br>') + '</p>';
+	if (t.obs) {
+		var w = (t.obs.rows || []).filter(function(r) { return r.watched; });
+		h += '<h3>' + x(_('Observation')) + '</h3><p class="muted">' + x(_('%s – %s, a channel was watched for %s of it.').format(fmtTime(t.obs.from), fmtTime(t.obs.end || rnow()), fmtDur(t.obs.watch_s))) + '</p><table>' +
+			rows(w.map(function(r) { return [ tv.srcText(r.src) + ', ' + tv.ansText(r.ans), _('%d×, the channel stopped %d×').format(r.n, r.stop) + (r.back != null ? ' · ' + _('back after %s').format(tv.secs(r.back)) : '') ]; })) +
+			row(_('Stopped without a question'), _('%d×').format((t.obs.nq || {}).rep || 0)) + '</table>';
+	}
+	parts.forEach(function(p) {
+		if (p[0]) h += '<h3>' + x(p[1]) + '</h3><p class="muted">' + x(fmtTime(p[0].ts)) + '</p><table>' +
+			rows((p[0].res || []).map(function(r) { return [ tv.title(r.id), tv.resText(r.res) + ' · ' + tv.why(r) ]; })) + '</table>';
+	});
+	return '<h2>' + x(_('IPTV test')) + '</h2>' + h;
+}
+
 /* an entry that counts as a fault in the report, as in the analysis: not what
  * the router's own start did, a cable test, or the second router restarting */
 function isFault(e) {
@@ -819,6 +845,12 @@ function eventText(e) {
 	if (d.main === 'reboot' && e.type !== 'stream_stall' && e.type !== 'stream_lost') t += mainNote(d.main);
 	/* logged again: it outlasted the router's start or the maintenance */
 	if (d.still) t += ' · ' + _('still down after the router\'s start or the maintenance');
+	/* the IPTV test tab: a test was running, or its observation saw the same */
+	if (d.test) t += ' · ' + _('an active IPTV test was running');
+	if (e.type === 'stream_stall' && !e.host && LAST_ST && LAST_ST.iptv_test) {
+		var tn = tv.stallNote(d, LAST_ST.iptv_test);
+		if (tn) t += ' · ' + tn;
+	}
 	/* the Internet line's load in the seconds of a ping loss */
 	if (d.load && (e.type === 'target_degraded' || e.type === 'target_fail')) t += ' · ' + loadNote(d.load);
 	return t;
@@ -998,6 +1030,7 @@ function eventText0(e) {
 	case 'mem_low_ok':      return _('Router RAM OK again after %s').format(fmtDur(d.dur));
 	case 'conntrack_full':  return _('Connection table %d%% full (%d of %d)').format(d.pct, d.n, d.max);
 	case 'conntrack_full_ok': return _('Connection table OK again after %s').format(fmtDur(d.dur));
+	case 'iptv_test':       return tv.eventText(d);
 	case 'user_mark':       return _('You reported: %s').format(markText(d.what)) + (d.note ? ' – „' + d.note + '”' : '');
 	case 'log':             return logText(d.kind) + ' – ' + d.prog + ': „' + d.msg + '”' + (d.n > 1 ? ' (%d×)'.format(d.n) : '');
 	case 'trace':           return traceText(e);
@@ -2056,6 +2089,8 @@ return view.extend({
 			igmp: st.iptv && st.iptv.igmp,
 			igmpq: st.iptv && st.iptv.igmpq,
 			querier: st.iptv && st.iptv.querier,
+			/* the observation of the IPTV test tab: answered in time, stopped anyway */
+			obs: st.iptv_test && st.iptv_test.obs ? { out: tv.obsSum(st.iptv_test.obs, 'out', [ 'ok' ]), home: tv.obsSum(st.iptv_test.obs, 'home', [ 'ok' ]) } : null,
 			iptv_on: !!st.iptv
 		});
 	},
@@ -3380,7 +3415,7 @@ return view.extend({
 			(st.wan && st.wan.sfp && (st.wan.sfp.ok || st.wan.sfp.gone || own.some(function(e) { return e.src === 'sfp'; })) ? row(_('Optical signal (SFP)'), _('weaker %d×, no light %d×').format(count(function(e) { return e.type === 'sfp_rx_drop'; }), count(function(e) { return e.type === 'sfp_los'; })) +
 				(st.wan.sfp.gone ? ' · ' + _('the module does not answer now') : st.wan.sfp.rx != null ? ' · ' + _('now RX %s dBm, usually %s dBm, weakest %s dBm since start').format(dnum(st.wan.sfp.rx), dnum(st.wan.sfp.base), dnum(st.wan.sfp.min_rx)) : '')) : '') +
 			row(_('Problems reported by the user'), _('%d×').format(count(function(e) { return e.type === 'user_mark'; }))) +
-			'</table>' + reportTv(st, evs, count, x, row) + reportPorts(st, evs, count, x, row) +
+			'</table>' + reportTv(st, evs, count, x, row) + (st.iptv_test ? reportTest(st, x, row) : '') + reportPorts(st, evs, count, x, row) +
 			'<h2>' + x(_('Assessment')) + '</h2><p><b>' + x(diagnose.verdictText(r.verdict)) + '</b> (' + x(diagnose.confidenceText(r.confidence)) + ')</p><ul>' +
 			r.findings.slice().sort(function(a, b) { return (b.last || 0) - (a.last || 0); }).map(function(f) {
 				return '<li>[' + x(diagnose.sideText(f.side)) + '] ' + x(diagnose.findingText(f)) + (f.last ? ' <span class="muted">(' + x(_('last %s').format(fmtShort(f.last))) + ')</span>' : '') + '</li>';
