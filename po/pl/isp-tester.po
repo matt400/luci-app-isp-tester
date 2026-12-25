@@ -4303,3 +4303,6 @@ msgstr "Pojedyncza przerwa z jednym lub dwoma pakietami jest tylko zapisywana na
 
 msgid "both routers saw it: lost before the main router or at its input"
 msgstr "widziały oba routery: strata powstała przed routerem głównym lub na jego wejściu"
+
+msgid "%s: the delivery is getting less even – the decoder needed %d ms of buffer in the last %d min, usually %d ms (Delay Factor, MDI); no packet was lost"
+msgstr "%s: dostarczanie jest coraz mniej równe – dekoder potrzebował %d ms bufora (ostatnie %d min), zwykle %d ms (Delay Factor, MDI); żaden pakiet nie zginął"

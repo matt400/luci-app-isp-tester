@@ -4300,3 +4300,6 @@ msgstr ""
 
 msgid "both routers saw it: lost before the main router or at its input"
 msgstr ""
+
+msgid "%s: the delivery is getting less even – the decoder needed %d ms of buffer in the last %d min, usually %d ms (Delay Factor, MDI); no packet was lost"
+msgstr ""

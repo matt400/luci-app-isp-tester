@@ -725,6 +725,52 @@ class TestQuality(unittest.TestCase):
 		self.assertTrue(g['df'], g)
 		self.assertLessEqual(max(g['df']), 40, g['df'])
 
+	def vbr_stream(self, secs, hold=None, pcr=True):
+		"""a rate that changes within each second (30 datagrams/s for 0.5 s, then
+		90), delivered on time by the stream's own clock; hold = (from, s)"""
+		fr, cc, cc0, cc1, at, i = [], 0, 0, 0, 1000.0, 0
+		while at < 1000.0 + secs:
+			d = b''
+			if i % 5 == 0:
+				d += psi_ts(0, pat(), cc0) + psi_ts(0x1000, pmt([(0x1b, 0x100, b'')]), cc1)
+				cc0 += 1
+				cc1 += 1
+			if pcr:
+				d += pcr_ts(0x100, cc, int(round((at - 1000.0) * 27000000)))
+				cc += 1
+			while len(d) < 7 * 188:
+				d += ts_packet(0x100, cc)
+				cc += 1
+			t = at
+			if hold and hold[0] <= at < hold[0] + hold[1]:
+				t = hold[0] + hold[1]
+			fr.append((t, stream_frame(d)))
+			at += 1 / 30 if (at % 1) < 0.5 else 1 / 90
+			i += 1
+		return fr
+
+	def test_mdi_rate_change_within_a_second_is_no_jitter(self):
+		g = one_group(run(self.vbr_stream(8)))
+		self.assertGreaterEqual(len(g['df']), 4)
+		self.assertLessEqual(max(g['df']), 25, g['df'])
+		# without the stream's clock it cannot be told apart
+		g = one_group(run(self.vbr_stream(8, pcr=False)))
+		self.assertGreaterEqual(max(g['df']), 100, g['df'])
+
+	def test_mdi_jitter_on_a_variable_rate(self):
+		"""the same channel with its packets held back for 0.3 s: still found"""
+		g = one_group(run(self.vbr_stream(8, hold=(1005.4, 0.3))))
+		self.assertGreaterEqual(max(g['df']), 200, g['df'])
+
+	def test_mdi_jitter_with_pcrs_on_a_constant_rate(self):
+		fr = [(1003.5 if 1003.2 <= t < 1003.5 else t, f) for t, f in self.psi_pcr_stream(6)]
+		g = one_group(run(fr))
+		self.assertGreaterEqual(max(g['df']), 250, g['df'])
+
+	def test_mdi_new_time_base_is_no_jitter(self):
+		g = one_group(run(self.psi_pcr_stream(8, pcr_jump=1004.5)))
+		self.assertLessEqual(max(g['df']), 25, g['df'])
+
 	def test_mdi_loss_rate(self):
 		s, fr = Stream(), []
 		for i in range(300):

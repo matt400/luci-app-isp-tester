@@ -157,6 +157,13 @@ struct group {
 	uint32_t vb_lo[VB_NB], vb_hi[VB_NB];
 	float vb_t0[VB_NB], vb_t1[VB_NB];   /* the slot's first / last datagram, s into the window */
 	uint64_t win_bytes, win_lost;
+	/* the same delivery against the stream's own clock (see mdi_close):
+	 * arrival time minus PCR of the window's PCRs, lowest and highest */
+	double pj_t0;            /* arrival of the PCR counted from */
+	uint64_t pj_pcr;         /* PCR ticks since it */
+	double pj_lo, pj_hi, pj_first, pj_last;
+	unsigned pj_n;
+	int pj_bad;              /* a new time base within the window: not comparable */
 	int vb_skip;             /* windows not judged (a new stream, a restart) */
 	int mdi_hold;            /* a window that ended in silence, judged by when the data goes on */
 	unsigned hold_df, hold_mlr;
@@ -1282,7 +1289,23 @@ static void pcr_accuracy(struct group *g, uint64_t d, uint64_t pos)
 	g->ac_pd = D; g->ac_pn = N;
 }
 
-static void pcr_note(struct group *g, const uint8_t *q, int pid)
+/* arrival of a PCR against its value; base = it starts a new time base */
+static void pcr_arrival(struct group *g, uint64_t d, int base, double t)
+{
+	if (base) {
+		if (g->pj_n) g->pj_bad = 1;
+		g->pj_t0 = t;
+		g->pj_pcr = 0;
+	}
+	else g->pj_pcr += d;
+	double x = (t - g->pj_t0) - (double)g->pj_pcr / 27e6;
+	if (!g->pj_n || x < g->pj_lo) g->pj_lo = x;
+	if (!g->pj_n || x > g->pj_hi) g->pj_hi = x;
+	if (!g->pj_n++) g->pj_first = t;
+	g->pj_last = t;
+}
+
+static void pcr_note(struct group *g, const uint8_t *q, int pid, double t)
 {
 	/* packets lost since the last PCR, a jump right at this packet included:
 	 * the PCRs between them were lost on the way, not missing in the stream.
@@ -1303,8 +1326,13 @@ static void pcr_note(struct group *g, const uint8_t *q, int pid)
 		 * stream still being learned was called variable-rate) */
 		if (lossy || !d || d >= PCR_WRAP / 2 || pos <= g->ac_pos) pcr_anchor(g, pos);
 		else pcr_accuracy(g, d, pos);
+		/* (a step of more than 10 s, or backwards: another time base) */
+		pcr_arrival(g, d, d > 10ULL * 27000000, t);
 	}
-	else pcr_anchor(g, pos);
+	else {
+		pcr_anchor(g, pos);
+		pcr_arrival(g, 0, 1, t);
+	}
 	g->pcr_last = pcr;
 	g->pcr_lost = g->lost;
 	g->pcr_tei = g->tei;
@@ -1554,7 +1582,7 @@ static void ts_datagram(uint32_t addr, const uint8_t *ts, int tlen, int rtp, int
 			if (join_wait_pmt && (x1 & 0x40)) join_pmt(g->addr, t);
 		}
 		if (g->pcr_pid && pid == g->pcr_pid && (afc & 2) && q[4] >= 7 && (q[5] & 0x10))
-			pcr_note(g, q, pid);
+			pcr_note(g, q, pid, t);
 		/* PAT / SDT / PMT for the channel name and the content, until known */
 		if (!g->psi_done && (pid == 0 || pid == 0x11 || (g->pmt_pid && pid == g->pmt_pid)) && (afc & 1))
 			psi_packet(g, pid, q, x1, afc);
@@ -1783,6 +1811,25 @@ static void write_json(FILE *o, double t, double up, const char *dev, int vid, t
 	fputs("}\n", o);
 }
 
+/*
+ * The DF above is RFC 4445's: the swing of a buffer drained at the media rate,
+ * taken as the window's own average. That is right for a constant rate. A
+ * variable-rate channel whose rate changes within the second (3.7 to 11.7
+ * Mbit/s: a cut, a sports scene) swings it although every packet came on time
+ * - 0.5 s at 3 and 0.5 s at 9 Mbit/s read as 250 ms. The stream says itself
+ * when its bytes are due: the PCR. The spread of (arrival - PCR) within the
+ * window is the delivery's own share, whatever the rate does; a packet held
+ * back for 300 ms is 300 ms there as well. Reported is the lower one: uneven
+ * only if both say so (the other way round, an operator that smooths a
+ * variable rate to a constant one is off its PCRs, but delivers evenly).
+ * -1 = too few PCRs in the window, or none (no PMT read): only the first.
+ */
+static double pcr_spread(const struct group *g, double dt)
+{
+	if (g->pj_bad || g->pj_n < 5 || g->pj_last - g->pj_first < dt * 0.5) return -1;
+	return (g->pj_hi - g->pj_lo) * 1000.0;
+}
+
 /* MDI of the window that ends: DF in ms, MLR in lost TS packets/s; not for
  * a window without a rate before it (a new or restarted stream) */
 static void mdi_close(struct group *g, double t)
@@ -1804,7 +1851,8 @@ static void mdi_close(struct group *g, double t)
 			if (a < lo) lo = a;
 			if (b > hi) hi = b;
 		}
-		double df = (hi - lo) / rate * 1000.0;
+		double df = (hi - lo) / rate * 1000.0, sp = pcr_spread(g, dt);
+		if (sp >= 0 && sp < df) df = sp;
 		unsigned d = df > 60000 ? 60000 : (unsigned)(df + 0.5);
 		unsigned m = (unsigned)((g->lost - g->win_lost) / dt + 0.5);
 		/* nothing at its end: a hiccup or a stop, the next datagram tells */
@@ -1815,6 +1863,8 @@ static void mdi_close(struct group *g, double t)
 	g->win_t = t;
 	g->win_bytes = 0;
 	g->win_lost = g->lost;
+	g->pj_n = 0;
+	g->pj_bad = 0;
 }
 
 /* mdi: close the MDI windows too (live, every second); not at the end of a

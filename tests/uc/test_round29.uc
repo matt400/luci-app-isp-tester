@@ -6,7 +6,7 @@
 import * as fs from 'fs';
 import { eq, ok, done } from './t.uc';
 import { VARDIR, mono } from '../../root/usr/share/isp-tester/lib/common.uc';
-import { iptv_update, iptv_out, dec_off_now, mem, vl, iptv_init, iptv, tsq, igmp, chn, tsm_read, TSQ_STATE } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { df_trend, iptv_update, iptv_out, dec_off_now, mem, vl, iptv_init, iptv, tsq, igmp, chn, tsm_read, TSQ_STATE } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 import { peer_init, peer, peer_ingest, peer_local, peer_tick } from '../../root/usr/share/isp-tester/lib/peer.uc';
 
 fs.mkdir(VARDIR);
@@ -94,6 +94,22 @@ eq('another moment: two', length(evs), 2);
 evs = [];
 own(loss(-20, 1)); get([ loss(-13, 50) ]);
 eq('far more lost there (between the routers): two', length(evs), 2);
+
+/* ---- the delivery getting worse below the limit (24.12: 35 -> 96 ms in 14 min) */
+evs = [];
+iptv.state = 'playing';
+let dt = NOW - 20000, df = (secs, v) => { for (let i = 0; i < secs / 10; i++) { dt += 10; let x = v(i * 10); df_trend({ grp: A, age: 900, df: [ x, x, x + 5 ] }, dt); } };
+df(1800, (s) => 13 + (s / 10) % 3);
+eq('as usual: nothing', evs, []);
+df(840, (s) => 35 + s * 61 / 840);
+eq('rises: noted once', map(evs, (e) => [ e.type, e.lvl ]), [ [ 'df_rise', 'info' ] ]);
+ok('what it usually is', evs[0]?.d.usual >= 13 && evs[0]?.d.usual <= 16 && evs[0]?.d.df >= 40);
+df(900, () => 14); df(840, (s) => 35 + s * 61 / 840);
+eq('back, then again: noted again', length(evs), 2);
+evs = []; tsq.dfr = null;
+df(1800, (s) => 30 + (s / 10) % 5);
+eq('a channel that is always at 30 ms: nothing', evs, []);
+iptv.state = 'idle';
 
 /* ---- a decoder behind the second router switched off: this router sees its
  * leave and the stop, the second router only the stop (status red at once) */

@@ -4005,6 +4005,39 @@ function quality_more(g, d, t) {
 	}
 }
 
+/*
+ * A delivery that gets worse slowly, below df_warn. Real case (24.12): TVN HD,
+ * usually a DF of about 15 ms, went from 35 to 96 ms within 14 min and back to
+ * 17 at once - with the limit at 100 nothing was in the log. Noted (info, no
+ * status) when the median of the last DFR_WIN s is at least three times what
+ * this channel usually has and 40 % of df_warn; once, until it is back. The
+ * usual value is learned per channel: down quickly, up slowly.
+ */
+const DFR_WIN = 300;
+function df_trend(g, t) {
+	let w = C.cfg.iptv.df_warn, dfs = (type(g.df) == 'array') ? g.df : [];
+	if (!(w > 0) || !length(dfs) || iptv.state != 'playing' || (g.age ?? 0) < JIT_SETTLE) return;
+	let s = (tsq.dfr ??= {})[g.grp] ??= { h: [], usual: null, on: false, t: 0 };
+	/* (not watched for a while: the median starts anew, the usual stays) */
+	if (t - s.t > 60 + C.cfg.interval || t < s.t) s.h = [];
+	s.t = t;
+	push(s.h, { t, v: pct(dfs, 0.5) });
+	while (length(s.h) && t - s.h[0].t > DFR_WIN) shift(s.h);
+	if (t - s.h[0].t < DFR_WIN * 0.8) return;
+	let med = pct(map(s.h, (x) => x.v), 0.5), lim = max(w * 0.4, 3 * (s.usual ?? med));
+	if (s.on) {
+		if (med < max(w * 0.3, 2 * s.usual)) s.on = false;
+		return;
+	}
+	if (s.usual != null && med >= lim) {
+		s.on = true;
+		let f = ch_fields(g.grp);
+		C.emit('info', 'iptv', 'quality', 'df_rise', { ch: f.ch, grp: f.grp, df: med, usual: round(s.usual, 0), min: DFR_WIN / 60 }, t);
+		return;
+	}
+	s.usual = (s.usual == null) ? med : (med < s.usual) ? s.usual * 0.8 + med * 0.2 : s.usual * 0.998 + med * 0.002;
+}
+
 function tsm_read() {
 	let r;
 	tsq.read_m = mono();
@@ -4128,7 +4161,7 @@ function tsm_read() {
 		 * decoder's data fetch */
 		let tv = !is_data(g.grp) && (is_av(g.grp) || chn_name(g.grp) != null);
 		let settled = tsq.seen[key] != null && (g.age ?? 0) >= C.cfg.interval + 5 && !length(filter(keys(zj), (x) => x != g.grp));
-		if (tv && settled && ddrop == 0) quality_more(g, d, t);
+		if (tv && settled && ddrop == 0) { quality_more(g, d, t); df_trend(g, t); }
 		let bad = d.cc + d.tei + (C.cfg.iptv.q_gap > 0 ? d.gaps : 0);
 		/* the first read of a group that just began to flow: the start of a
 		 * channel just switched to comes in bursts and pauses for a few
@@ -4295,9 +4328,10 @@ function iptv_shift(by) {
 	for (let k in [ 'q_recent', 'qm_last' ]) for (let x, ts in (tsq[k] ?? {})) tsq[k][x] = ts + by;
 	mv(tsq, [ 'jrn_t', 'jrn_out' ]);
 	for (let e in tsq.jrn) e.ts += by;
+	for (let g, s in (tsq.dfr ?? {})) { s.t += by; for (let x in s.h) x.t += by; }
 	tsq.jrn_gaps = map(tsq.jrn_gaps ?? [], (g) => [ g[0] + by, g[1] + by ]);
 	for (let j in tsq.join_q) mv(j, [ 'ts', 'due' ]);
 	for (let z in (tsq.zaps ?? [])) z.ts += by;
 }
 
-export { dec_off_now, ts_level, jrn_slice, resume_by, late_run, dec_alone, dec_off_logged, leave_with_stop, lv_rejoined, dec_is_quiet, dec_quiet_proof, from_isp, quality_more, tsq_recent_reason, JIT_SETTLE, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_dev, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_whole, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igq_expired, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_gone, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { df_trend, dec_off_now, ts_level, jrn_slice, resume_by, late_run, dec_alone, dec_off_logged, leave_with_stop, lv_rejoined, dec_is_quiet, dec_quiet_proof, from_isp, quality_more, tsq_recent_reason, JIT_SETTLE, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_dev, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_whole, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igq_expired, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_gone, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };

@@ -15,6 +15,7 @@ const MSG = {
 		cable_unsup: 'not supported by this port',
 		speed_change: '%s: link speed %s -> %s Mbit/s', errors: '%s: %d port errors (%d CRC)', drops: '%s: %d dropped packets', drops_room: '%s: %d dropped packets (%d for lack of room in the switch)',
 		link_standby: '%s: device in standby - the link came up %d times from %s to %s, for at most %s',
+		df_rise: '%s: delivery getting less even - %d ms of buffer needed in the last %d min, usually %d ms; no packet lost',
 		port_pause: '%s: pause frames %d received, %d sent (flow control: one side cannot keep up)',
 		port_full: '%s: link full - %s%% of %s Mbit/s',
 		duplex_half: '%s: link in HALF duplex at %s Mbit/s - check the cable and the device settings',
@@ -81,6 +82,7 @@ const MSG = {
 		cable_unsup: 'ten port go nie obsługuje',
 		speed_change: '%s: prędkość łącza %s -> %s Mbit/s', errors: '%s: błędy portu: %d (CRC: %d)', drops: '%s: odrzucone pakiety: %d', drops_room: '%s: odrzucone pakiety: %d (w tym z braku miejsca w przełączniku: %d)',
 		link_standby: '%s: urządzenie w czuwaniu - łącze wstawało %d razy od %s do %s, najdłużej na %s',
+		df_rise: '%s: dostarczanie coraz mniej równe - potrzeba %d ms bufora (ostatnie %d min), zwykle %d ms; bez strat',
 		port_pause: '%s: ramki pause - odebrane: %d, wysłane: %d (sterowanie przepływem: jedna strona nie nadąża)',
 		port_full: '%s: łącze pełne - %s%% z %s Mbit/s',
 		duplex_half: '%s: łącze w trybie HALF duplex przy %s Mbit/s - sprawdź kabel i ustawienia urządzenia',
@@ -260,6 +262,7 @@ function event_text(e, lang) {
 	/* a chip without a CRC counter: nothing said about CRC (it read "CRC: 0") */
 	case 'errors': return (d.crc == null) ? replace(sprintf(f, d.dev, d.err ?? 0, 0), / \((CRC: 0|0 CRC)\)/, '') : sprintf(f, d.dev, d.err ?? d.crc, d.crc);
 	case 'drops': return d.room ? sprintf(m.drops_room, d.dev, d.n, d.room) : sprintf(f, d.dev, d.n);
+	case 'df_rise': return sprintf(f, d.ch ?? d.grp ?? '?', d.df, d.min, d.usual);
 	case 'link_standby': return sprintf(f, d.dev, d.n, tstamp(d.from), tstamp(d.to), d.max != null ? dur_txt(d.max) : '?');
 	case 'port_pause': return sprintf(f, d.dev, d.rx ?? 0, d.tx ?? 0);
 	case 'port_full': return sprintf(f, d.dev, d.pct ?? '?', d.speed ?? '?');
@@ -366,7 +369,7 @@ function event_text(e, lang) {
 }
 
 /* the texts that name the channel themselves: it stood there twice */
-const NAMES_CH = { ts_errors: 1, stream_jitter: 1, tr290: 1, port_stall: 1, port_resume: 1, igmp_noanswer: 1, join_slow: 1, igmp_foreign: 1 };
+const NAMES_CH = { ts_errors: 1, df_rise: 1, stream_jitter: 1, tr290: 1, port_stall: 1, port_resume: 1, igmp_noanswer: 1, join_slow: 1, igmp_foreign: 1 };
 
 function event_msg(e, lang) {
 	let s = event_text(e, lang), d = e.d ?? {};

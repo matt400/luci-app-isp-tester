@@ -877,6 +877,8 @@ function eventText0(e) {
 		(d.mc != null ? ' · ' + _('multicast %s%% of what it sent').format(dnum(d.mc)) : '') + (d.up ? ' · ' + _('port towards the ISP') : '');
 	case 'stream_jitter':   return _('%s: uneven delivery – the decoder needed up to %d ms of buffer to play it smoothly (in %d of %d seconds), no packet was lost (Delay Factor, MDI)').format(d.ch || d.grp || '?', d.df, d.secs, d.of) +
 		' · ' + _('if the picture froze then, the network between the operator\'s source and the router delivers unevenly');
+	/* below the limit, but far above what the channel usually has */
+	case 'df_rise':         return _('%s: the delivery is getting less even – the decoder needed %d ms of buffer in the last %d min, usually %d ms (Delay Factor, MDI); no packet was lost').format(d.ch || d.grp || '?', d.df, d.min, d.usual);
 	case 'tr290':           return _('%s: stream structure error (TR 101 290, priority %d): PAT missing %d×, PMT missing %d×, PCR more than 100 ms apart %d×').format(d.ch || d.grp || '?', d.prio, d.pat || 0, d.pmt || 0, d.pcr_gap || 0) +
 		(d.pcr_ac ? ' · ' + _('PCR inaccurate %d× (constant-rate stream)').format(d.pcr_ac) : '') +
 		' · ' + _('made where the stream is made – the operator\'s side');
