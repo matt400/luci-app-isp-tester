@@ -527,6 +527,21 @@ function peer_reboot_mark(name, r, seen) {
 	return n;
 }
 
+/*
+ * Lost packets with a pause of the stream, where the second router does not
+ * see the decoders' leaves (d.ask): a channel left and chosen again looks the
+ * same there as a break. This router saw the leave and the new report: no
+ * loss, no entry (true). Else its own counters judge: the same loss here is
+ * one entry (peer_dup, peer_local); none here = lost between the routers.
+ */
+function peer_asks(e) {
+	if (e.type != 'ts_errors' || !e.d?.ask) return false;
+	if (C.zap_back && C.zap_back(e.d.grp, e.ts - int(e.d.win ?? 10) - 10, e.ts + 2)) return true;
+	delete e.d.ask;
+	if (C.cfg.iptv?.quality && e.lvl == 'info') e.lvl = 'warn';
+	return false;
+}
+
 function peer_ingest(o, addr) {
 	let name = `${o.h ?? ''}`;
 	if (!match(name, /^[A-Za-z0-9._-]{1,32}$/)) return;
@@ -567,7 +582,7 @@ function peer_ingest(o, addr) {
 		if (lo != null && q != p.last + 1) break;
 		let e = peer_event(x.e, name, off);
 		p.last = q;
-		if (!e || peer_dup(e)) continue;
+		if (!e || peer_dup(e) || peer_asks(e)) continue;
 		/* a freeze there that this router cannot explain: its status counts again */
 		if (!peer_explain(e) && e.type == 'stream_stall' && e.lvl == 'err') p.expl_until = null;
 		/* turned into this router's time while its own clock is not set yet:

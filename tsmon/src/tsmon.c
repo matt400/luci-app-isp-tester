@@ -1143,6 +1143,63 @@ static void join_expire(double t)
 	}
 }
 
+/*
+ * A decoder here left a channel and asked for it again soon after (zapped away
+ * and back): the ISP stops sending it for a moment and the counters start
+ * over, as after GAP_RESET - compared with those from before, every such zap
+ * was up to 15 packets "lost" per PID and a pause of seconds. Only when nobody
+ * else here watched it at the leave (-M): with another decoder on it the
+ * stream has no reason to stop, and what it misses is a loss.
+ */
+#define REJOIN_MAX  16
+#define REJOIN_GAP  0.1      /* s: the stream really stopped */
+#define REJOIN_TAIL 5.0      /* s the ISP may go on sending after a leave */
+#define REJOIN_WAIT 5.0      /* s from the report to the data */
+#define REJOIN_FLOW 1.5      /* s the old data may still flow after the report */
+#define WATCH_KEEP  260.0    /* s a report counts as watching (IGMPv2 membership) */
+static struct { uint32_t addr; double t_lv, t_rj; } rejoin[REJOIN_MAX];
+
+static void rejoin_leave(uint32_t grp, double t)
+{
+	if (mem_skip(grp)) return;
+	int slot = 0;
+	for (int i = 0; i < REJOIN_MAX; i++) {
+		if (rejoin[i].addr == grp) { slot = i; break; }
+		if (rejoin[i].t_lv < rejoin[slot].t_lv) slot = i;
+	}
+	/* (its own place in members[] was cleared before, see handle_frame) */
+	for (int i = 0; i < MEM_HOSTS; i++)
+		for (int j = 0; members[i].used && j < MEM_GROUPS; j++)
+			if (members[i].t_grp[j] >= 0 && members[i].grp[j] == grp && t - members[i].t_grp[j] <= WATCH_KEEP) {
+				if (rejoin[slot].addr == grp) rejoin[slot].addr = 0;
+				return;
+			}
+	rejoin[slot].addr = grp;
+	rejoin[slot].t_lv = t;
+	rejoin[slot].t_rj = -1;
+}
+
+static void rejoin_report(uint32_t grp, double t)
+{
+	for (int i = 0; i < REJOIN_MAX; i++)
+		if (rejoin[i].addr == grp && rejoin[i].t_rj < 0) rejoin[i].t_rj = t;
+}
+
+/* the data of addr goes on at t after a pause that began at t_last: because it
+ * was left and asked for again? */
+static int rejoined(uint32_t addr, double t_last, double t)
+{
+	if (t - t_last < REJOIN_GAP) return 0;
+	for (int i = 0; i < REJOIN_MAX; i++) {
+		if (rejoin[i].addr != addr || rejoin[i].t_rj < 0) continue;
+		int yes = t_last - rejoin[i].t_lv <= REJOIN_TAIL && t - rejoin[i].t_rj <= REJOIN_WAIT &&
+			t_last - rejoin[i].t_rj <= REJOIN_FLOW;
+		rejoin[i].addr = 0;
+		return yes;
+	}
+	return 0;
+}
+
 /* a decoder's own message going out: the journal and the join timer */
 static void jrn_out(const uint8_t *g, int n, const uint8_t *mac, double t)
 {
@@ -1151,7 +1208,8 @@ static void jrn_out(const uint8_t *g, int n, const uint8_t *mac, double t)
 	if (g[0] == 0x12 || g[0] == 0x16 || g[0] == 0x17) {
 		memcpy(&grp, g + 4, 4);
 		jrn_add(g[0] == 0x17 ? 'L' : 'R', grp, t, mac, 0);
-		if (g[0] != 0x17) join_note(grp, t); else join_left(grp);
+		if (g[0] != 0x17) { join_note(grp, t); rejoin_report(grp, t); }
+		else { join_left(grp); rejoin_leave(grp, t); }
 		return;
 	}
 	if (g[0] != 0x22) return;
@@ -1162,8 +1220,9 @@ static void jrn_out(const uint8_t *g, int n, const uint8_t *mac, double t)
 		if (type == 2 || type == 4 || type == 5 || ((type == 1 || type == 3) && ns > 0)) {
 			jrn_add('R', grp, t, mac, 0);
 			join_note(grp, t);
+			rejoin_report(grp, t);
 		}
-		else if (((type == 1 || type == 3) && ns == 0) || (type == 6 && v3_block_leave(g, n, grp))) { jrn_add('L', grp, t, mac, 0); join_left(grp); }
+		else if (((type == 1 || type == 3) && ns == 0) || (type == 6 && v3_block_leave(g, n, grp))) { jrn_add('L', grp, t, mac, 0); join_left(grp); rejoin_leave(grp, t); }
 		p += 8 + 4 * ns + 4 * aux;
 	}
 }
@@ -1469,7 +1528,7 @@ static void ts_datagram(uint32_t addr, const uint8_t *ts, int tlen, int rtp, int
 		mdi_put(g, g->hold_df, g->hold_mlr);
 	}
 	if (gap >= 0) {
-		if (gap >= GAP_RESET) {
+		if (gap >= GAP_RESET || rejoined(addr, g->t_last, t)) {
 			g->mdi_n = 0;    /* the delivery of the stream before */
 			g->restarts++;
 			cc_reset(g);

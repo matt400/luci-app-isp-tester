@@ -36,6 +36,7 @@ const MSG = {
 		stream_dip: 'IPTV bitrate dropped to %d kbit/s',
 		port_stall: 'IPTV: the router stopped passing %s to %s (the channel still arrives)', port_resume: 'IPTV: %s is passed to %s again after %s',
 		ts_gap: '%s: the IPTV stream paused for up to %d ms, no packet lost - possible short freeze',
+		ts_gap_ask: '%s: the stream paused for %d ms and went on elsewhere - a channel change or a loss, the main router judges',
 		ts_errors: '%s: ~%d IPTV packets lost in %ss (%d gaps) - possible picture glitch',
 		proxy_down: 'Multicast proxy %s is not running', proxy_up: 'Multicast proxy %s running again', proxy_restart: 'Multicast proxy %s restarted',
 		cpu_high: 'Router CPU busy: %d%% (softirq %d%%)', mem_low: 'Router RAM low: %d%% free', conntrack_full: 'Connection table %d%% full',
@@ -103,6 +104,7 @@ const MSG = {
 		stream_dip: 'Bitrate IPTV spadł do %d kbit/s',
 		port_stall: 'IPTV: router przestał podawać kanał %s na %s (kanał nadal przychodzi)', port_resume: 'IPTV: kanał %s znów jest podawany na %s, po %s',
 		ts_gap: '%s: przerwa w strumieniu IPTV do %d ms, bez zgubionych pakietów - możliwe krótkie zacięcie',
+		ts_gap_ask: '%s: strumień stanął na %d ms i wrócił w innym miejscu - zmiana kanału albo strata, ocenia router główny',
 		ts_errors: '%s: zgubione pakiety IPTV ~%d w %ss (przerw: %d) - możliwe zakłócenie obrazu',
 		proxy_down: 'Proxy multicast %s nie działa', proxy_up: 'Proxy multicast %s znów działa', proxy_restart: 'Proxy multicast %s zrestartowany',
 		cpu_high: 'Router przeciążony: CPU %d%% (softirq %d%%)', mem_low: 'Mało RAM: wolne %d%%', conntrack_full: 'Tablica połączeń zajęta w %d%%',
@@ -292,6 +294,7 @@ function event_text(e, lang) {
 		? ((lang == 'pl') ? ' - z tego portu nie przyszedł raport IGMP, członkostwo wygasło' : ' - no IGMP report came from that port, its membership ran out') : '');
 	case 'port_resume': return sprintf(f, d.ch ?? d.grp ?? '?', d.port ?? '?', dur_txt(d.dur));
 	case 'ts_errors': {
+		if (d.ask) return sprintf(m.ts_gap_ask, d.ch ? `${d.ch} (${d.grp})` : (d.grp ?? '?'), d.gap);
 		let both = d.both ? ((lang == 'pl') ? ' - widziały oba routery: strata przed routerem głównym lub na jego wejściu' : ' - both routers saw it: lost before the main router or at its input') : '';
 		/* only a pause (q_gap), nothing lost: it read "~0 packets lost (0 gaps)" */
 		if (!(d.cc > 0) && !(d.tei > 0) && d.gap > 0) return sprintf(m.ts_gap, d.ch ? `${d.ch} (${d.grp})` : (d.grp ?? '?'), d.gap) + both;

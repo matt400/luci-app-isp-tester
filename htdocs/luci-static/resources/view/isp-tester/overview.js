@@ -959,7 +959,10 @@ function eventText0(e) {
 	case 'igmp_foreign':    return _('Another decoder reported watching %s (the report came in through %s) – a decoder behind this router may skip its own report because of it. No matter if the main router has “Always feed TV to this port” on its port towards this router').format(d.ch || d.grp || '?', d.port || '?');
 	case 'port_resume':     return _('The router passes the channel to %s again after %s (%s)').format(d.port, fmtDur(d.dur), d.ch || d.grp || '?');
 	/* only a pause (q_gap), nothing lost: it read "~0 packets lost (0 gaps)" */
-	case 'ts_errors':       return (!d.cc && !d.tei && d.gap)
+	/* ask: a second router that does not see the decoders' leaves */
+	case 'ts_errors':       return d.ask
+		? _('%s: the stream paused for %d ms and went on elsewhere – a channel change or a loss; the main router judges it').format(d.ch ? '%s (%s)'.format(d.ch, d.grp) : (d.grp || '?'), d.gap || 0)
+		: (!d.cc && !d.tei && d.gap)
 		? _('%s: the IPTV stream paused for up to %d ms, no packet lost – possible short freeze').format(d.ch ? '%s (%s)'.format(d.ch, d.grp) : (d.grp || '?'), d.gap)
 		: _('%s: ~%d IPTV packets lost in %s (%d gaps) – possible picture glitch').format(
 			d.ch ? '%s (%s)'.format(d.ch, d.grp) : (d.grp || '?'), d.lost, fmtDur(d.win), d.cc + (d.tei || 0)) +

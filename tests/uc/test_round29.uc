@@ -6,7 +6,7 @@
 import * as fs from 'fs';
 import { eq, ok, done } from './t.uc';
 import { VARDIR, mono } from '../../root/usr/share/isp-tester/lib/common.uc';
-import { df_trend, iptv_update, iptv_out, dec_off_now, mem, vl, iptv_init, iptv, tsq, igmp, chn, tsm_read, TSQ_STATE } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { zap_back, df_trend, iptv_update, iptv_out, dec_off_now, mem, vl, iptv_init, iptv, tsq, igmp, chn, tsm_read, TSQ_STATE } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 import { peer_init, peer, peer_ingest, peer_local, peer_tick } from '../../root/usr/share/isp-tester/lib/peer.uc';
 
 fs.mkdir(VARDIR);
@@ -74,7 +74,7 @@ c = { [A]: [ 0, 0, 0 ] }; tsq.seen = {};
 let PC = { warn_window: 900, interval: 10, peer: { role: 'receive', host: '192.0.2.2', port: 5 } };
 let off_seen = false;
 peer_init({ cfg: PC, hostname: 'A', started: () => NOW - 9000, events: () => evs, save_events: () => null, store_event: put, emit,
-	isp_side: () => false, own_restart: () => false, untrusted: () => false, chan_changed: () => null, maint_on: () => false, dec_off: () => off_seen });
+	isp_side: () => false, own_restart: () => false, untrusted: () => false, chan_changed: () => null, maint_on: () => false, dec_off: () => off_seen, zap_back });
 let q = 0, get = (l, hb) => peer_ingest({ h: 'B', ep: 7, now: time(), iv: 10, ev: map(l, (e) => ({ q: ++q, e })), hb }, null);
 let loss = (dt, lost, grp) => ({ ts: NOW + dt, lvl: 'warn', area: 'iptv', src: 'quality', type: 'ts_errors', d: { grp: grp ?? A, cc: 1, lost, tei: 0, gap: 0 } });
 let own = (e) => { put(e); peer_local(e); };
@@ -156,5 +156,31 @@ eq('a freeze of the second router alone', [ off_seen, peer_tick(null).level ], [
 off_seen = true;
 get([], { ...hb('stalled', 'fail'), ports: [ { dev: 'wan', up: false, lvl: 'fail' } ] });
 eq('its port down is a fault of its own', peer_tick(null).level, 'fail');
+
+/* ---- zapped away and back behind a second router that does not see the leave */
+{
+	let ask = (dt) => { let e = loss(dt, 194); e.lvl = 'info'; e.d.ask = 1; e.d.win = 10; e.d.gap = 2342; return e; };
+	let jr = (l) => { tsq.jrn_on = true; tsq.jrn_t = time(); tsq.jrn = map(l, (x) => ({ ts: NOW + x[0], k: x[1], grp: A })); };
+	PC.iptv = { quality: true };
+	evs = []; jr([ [ -20, 'L' ], [ -16.5, 'R' ] ]);
+	get([ ask(-13) ]);
+	eq('this router saw it left and chosen again: no loss', evs, []);
+	jr([ [ -60, 'R' ] ]);
+	get([ ask(-13) ]);
+	eq('it did not, and lost nothing itself: lost between the routers', map(evs, (e) => [ e.lvl, e.host, e.d.ask ]), [ [ 'warn', 'B', null ] ]);
+	own(loss(-10, 190));
+	eq('this router lost them too: one entry', li(), [ [ '-', 'warn', 190, 'B' ] ]);
+
+	/* what the second router itself says */
+	fresh(); CFG.iptv.quality = true; CFG.peer.role = 'send'; tsq.jrn_out = null; tsq.jrn_on = false; igmp.hist = [];
+	c = { [A]: [ 0, 0, 0 ] }; tsq.seen = {}; rd(0);
+	rd(0, { [A]: [ 20, 194, 1 ] });
+	eq('a loss with a pause: noted, the main router judges', map(evs, (e) => [ e.lvl, e.d.ask ]), [ [ 'info', 1 ] ]);
+	fresh(); rd(0, { [A]: [ 20, 194 ] });
+	eq('without a pause: a warning of its own', map(evs, (e) => [ e.lvl, e.d.ask ]), [ [ 'warn', null ] ]);
+	CFG.peer.role = 'off';
+	fresh(); rd(0, { [A]: [ 20, 194, 1 ] });
+	eq('the main router: a warning', map(evs, (e) => [ e.lvl, e.d.ask ]), [ [ 'warn', null ] ]);
+}
 
 done('test_round29');

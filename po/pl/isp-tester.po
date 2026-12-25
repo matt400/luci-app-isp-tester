@@ -4306,3 +4306,6 @@ msgstr "widziały oba routery: strata powstała przed routerem głównym lub na 
 
 msgid "%s: the delivery is getting less even – the decoder needed %d ms of buffer in the last %d min, usually %d ms (Delay Factor, MDI); no packet was lost"
 msgstr "%s: dostarczanie jest coraz mniej równe – dekoder potrzebował %d ms bufora (ostatnie %d min), zwykle %d ms (Delay Factor, MDI); żaden pakiet nie zginął"
+
+msgid "%s: the stream paused for %d ms and went on elsewhere – a channel change or a loss; the main router judges it"
+msgstr "%s: strumień stanął na %d ms i wrócił w innym miejscu – zmiana kanału albo strata; ocenia to router główny"

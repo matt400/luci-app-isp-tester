@@ -4303,3 +4303,6 @@ msgstr ""
 
 msgid "%s: the delivery is getting less even – the decoder needed %d ms of buffer in the last %d min, usually %d ms (Delay Factor, MDI); no packet was lost"
 msgstr ""
+
+msgid "%s: the stream paused for %d ms and went on elsewhere – a channel change or a loss; the main router judges it"
+msgstr ""

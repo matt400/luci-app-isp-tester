@@ -537,6 +537,55 @@ class TestJournal(unittest.TestCase):
 		hs = [e['h'] for e in run(fr, '-Q', '-M')['jrn']]
 		self.assertEqual(hs, list(range(1, 41)))
 
+	def zap_back(self, leave, report, other=False, resume=None, back_from=None):
+		"""a channel at 50 datagrams/s; the data stops 1 s after the leave at 1010
+		and goes on with other counters just after the report"""
+		mac2 = bytes.fromhex('020000000003')
+		stop, resume = 1011.0, resume or 1013.35
+		s, fr = Stream(), []
+		if other:
+			fr.append((1005.0, igmp_report_v2(mac=mac2)))
+		if leave:
+			fr.append((1010.0, igmp_leave_v2()))
+		if report:
+			fr.append((resume - 0.05, igmp_report_v2()))
+		i, first = 0, True
+		while i < 1000:
+			t = 1000.0 + i * 0.02
+			i += 1
+			if stop <= t < resume:
+				continue
+			fr.append((t, stream_frame(s.datagram(skip_ts=5 if t >= resume and first else 0))))
+			if t >= resume:
+				first = False
+		fr.append((1000.0, igmp_report_v2()))
+		fr.sort(key=lambda x: x[0])
+		g = one_group(run(fr, '-Q', '-M', '-g', '500'))
+		return g['cc'], g['gaps'], g['restarts']
+
+	def test_zapped_away_and_back_is_no_loss(self):
+		self.assertEqual(self.zap_back(True, True), (0, 0, 1))
+		self.assertEqual(self.zap_back(True, True, resume=1014.9), (0, 0, 1))
+
+	def test_the_same_break_without_a_leave_is_a_loss(self):
+		self.assertEqual(self.zap_back(False, False), (1, 1, 0))
+		self.assertEqual(self.zap_back(False, True), (1, 1, 0), 'a report alone')
+		self.assertEqual(self.zap_back(True, False), (1, 1, 0), 'a leave alone')
+
+	def test_a_break_while_another_decoder_watches_is_a_loss(self):
+		self.assertEqual(self.zap_back(True, True, other=True), (1, 1, 0))
+
+	def test_loss_while_another_decoder_watches_on(self):
+		"""one leaves and comes back, the stream never stops: 6 packets lost count"""
+		for other in (True, False):
+			s, fr = Stream(), [(1000.0, igmp_report_v2()), (1005.0, igmp_leave_v2()), (1007.3, igmp_report_v2())]
+			if other:
+				fr.append((1004.0, igmp_report_v2(mac=bytes.fromhex('020000000003'))))
+			fr += [(1000.0 + i * 0.02, stream_frame(s.datagram(skip_ts=6 if i == 370 else 0))) for i in range(600)]
+			fr.sort(key=lambda x: x[0])
+			g = one_group(run(fr, '-Q', '-M'))
+			self.assertEqual((g['cc'], g['lost'], g['restarts']), (1, 6, 0))
+
 	def test_join_answered_late(self):
 		# asked for at 999, the first datagram at 1004: 5 s
 		fr = [(999.0, igmp_report_v2())] + self.stream(5, t0=1004.0)
