@@ -50,7 +50,7 @@ import { standby_init, sb_clear, sb_up, sb_down, sb_flap, sb_folds, sb_pause, sb
 import { ls, ls_start, ls_tick, ls_take, ls_stop } from './lib/logstream.uc';
 import { load_config } from './lib/config.uc';
 import { tstamp_off } from './lib/messages.uc';
-import { late_run, iptv, zap_stats, link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
+import { dec_off_now, late_run, iptv, zap_stats, link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
 import { wl_tick, wan_init, wan_shift, targets, source, wansess, wanst, trace, bloat, sfp, target_why, target_level, bloat_load_peak, bloat_tick, bloat_out, sample_sfp, sfp_out, gateway_ip, sample_pings, ping_coarse, v6s, v6_out, dns_log_line, dns_judge_servers, sample_dns, refresh_wan6, refresh_wan_device } from './lib/wan.uc';
 import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, clk_shift_hist, clk_tail, ev_resort, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
 import { peer_update, peer_out_save, peer_out_load, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift, peer_zap } from './lib/peer.uc';
@@ -2380,7 +2380,7 @@ clock_init({ events: () => events, history: () => history, history_min: () => hi
 	step_alive: (by) => { moved += by; alive_save(now()); }, emit, save_events, uptime_s });
 peer_init({ cfg, hostname: HOSTNAME, started: () => started, maint_on, maint_until: () => maint.until,
 	store_event, save_events, emit, clock_check: clk_check, events: () => events,
-	isp_side, own_restart, untrusted: () => clk.on, chan_changed: () => iptv.chan_t, STARTUP_MAX });
+	isp_side, own_restart, untrusted: () => clk.on, chan_changed: () => iptv.chan_t, dec_off: dec_off_now, STARTUP_MAX });
 try { peer_out_load(); } catch (e) {}
 standby_init({ events: () => events, emit, save_events, peer_update });
 boot_init({ cfg, events: () => events, uptime_s, ntp: () => ntp, targets: () => targets, wansess: () => wansess });

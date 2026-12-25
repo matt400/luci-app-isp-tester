@@ -2032,6 +2032,8 @@ function port_hw(dev) {
 	return s.rate;
 }
 
+/* (dec_off_now, declared further down) */
+let dec_off_fn = null;
 function iptv_out(devres) {
 	let level = 'ok', reasons = [];
 
@@ -2074,8 +2076,10 @@ function iptv_out(devres) {
 		}
 	}
 
+	/* (the decoder went off, its entry waits: nothing plays) */
+	let off = dec_off_fn ? dec_off_fn() : false;
 	let o = {
-		level, reasons, state: iptv.state, since: iptv.state == 'stalled' ? iptv.stall_since : iptv.since,
+		level, reasons, state: off ? 'idle' : iptv.state, since: off ? iptv.low_w : iptv.state == 'stalled' ? iptv.stall_since : iptv.since,
 		kbps: iptv.kbps, pps: iptv.pps, avg: round(iptv.avg, 0),
 		device: C.cfg.iptv.vlan ? sprintf('VLAN %d', C.cfg.iptv.vlan) : C.cfg.iptv.device,
 		direction: C.cfg.iptv.direction, min_kbps: C.cfg.iptv.min_kbps,
@@ -2290,6 +2294,30 @@ function lv_rejoined() {
 		if ((h?.groups?.[w] ?? 0) > lv) return true;
 	return false;
 }
+
+/*
+ * This router saw the decoder go off just now: the data stopped, its own
+ * leave came with it, and nobody here asked for the channel again. The entry
+ * (stream_off) waits off_after s - a decoder may only be changing the channel -
+ * but the card, the samples and the second router's status need not say
+ * "playing" and "fault" meanwhile. Not for longer than about that: then it is
+ * decided. Without a leave of its own (the bridge's list ran empty) the same,
+ * once that was seen (held).
+ */
+function dec_off_now() {
+	if (iptv.state != 'playing' || iptv.low_w == null || iptv.zap || iptv.unw || iptv.svc) return false;
+	let t = now() - iptv.low_w;
+	if (t < 0 || t > max(15, C.cfg.iptv.off_after) + C.cfg.interval) return false;
+	if ((iptv.lv ?? leave_with_stop(iptv.low_w)) != null) {
+		let lv = iptv.lv;
+		iptv.lv ??= leave_with_stop(iptv.low_w);
+		let again = lv_rejoined();
+		iptv.lv = lv;
+		return !again;
+	}
+	return !!iptv.held && nobody_subscribed();
+}
+dec_off_fn = dec_off_now;
 
 /*
  * s from the start of a stop until a channel that is still subscribed may be
@@ -4272,4 +4300,4 @@ function iptv_shift(by) {
 	for (let z in (tsq.zaps ?? [])) z.ts += by;
 }
 
-export { ts_level, jrn_slice, resume_by, late_run, dec_alone, dec_off_logged, leave_with_stop, lv_rejoined, dec_is_quiet, dec_quiet_proof, from_isp, quality_more, tsq_recent_reason, JIT_SETTLE, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_dev, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_whole, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igq_expired, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_gone, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { dec_off_now, ts_level, jrn_slice, resume_by, late_run, dec_alone, dec_off_logged, leave_with_stop, lv_rejoined, dec_is_quiet, dec_quiet_proof, from_isp, quality_more, tsq_recent_reason, JIT_SETTLE, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_dev, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_whole, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igq_expired, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_gone, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };

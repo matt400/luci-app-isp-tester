@@ -6,7 +6,7 @@
 import * as fs from 'fs';
 import { eq, ok, done } from './t.uc';
 import { VARDIR, mono } from '../../root/usr/share/isp-tester/lib/common.uc';
-import { iptv_init, iptv, tsq, igmp, chn, tsm_read, TSQ_STATE } from '../../root/usr/share/isp-tester/lib/iptv.uc';
+import { iptv_update, iptv_out, dec_off_now, mem, vl, iptv_init, iptv, tsq, igmp, chn, tsm_read, TSQ_STATE } from '../../root/usr/share/isp-tester/lib/iptv.uc';
 import { peer_init, peer, peer_ingest, peer_local, peer_tick } from '../../root/usr/share/isp-tester/lib/peer.uc';
 
 fs.mkdir(VARDIR);
@@ -94,5 +94,51 @@ eq('another moment: two', length(evs), 2);
 evs = [];
 own(loss(-20, 1)); get([ loss(-13, 50) ]);
 eq('far more lost there (between the routers): two', length(evs), 2);
+
+/* ---- a decoder behind the second router switched off: this router sees its
+ * leave and the stop, the second router only the stop (status red at once) */
+evs = [];
+CFG.iptv.quality = false;
+peer.sk = {};
+let hb = (state, lvl) => ({ lvl, iptv: { state, kbps: 15, lvl }, ports: [ { dev: 'lan2', up: true, lvl: 'ok' } ] });
+let w0 = time() - 34;
+function play(leave, low) {
+	/* 30 s of a channel, then `low` s without; the leave comes with the stop */
+	iptv.state = 'idle'; iptv.low_m = iptv.low_w = iptv.lv = null; iptv.held = iptv.pend = iptv.zap = iptv.unw = iptv.svc = iptv.svc_q = false;
+	w0 = time() - 30 - low;
+	CFG.iptv.igmp = true; igmp.seen = false; igmp.groups = []; igmp.hist = [];
+	tsq.first = { [A]: { from: w0 - 600, last: w0 } };
+	tsq.jrn_on = true; tsq.jrn_t = time(); tsq.jrn_out = w0; tsq.jrn_gaps = [];
+	tsq.jrn = [ { ts: w0 - 5, k: 'R', grp: A } ];
+	if (leave) push(tsq.jrn, { ts: w0 + 29.6, k: 'L', grp: A });
+	chn.db[A] = { name: 'TV A', kind: 'tv', ts: w0 };
+	let m0 = mono() - 30 - low;
+	for (let i = 0; i < 30 + low; i++) {
+		tsq.flow = { ts: time(), groups: [ { grp: A, kbps: (i < 30) ? 8000 : 0, idle: (i < 30) ? 0 : i - 29 } ] };
+		iptv_update((i < 30) ? 8000 : 15, m0 + i + 1, w0 + i + 1, m0 + i, w0 + i);
+	}
+}
+play(true, 3);
+eq('switched off 3 s ago: nothing plays, no entry yet', [ iptv_out(null).state, iptv_out(null).level, filter(map(evs, (e) => e.type), (x) => x != 'stream_start') ], [ 'idle', 'ok', [] ]);
+get([], hb('stalled', 'fail'));
+off_seen = dec_off_now();
+eq('the second router\'s red status is that', [ peer_tick(null).level, peer_tick(null).reasons ], [ 'ok', [] ]);
+evs = [];
+play(true, 1);
+ok('also in the first second, before anything is decided', dec_off_now());
+/* a freeze: no leave */
+evs = [];
+play(false, 3);
+ok('a freeze is no switch-off', !dec_off_now());
+off_seen = dec_off_now();
+eq('the second router\'s red status counts at once', [ peer_tick(null).level, peer_tick(null).reasons ], [ 'fail', [ { c: 'peer_level', name: 'B', lvl: 'fail' } ] ]);
+/* the channel plays here, only the second router froze */
+play(false, 0);
+off_seen = dec_off_now();
+eq('a freeze of the second router alone', [ off_seen, peer_tick(null).level ], [ false, 'fail' ]);
+/* a decoder went off here, but a port of the second router is down too */
+off_seen = true;
+get([], { ...hb('stalled', 'fail'), ports: [ { dev: 'wan', up: false, lvl: 'fail' } ] });
+eq('its port down is a fault of its own', peer_tick(null).level, 'fail');
 
 done('test_round29');

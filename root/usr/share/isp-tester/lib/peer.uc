@@ -686,6 +686,11 @@ function peer_tick(hb) {
 		if (p.online && p.expl_until && t < p.expl_until && (pl == 'warn' || pl == 'fail') &&
 		    p.hb?.iptv?.lvl == pl && !length(filter(p.hb?.ports ?? [], (x) => x?.lvl == pl)))
 			pl = 'ok';
+		/* the stop it reports is the decoder this router just saw going off (the
+		 * entry that explains it comes only when that is certain): no red sample */
+		else if (p.online && pl == 'fail' && p.hb?.iptv?.lvl == pl && p.hb.iptv.state == 'stalled' && C.dec_off && C.dec_off() &&
+		    !length(filter(p.hb?.ports ?? [], (x) => x?.lvl == pl)))
+			pl = 'ok';
 		if (!p.online && pl == 'warn') push(reasons, { c: 'peer_offline', name: n, since: p.seen });
 		else if (pl == 'warn' || pl == 'fail') push(reasons, { c: 'peer_level', name: n, lvl: pl });
 		if (LEVEL[pl] != null) level = worst(level, pl);
