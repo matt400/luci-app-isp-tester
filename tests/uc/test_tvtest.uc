@@ -11,7 +11,7 @@ import { quick_judge, quick_ready } from '../../root/usr/share/isp-tester/lib/tv
 import { active_judge, TESTS } from '../../root/usr/share/isp-tester/lib/tvactive.uc';
 import { causes } from '../../root/usr/share/isp-tester/lib/tvcause.uc';
 import { iptv_init, tsq, igq, mem, vl, igmp, tsm_read, TSQ_STATE } from '../../root/usr/share/isp-tester/lib/iptv.uc';
-import { tvtest_init, tvtest_mark, test_chan, T, filter_text, record } from '../../root/usr/share/isp-tester/lib/tvtest.uc';
+import { tvtest_init, tvtest_mark, test_chan, tvtest_out, T, filter_text, record } from '../../root/usr/share/isp-tester/lib/tvtest.uc';
 import { event_text } from '../../root/usr/share/isp-tester/lib/messages.uc';
 
 fs.mkdir(VARDIR);
@@ -50,6 +50,21 @@ say('R', 6, A, '5:2');
 say('L', 10, A, '5:1'); say('Q', 10.02, A, null, 1.0); say('R', 11.3, A, '5:2');
 run(6, 30, { [A]: 0, [B]: 0 });
 eq('left here, answered late', table(), [ [ 'home', true, 'late', 1, 0 ] ]);
+/* nobody answers the question; 8 s later the decoder asks for the stopped channel again */
+begin(); ask(10, null, null, 1); say('R', 18, A, '5:1');
+run(6, 40, (s) => ({ [A]: (s > 11 && s < 19) ? s - 11 : 0, [B]: 0 }));
+eq('asked for again after the cut: no answer, not a late one', [ table(), obs_out().rows[0].ms ], [ [ [ 'out', true, 'none', 1, 1 ] ], null ]);
+/* the last viewer leaves, another decoder chooses the channel a little later */
+begin(); say('L', 10, A, '5:1'); say('Q', 10.02, A, null, 1.0); say('R', 18, A, '5:2');
+run(6, 40, (s) => ({ [A]: (s > 11 && s < 19) ? s - 11 : 0, [B]: 0 }));
+eq('who comes later did not watch it then', table(), [ [ 'home', false, 'none', 1, 1 ] ]);
+begin(); say('L', 10, A, '5:1'); say('R', 13, A, '5:2');
+run(6, 40, (s) => ({ [A]: (s > 11 && s < 14) ? s - 11 : 0, [B]: 0 }));
+eq('... nor is it a stop without a question', obs_out().nq, { rep: 0, norep: 0, all: 0, link: 0 });
+/* watched at the question, left before it is judged */
+begin(); say('R', 6, A, '5:2'); say('L', 10, A, '5:1'); say('Q', 10.02, A, null, 1.0); say('L', 20, A, '5:2');
+run(6, 40, { [A]: 0, [B]: 0 });
+eq('who left later did watch it then', table(), [ [ 'home', true, 'none', 1, 0 ] ]);
 /* the last viewer leaves: the stop is right, nothing was watched */
 begin();
 say('L', 10, A, '5:1'); say('Q', 10.02, A, null, 1.0);
@@ -117,12 +132,16 @@ eq('test 3: not on the LAN port, but on the uplink', [ Q({ lan: { lan1: [] } }).
 eq('on the LAN port only', Q({ up: [] }).uplink.res, 'problem');
 eq('... not read yet', Q({ up: [], upto: 103 }).uplink.lost, 1);
 eq('... through a switch chip', Q({ up: [], sw_up: true }).uplink.res, 'unknown');
-eq('one decoder keeps quiet', [ Q({ lan: { lan1: [ { grp: A, ts: 101 } ] } }).suppress.res, Q({ lan: { lan1: [ { grp: A, ts: 101 } ] } }).suppress.ports ], [ 'problem', [ 'lan2' ] ]);
-eq('... its port is always fed', Q({ lan: { lan1: [ { grp: A, ts: 101 } ] }, fed: [ 'lan2' ] }).suppress.res, 'ok');
+eq('one decoder keeps quiet', [ Q({ lan: { lan1: [ { grp: A, ts: 101 } ], lan2: [] } }).suppress.res, Q({ lan: { lan1: [ { grp: A, ts: 101 } ], lan2: [] } }).suppress.ports ], [ 'problem', [ 'lan2' ] ]);
+eq('... or nobody listened to its port', Q({ lan: { lan1: [ { grp: A, ts: 101 } ] } }).suppress.why, 'no_listen');
+eq('... its port is always fed', Q({ lan: { lan1: [ { grp: A, ts: 101 } ], lan2: [] }, fed: [ 'lan2' ] }).suppress.res, 'ok');
 eq('one decoder only', Q({ chans: [ { grp: A, ch: 'x', ports: [ 'lan1' ], kbps: 9000 } ] }).suppress.res, 'na');
 eq('a port gets less than the uplink', [ Q({ tx: { lan1: 9300, lan2: 100 } }).ports.res, Q({ tx: { lan1: 9300, lan2: 100 } }).ports.ports ], [ 'problem', [ 'lan2' ] ]);
 eq('a port without a counter', Q({ tx: { lan1: 9300 } }).ports.res, 'unknown');
 eq('CRC on the uplink', [ Q({ ports: { eth1: { crc: 3, up: true, uplink: true } } }).links.res, Q({ ports: { eth1: { crc: 3, up: true, uplink: true } } }).links.uplink ], [ 'problem', true ]);
+eq('the uplink lost its link and is still down', Q({ ports: { eth1: { crc: 0, carrier: 1, up: false, uplink: true } } }).links.res, 'problem');
+eq('a decoder switched off', Q({ ports: { eth1: { crc: 0, up: true, uplink: true }, lan1: { crc: 0, carrier: 1, up: false } } }).links.res, 'ok');
+eq('snooping not known', Q({ snooping: null }).querier.why, 'asks_only');
 eq('no counters: not ok', Q({ ports: { eth1: { up: true } } }).links.res, 'unknown');
 eq('packets lost', Q({ q: { [A]: { cc: 2, tei: 0, gaps: 0, secs: 70 } } }).quality.res, 'problem');
 eq('... by this router', Q({ q: { [A]: { cc: 2, tei: 0, gaps: 0, secs: 70 } }, tsdrop: 5 }).quality.res, 'unknown');
@@ -142,6 +161,13 @@ let a4 = (l) => ({ a4: { n: length(l), runs: map(l, (x) => ({ delay: x[0], q: [ 
 let lim = J(a4([ [ 200, false ], [ 500, false ], [ 900, false ], [ 1100, true ], [ 1500, true ] ])).a4;
 eq('a4: the limit', [ lim.res, lim.why, lim.kept, lim.cut ], [ 'ok', 'limit', 900, 1100 ]);
 eq('a4: cut although early', one(a4([ [ 200, false ], [ 500, true ] ]), 'a4'), [ 'problem', 'early' ]);
+/* answered 100 ms after the cut: the pause is short, but there was one */
+let late = a4([ [ 200, false ], [ 500, false ], [ 900, false ], [ 1100, false ], [ 1500, true ] ]);
+late.a4.runs[3].gap_ms = 140;
+lim = J(late).a4;
+eq('a4: the short pause of an answer just too late', [ lim.why, lim.kept, lim.cut ], [ 'limit', 900, 1100 ]);
+late.a4.runs[3].gap_ms = 40; late.a4.runs[4].cut = false; late.a4.runs[4].gap_ms = 35;
+eq('a4: no pause at all', [ J(late).a4.why, J(late).a4.kept ], [ 'lenient', 1500 ]);
 eq('a5: asks once', one({ a5: { n: 1, runs: [ { q: [ 12 ], cut: true } ] } }, 'a5'), [ 'na', 'one_question' ]);
 eq('a5: the second one answered', one({ a5: { n: 1, runs: [ { q: [ 12, 500 ], cut: false } ] } }, 'a5'), [ 'ok', 'second' ]);
 eq('a6: nothing to improve', one({ a6: keep(20, 0), a11: keep(20, 0) }, 'a6'), [ 'unknown', 'nothing' ]);
@@ -150,6 +176,7 @@ eq('a6: does not', one({ a6: keep(20, 6), a11: keep(20, 6) }, 'a6'), [ 'problem'
 eq('a6 alone', one({ a6: keep(20, 2) }, 'a6'), [ 'unknown', 'no_base' ]);
 eq('a7', one({ a7: { n: 1, runs: [ { cut_ms: 1000, first_ms: 45 } ] } }, 'a7'), [ 'ok', 'back' ]);
 eq('a8: no general query', one({ a8: { n: 1, runs: [ { gq: [], cut_ms: null, limit_ms: 360000 } ] } }, 'a8'), [ 'unknown', 'no_query' ]);
+eq('a8: the ISP asked and was answered', one({ a8: { n: 1, runs: [ { gq: [ 5 ], cut_ms: null, limit_ms: 360000, foreign: 1 } ] } }, 'a8'), [ 'unknown', 'foreign' ]);
 eq('a9: an order lost', one({ a9: { n: 2, runs: [ { away: 500, back: true }, { away: 1000, back: false } ] } }, 'a9'), [ 'problem', 'lost' ]);
 eq('a10', [ one({ a10: { n: 1, runs: [ { first_ms: 50, kept: true } ] } }, 'a10'), one({ a10: { n: 1, runs: [ { first_ms: 50, kept: false } ] } }, 'a10') ], [ [ 'ok', 'both' ], [ 'problem', 'cut' ] ]);
 eq('stopped in the middle is not ok', one({ a11: { n: 20, runs: keep(4, 0).runs } }, 'a11'), [ 'unknown', 'part' ]);
@@ -223,6 +250,12 @@ T.recs = [];
 record('quick', { ts: NOW, res: qk });
 record('active', { ts: NOW, res: good });
 eq('one result', map(T.recs, (x) => [ length(x.quick.res), length(x.active.res) ]), [ [ 8, 2 ] ]);
+/* A8 by itself after that: A3 and A11 still count, a run without a stream changes nothing */
+record('active', { ts: NOW + 5, res: active_judge({ tests: { a8: { n: 1, runs: [ { gq: [ 5 ], cut_ms: 200000, limit_ms: 360000 } ] } } }, [ 'a8' ]) });
+record('active', { ts: NOW + 9, res: active_judge({ reason: 'no_stream', tests: {} }, [ 'a3' ]) });
+let last = tvtest_out().active;
+eq('the last result of each test', map(last.res, (x) => [ x.id, x.res, x.ts ]), [ [ 'a3', 'ok', NOW ], [ 'a8', 'ok', NOW + 5 ], [ 'a11', 'ok', NOW ] ]);
+eq('the conclusion goes by them', filter(T.recs[length(T.recs) - 1].causes.list, (x) => x.c == 'cut_home')[0].v, 'excluded');
 for (let i = 0; i < 7; i++) record('quick', { ts: NOW, res: qk });
 eq('at most five', length(T.recs), 5);
 let etc = getenv('ISP_TESTER_ETC') || '/etc/isp-tester', txt = fs.readfile(`${etc}/tvtest.json`) ?? '';

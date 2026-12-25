@@ -24,6 +24,9 @@
  *
  * STATUS.json holds raw measurements only, the verdicts are made elsewhere.
  *
+ * SIGTERM = stop, SIGUSR1 / SIGUSR2 = a decoder took GROUP / GROUP2 (also seen
+ * here from its report); "took" in the status = which, as bits 1 / 2.
+ *
  * Exit: 0 done, 1 error, 2 bad arguments, 3 a decoder took the channel,
  * 4 limit (cooldown, busy), 5 stopped, 6 the channel was already flowing.
  *
@@ -170,7 +173,8 @@ static int end_left, end_stopped = -1;
 static time_t wall0;
 static pid_t parent;
 static sigset_t wait_mask;
-static volatile sig_atomic_t sig_term, sig_decoder;
+static volatile sig_atomic_t sig_term, sig_decoder;   /* sig_decoder: bit 0 / 1 = GROUP / GROUP2 */
+static int took;                 /* the channels a decoder took, the same bits */
 
 enum { A1 = 1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A_N };
 static struct test {
@@ -196,6 +200,7 @@ static double cur_t0;
 static long est_total, est_done; /* ms */
 
 __attribute__((noreturn)) static void end_run(const char *state, const char *reason, int code, int leave);
+static void taken(int bits);
 
 __attribute__((noreturn, format(printf, 2, 3)))
 static void die(int code, const char *fmt, ...)
@@ -360,7 +365,7 @@ static int status_write(const char *state, const char *reason, int wait)
 		if (!t->runs) continue;
 		fprintf(o, "%s\"a%d\":{\"n\":%d,\"runs\":[%s]}", k++ ? "," : "", a, t->n, t->js);
 	}
-	fprintf(o, "},\"ended\":{\"left\":%s,\"stopped\":%s}}\n", end_left ? "true" : "false",
+	fprintf(o, "},\"took\":%d,\"ended\":{\"left\":%s,\"stopped\":%s}}\n", took, end_left ? "true" : "false",
 		end_stopped < 0 ? "null" : end_stopped ? "true" : "false");
 	int bad = ferror(o);
 	if (fclose(o) != 0 || bad) { unlink(tmp); return -1; }
@@ -454,6 +459,8 @@ static double send_leave(struct stream *s, int still_held)
 		end_run("aborted", "leave_limit", X_LIMIT, 1);
 	}
 	leave_wait();
+	/* (a decoder took it while we waited: it is not ours to leave) */
+	if (ending && !s->held) return now_s();
 	/* noted before it is sent: a kill in between must not lose it */
 	t_leave = now_s();
 	stamp_write();
@@ -520,26 +527,31 @@ static void query_seen(const uint8_t *g, int n, double t)
 	}
 }
 
-/* does an IGMP message that leaves our port ask for one of the channels? */
+static int grp_bit(uint32_t a)
+{
+	for (int i = 0; i < ngrp; i++) if (grp[i].addr == a) return 1 << i;
+	return 0;
+}
+
+/* which of the channels does an IGMP message that leaves our port ask for?
+ * Bit 0 / 1 = GROUP / GROUP2 */
 static int is_join(const uint8_t *g, int n)
 {
 	uint32_t a;
 	if (g[0] == 0x12 || g[0] == 0x16) {
 		memcpy(&a, g + 4, 4);
-		return a == grp[0].addr || (ngrp > 1 && a == grp[1].addr);
+		return grp_bit(a);
 	}
 	if (g[0] != 0x22) return 0;
-	int nrec = be16(g + 6), p = 8;
+	int nrec = be16(g + 6), p = 8, bits = 0;
 	for (int r = 0; r < nrec && p + 8 <= n; r++) {
 		int type = g[p], nsrc = be16(g + p + 2);
 		memcpy(&a, g + p + 4, 4);
 		/* EXCLUDE = any source but...; INCLUDE / ALLOW need a source to ask for anything */
-		if ((a == grp[0].addr || (ngrp > 1 && a == grp[1].addr)) &&
-		    (type == 2 || type == 4 || ((type == 1 || type == 3 || type == 5) && nsrc)))
-			return 1;
+		if (type == 2 || type == 4 || ((type == 1 || type == 3 || type == 5) && nsrc)) bits |= grp_bit(a);
 		p += 8 + 4 * nsrc + 4 * g[p + 1];
 	}
-	return 0;
+	return bits;
 }
 
 /* a frame that passed the filter (VLAN and type checked there) */
@@ -556,8 +568,8 @@ static void frame_seen(const uint8_t *f, int n, unsigned wire, int outgoing, dou
 		if (len < 8 || l3 + tot > n || csum(g, len)) return;
 		if (!outgoing) { if (g[0] == 0x11) query_seen(g, len, t); }
 		/* our own frames never come back to the socket that sent them, so
-		 * this is a decoder: its channel now, no leave may be sent */
-		else if (is_join(g, len)) end_run("aborted", "decoder", X_DECODER, 0);
+		 * this is a decoder: its channel now, no leave may be sent for it */
+		else { int bits = is_join(g, len); if (bits) taken(bits); }
 		return;
 	}
 	if (outgoing) return;
@@ -640,7 +652,7 @@ static void pump(double until)
 	static uint64_t rate_b;
 	double now = now_s(), next = t_sec + 1;
 
-	if (sig_decoder) end_run("aborted", "decoder", X_DECODER, 0);
+	if (sig_decoder & ~took) taken(sig_decoder & ~took);
 	if (sig_term && !ending) end_run("aborted", "stopped", X_STOPPED, 1);
 
 	if (until < next) next = until;
@@ -710,6 +722,19 @@ static int flowing(const struct stream *s)
 	return s->t_last && now_s() - s->t_last < CUT_MS / 1000.0;
 }
 
+/* a decoder has one of the channels (or both): that one is not left. The other
+ * one is still ours alone: without a leave the ISP would go on sending it */
+static void taken(int bits)
+{
+	took |= bits;
+	for (int i = 0; i < ngrp; i++)
+		if (took & (1 << i)) { grp[i].held = 0; grp[i].gen_due = 0; }
+	int rest = grp[0].held || (ngrp > 1 && grp[1].held);
+	/* (the last leaves are being sent: they go on without this one) */
+	if (ending == 1 && rest) return;
+	end_run("aborted", "decoder", X_DECODER, rest);
+}
+
 /* the end of the program: leaves what is held (unless leave = 0: a decoder
  * has the channel, or there is no link), writes the last status */
 static void end_run(const char *state, const char *reason, int code, int leave)
@@ -734,6 +759,7 @@ static void end_run(const char *state, const char *reason, int code, int leave)
 			if (end_stopped < 0 && !sig_term) end_stopped = 0;
 		}
 	}
+	if (took) { state = "aborted"; reason = "decoder"; code = X_DECODER; }
 	status_write(state, reason, 0);
 	exit(code);
 }
@@ -960,6 +986,7 @@ static int test_a8(void)
 	mute = 1;
 	/* the ISP's timer starts anew here, so the time to the cut has a start */
 	double t0 = send_report(s), end = t0 + A8_LIMIT_MS / 1000.0;
+	unsigned foreign = n_foreign;
 	win_open(s);
 	while (!s->w_cut && now_s() < end) pump(now_s() + 0.1);
 	win_close(s);
@@ -968,6 +995,8 @@ static int test_a8(void)
 	js_times(t, "gq", gq_t, gq_n, t0);
 	js_ms(t, "cut_ms", s->w_cut, s->w_last - t0);
 	js_int(t, "limit_ms", 1, A8_LIMIT_MS);
+	/* (answered: the ISP's timer started anew, the time says nothing) */
+	js_int(t, "foreign", 1, (int)(n_foreign - foreign));
 	run_done(t);
 	done_one(A8);
 	return 1;
@@ -1115,7 +1144,9 @@ static void open_socket(void)
 
 static void on_signal(int sig)
 {
-	if (sig == SIGUSR1) sig_decoder = 1; else sig_term = 1;
+	if (sig == SIGUSR1) sig_decoder |= 1;
+	else if (sig == SIGUSR2) sig_decoder |= 2;
+	else sig_term = 1;
 }
 
 static uint32_t arg_group(const char *s)
@@ -1208,10 +1239,10 @@ int main(int argc, char **argv)
 	memset(&sa, 0, sizeof(sa));
 	sa.sa_handler = on_signal;
 	sigemptyset(&block);
-	static const int sigs[] = { SIGTERM, SIGINT, SIGUSR1 };
-	for (int i = 0; i < 3; i++) { sigaction(sigs[i], &sa, NULL); sigaddset(&block, sigs[i]); }
+	static const int sigs[] = { SIGTERM, SIGINT, SIGUSR1, SIGUSR2 };
+	for (int i = 0; i < 4; i++) { sigaction(sigs[i], &sa, NULL); sigaddset(&block, sigs[i]); }
 	sigprocmask(SIG_BLOCK, &block, &wait_mask);
-	for (int i = 0; i < 3; i++) sigdelset(&wait_mask, sigs[i]);
+	for (int i = 0; i < 4; i++) sigdelset(&wait_mask, sigs[i]);
 	signal(SIGPIPE, SIG_IGN);
 
 	wall0 = time(NULL);

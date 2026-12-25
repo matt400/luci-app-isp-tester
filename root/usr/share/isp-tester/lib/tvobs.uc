@@ -22,6 +22,7 @@ function obs_init(ctx) { C = ctx; }
 
 const REP_GAP = 2.2;     /* s: a question repeated within it is the same one */
 const LEAVE_WIN = 3;     /* s before the question: a leave from here that caused it */
+const LATE_S = 3;        /* s after the time allowed: a report until then is a late answer */
 const CUT_WIN = 10;      /* s after the question: a stop that belongs to it */
 const STOP_S = 1.5;      /* s without data: the channel stopped */
 const FOLLOW = 300;      /* s a stopped channel is followed */
@@ -59,9 +60,15 @@ function obs_entry(e) {
 	let g = e.grp;
 	if (e.k == 'R') {
 		let hk = e.h ?? '?';
-		((L.hosts[g] ??= {})[hk] ??= {}).r = e.ts;
+		let x = (L.hosts[g] ??= {})[hk] ??= {};
+		/* r0: since when it watches (the first report after its last leave) */
+		if (x.r == null || (x.l ?? 0) >= x.r) x.r0 = e.ts;
+		x.r = e.ts;
 		for (let p in L.eps) {
 			if (p.grp != g || p.ans || e.ts < p.ts) continue;
+			/* much later it answers the next general query, or asks for a channel
+			 * that has stopped: the question itself went unanswered */
+			if (e.ts > p.qs[length(p.qs) - 1] + (p.lim ?? 1) + LATE_S) continue;
 			/* the one that left and asks again is no answer of another viewer */
 			if (p.lv && p.lv.h != null && e.h == p.lv.h) continue;
 			let q = p.qs[0];
@@ -82,12 +89,14 @@ function obs_entry(e) {
 	}
 }
 
-/* somebody here (not h) still watches grp: its last report is newer than its
- * last leave and young enough for the ISP to count on it */
+/* somebody here (not h) watched grp at t: asked for it before that, had not left
+ * it by then, and its last report is young enough for the ISP to count on it.
+ * (A question is judged up to minutes later: who came or left since then is not
+ * mixed in) */
 function others(grp, h, t) {
 	let lim = 2 * (C.limit() ?? 260);
 	for (let k, x in (L.hosts[grp] ?? {}))
-		if (k != h && x.r != null && x.r > (x.l ?? 0) && t - x.r <= lim) return true;
+		if (k != h && x.r != null && x.r0 <= t && (x.l == null || x.l < x.r0 || x.l > t) && t - x.r <= lim) return true;
 	return false;
 }
 
@@ -238,7 +247,7 @@ function obs_step(r) {
 		/* (nobody left here to watch it: its stop is right, not waited for) */
 		let gone = p.stop && p.lv && !p.ans && t > p.ts + CUT_WIN + 4 && !others(p.grp, p.lv.h ?? '?', p.ts);
 		if (gone) p.stop.done = true;
-		let ready = p.stop ? p.stop.done : (t > p.ts + CUT_WIN + 4 && (p.ans || t > q + (p.lim ?? 1) + 3));
+		let ready = p.stop ? p.stop.done : (t > p.ts + CUT_WIN + 4 && (p.ans || t > q + (p.lim ?? 1) + LATE_S));
 		if (ready) settle(p, t);
 		else push(keep, p);
 	}
@@ -249,7 +258,7 @@ function obs_step(r) {
 		for (let h, x in hs) if (t - max(x.r ?? 0, x.l ?? 0) > 3600) delete hs[h];
 		if (!length(hs)) delete L.hosts[g];
 	}
-	for (let g, f in L.flows) if (t - f.prev > 60 && !f.stop) delete L.flows[g];
+	for (let g, f in L.flows) if (t - f.prev > 60 && (!f.stop || f.stop.done)) delete L.flows[g];
 }
 
 function obs_save(force) {

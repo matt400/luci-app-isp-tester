@@ -101,6 +101,7 @@ function why(x) {
 	if (x.why === 'never_cut') return _('The ISP did not stop the channel within the time of the test.');
 	switch (x.id + ':' + x.why) {
 	case 'querier:asks':     return _('The ISP asks about every %s; IGMP snooping is on.').format(secs(x.every));
+	case 'querier:asks_only': return _('The ISP asks about every %s; whether IGMP snooping is on could not be read.').format(secs(x.every));
 	case 'querier:no_snooping': return _('The ISP asks about every %s. IGMP snooping is off: every port gets every channel.').format(secs(x.every));
 	case 'querier:filter':   return _('The setting “Only the router” drops the ISP\'s queries: nobody can answer when it asks about a channel.');
 	case 'querier:nobody':   return _('Nobody asks in the IPTV VLAN: the subscriptions will expire.');
@@ -167,6 +168,7 @@ function why(x) {
 	case 'a7:slow':     return _('Asked for again right after the cut, the channel came back late: after %s.').format(ms(x.max));
 	case 'a7:missing':  return _('Asked for again right after the cut, the channel came back only %d of %d times.').format(x.ok, x.n);
 	case 'a8:no_query': return _('No general query came during the test.');
+	case 'a8:foreign':  return _('The ISP asked about the test channel meanwhile and got an answer, so the time could not be measured. Repeat the test.');
 	case 'a8:cut':      return _('Without answers the ISP stopped the channel after %s.').format(secs(x.s));
 	case 'a8:kept':     return _('The ISP kept sending for %s without a single answer.').format(secs(x.lim));
 	case 'a9:back':     return _('The channel came back in all %d attempts.').format(x.n);
@@ -189,6 +191,32 @@ function linkBad(b, p) {
 	case 'carrier': return _('the link was lost %d×').format(p.carrier);
 	default:        return _('half duplex');
 	}
+}
+
+/* the last result of each active test, measured with the versions ver: A8 done by
+ * itself after the full set leaves the others standing, and a run that got
+ * nowhere does not take the place of a good one (as newest_active, tvtest.uc).
+ * ts: of an older run */
+function lastActive(list, ver) {
+	var key = function(v) { v = v || {}; return [ v.o, v.k, v.p ].join('|'); };
+	var weak = function(x) { return x.res === 'unknown' && [ 'not_run', 'no_stream', 'part' ].indexOf(x.why) >= 0; };
+	var by = {}, top = null;
+	for (var i = list.length - 1; i >= 0; i--) {
+		var a = list[i].active;
+		if (!a || key(list[i].ver) !== key(ver)) continue;
+		top = top || a;
+		(a.res || []).forEach(function(x) {
+			if (!by[x.id] || (weak(by[x.id]) && !weak(x))) by[x.id] = a === top ? x : Object.assign({}, x, { ts: a.ts });
+		});
+	}
+	return top && Object.assign({}, top, { res: Object.keys(by).sort(function(p, q) { return +p.slice(1) - +q.slice(1); }).map(function(id) { return by[id]; }) });
+}
+
+/* the newest part (quick, obs) measured with the versions ver */
+function lastPart(list, what, ver) {
+	var key = function(v) { v = v || {}; return [ v.o, v.k, v.p ].join('|'); };
+	for (var i = list.length - 1; i >= 0; i--) if (list[i][what] && key(list[i].ver) === key(ver)) return list[i][what];
+	return null;
 }
 
 /* ---- the observation */
@@ -335,7 +363,7 @@ function errText(c, x) {
 }
 
 return baseclass.extend({
-	LOCALE: LOCALE, num: num, ms: ms, secs: secs, resText: resText, title: title, descr: descr, why: why,
+	LOCALE: LOCALE, num: num, ms: ms, secs: secs, resText: resText, title: title, descr: descr, why: why, lastActive: lastActive, lastPart: lastPart,
 	srcText: srcText, ansText: ansText, backText: backText, obsSum: obsSum, causeText: causeText, verdictText: verdictText,
 	evText: evText, helperText: helperText, stallNote: stallNote, versions: versions, eventText: eventText, errText: errText
 });

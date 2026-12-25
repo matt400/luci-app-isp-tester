@@ -56,8 +56,15 @@ let judge = {
 	a3: (r) => keep('a3', r),
 	a11: (r) => keep('a11', r),
 	a4: (r) => {
-		let l = map(filter(r, (x) => length(x.q)), (x) => ({ delay: x.delay, cut: !!x.cut, gap: x.gap_ms })), lim = vals(r, 'mr')[0] ?? null;
-		let good = map(filter(l, (x) => !x.cut), (x) => x.delay), bad = map(filter(l, (x) => x.cut), (x) => x.delay);
+		let lim = vals(r, 'mr')[0] ?? null, asked = filter(r, (x) => length(x.q));
+		/* a late answer brings the channel back like a new request: 100 ms after
+		 * the cut the pause is too short to count as one (CUT_MS in igmp.c), but
+		 * longer than any in the runs answered in time */
+		let base = mid(vals(filter(asked, (x) => !x.cut && x.delay < (lim ?? 1000) * EDGE), 'gap_ms'));
+		let l = map(asked, (x) => ({ delay: x.delay, gap: x.gap_ms,
+			cut: !!x.cut || (base != null && x.delay > (lim ?? 1000) && x.gap_ms >= max(80, 3 * base)) }));
+		let bad = map(filter(l, (x) => x.cut), (x) => x.delay);
+		let good = map(filter(l, (x) => !x.cut && (!length(bad) || x.delay < min(...bad))), (x) => x.delay);
 		let o = { id: 'a4', list: l, lim, kept: length(good) ? max(...good) : null, cut: length(bad) ? min(...bad) : null };
 		if (!length(l)) return { ...o, res: 'unknown', why: 'no_ask' };
 		/* an answer well within the time was not enough */
@@ -94,6 +101,7 @@ let judge = {
 	a8: (r) => {
 		let x = r[0], o = { id: 'a8', q: length(x?.gq ?? []), s: x?.cut_ms != null ? round(x.cut_ms / 1000.0, 0) : null, lim: x?.limit_ms ? int(x.limit_ms / 1000) : null };
 		if (!x) return { ...o, res: 'unknown', why: 'not_run' };
+		if (x.foreign > 0) return { ...o, res: 'unknown', why: 'foreign' };
 		if (!o.q) return { ...o, res: 'unknown', why: 'no_query' };
 		return { ...o, res: 'ok', why: o.s != null ? 'cut' : 'kept' };
 	},

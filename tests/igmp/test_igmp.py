@@ -513,7 +513,7 @@ def t_foreign_query(tmp):
 	r.wait('a8', lambda s: s['cur'] and s['cur']['t'] == 'a8' and s['kbps'])
 	r.cmd('query ' + G1)
 	st = r.finish(p, 0)
-	assert st['foreign_q'] == 1 and st['tests']['a8']['runs'][0]['cut_ms'] is None, st
+	assert st['foreign_q'] == 1 and st['tests']['a8']['runs'][0]['cut_ms'] is None and st['tests']['a8']['runs'][0]['foreign'] == 1, st
 	r.stop()
 	q = [e[1] for e in r.log if e[0] == 'q'][0]
 	assert any(0 <= s[0] - q < 0.2 for s in r.sent if s[1] == 0x16)
@@ -605,7 +605,24 @@ def t_decoder(tmp):
 		st = r.finish(p, 3)
 		assert time.monotonic() - t0 < 1 and st['reason'] == 'decoder', st
 		r.stop()
-		assert r.leaves() == []
+		# G2 taken: G1 is still ours alone and is left, G2 is not
+		two = dst == G2 or payload[8 + 4:8 + 8] == socket.inet_aton(G2)
+		assert st['took'] == (2 if two else 1), st
+		assert len(r.leaves()) == (1 if two else 0) and r.leaves(G2) == [], r.sent
+
+
+def t_usr2(tmp):
+	"""A10: a decoder takes one of the two channels, the other one is left"""
+	for sig, bit, gone, kept in ((signal.SIGUSR2, 2, G1, G2), (signal.SIGUSR1, 1, G2, G1)):
+		r = Rig(tmp)
+		p = r.start('a10', '-G', G2)
+		r.wait('both', lambda s: s['reports'] >= 2)
+		time.sleep(0.3)
+		p.send_signal(sig)
+		st = r.finish(p, 3)
+		assert st['reason'] == 'decoder' and st['took'] == bit and st['ended']['left'] is True, st
+		r.stop()
+		assert len(r.leaves(gone)) == 1 and r.leaves(kept) == [], r.sent
 
 
 def t_link(tmp):

@@ -662,7 +662,7 @@ function reportTest(st, x, row) {
 	}
 	parts.forEach(function(p) {
 		if (p[0]) h += '<h3>' + x(p[1]) + '</h3><p class="muted">' + x(fmtTime(p[0].ts)) + '</p><table>' +
-			rows((p[0].res || []).map(function(r) { return [ tv.title(r.id), tv.resText(r.res) + ' · ' + tv.why(r) ]; })) + '</table>';
+			rows((p[0].res || []).map(function(r) { return [ tv.title(r.id), tv.resText(r.res) + ' · ' + tv.why(r) + (r.ts ? ' (' + fmtTime(r.ts) + ')' : '') ]; })) + '</table>';
 	});
 	return '<h2>' + x(_('IPTV test')) + '</h2>' + h;
 }
