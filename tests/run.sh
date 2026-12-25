@@ -49,16 +49,18 @@ if [ "$WHAT" = all ] || [ "$WHAT" = lint ]; then
 	step "eslint"
 	npx --no-install eslint htdocs || bad eslint
 
-	step "tsmon: gcc -Werror"
+	step "tsmon, igmp: gcc -Werror"
 	gcc -std=gnu99 -O2 -Wall -Wextra -Wformat=2 -Wshadow -Werror -fsyntax-only tsmon/src/tsmon.c || bad "tsmon warnings"
+	gcc -std=gnu99 -O2 -Wall -Wextra -Wformat=2 -Wshadow -Werror -fsyntax-only tsmon/src/igmp.c || bad "igmp warnings"
 	# OpenWrt builds against musl, which does not pull in what glibc does
 	# (struct timeval without <sys/time.h>); the kernel headers come from the host
 	if command -v musl-gcc >/dev/null 2>&1; then
-		step "tsmon: musl-gcc -Werror"
+		step "tsmon, igmp: musl-gcc -Werror"
 		MH=$(mktemp -d)
 		for h in linux asm-generic; do ln -s "/usr/include/$h" "$MH/$h"; done
 		ln -s "/usr/include/$(gcc -print-multiarch)/asm" "$MH/asm"
 		musl-gcc -std=gnu99 -Os -I"$MH" -Wall -Wextra -Werror -D_FORTIFY_SOURCE=1 -fsyntax-only tsmon/src/tsmon.c || bad "tsmon on musl"
+		musl-gcc -std=gnu99 -Os -I"$MH" -Wall -Wextra -Werror -D_FORTIFY_SOURCE=1 -fsyntax-only tsmon/src/igmp.c || bad "igmp on musl"
 		rm -rf "$MH"
 	fi
 fi
@@ -72,6 +74,10 @@ if [ "$WHAT" = all ] || [ "$WHAT" = test ]; then
 	else
 		bad "tsmon build"
 	fi
+
+	step "igmp: tests against a simulated operator (ASan + UBSan)"
+	# (it builds the helper itself: once as shipped, once with short times)
+	IGMP_BUILD=$STUB python3 tests/igmp/test_igmp.py || bad "igmp tests"
 
 	step "ucode unit tests"
 	# (a folder of their own: some modules write to VARDIR)
