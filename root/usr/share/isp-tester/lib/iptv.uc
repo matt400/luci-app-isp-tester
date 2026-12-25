@@ -1581,7 +1581,12 @@ function jrn_ingest(r) {
 		if (s > tsq.jrn_s + 1) jrn_gap(length(l) ? l[length(l) - 1].ts : 0, w);
 		tsq.jrn_s = s;
 		if (k != 'G' && (!valid_group(e.grp) || mc_ignored(e.grp))) continue;
-		push(l, { ts: w, k, grp: (k == 'G') ? null : e.grp });
+		/* h: which decoder sent it. The helper's numbers start anew with each run
+		 * of it: with the pid no two decoders share one */
+		push(l, { ts: w, k, grp: (k == 'G') ? null : e.grp,
+			...((type(e.h) == 'int' && e.h >= 0) ? { h: `${r.pid}:${e.h}` } : {}),
+			/* s, how long a query waits for its answer */
+			...((k == 'G' || k == 'Q') && type(e.mr) == 'int' && e.mr > 0 ? { mr: e.mr / 10.0 } : {}) });
 		if (k == 'R' || k == 'L') tsq.jrn_out = w;
 	}
 	tsq.jrn = l;
@@ -2464,6 +2469,56 @@ function home_held(grp, ts) {
 }
 
 /*
+ * The journal around a freeze, for its details: [ [ s relative to the stop,
+ * kind (G Q r R L), channel, decoder (1, 2... in the order they appear here,
+ * never a MAC), s a query waits ], ... ]. At most JR_MAX entries, those about
+ * the channel that stopped first; null = nothing seen.
+ */
+const JR_FROM = 10, JR_TO = 3, JR_MAX = 12;
+function jrn_slice(grp, ts) {
+	if (!jrn_fresh() || ts == null) return null;
+	let l = [];
+	for (let e in (tsq.jrn ?? []))
+		if (e.ts >= ts - JR_FROM && e.ts <= ts + JR_TO) push(l, e);
+	if (length(l) > JR_MAX) {
+		let rank = map(l, (e, i) => ({ i, r: ((grp != null && e.grp == grp) ? 0 : (e.k == 'G' || e.k == 'L') ? 100 : 200) + absf(e.ts - ts) }));
+		let keep = {};
+		for (let x in slice(sort(rank, (a, b) => a.r - b.r), 0, JR_MAX)) keep[`${x.i}`] = true;
+		l = filter(l, (e, i) => keep[`${i}`]);
+	}
+	if (!length(l)) return null;
+	let num = {}, n = 0;
+	return map(l, (e) => {
+		if (e.h != null) num[e.h] ??= ++n;
+		return [ round(e.ts - ts, 1), e.k, e.grp, (e.h != null) ? num[e.h] : null, e.mr ? round(e.mr, 1) : null ];
+	});
+}
+
+/*
+ * What came before the data did again (stream_resume d.by), a = when it
+ * stopped, b = when it was back, to = the channel it came back on:
+ *   join  another channel was asked for (the viewer switched)
+ *   gq    the decoder's answer to the ISP's general query
+ *   rep   a report for the channel on its own (joined again)
+ *   unk   nothing of it seen
+ * The ISP starts a channel within a second or two of the report: older
+ * messages than that are not taken for the reason. null = no journal here.
+ */
+const BY_WIN = 5;
+function resume_by(grp, to, a, b) {
+	if (grp == null || C.cfg.peer?.role == 'send' || !jrn_fresh() || !jrn_out_seen()) return null;
+	if (to != null && to != grp) return jrn_last('R', to, a - 3, b + 1) ? { by: 'join' } : { by: 'unk' };
+	let r = jrn_last('R', grp, max(a, b - BY_WIN), b + 1);
+	if (r) {
+		let g = jrn_last('G', null, a - 10, r.ts);
+		/* (a decoder that left it and asks again is no answer) */
+		let l = jrn_last('L', grp, g?.ts ?? r.ts, r.ts);
+		return { by: (g && r.ts - g.ts <= (g.mr ?? 10) + 1 && !l) ? 'gq' : 'rep', by_s: round(max(0, b - r.ts), 0) };
+	}
+	return { by: 'unk' };
+}
+
+/*
  * The evidence of a freeze from the IGMP journal, and who it points at
  * (d.who). Seconds relative to the stop (negative = before it):
  *   ev.lv   a leave of the channel went out          ev.q   the ISP asked about just this channel
@@ -2616,6 +2671,33 @@ function link_mark(e) {
 	if (n && C.save_events) C.save_events();
 }
 
+/* the helper writes the journal once a second and a freeze is judged about
+ * 2 s after the stop: what came just after it is added a few seconds later.
+ * e = the entry, m = when (monotonic), fn = what to add */
+let late = [];
+const LATE_S = 5;
+function late_add(typ, ts, s, fn) {
+	let evs = C.events ? C.events() : [];
+	for (let i = length(evs) - 1; i >= 0; i--) {
+		let e = evs[i];
+		if (e.ts < ts - 5) break;
+		if (e.host || e.type != typ || e.area != 'iptv' || e.ts != ts) continue;
+		push(late, { e, m: mono() + s, fn });
+		return;
+	}
+}
+function late_run(force) {
+	if (!length(late)) return;
+	let m = mono(), n = 0, keep = [];
+	for (let x in late) {
+		if (!force && m < x.m) { push(keep, x); continue; }
+		x.fn(x.e);
+		n++;
+	}
+	late = keep;
+	if (n && C.save_events) C.save_events();
+}
+
 function iptv_flag_stall(kbps, zap) {
 	let f = ch_fields(iptv.watch);
 	/* zap: ch is the channel left, to_ch the one that did not start - the
@@ -2628,13 +2710,19 @@ function iptv_flag_stall(kbps, zap) {
 	let fl = (kbps >= C.cfg.iptv.min_kbps) ? iptv.low_f : null;
 	let up = zap ? null : uplink_state(f.grp, iptv.low_w, fl), rep = stall_rep(f.grp, iptv.low_w);
 	let nh = (!zap && f.grp != null) ? home_held(f.grp, iptv.low_w) : null;
+	let at = iptv.low_w, jr = jrn_slice(f.grp, at);
 	C.emit(zap ? 'warn' : 'err', 'iptv', 'stream', 'stream_stall', { kbps, avg: round(iptv.avg, 0),
 		groups: igmp.groups != null ? length(igmp.groups) : null, ch: f.ch, grp: f.grp, zap: zap ? 1 : null,
 		...(to != null ? { to_ch: chn_label(to), to_grp: to } : {}),
 		...(zap ? {} : { up }),
 		...(nh != null ? { nohome: nh } : {}),
 		...rep,
-		...(zap ? {} : ((ev, ln) => ln ? { ...ev, who: 'link', ...ln } : ev)(stall_ev(f.grp, iptv.low_w, up, rep, nh, fl), uplink_fields(iptv.low_w))) }, iptv.low_w);
+		...(zap ? {} : ((ev, ln) => ln ? { ...ev, who: 'link', ...ln } : ev)(stall_ev(f.grp, iptv.low_w, up, rep, nh, fl), uplink_fields(iptv.low_w))),
+		...(jr ? { jr } : {}) }, iptv.low_w);
+	late_add('stream_stall', at, LATE_S, (e) => {
+		let j = jrn_slice(f.grp, e.ts);
+		if (j) e.d.jr = j;
+	});
 	iptv.state = 'stalled';
 	iptv.stall_zap = !!zap;
 	iptv.stall_to = to;
@@ -3101,9 +3189,15 @@ function iptv_update(kbps, m, w, from_m, from_w) {
 			/* (a second decoder's channel change, see watch_stayed) */
 			if (ig == 'zap' && !iptv.stall_zap && watch_stayed(iptv.stall_since)) ig = 'joined';
 			let ln = iptv.stall_zap ? null : uplink_fields(iptv.stall_since);
+			let wh = iptv.stall_zap ? null : resume_by(stopped, other ? f.grp : null, iptv.stall_since, from_w);
+			let ats = now(), st0 = iptv.stall_since;
 			C.emit('warn', 'iptv', 'stream', 'stream_resume', { dur: dur < 1 ? 1 : dur, kbps, ...(ln ?? {}),
 				igmp: ig, ch: other ? chn_label(stopped) : f.ch, grp: other ? stopped : f.grp,
-				...(other ? { to_ch: f.ch, to_grp: f.grp } : {}) });
+				...(other ? { to_ch: f.ch, to_grp: f.grp } : {}), ...(wh ?? {}) }, ats);
+			if (wh?.by == 'unk') late_add('stream_resume', ats, 3, (e) => {
+				let x = resume_by(stopped, other ? f.grp : null, st0 + (e.ts - ats), from_w + (e.ts - ats));
+				if (x) e.d = { ...e.d, ...x };
+			});
 			iptv.state = 'playing';
 			iptv.stall_zap = false;
 			iptv.dip = false;
@@ -3377,6 +3471,7 @@ let tsm_read_fn = null;
 
 /* fast sampler: one counter reading per sample_interval */
 function iptv_fast_sample() {
+	late_run();
 	if (C.cfg.iptv.vlan) vlan_sample();
 	igmp_poll();
 	/* with a long sampling interval (up to 300 s) the helper was read that
@@ -3428,6 +3523,7 @@ const CH_SETTLE = 30;
 
 /* called once per main tick: summary of the fast samples, dip detection */
 function sample_iptv(devres) {
+	late_run();
 	if (!iptv_on()) return null;
 
 	let kbps = 0, pps = 0, ok = false;
@@ -4068,4 +4164,4 @@ function iptv_shift(by) {
 	for (let z in (tsq.zaps ?? [])) z.ts += by;
 }
 
-export { dec_alone, dec_off_logged, leave_with_stop, lv_rejoined, dec_is_quiet, dec_quiet_proof, from_isp, quality_more, tsq_recent_reason, JIT_SETTLE, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_dev, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_whole, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igq_expired, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_gone, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { jrn_slice, resume_by, late_run, dec_alone, dec_off_logged, leave_with_stop, lv_rejoined, dec_is_quiet, dec_quiet_proof, from_isp, quality_more, tsq_recent_reason, JIT_SETTLE, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_dev, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_whole, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igq_expired, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_gone, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };

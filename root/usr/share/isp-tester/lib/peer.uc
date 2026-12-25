@@ -132,9 +132,24 @@ function peer_unpack(data) {
 function peer_fit(x) {
 	/* (the clock-fix field list _fix, set shortly after boot, goes along: it
 	 * tells the receiver which times are of the clock not set yet) */
-	if (length(sprintf('%J', x)) <= PEER_MAXPKT - 250) return x;
+	let fits = (e) => length(sprintf('%J', { q: x.q, e })) <= PEER_MAXPKT - 250;
+	if (fits(x.e)) return x;
+	/* a freeze: its slice of the IGMP journal is cut first, from the ends -
+	 * the verdict and the times stay */
+	if (type(x.e.d?.jr) == 'array') {
+		let jr = sort([ ...x.e.d.jr ], (a, b) => absf(a?.[0] ?? 0) - absf(b?.[0] ?? 0));
+		while (length(jr)) {
+			pop(jr);
+			let e = { ...x.e, d: { ...x.e.d, jr: sort([ ...jr ], (a, b) => (a?.[0] ?? 0) - (b?.[0] ?? 0)) } };
+			if (!length(jr)) delete e.d.jr;
+			if (fits(e)) return { q: x.q, e };
+		}
+	}
 	let d = {};
 	for (let k, v in x.e.d) {
+		if (k == 'jr') continue;
+		/* (the times of the verdict: a few numbers) */
+		if (k == 'ev' && type(v) == 'object' && length(sprintf('%J', v)) < 200) { d[k] = v; continue; }
 		if (type(v) == 'string') d[k] = cut_text(v, 120);
 		else if (type(v) == 'array') d[k] = slice(v, 0, 8);
 		else if (type(v) != 'object') d[k] = v;

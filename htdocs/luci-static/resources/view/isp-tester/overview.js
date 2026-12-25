@@ -923,7 +923,7 @@ function eventText0(e) {
 		(d.link ? ' · ' + (d.link_why === 'overflow' || d.link_why === 'pause'
 			? _('the router\'s port towards the ISP (%s) could not keep up – the router, not the ISP').format(d.link)
 			: _('the port towards the ISP (%s) had errors or dropped its link – cable or plug').format(d.link)) : igmpNote(d.igmp)) + chNote(d.ch) +
-		(d.to_ch ? ' · ' + _('then switched to %s').format(d.to_ch) : '');
+		(d.to_ch ? ' · ' + _('then switched to %s').format(d.to_ch) : '') + byNote(d);
 	case 'stream_off':      return d.svc
 		/* avg is the highest rate of its pieces, dur from the first piece to
 		 * the last - pauses included (hours, when the guide trickles all night) */
@@ -1389,6 +1389,54 @@ function evNote(ev) {
 	if (ev.on) p.push(_('%d other channel(s) kept coming').format(ev.on));
 	if (ev.off) p.push(_('%d other channel(s) stopped too').format(ev.off));
 	return p.length ? ' · IGMP: ' + p.join(', ') : '';
+}
+
+/* the IGMP messages around a freeze (d.jr: [ s from the stop, kind, channel,
+ * decoder, s the query waits ]) */
+function jrKind(k) {
+	switch (k) {
+	case 'G': return _('ISP: general query');
+	case 'Q': return _('ISP: query about the channel');
+	case 'r': return _('another subscriber\'s report');
+	case 'R': return _('report (watching)');
+	case 'L': return _('leave');
+	default:  return k;
+	}
+}
+
+/* folded out in the timeline */
+function journalTable(d) {
+	return E('div', {}, [
+		tscroll(E('table', { 'class': 'ispt-mini', 'style': 'margin:.3em 0;max-width:42em' }, [ E('tr', {}, [ _('Time from the stop'), _('IGMP message'), _('Channel'), _('Decoder') ].map(function(h) { return E('th', {}, h); })) ]
+			.concat(d.jr.map(function(j) {
+				return E('tr', {}, [
+					E('td', {}, _('%s s').format((j[0] > 0 ? '+' : '') + num(j[0], 1))),
+					E('td', { 'class': 'lbl' }, jrKind(j[1]) + (j[4] ? ' (' + _('waits %s s').format(num(j[4], 1)) + ')' : '')),
+					E('td', {}, !j[2] ? '–' : j[2] === d.grp && d.ch ? d.ch : j[2]),
+					E('td', {}, j[3] ? 'D' + j[3] : '–')
+				]);
+			})))),
+		d.who === 'isp_q' ? E('div', { 'class': 'ispt-muted' }, _('Nobody here left the channel before the query: it was probably caused by another subscriber.')) : ''
+	]);
+}
+
+/* the same for the CSV and the report: "-1.7 Q, -1.0 R D1" */
+function journalText(d) {
+	if (!d || !Array.isArray(d.jr) || !d.jr.length) return '';
+	return ' · ' + _('IGMP journal (s from the stop): %s').format(d.jr.map(function(j) {
+		return (j[0] > 0 ? '+' : '') + num(j[0], 1) + ' ' + j[1] + (j[4] ? '(' + num(j[4], 1) + ')' : '') + (j[3] ? ' D' + j[3] : '') + (j[2] && j[2] !== d.grp ? ' ' + j[2] : '');
+	}).join('; '));
+}
+
+/* what came just before the data did again (stream_resume) */
+function byNote(d) {
+	switch (d.by) {
+	case 'rep':  return ' · ' + _('came back after a decoder\'s report');
+	case 'gq':   return ' · ' + _('came back after the answer to the ISP\'s general query');
+	case 'join': return ' · ' + _('came back when another channel was asked for');
+	case 'unk':  return ' · ' + _('what brought it back is undetermined');
+	default:     return '';
+	}
 }
 
 function uplinkNote(up) {
@@ -3128,7 +3176,7 @@ return view.extend({
 		var list = this.events().filter(function(e) { return e.ts >= w.from && e.ts <= w.to && inHours(e.ts, hr); }).reverse();
 		var lines = [ 'time,level,router,area,source,event,message' ], me = this.hostName();
 		list.forEach(function(e) {
-			lines.push([ isoTime(e.ts), e.lvl, e.host || me, e.area, e.src, e.type, eventText(e) ].map(csvCell).join(','));
+			lines.push([ isoTime(e.ts), e.lvl, e.host || me, e.area, e.src, e.type, eventText(e) + journalText(e.d) ].map(csvCell).join(','));
 		});
 		download('isp-tester-events-' + dayStr(w.from) + '_' + dayStr(w.to) + (hr ? '_%02d-%02d'.format(hr.from, hr.to) : '') + '.csv', lines.join('\n') + '\n');
 	},
@@ -3313,7 +3361,7 @@ return view.extend({
 			})() +
 			'<h2>' + x(_('Event log (problems only)')) + '</h2><table class="ev">' +
 			evs.filter(function(e) { return e.lvl !== 'info'; }).map(function(e) {
-				return '<tr class="' + (e.lvl === 'err' ? 'err' : '') + '"><td>' + x(fmtTime(e.ts)) + '</td><td>' + x(hostArea(e)) + '</td><td>' + x(eventText(e)) + '</td></tr>';
+				return '<tr class="' + (e.lvl === 'err' ? 'err' : '') + '"><td>' + x(fmtTime(e.ts)) + '</td><td>' + x(hostArea(e)) + '</td><td>' + x(eventText(e) + journalText(e.d)) + '</td></tr>';
 			}).join('') + '</table>' +
 			'<p class="muted">' + x(_('Measured continuously on the customer\'s router. Times are local router time.')) + '</p></body></html>';
 
@@ -3371,8 +3419,9 @@ return view.extend({
 		 * view is rebuilt, which folded them back a moment after a click) */
 		this.openedTrace = this.openedTrace || {};
 		var rows = list.slice(0, TL_MAX).map(function(e) {
-			/* a path snapshot: the hops fold out (clicks there do not move the charts) */
-			var tk = (e.type === 'trace' && e.d && (e.d.hops || []).length) ? evKey(e) : null;
+			/* a freeze: the IGMP messages around it fold out; a path snapshot: the hops do (clicks there do not move the charts) */
+			var jr = !!(e.d && Array.isArray(e.d.jr) && e.d.jr.length);
+			var tk = (jr || (e.type === 'trace' && e.d && (e.d.hops || []).length)) ? (jr ? [ e.ts, e.type, e.host || '' ].join('|') : evKey(e)) : null;
 			var text = tk
 				? E('details', {
 					'open': self.openedTrace[tk] ? '' : null,
@@ -3381,7 +3430,7 @@ return view.extend({
 						if (ev.target.open) self.openedTrace[tk] = true;
 						else delete self.openedTrace[tk];
 					}
-				}, [ E('summary', {}, eventText(e)), traceTable(e.d) ])
+				}, [ E('summary', {}, eventText(e)), jr ? journalTable(e.d) : traceTable(e.d) ])
 				: eventText(e);
 			return E('tr', { 'class': 'click lvl-' + e.lvl + (e.m ? ' maint' : ''), 'title': e.m ? _('During maintenance – not counted') : _('Show this moment in the charts'),
 				'click': function() { self.setWindow(self.range > 3600 ? 3600 : self.range, e.ts + Math.min(self.range, 3600) / 2); } }, [
@@ -3493,7 +3542,7 @@ return view.extend({
 			self.last = [ self.last[0], d[1] ];
 			var lines = [ 'time,level,router,area,source,event,message' ], me = self.hostName();
 			self.events().slice().reverse().forEach(function(e) {
-				lines.push([ isoTime(e.ts), e.lvl, e.host || me, e.area, e.src, e.type, eventText(e) ].map(csvCell).join(','));
+				lines.push([ isoTime(e.ts), e.lvl, e.host || me, e.area, e.src, e.type, eventText(e) + journalText(e.d) ].map(csvCell).join(','));
 			});
 			download('isp-tester-events-' + stamp() + '.csv', lines.join('\n') + '\n');
 		}).catch(function(e) {

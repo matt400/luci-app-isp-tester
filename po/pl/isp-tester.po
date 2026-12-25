@@ -4189,3 +4189,51 @@ msgstr "Zostanie wyłączone po „Zapisz i zastosuj”."
 
 msgid "A value here is not valid: correct it, or the page cannot be saved."
 msgstr "Jedna z wartości jest nieprawidłowa: popraw ją, inaczej strony nie da się zapisać."
+
+msgid "ISP: general query"
+msgstr "operator: zapytanie ogólne"
+
+msgid "ISP: query about the channel"
+msgstr "operator: zapytanie o kanał"
+
+msgid "another subscriber's report"
+msgstr "raport innego abonenta"
+
+msgid "report (watching)"
+msgstr "raport (ogląda)"
+
+msgid "leave"
+msgstr "opuszczenie kanału"
+
+msgid "Time from the stop"
+msgstr "Czas od zatrzymania"
+
+msgid "IGMP message"
+msgstr "Komunikat IGMP"
+
+msgid "Channel"
+msgstr "Kanał"
+
+msgid "%s s"
+msgstr "%s s"
+
+msgid "waits %s s"
+msgstr "czeka %s s"
+
+msgid "Nobody here left the channel before the query: it was probably caused by another subscriber."
+msgstr "Przed zapytaniem nikt w domu nie opuścił kanału: prawdopodobnie wywołał je inny abonent."
+
+msgid "IGMP journal (s from the stop): %s"
+msgstr "dziennik IGMP (s od zatrzymania): %s"
+
+msgid "came back after a decoder's report"
+msgstr "wrócił po raporcie dekodera"
+
+msgid "came back after the answer to the ISP's general query"
+msgstr "wrócił po odpowiedzi na zapytanie ogólne operatora"
+
+msgid "came back when another channel was asked for"
+msgstr "wrócił po wybraniu innego kanału"
+
+msgid "what brought it back is undetermined"
+msgstr "nie ustalono, co przywróciło strumień"

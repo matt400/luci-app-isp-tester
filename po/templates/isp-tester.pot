@@ -4186,3 +4186,51 @@ msgstr ""
 
 msgid "A value here is not valid: correct it, or the page cannot be saved."
 msgstr ""
+
+msgid "ISP: general query"
+msgstr ""
+
+msgid "ISP: query about the channel"
+msgstr ""
+
+msgid "another subscriber's report"
+msgstr ""
+
+msgid "report (watching)"
+msgstr ""
+
+msgid "leave"
+msgstr ""
+
+msgid "Time from the stop"
+msgstr ""
+
+msgid "IGMP message"
+msgstr ""
+
+msgid "Channel"
+msgstr ""
+
+msgid "%s s"
+msgstr ""
+
+msgid "waits %s s"
+msgstr ""
+
+msgid "Nobody here left the channel before the query: it was probably caused by another subscriber."
+msgstr ""
+
+msgid "IGMP journal (s from the stop): %s"
+msgstr ""
+
+msgid "came back after a decoder's report"
+msgstr ""
+
+msgid "came back after the answer to the ISP's general query"
+msgstr ""
+
+msgid "came back when another channel was asked for"
+msgstr ""
+
+msgid "what brought it back is undetermined"
+msgstr ""

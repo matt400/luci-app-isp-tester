@@ -211,6 +211,7 @@ static int want_members;
 #define MEM_HOST_KEEP 3600.0     /* s: a host silent this long is forgotten */
 struct mem_host {
 	int used;
+	unsigned num;                /* its number in this run, never given to another decoder (the slot is) */
 	uint8_t mac[6];
 	uint32_t ip;                 /* IPv4 source of its last message */
 	double t_last;               /* last report or leave */
@@ -222,6 +223,7 @@ struct mem_host {
 	int ver;                     /* version of its last report */
 };
 static struct mem_host members[MEM_HOSTS];
+static unsigned mem_next;
 static struct {
 	uint64_t total, general;
 	double t_gen, t_any;             /* monotonic time of the last general / any query, < 0 = none */
@@ -793,6 +795,7 @@ static struct mem_host *mem_get(const uint8_t *mac, double t)
 	struct mem_host *h = free_h ? free_h : oldest;
 	memset(h, 0, sizeof(*h));
 	h->used = 1;
+	h->num = ++mem_next;
 	memcpy(h->mac, mac, 6);
 	h->t_leave = -1;
 	for (int i = 0; i < MEM_GROUPS; i++) h->t_grp[i] = -1;
@@ -990,6 +993,7 @@ static void ans_expire(double t)
  * order tells the operator's fault from the home side's.
  *   G general query in   Q group-specific query in   r another subscriber's report in
  *   R report out (join or refresh)   L leave out
+ * h = the number of the decoder that sent it, mr = a query's max response time (1/10 s)
  */
 #define JRN_RING 96
 #define JRN_KEEP 180.0
@@ -999,7 +1003,8 @@ struct jrn_ev {
 	double wall;             /* realtime, s with ms */
 	char k;
 	uint32_t grp;            /* 0 = general query */
-	int host;                /* members[] slot of a decoder's own message, -1 = none */
+	int host;                /* number (members[].num) of the decoder that sent it, -1 = not known */
+	unsigned mr;             /* a query's max response time, 1/10 s */
 };
 static struct jrn_ev jrn[JRN_RING];
 static unsigned jrn_seq;
@@ -1017,15 +1022,15 @@ static double jrn_wall(double t)
 	return pcap_mode ? t : wall_now();
 }
 
-static int host_slot(const uint8_t *mac)
+static int host_num(const uint8_t *mac)
 {
 	if (!mac) return -1;
 	for (int i = 0; i < MEM_HOSTS; i++)
-		if (members[i].used && !memcmp(members[i].mac, mac, 6)) return i;
+		if (members[i].used && !memcmp(members[i].mac, mac, 6)) return (int)members[i].num;
 	return -1;
 }
 
-static void jrn_add(char k, uint32_t grp, double t, const uint8_t *mac)
+static void jrn_add(char k, uint32_t grp, double t, const uint8_t *mac, unsigned mr)
 {
 	if (grp && mem_skip(grp)) return;
 	struct jrn_ev *e = &jrn[++jrn_seq % JRN_RING];
@@ -1034,7 +1039,8 @@ static void jrn_add(char k, uint32_t grp, double t, const uint8_t *mac)
 	e->wall = jrn_wall(t);
 	e->k = k;
 	e->grp = grp;
-	e->host = host_slot(mac);
+	e->host = host_num(mac);
+	e->mr = mr;
 }
 
 /*
@@ -1137,7 +1143,7 @@ static void jrn_out(const uint8_t *g, int n, const uint8_t *mac, double t)
 	if (n < 8) return;
 	if (g[0] == 0x12 || g[0] == 0x16 || g[0] == 0x17) {
 		memcpy(&grp, g + 4, 4);
-		jrn_add(g[0] == 0x17 ? 'L' : 'R', grp, t, mac);
+		jrn_add(g[0] == 0x17 ? 'L' : 'R', grp, t, mac, 0);
 		if (g[0] != 0x17) join_note(grp, t); else join_left(grp);
 		return;
 	}
@@ -1147,12 +1153,21 @@ static void jrn_out(const uint8_t *g, int n, const uint8_t *mac, double t)
 		int type = g[p], aux = g[p + 1], ns = be16(g + p + 2);
 		memcpy(&grp, g + p + 4, 4);
 		if (type == 2 || type == 4 || type == 5 || ((type == 1 || type == 3) && ns > 0)) {
-			jrn_add('R', grp, t, mac);
+			jrn_add('R', grp, t, mac, 0);
 			join_note(grp, t);
 		}
-		else if (((type == 1 || type == 3) && ns == 0) || (type == 6 && v3_block_leave(g, n, grp))) { jrn_add('L', grp, t, mac); join_left(grp); }
+		else if (((type == 1 || type == 3) && ns == 0) || (type == 6 && v3_block_leave(g, n, grp))) { jrn_add('L', grp, t, mac, 0); join_left(grp); }
 		p += 8 + 4 * ns + 4 * aux;
 	}
+}
+
+/* the max response time of a query, 1/10 s: IGMPv3's code is floating point
+ * from 128 on (RFC 3376 4.1.1); IGMPv1 has none, its hosts take 10 s */
+static unsigned igmp_max_resp(const uint8_t *g, int n)
+{
+	unsigned mr = g[1];
+	if (n >= 12 && mr >= 128) mr = ((mr & 0x0f) | 0x10) << (((mr >> 4) & 7) + 3);
+	return mr || n >= 12 ? mr : 100;
 }
 
 /* IGMP membership query (type 0x11), g = IGMP message, n bytes of it, src = the IP source */
@@ -1164,13 +1179,13 @@ static void igmp_frame(const uint8_t *g, int n, const uint8_t *src, double t)
 	if (g[0] != 0x11) {
 		if (!pcap_mode || pcap_in) {
 			ans_frame(g, n, t, 0);
-			if (g[0] == 0x12 || g[0] == 0x16) { uint32_t rg; memcpy(&rg, g + 4, 4); jrn_add('r', rg, t, NULL); }
+			if (g[0] == 0x12 || g[0] == 0x16) { uint32_t rg; memcpy(&rg, g + 4, 4); jrn_add('r', rg, t, NULL, 0); }
 		}
 		return;
 	}
 	uint32_t grp;
 	memcpy(&grp, g + 4, 4);
-	jrn_add(grp ? 'Q' : 'G', grp, t, NULL);
+	jrn_add(grp ? 'Q' : 'G', grp, t, NULL, igmp_max_resp(g, n));
 	igmpq.total++;
 	igmpq.t_any = t;
 	if (grp) return;                   /* group-specific: sent after a leave, not the periodic one */
@@ -1179,11 +1194,10 @@ static void igmp_frame(const uint8_t *g, int n, const uint8_t *src, double t)
 	memcpy(&igmpq.src, src, 4);
 	if (n >= 12) {
 		/* IGMPv3: max response code and QQIC are floating point when >= 128 */
-		unsigned mr = g[1], q = g[9];
-		if (mr >= 128) mr = ((mr & 0x0f) | 0x10) << (((mr >> 4) & 7) + 3);
+		unsigned q = g[9];
 		if (q >= 128) q = ((q & 0x0f) | 0x10) << (((q >> 4) & 7) + 3);
 		igmpq.ver = 3;
-		igmpq.max_resp_ds = mr;
+		igmpq.max_resp_ds = igmp_max_resp(g, n);
 		igmpq.qqic = q;
 		igmpq.qrv = g[8] & 7;
 	}
@@ -1748,8 +1762,10 @@ static void write_json(FILE *o, double t, double up, const char *dev, int vid, t
 			const struct jrn_ev *e = &jrn[s % JRN_RING];
 			if (e->seq != s || t - e->t > JRN_KEEP) continue;
 			if (e->grp) inet_ntop(AF_INET, &e->grp, a, sizeof(a)); else a[0] = 0;
-			fprintf(o, "%s{\"s\":%u,\"w\":%.3f,\"k\":\"%c\",\"grp\":\"%s\",\"h\":%d}",
+			fprintf(o, "%s{\"s\":%u,\"w\":%.3f,\"k\":\"%c\",\"grp\":\"%s\",\"h\":%d",
 				first ? "" : ",", e->seq, e->wall, e->k, a, e->host);
+			if (e->k == 'G' || e->k == 'Q') fprintf(o, ",\"mr\":%u", e->mr);
+			fputc('}', o);
 			first = 0;
 		}
 		fprintf(o, "],\"join_seq\":%u,\"joins\":[", join_seq);

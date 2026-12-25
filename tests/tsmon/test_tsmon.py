@@ -521,6 +521,22 @@ class TestJournal(unittest.TestCase):
 		j = run(fr, '-Q', '-M')
 		self.assertEqual([e['s'] for e in j['jrn']], list(range(1, 81)))
 
+	def test_which_decoder_and_how_long_a_query_waits(self):
+		other = bytes.fromhex('020000000003')
+		fr = [(1000.0, igmp_report_v2()), (1001.0, igmp_report_v2(mac=other)), (1002.0, igmp_leave_v2()),
+			(1002.1, self.gsq()), (1002.5, igmp_report_v2(mac=other)), (1003.0, igmp_query_v2()), (1004.0, igmp_query_v2(maxresp=0))]
+		j = run(fr, '-Q', '-M')
+		self.assertEqual([(e['k'], e['h']) for e in j['jrn']],
+			[('R', 1), ('R', 2), ('L', 1), ('Q', -1), ('R', 2), ('G', -1), ('G', -1)])
+		self.assertEqual([e['mr'] for e in j['jrn'] if 'mr' in e], [10, 100, 100], 'IGMPv1 has none: 10 s')
+		self.assertNotIn('02:00', json.dumps(j['jrn']), 'no MAC in the journal')
+
+	def test_a_decoder_keeps_its_number(self):
+		"""the place of a decoder forgotten goes to another one, its number does not"""
+		fr = [(1000 + i, igmp_report_v2(mac=bytes([2, 0, 0, 0, 1, i]))) for i in range(40)]
+		hs = [e['h'] for e in run(fr, '-Q', '-M')['jrn']]
+		self.assertEqual(hs, list(range(1, 41)))
+
 	def test_join_answered_late(self):
 		# asked for at 999, the first datagram at 1004: 5 s
 		fr = [(999.0, igmp_report_v2())] + self.stream(5, t0=1004.0)
