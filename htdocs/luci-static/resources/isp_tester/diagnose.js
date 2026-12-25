@@ -214,6 +214,12 @@ function dec(v) {
 	try { return Number(v).toLocaleString(l && l !== 'auto' ? l : undefined, { maximumFractionDigits: 2 }); } catch (e) { return String(v); }
 }
 
+/* what the observation of the IPTV test tab saw of the same kind (context
+ * only: it changes no verdict) */
+function obsNote(o) {
+	return (o && o.stop) ? ' ' + _('The IPTV test saw the same: %d of %d cut in spite of the answer.').format(o.stop, o.n) : '';
+}
+
 /* regular spacing of stalls -> IGMP membership/query timeout. Judged on the
  * usual gap (median), not the mean: the hours with the TV off between two
  * evenings, or one freeze of another cause, made the spread huge and a clear
@@ -748,8 +754,8 @@ return baseclass.extend({
 		add('isp', 3, 'stall_isp_proof', withIspProof.filter(function(s) { return s.d.who === 'isp' || s.d.who === 'isp_all'; }), { total: stalls.length,
 			all: byWho('isp_all').length });
 		/* (weaker: whether the answer got to the ISP is not seen here) */
-		add('isp', 2, 'stall_isp_q', byWho('isp_q'), { total: stalls.length });
-		add('isp', 2.5, 'stall_zap_q', byWho('zap_q'), { total: stalls.length });
+		add('isp', 2, 'stall_isp_q', byWho('isp_q'), { total: stalls.length, obs: ctx.obs && ctx.obs.out });
+		add('isp', 2.5, 'stall_zap_q', byWho('zap_q'), { total: stalls.length, obs: ctx.obs && ctx.obs.home });
 		add('info', 0, 'stall_q_unsure', withUnsure, { total: stalls.length });
 		/* the ISP took seconds to start a channel a decoder asked for */
 		add('isp', 1, 'join_slow', by(function(e) { return e.type === 'join_slow'; }));
@@ -1057,8 +1063,8 @@ return baseclass.extend({
 		case 'stall_querier_switch': return _('%d of %d IPTV freezes came within a minute and a half of the IGMP querier passing from the ISP to the router – the ISP asks irregularly, and during the 255 s hand-over it lets the channel expire. Fix on the router: Settings → IPTV → IGMP querier → Who asks: “Only the router”; also worth reporting to the ISP.').format(f.n, a.total);
 		case 'stall_no_querier': return _('%d of %d IPTV freezes happened while nobody sent IGMP queries on the IPTV VLAN – the channels expire. Switch the router\'s querier on: Settings → IPTV → IGMP querier → Who asks.').format(f.n, a.total);
 		case 'stall_isp_proof': return _('%d of %d IPTV freezes: the IGMP messages on the ISP\'s port show the decoder kept reporting the channel, nobody left it, and the ISP stopped sending it anyway (%d of them: every channel at once) – ISP multicast side, with evidence.').format(f.n, a.total, a.all || 0);
-		case 'stall_isp_q':     return _('%d of %d IPTV freezes: the ISP asked about the channel although nobody here had left it (probably another subscriber did), the answer left the router in time, and the channel stopped anyway – probably the ISP side; whether the answer reached the ISP cannot be seen here.').format(f.n, a.total);
-		case 'stall_zap_q':     return _('%d of %d IPTV freezes: one decoder left the channel, the ISP asked, another decoder here answered in time that it still watched, and the ISP cut the channel anyway – ISP side.').format(f.n, a.total);
+		case 'stall_isp_q':     return _('%d of %d IPTV freezes: the ISP asked about the channel although nobody here had left it (probably another subscriber did), the answer left the router in time, and the channel stopped anyway – probably the ISP side; whether the answer reached the ISP cannot be seen here.').format(f.n, a.total) + obsNote(a.obs);
+		case 'stall_zap_q':     return _('%d of %d IPTV freezes: one decoder left the channel, the ISP asked, another decoder here answered in time that it still watched, and the ISP cut the channel anyway – ISP side.').format(f.n, a.total) + obsNote(a.obs);
 		case 'stall_q_unsure':  return _('%d of %d IPTV freezes came right after the ISP asked about the channel; whether it got an answer in time is undetermined – what is missing is in the timeline.').format(f.n, a.total);
 		case 'join_slow':       return _('The ISP took over 3 s to start a channel a decoder asked for (%d×) – slow multicast start on the operator side.').format(f.n);
 		case 'stall_no_report': return _('%d of %d IPTV freezes: the ISP had not received an IGMP report for the channel for longer than it keeps one, or its query shortly before went unanswered – it stopped the channel because no answer came from here. The router (query not passed to the decoder, report not passed to the ISP) or the decoder, not the ISP\'s network; compare with the decoder connected straight to the ISP\'s line.').format(f.n, a.total);

@@ -28,6 +28,8 @@ define Package/isp-tester-tsmon/description
   packets. Also reads the channel names (DVB SDT), the operator's IGMP
   queries and the decoders' own IGMP reports and leaves, and writes the
   bridge's per-VLAN counters once a second (netlink, no bridge process).
+  isp-tester-igmp, started only by hand from the IPTV test, joins and
+  leaves a test channel and measures how the operator reacts.
   Used by luci-app-isp-tester.
 endef
 
@@ -39,11 +41,14 @@ endef
 define Build/Compile
 	$(TARGET_CC) $(TARGET_CPPFLAGS) $(TARGET_CFLAGS) -Wall -Wextra \
 		-o $(PKG_BUILD_DIR)/isp-tester-tsmon $(PKG_BUILD_DIR)/tsmon.c $(TARGET_LDFLAGS)
+	$(TARGET_CC) $(TARGET_CPPFLAGS) $(TARGET_CFLAGS) -Wall -Wextra \
+		-o $(PKG_BUILD_DIR)/isp-tester-igmp $(PKG_BUILD_DIR)/igmp.c $(TARGET_LDFLAGS)
 endef
 
 define Package/isp-tester-tsmon/install
 	$(INSTALL_DIR) $(1)/usr/sbin
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/isp-tester-tsmon $(1)/usr/sbin/
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/isp-tester-igmp $(1)/usr/sbin/
 endef
 
 $(eval $(call BuildPackage,isp-tester-tsmon))

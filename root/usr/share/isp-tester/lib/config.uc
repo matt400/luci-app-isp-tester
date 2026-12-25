@@ -131,7 +131,7 @@ function default_config() {
 		dns: { enabled: true, warn_pct: 10, min_queries: 5, dump: 300, logqueries: false },
 		notify: {
 			enabled: false, service: 'ntfy', url: '', token: '', chat_id: '',
-			min_level: 'err', cooldown: 300, lang: 'auto'
+			min_level: 'err', cooldown: 300, lang: 'auto', tests: false
 		},
 		/* data pushed over SSH (dropbear's dbclient) to another device, by push.sh */
 		push: { enabled: false, interval_h: 24 },
@@ -264,6 +264,7 @@ function load_config() {
 		c.notify.chat_id   = n.chat_id ?? '';
 		c.notify.min_level = (n.min_level == 'warn') ? 'warn' : 'err';
 		c.notify.cooldown  = num(n.cooldown, c.notify.cooldown);
+		c.notify.tests     = bool(n.tests, false);
 		c.notify.lang      = notify_lang(n.lang, cur);
 
 		c.interval    = num(g.interval, c.interval);

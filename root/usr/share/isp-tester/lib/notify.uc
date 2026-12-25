@@ -61,6 +61,8 @@ function notify_queue(e) {
 	if (!ends) {
 		want = (e.lvl == 'err') || (e.lvl == 'warn' && n.min_level == 'warn');
 		if (want) notif.open[`${key}|${e.type}`] = true;
+		/* a TV test that ended (off by default); nothing has to follow it */
+		if (e.type == 'iptv_test') want = !!n.tests && e.d?.op == 'end';
 	}
 	if (!want) return;
 	/* the entry itself, written out when it is sent: its time (and what it
@@ -276,7 +278,7 @@ function notify_unneeded() {
 		if (!p.e) return true;
 		let key = `${p.e.host ?? ''}|${p.e.area}|${p.e.src}`, ends = RECOVERY[p.e.type];
 		if (!ends) {
-			let none = p.e.lvl == 'info';
+			let none = p.e.lvl == 'info' && p.e.type != 'iptv_test';
 			(none ? gone : kept)[`${key}|${p.e.type}`] = true;
 			return !none;
 		}

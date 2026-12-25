@@ -26,6 +26,14 @@
 			"path": "isp-tester/vlans"
 		}
 	},
+	"admin/services/isp_tester/iptvtest": {
+		"title": "IPTV test",
+		"order": 17,
+		"action": {
+			"type": "view",
+			"path": "isp-tester/iptvtest"
+		}
+	},
 	"admin/services/isp_tester/settings": {
 		"title": "Settings",
 		"order": 20,

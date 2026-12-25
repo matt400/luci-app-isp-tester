@@ -4309,3 +4309,882 @@ msgstr "%s: dostarczanie jest coraz mniej równe – dekoder potrzebował %d ms 
 
 msgid "%s: the stream paused for %d ms and went on elsewhere – a channel change or a loss; the main router judges it"
 msgstr "%s: strumień stanął na %d ms i wrócił w innym miejscu – zmiana kanału albo strata; ocenia to router główny"
+
+msgid "(%d of %d attempts)"
+msgstr "(%d z %d prób)"
+
+msgid "Question of the ISP"
+msgstr "Pytanie operatora"
+
+msgid "Answer from home"
+msgstr "Odpowiedź z domu"
+
+msgid "Cases"
+msgstr "Przypadki"
+
+msgid "Stopped"
+msgstr "Stanął"
+
+msgid "usually after %s, at most %s"
+msgstr "zwykle po %s, najpóźniej po %s"
+
+msgid "stopped %s after the question, back after %s (at most %s): %s"
+msgstr "stanął %s po pytaniu, wrócił po %s (najdłużej %s): %s"
+
+msgid "%d× the port towards the ISP had errors just then (not counted)"
+msgstr "%d× port do operatora miał wtedy błędy (nie liczone)"
+
+msgid "No question about a channel watched here yet."
+msgstr "Nie było jeszcze pytania o kanał oglądany w domu."
+
+msgid "Stopped without any question although reports went out: %d×."
+msgstr "Kanał stanął bez żadnego pytania, choć raporty wychodziły: %d×."
+
+msgid "Stopped without a question, no report had gone out for long: %d×."
+msgstr "Kanał stanął bez pytania, a raport nie wyszedł od dawna: %d×."
+
+msgid "All channels stopped at once: %d×."
+msgstr "Wszystkie kanały stanęły naraz: %d×."
+
+msgid "Stopped together with errors on the port towards the ISP: %d×."
+msgstr "Kanał stanął razem z błędami na porcie do operatora: %d×."
+
+msgid "Questions after the last viewer here had left: %d (a stop is right then)."
+msgstr "Pytania po wyjściu ostatniego widza w domu: %d (zatrzymanie jest wtedy prawidłowe)."
+
+msgid "Questions about channels nobody here watched: %d."
+msgstr "Pytania o kanały, których nikt w domu nie oglądał: %d."
+
+msgid "Not observed: %s in %d gaps (restart of the monitor)."
+msgstr "Bez obserwacji: %s w %d przerwach (restart monitora)."
+
+msgid "In brackets: all questions, repeated ones included. A series of questions about one channel counts as one case."
+msgstr "W nawiasie: wszystkie pytania razem z powtórzonymi. Seria pytań o jeden kanał liczy się jako jeden przypadek."
+
+msgid "%d of %d cut"
+msgstr "%d z %d odcięte"
+
+msgid "Observation: outside question, answered in time"
+msgstr "Obserwacja: pytanie z zewnątrz, odpowiedź w czasie"
+
+msgid "Observation: leave at home, answered in time"
+msgstr "Obserwacja: opuszczenie w domu, odpowiedź w czasie"
+
+msgid "IPTV channel interruptions – measurement"
+msgstr "Przerwy w kanałach IPTV – pomiar"
+
+msgid "Generated %s. %s."
+msgstr "Wygenerowano %s. %s."
+
+msgid "Observation"
+msgstr "Obserwacja"
+
+msgid "%s – %s, a channel was watched for %s of it."
+msgstr "%s – %s, kanał był oglądany przez %s tego czasu."
+
+msgid "IGMP group-specific queries nobody here caused, answered in time: %d. The channel stopped anyway: %d."
+msgstr "Zapytania IGMP o konkretny kanał, których nikt w domu nie wywołał, z odpowiedzią w czasie: %d. Kanał mimo to stanął: %d."
+
+msgid "The same after a leave from here, with another decoder still watching: %d, stopped: %d."
+msgstr "To samo po opuszczeniu kanału w domu, gdy inny dekoder dalej oglądał: %d, stanął: %d."
+
+msgid "Stops without any query although membership reports were being sent: %d."
+msgstr "Zatrzymania bez żadnego zapytania, choć raporty członkostwa były wysyłane: %d."
+
+msgid "Time"
+msgstr "Czas"
+
+msgid "Query"
+msgstr "Zapytanie"
+
+msgid "Answer after"
+msgstr "Odpowiedź po"
+
+msgid "Stopped after"
+msgstr "Stanął po"
+
+msgid "Interruption"
+msgstr "Przerwa"
+
+msgid "Active tests"
+msgstr "Testy aktywne"
+
+msgid "%s, IGMPv2 reports and leaves for one test channel nobody was watching; no queries were sent."
+msgstr "%s, raporty i opuszczenia IGMPv2 jednego kanału testowego, którego nikt nie oglądał; nie wysyłano zapytań."
+
+msgid "What this cannot tell"
+msgstr "Czego nie da się stwierdzić"
+
+msgid "The times are those at the customer's router: the answers left it in time, whether they reached the ISP's equipment is not visible from here. That a query came from another subscriber's leave is concluded from nobody at home having left the channel."
+msgstr "Czasy zmierzono na routerze klienta: odpowiedzi wyszły z niego na czas, ale stąd nie widać, czy dotarły do urządzeń operatora. To, że zapytanie wywołało opuszczenie kanału przez innego abonenta, wynika stąd, że nikt w domu kanału nie opuścił."
+
+msgid "The test did not start: %s"
+msgstr "Test nie ruszył: %s"
+
+msgid "Choose two different test channels."
+msgstr "Wybierz dwa różne kanały testowe."
+
+msgid "Choose a test channel first."
+msgstr "Najpierw wybierz kanał testowy."
+
+msgid "Start the active tests?"
+msgstr "Uruchomić testy aktywne?"
+
+msgid "The router will ask the ISP for the channel “%s” and leave it again, in your home's name (IGMPv2 reports and leaves, at least 2 s between two leaves). Nothing else is sent, no queries and no address of anybody else."
+msgstr "Router poprosi operatora o kanał „%s” i zrezygnuje z niego, w imieniu Twojego domu (raporty i opuszczenia IGMPv2, co najmniej 2 s między opuszczeniami). Nic więcej nie jest wysyłane: żadnych zapytań ani cudzych adresów."
+
+msgid "Tests: %s, about %s."
+msgstr "Testy: %s, około %s."
+
+msgid "Your line carries 5–12 Mbit/s more meanwhile%s."
+msgstr "Łącze przenosi w tym czasie dodatkowo 5–12 Mbit/s%s."
+
+msgid ", twice that for 10 s in A10"
+msgstr ", a przez 10 s w A10 dwa razy tyle"
+
+msgid "The TV should go on. If the ISP limits the number of channels per line, a decoder may stop – then press Stop."
+msgstr "TV powinna działać dalej. Jeśli operator ogranicza liczbę kanałów na łączu, dekoder może stanąć – wtedy naciśnij Stop."
+
+msgid "The messages carry the address of one of your decoders that is on."
+msgstr "Komunikaty mają adres jednego z Twoich włączonych dekoderów."
+
+msgid "The port towards the ISP belongs to the router's switch chip. I accept that the test channel may also be sent to other ports of the router."
+msgstr "Port do operatora należy do przełącznika w routerze. Zgadzam się, że kanał testowy może trafić także na inne porty routera."
+
+msgid "The status could not be read: %s"
+msgstr "Nie udało się odczytać stanu: %s"
+
+msgid "This router is set up as an access point. The ISP's questions and the answers pass the main router: run the tests there."
+msgstr "Ten router jest ustawiony jako access point. Pytania operatora i odpowiedzi przechodzą przez router główny: tam uruchom testy."
+
+msgid "Monitoring is off. The tests need it (Overview → switch on)."
+msgstr "Monitorowanie jest wyłączone, a testy go potrzebują (Przegląd → włącz)."
+
+msgid "The last test: %s (%s)."
+msgstr "Ostatni test: %s (%s)."
+
+msgid "No message of a decoder has been seen on the port towards the ISP lately. If a decoder is on, the switch chip passes them by itself, and answers will read “not known”."
+msgstr "Na porcie do operatora nie widać ostatnio żadnego komunikatu dekodera. Jeśli dekoder jest włączony, przełącznik przekazuje je sam i odpowiedzi będą „nieznane”."
+
+msgid "Nothing has been tested yet. Suggested order: quick check, observation for a day, tests A1–A3, then the full set."
+msgstr "Nic jeszcze nie sprawdzono. Proponowana kolejność: szybkie sprawdzenie, obserwacja przez dobę, testy A1–A3, potem pełny zestaw."
+
+msgid "One case never confirms a cause; it takes three. Good results of A3 and A11 do not rule out cuts after a question from outside – only the observation can tell."
+msgstr "Jeden przypadek nigdy nie potwierdza przyczyny, potrzeba trzech. Dobre wyniki A3 i A11 nie wykluczają odcięcia po pytaniu z zewnątrz – to może pokazać tylko obserwacja."
+
+msgid "Observing since %s, until %s; a channel was watched for %s."
+msgstr "Obserwacja od %s, do %s; kanał był oglądany przez %s."
+
+msgid "switched off"
+msgstr "wyłączenia"
+
+msgid "%d question(s) being followed."
+msgstr "Śledzone pytania: %d."
+
+msgid "Observed %s – %s; a channel was watched for %s."
+msgstr "Obserwacja %s – %s; kanał był oglądany przez %s."
+
+msgid "waiting for the ISP's general query"
+msgstr "czekanie na zapytanie ogólne operatora"
+
+msgid "waiting for the answers"
+msgstr "czekanie na odpowiedzi"
+
+msgid "%s, attempt %d of %d"
+msgstr "%s, próba %d z %d"
+
+msgid "starting"
+msgstr "start"
+
+msgid "Stopping, the test channel is being left…"
+msgstr "Zatrzymywanie, rezygnacja z kanału testowego…"
+
+msgid "about %s left"
+msgstr "zostało około %s"
+
+msgid "Last run: %s, %s."
+msgstr "Ostatnio: %s, %s."
+
+msgid "Not possible now: %s."
+msgstr "Teraz niemożliwe: %s."
+
+msgid "Last run: %s, %s, channel %s, %d leaves sent."
+msgstr "Ostatnio: %s, %s, kanał %s, wysłane opuszczenia: %d."
+
+msgid "Ended early: %s."
+msgstr "Zakończone wcześniej: %s."
+
+msgid "– choose –"
+msgstr "– wybierz –"
+
+msgid "no channel known yet"
+msgstr "nie znam jeszcze żadnego kanału"
+
+msgid "Left: %s. Right: %s."
+msgstr "Po lewej: %s. Po prawej: %s."
+
+msgid "The browser blocked the new window."
+msgstr "Przeglądarka zablokowała nowe okno."
+
+msgid "1 hour"
+msgstr "1 godzina"
+
+msgid "until switched off"
+msgstr "do wyłączenia"
+
+msgid "Stop"
+msgstr "Stop"
+
+msgid "Full set"
+msgstr "Pełny zestaw"
+
+msgid "Selected tests"
+msgstr "Wybrane testy"
+
+msgid "Before and after"
+msgstr "Przed i po"
+
+msgid "The last 5 results are kept, also over an update of OpenWrt. Put two side by side to see whether an update or a setting changed anything."
+msgstr "Zapisywanych jest 5 ostatnich wyników, także po aktualizacji OpenWrt. Zestaw dwa obok siebie, żeby zobaczyć, czy aktualizacja lub ustawienie coś zmieniły."
+
+msgid "Conclusion"
+msgstr "Wniosek"
+
+msgid "Sends nothing, does not disturb the TV. Follows every question of the ISP about one channel: who caused it, whether a decoder answered in time, whether the channel stopped all the same. The only proof for cuts caused from outside – let it run for a day."
+msgstr "Nic nie wysyła i nie przeszkadza TV. Śledzi każde pytanie operatora o konkretny kanał: kto je wywołał, czy dekoder odpowiedział na czas i czy kanał mimo to stanął. To jedyny dowód na odcięcia wywołane z zewnątrz – zostaw ją na dobę."
+
+msgid "To try it with real decoders: choose the same channel on two decoders and change it on one of them. The other one should go on; the table shows what the ISP did."
+msgstr "Próba na prawdziwych dekoderach: włącz ten sam kanał na dwóch dekoderach i zmień go na jednym. Drugi powinien grać dalej, a tabela pokaże, co zrobił operator."
+
+msgid "Quick check"
+msgstr "Szybkie sprawdzenie"
+
+msgid "Sends nothing, does not disturb the TV. Takes about 70 s (one general query of the ISP and the time for the answers), at most 150 s. Switch on a channel on at least one decoder, better the same one on two."
+msgstr "Nic nie wysyła i nie przeszkadza TV. Trwa ok. 70 s (jedno zapytanie ogólne operatora i czas na odpowiedzi), najwyżej 150 s. Włącz kanał na co najmniej jednym dekoderze, najlepiej ten sam na dwóch."
+
+msgid "Asks the ISP for a test channel nobody at home watches, leaves it again and measures what the ISP does. A leave by a neighbour cannot be brought about from your line: these tests show how the ISP reacts to your messages, the real case from outside is caught only by the observation."
+msgstr "Prosi operatora o kanał testowy, którego nikt w domu nie ogląda, rezygnuje z niego i mierzy, co robi operator. Opuszczenia kanału przez sąsiada nie da się wywołać z własnego łącza: te testy pokazują, jak operator reaguje na Twoje zgłoszenia, a prawdziwy przypadek z zewnątrz wyłapuje tylko obserwacja."
+
+msgid "Test channel"
+msgstr "Kanał testowy"
+
+msgid "Second one (A10)"
+msgstr "Drugi (A10)"
+
+msgid "About %s."
+msgstr "Około %s."
+
+msgid "May interrupt the TV if the ISP limits the channels per line."
+msgstr "Może przerwać TV, jeśli operator ogranicza liczbę kanałów na łączu."
+
+msgid "Should not interrupt the TV."
+msgstr "Nie powinien przerwać TV."
+
+msgid "Use the address of a decoder of mine (only when the ISP does not send the channel without one)"
+msgstr "Użyj adresu mojego dekodera (tylko gdy operator nie wysyła kanału bez adresu)"
+
+msgid "The full set is A1–A7, A9 and A11, 63 leaves, at most once in 30 min. Closing this page stops nothing."
+msgstr "Pełny zestaw to A1–A7, A9 i A11, 63 opuszczenia, najwyżej raz na 30 min. Zamknięcie tej strony niczego nie przerywa."
+
+msgid "IPTV test"
+msgstr "Test IPTV"
+
+msgid "Finds out why the TV freezes: whether the ISP cuts channels, the answers from home come too late, or something at home is to blame."
+msgstr "Sprawdza, dlaczego TV się zacina: czy operator odcina kanały, czy odpowiedzi z domu przychodzą za późno, czy winne jest coś w domu."
+
+msgid "Ended IPTV tests"
+msgstr "Zakończone testy IPTV"
+
+msgid "Also send a message when a test started on the “IPTV test” tab has ended."
+msgstr "Wyślij wiadomość także wtedy, gdy skończy się test uruchomiony w zakładce „Test IPTV”."
+
+msgid "Measured with"
+msgstr "Zmierzone na"
+
+msgid "Conclusion of the tests"
+msgstr "Wniosek z testów"
+
+msgid "%d×, the channel stopped %d×"
+msgstr "%d×, kanał stanął %d×"
+
+msgid "back after %s"
+msgstr "wrócił po %s"
+
+msgid "Stopped without a question"
+msgstr "Zatrzymania bez pytania"
+
+msgid "an active IPTV test was running"
+msgstr "trwał aktywny test IPTV"
+
+msgid "The IPTV test saw the same: %d of %d cut in spite of the answer."
+msgstr "Test IPTV widział to samo: %d z %d odcięte mimo odpowiedzi."
+
+msgid "%s ms"
+msgstr "%s ms"
+
+msgid "%s h"
+msgstr "%s h"
+
+msgid "%s min"
+msgstr "%s min"
+
+msgid "%s Mbit/s"
+msgstr "%s Mbit/s"
+
+msgid "problem"
+msgstr "problem"
+
+msgid "not applicable"
+msgstr "nie dotyczy"
+
+msgid "undetermined"
+msgstr "nieustalone"
+
+msgid "Answers to the ISP's query"
+msgstr "Odpowiedzi na zapytanie operatora"
+
+msgid "Reports passed on to the ISP"
+msgstr "Zgłoszenia przekazane operatorowi"
+
+msgid "Decoders silencing each other"
+msgstr "Dekodery uciszające się nawzajem"
+
+msgid "Channel on the decoder ports"
+msgstr "Kanał na portach dekoderów"
+
+msgid "Cables and ports"
+msgstr "Kable i porty"
+
+msgid "Quality of the stream"
+msgstr "Jakość strumienia"
+
+msgid "Load of the router"
+msgstr "Obciążenie routera"
+
+msgid "Asking for a channel"
+msgstr "Zamówienie kanału"
+
+msgid "Leaving it, nobody answers"
+msgstr "Opuszczenie, nikt nie odpowiada"
+
+msgid "One viewer leaves, another answers"
+msgstr "Jeden widz wychodzi, drugi odpowiada"
+
+msgid "How late an answer may come"
+msgstr "Jak późno może przyjść odpowiedź"
+
+msgid "Answering only the second question"
+msgstr "Odpowiedź dopiero na drugie pytanie"
+
+msgid "Answer sent three times"
+msgstr "Odpowiedź wysłana trzy razy"
+
+msgid "Asking again right after a cut"
+msgstr "Ponowne zgłoszenie zaraz po odcięciu"
+
+msgid "No answer to the general queries"
+msgstr "Brak odpowiedzi na zapytania ogólne"
+
+msgid "Leaving and coming back"
+msgstr "Opuszczenie i powrót"
+
+msgid "A second channel at once"
+msgstr "Drugi kanał naraz"
+
+msgid "One leaves, another answers – series"
+msgstr "Jeden wychodzi, drugi odpowiada – seria"
+
+msgid "How long the ISP takes to send a channel."
+msgstr "Po jakim czasie operator przysyła kanał."
+
+msgid "Whether and how often the ISP asks, and when it stops the channel."
+msgstr "Czy i ile razy operator pyta i kiedy zatrzymuje kanał."
+
+msgid "Whether the channel stays when somebody still watches – it should."
+msgstr "Czy kanał zostaje, gdy ktoś dalej go ogląda – powinien."
+
+msgid "Answers after 0.2 to 1.5 s: the ISP's real time limit."
+msgstr "Odpowiedzi po 0,2 do 1,5 s: rzeczywisty limit czasu operatora."
+
+msgid "Whether the ISP gives a second chance."
+msgstr "Czy operator daje drugą szansę."
+
+msgid "Whether repeating the answer makes cuts rarer than in A11."
+msgstr "Czy powtarzanie odpowiedzi zmniejsza liczbę odcięć w porównaniu z A11."
+
+msgid "How fast the channel comes back when asked for at once."
+msgstr "Jak szybko kanał wraca, gdy od razu o niego poprosić."
+
+msgid "How long the ISP keeps a channel nobody confirms (up to 6 min)."
+msgstr "Jak długo operator utrzymuje kanał, którego nikt nie potwierdza (do 6 min)."
+
+msgid "Whether an order placed 0.5 to 5 s after leaving gets lost."
+msgstr "Czy zamówienie złożone 0,5 do 5 s po opuszczeniu nie ginie."
+
+msgid "Whether the order for one channel breaks the other (double bitrate for 10 s)."
+msgstr "Czy zamówienie jednego kanału nie zrywa drugiego (przez 10 s podwójna przepływność)."
+
+msgid "How often the ISP cuts the channel in spite of a correct answer."
+msgstr "Jak często operator odcina kanał mimo poprawnej odpowiedzi."
+
+msgid "Nobody was watching a channel – switch a decoder on and repeat."
+msgstr "Nikt nie oglądał kanału – włącz dekoder i powtórz."
+
+msgid "The ISP did not send the test channel. It may be outside the subscription, or the ISP does not accept requests without an address (0.0.0.0)."
+msgstr "Operator nie przysłał kanału testowego. Kanał może być poza pakietem albo operator nie przyjmuje zgłoszeń bez adresu (0.0.0.0)."
+
+msgid "Not carried out."
+msgstr "Nie wykonano."
+
+msgid "Broken off after %d of %d attempts; no problem until then."
+msgstr "Przerwane po %d z %d prób; do tego momentu bez problemu."
+
+msgid "The ISP stopped the channel without asking, %s after the leave."
+msgstr "Operator zatrzymał kanał bez pytania, %s po opuszczeniu."
+
+msgid "The ISP did not ask, so there was nothing to answer."
+msgstr "Operator nie zapytał, więc nie było na co odpowiadać."
+
+msgid "The ISP did not stop the channel within the time of the test."
+msgstr "Operator nie zatrzymał kanału w czasie testu."
+
+msgid "The ISP asks about every %s; IGMP snooping is on."
+msgstr "Operator pyta co około %s; IGMP snooping jest włączony."
+
+msgid "The ISP asks about every %s. IGMP snooping is off: every port gets every channel."
+msgstr "Operator pyta co około %s. IGMP snooping jest wyłączony: każdy port dostaje każdy kanał."
+
+msgid "The setting “Only the router” drops the ISP's queries: nobody can answer when it asks about a channel."
+msgstr "Ustawienie „Tylko router” odrzuca zapytania operatora: nikt nie odpowie, gdy zapyta o kanał."
+
+msgid "Nobody asks in the IPTV VLAN: the subscriptions will expire."
+msgstr "Nikt nie pyta w VLAN-ie IPTV: subskrypcje wygasną."
+
+msgid "No general query came within %s."
+msgstr "Przez %s nie przyszło zapytanie ogólne."
+
+msgid "The ISP's queries are dropped on this router, the decoders do not hear them."
+msgstr "Zapytania operatora są odrzucane na tym routerze, dekodery ich nie słyszą."
+
+msgid "No general query came within %s – nothing to answer."
+msgstr "Przez %s nie przyszło zapytanie ogólne – nie było na co odpowiadać."
+
+msgid "A report went out for each of the %d channels watched, at the latest after %s."
+msgstr "Wyszedł raport o każdym oglądanym kanale (kanałów: %d), najpóźniej po %s."
+
+msgid "No report went out for: %s."
+msgstr "Nie wyszedł raport o: %s."
+
+msgid "A report was not seen, but the IGMP journal has a gap."
+msgstr "Nie widać raportu, ale dziennik IGMP ma lukę."
+
+msgid "The decoders' reports cannot be seen on the ISP port (the switch chip passes them by itself)."
+msgstr "Raportów dekoderów nie widać na porcie operatora (przełącznik przekazuje je sam)."
+
+msgid "Another subscriber answered first, so a decoder here may rightly have kept quiet."
+msgstr "Inny abonent odpowiedział pierwszy, więc dekoder w domu mógł słusznie milczeć."
+
+msgid "It was not possible to listen on the decoder ports."
+msgstr "Nie udało się nasłuchiwać na portach dekoderów."
+
+msgid "The reports reach the ISP port but are not visible on the decoder ports (or the other way round): the switch chip passes them by itself. No fault of the router can be concluded."
+msgstr "Raporty docierają na port operatora, ale nie widać ich na portach dekoderów (lub odwrotnie): przełącznik przekazuje je sam. Nie świadczy to o winie routera."
+
+msgid "No decoder sent a report during the check."
+msgstr "W czasie sprawdzania żaden dekoder nie wysłał raportu."
+
+msgid "A report was not seen on the ISP port, but the IGMP journal has a gap."
+msgstr "Raportu nie widać na porcie operatora, ale dziennik IGMP ma lukę."
+
+msgid "%d of %d reports from the decoders did not get to the ISP port."
+msgstr "%d z %d raportów dekoderów nie dotarło na port operatora."
+
+msgid "All %d reports from the decoders got to the ISP port, at most %s later."
+msgstr "Wszystkie raporty dekoderów (%d) dotarły na port operatora, najpóźniej po %s."
+
+msgid "Needs the same channel on two decoders at different ports."
+msgstr "Wymaga tego samego kanału na dwóch dekoderach na różnych portach."
+
+msgid "No general query came, so no decoder had to answer."
+msgstr "Nie przyszło zapytanie ogólne, więc żaden dekoder nie musiał odpowiadać."
+
+msgid "No report is visible on the decoder ports: the switch chip passes them by itself."
+msgstr "Na portach dekoderów nie widać raportów: przełącznik przekazuje je sam."
+
+msgid "Each decoder answered for itself."
+msgstr "Każdy dekoder odpowiedział za siebie."
+
+msgid "The decoder at %s kept quiet after hearing another one, but “Always feed TV to these ports” makes up for it."
+msgstr "Dekoder na %s zamilkł, gdy usłyszał inny, ale „Zawsze podawaj TV na te porty” temu zaradza."
+
+msgid "The decoder at %s kept quiet after hearing another one, and the port is not set to “Always feed TV to these ports”: it may lose the channel."
+msgstr "Dekoder na %s zamilkł, gdy usłyszał inny, a port nie ma włączonego „Zawsze podawaj TV na te porty”: może stracić kanał."
+
+msgid "Port %s got less than what came from the ISP: %s."
+msgstr "Port %s dostał mniej, niż przyszło od operatora: %s."
+
+msgid "The counters of the port do not show what the switch chip passes on by itself."
+msgstr "Liczniki portu nie pokazują tego, co przełącznik przekazuje sam."
+
+msgid "The bitrate of the channel is not known."
+msgstr "Nie jest znana przepływność kanału."
+
+msgid "Every decoder port got the whole channel: %s."
+msgstr "Każdy port dekodera dostał cały kanał: %s."
+
+msgid "The second router receives %s."
+msgstr "Drugi router odbiera %s."
+
+msgid "New errors during the check: %s."
+msgstr "Nowe błędy w czasie sprawdzania: %s."
+
+msgid "The ports give no error counters."
+msgstr "Porty nie podają liczników błędów."
+
+msgid "No new errors, drops or link losses on %d ports."
+msgstr "Bez nowych błędów, dropów i zaników łącza (portów: %d)."
+
+msgid "The stream could not be followed long enough."
+msgstr "Nie udało się dość długo śledzić strumienia."
+
+msgid "Packets were missing, but this router dropped some itself: the ISP cannot be judged."
+msgstr "Brakowało pakietów, ale część odrzucił ten router: nie można ocenić operatora."
+
+msgid "%d packets lost in %s."
+msgstr "Zgubione pakiety: %d w %s."
+
+msgid "The stream paused %d times without losing packets."
+msgstr "Strumień zatrzymał się %d razy bez utraty pakietów."
+
+msgid "Tables the decoder needs were missing (PAT %d×, PMT %d×)."
+msgstr "Brakowało tablic potrzebnych dekoderowi (PAT %d×, PMT %d×)."
+
+msgid "Uneven delivery: the decoder needed up to %s of buffer."
+msgstr "Nierówne dostarczanie: dekoder potrzebował do %s bufora."
+
+msgid "No packet lost in %s, at most %s of buffer needed."
+msgstr "Bez strat przez %s, potrzebny bufor najwyżej %s."
+
+msgid "The load could not be read."
+msgstr "Nie udało się odczytać obciążenia."
+
+msgid "The router dropped packets because it could not keep up (%d)."
+msgstr "Router odrzucał pakiety, bo nie nadążał (%d)."
+
+msgid "The busiest core was at %d%%."
+msgstr "Najbardziej zajęty rdzeń był obciążony w %d%%."
+
+msgid "Nothing dropped, the busiest core at %d%%."
+msgstr "Nic nie odrzucono, najbardziej zajęty rdzeń w %d%%."
+
+msgid "The channel came %d of %d times, usually after %s (at most %s)."
+msgstr "Kanał przyszedł %d z %d razy, zwykle po %s (najpóźniej po %s)."
+
+msgid "The channel came late: usually after %s, at most %s."
+msgstr "Kanał przychodził późno: zwykle po %s, najpóźniej po %s."
+
+msgid "The channel came only %d of %d times."
+msgstr "Kanał przyszedł tylko %d z %d razy."
+
+msgid "The ISP asks %d× (first after %s, waits %s) and stops the channel %s after the leave."
+msgstr "Operator pyta %d× (pierwszy raz po %s, czeka %s) i zatrzymuje kanał %s po opuszczeniu."
+
+msgid "The channel stayed in all %d attempts; the answer went out %s after the question."
+msgstr "Kanał został we wszystkich próbach (%d); odpowiedź wychodziła %s po pytaniu."
+
+msgid "The ISP cut the channel in %d of %d attempts although the answer went out in time (%s after the question)."
+msgstr "Operator odciął kanał w %d z %d prób, choć odpowiedź wyszła na czas (%s po pytaniu)."
+
+msgid "The answers did not go out in time – this router was too slow."
+msgstr "Odpowiedzi nie wyszły na czas – ten router był za wolny."
+
+msgid "The ISP stopped the channel without asking. It probably counts the viewers by address, and both test viewers share one: this test proves nothing here."
+msgstr "Operator zatrzymał kanał bez pytania. Prawdopodobnie liczy widzów po adresie, a obaj widzowie testowi mają ten sam: tutaj ten test niczego nie dowodzi."
+
+msgid "An answer after %s was enough, one after %s was not (the question allows %s)."
+msgstr "Odpowiedź po %s wystarczyła, a po %s już nie (pytanie dopuszcza %s)."
+
+msgid "Even an answer after %s was enough (the question allows %s)."
+msgstr "Wystarczyła nawet odpowiedź po %s (pytanie dopuszcza %s)."
+
+msgid "An answer after %s was not enough although the question allows %s."
+msgstr "Odpowiedź po %s nie wystarczyła, choć pytanie dopuszcza %s."
+
+msgid "The ISP asks only once: it gives no second chance."
+msgstr "Operator pyta tylko raz: nie daje drugiej szansy."
+
+msgid "Answering the second question was enough."
+msgstr "Wystarczyła odpowiedź na drugie pytanie."
+
+msgid "The ISP asks again, but cut the channel although the second question was answered."
+msgstr "Operator pyta ponownie, ale odciął kanał mimo odpowiedzi na drugie pytanie."
+
+msgid "Needs the result of A11 to compare with."
+msgstr "Potrzebny jest wynik A11 do porównania."
+
+msgid "There was no cut in A11, so there is nothing to improve."
+msgstr "W A11 nie było odcięć, więc nie ma czego poprawiać."
+
+msgid "Repeating helps: %d cuts in %d attempts instead of %d in %d."
+msgstr "Powtarzanie pomaga: odcięć %d w %d próbach zamiast %d w %d."
+
+msgid "Repeating does not help: %d cuts in %d attempts, %d in %d without it."
+msgstr "Powtarzanie nie pomaga: odcięć %d w %d próbach, bez niego %d w %d."
+
+msgid "Too small a difference: %d cuts in %d attempts, %d in %d without repeating."
+msgstr "Zbyt mała różnica: odcięć %d w %d próbach, bez powtarzania %d w %d."
+
+msgid "Asked for again right after the cut, the channel is back after %s (at most %s)."
+msgstr "Po ponownym zgłoszeniu zaraz po odcięciu kanał wraca po %s (najpóźniej po %s)."
+
+msgid "Asked for again right after the cut, the channel came back late: after %s."
+msgstr "Po ponownym zgłoszeniu zaraz po odcięciu kanał wrócił późno: po %s."
+
+msgid "Asked for again right after the cut, the channel came back only %d of %d times."
+msgstr "Po ponownym zgłoszeniu zaraz po odcięciu kanał wrócił tylko %d z %d razy."
+
+msgid "No general query came during the test."
+msgstr "W czasie testu nie przyszło zapytanie ogólne."
+
+msgid "Without answers the ISP stopped the channel after %s."
+msgstr "Bez odpowiedzi operator zatrzymał kanał po %s."
+
+msgid "The ISP kept sending for %s without a single answer."
+msgstr "Operator nadawał przez %s bez żadnej odpowiedzi."
+
+msgid "The channel came back in all %d attempts."
+msgstr "Kanał wrócił we wszystkich próbach (%d)."
+
+msgid "The order got lost when coming back after %s."
+msgstr "Zamówienie zginęło przy powrocie po %s."
+
+msgid "Both channels came at the same time."
+msgstr "Oba kanały przychodziły jednocześnie."
+
+msgid "The second channel did not come; the first one stayed."
+msgstr "Drugi kanał nie przyszedł, pierwszy został."
+
+msgid "Asking for the second channel stopped the first one."
+msgstr "Zamówienie drugiego kanału zatrzymało pierwszy."
+
+msgid "%d CRC errors"
+msgstr "błędy CRC: %d"
+
+msgid "%d dropped packets"
+msgstr "odrzucone pakiety: %d"
+
+msgid "the link was lost %d×"
+msgstr "zaniki łącza: %d×"
+
+msgid "probably from outside your home"
+msgstr "prawdopodobnie spoza domu"
+
+msgid "after a leave at home"
+msgstr "po opuszczeniu kanału w domu"
+
+msgid "no question seen"
+msgstr "bez pytania"
+
+msgid "answered in time"
+msgstr "odpowiedź w czasie"
+
+msgid "answered at the last moment"
+msgstr "odpowiedź w ostatniej chwili"
+
+msgid "answered too late"
+msgstr "odpowiedź za późno"
+
+msgid "no answer"
+msgstr "brak odpowiedzi"
+
+msgid "reports went out before"
+msgstr "raporty wcześniej wychodziły"
+
+msgid "no report went out for long"
+msgstr "raport nie wyszedł od dawna"
+
+msgid "not known"
+msgstr "nieznane"
+
+msgid "a decoder asked again"
+msgstr "ponowne zgłoszenie dekodera"
+
+msgid "the answer to the general query"
+msgstr "odpowiedź na zapytanie ogólne"
+
+msgid "another channel was chosen"
+msgstr "wybrano inny kanał"
+
+msgid "the viewer gave up"
+msgstr "widz zrezygnował"
+
+msgid "not back within 5 min"
+msgstr "nie wrócił w ciągu 5 min"
+
+msgid "The ISP cuts the channel in spite of an answer in time, after a question caused outside your home"
+msgstr "Operator odcina kanał mimo odpowiedzi w czasie, po pytaniu wywołanym spoza domu"
+
+msgid "The ISP cuts the channel in spite of an answer in time, after somebody at home left it"
+msgstr "Operator odcina kanał mimo odpowiedzi w czasie, po opuszczeniu kanału w domu"
+
+msgid "The answer comes too late or not at all (decoder, second router, decoders silencing each other)"
+msgstr "Odpowiedź przychodzi za późno lub wcale (dekoder, drugi router, dekodery uciszające się nawzajem)"
+
+msgid "The router does not pass the messages on, or its filter drops them"
+msgstr "Router nie przekazuje komunikatów lub filtr je odrzuca"
+
+msgid "A port at home does not get the channel although it arrives"
+msgstr "Port w domu nie dostaje kanału, choć ten przychodzi"
+
+msgid "Cable or port towards the ISP (errors, lost link)"
+msgstr "Kabel lub port do operatora (błędy, zanik łącza)"
+
+msgid "Loss or uneven delivery before the router"
+msgstr "Straty lub nierówne dostarczanie przed routerem"
+
+msgid "The channel vanishes without any question although reports went out"
+msgstr "Kanał znika bez żadnego pytania, choć raporty wychodziły"
+
+msgid "The router or the line is overloaded"
+msgstr "Przeciążenie routera lub łącza"
+
+msgid "confirmed"
+msgstr "potwierdzone"
+
+msgid "probable"
+msgstr "prawdopodobne"
+
+msgid "ruled out"
+msgstr "wykluczone"
+
+msgid "observation: %d of %d cut in spite of the answer"
+msgstr "obserwacja: %d z %d odcięte mimo odpowiedzi"
+
+msgid "observation: %d of %d questions not answered in time, %d stops after them"
+msgstr "obserwacja: %d z %d pytań bez odpowiedzi w czasie, zatrzymań po nich: %d"
+
+msgid "observation: %d stops without a question in %d h"
+msgstr "obserwacja: %d zatrzymań bez pytania w %d h"
+
+msgid "timeline: %d× in %d h"
+msgstr "oś czasu: %d× w %d h"
+
+msgid "Repeated answers would prevent part of the freezes: %d cuts in %d attempts instead of %d in %d (A6)."
+msgstr "Powtarzanie odpowiedzi zapobiegłoby części zacięć: odcięć %d w %d próbach zamiast %d w %d (A6)."
+
+msgid "Repeated answers would not prevent the freezes (A6)."
+msgstr "Powtarzanie odpowiedzi nie zapobiegłoby zacięciom (A6)."
+
+msgid "Whether repeated answers would prevent the freezes is undetermined: that takes cuts in A11 and the test A6."
+msgstr "Nie wiadomo, czy powtarzanie odpowiedzi zapobiegłoby zacięciom: potrzebne są odcięcia w A11 i test A6."
+
+msgid "Asking for the channel again at once would shorten them: back after %s (A7) instead of up to %s."
+msgstr "Natychmiastowe ponowne zgłoszenie skróciłoby zacięcia: powrót po %s (A7) zamiast nawet %s."
+
+msgid "Asking for the channel again at once would not shorten them noticeably (A7)."
+msgstr "Natychmiastowe ponowne zgłoszenie nie skróciłoby zacięć zauważalnie (A7)."
+
+msgid "Whether asking again at once would shorten them is undetermined: that takes the test A7 and a cut seen by the observation."
+msgstr "Nie wiadomo, czy natychmiastowe ponowne zgłoszenie skróciłoby zacięcia: potrzebny jest test A7 i odcięcie złapane przez obserwację."
+
+msgid "fits the observation: %d of %d cut in spite of the answer"
+msgstr "pasuje do wyniku obserwacji: %d z %d odcięte mimo odpowiedzi"
+
+msgid "OpenWrt %s, kernel %s, package %s"
+msgstr "OpenWrt %s, jądro %s, pakiet %s"
+
+msgid "observation"
+msgstr "obserwacja"
+
+msgid "quick check"
+msgstr "szybkie sprawdzenie"
+
+msgid "active tests"
+msgstr "testy aktywne"
+
+msgid "started"
+msgstr "start"
+
+msgid "stopped by the user"
+msgstr "zatrzymane ręcznie"
+
+msgid "finished: %d questions of the ISP about channels watched here, the channel stopped %d×"
+msgstr "koniec: pytań operatora o oglądane kanały: %d, kanał stanął %d×"
+
+msgid "finished: OK %d, problem %d, undetermined %d"
+msgstr "koniec: OK %d, problem %d, nieustalone %d"
+
+msgid "broken off"
+msgstr "przerwane"
+
+msgid "IPTV test – %s: %s"
+msgstr "Test IPTV – %s: %s"
+
+msgid "only on the main router"
+msgstr "tylko na routerze głównym"
+
+msgid "IPTV monitoring is off in the settings"
+msgstr "monitorowanie IPTV jest wyłączone w ustawieniach"
+
+msgid "no IPTV VLAN is set (Settings → IPTV)"
+msgstr "nie ustawiono VLAN-u IPTV (Ustawienia → IPTV)"
+
+msgid "the port towards the ISP is not known or has no link"
+msgstr "port do operatora jest nieznany lub nie ma łącza"
+
+msgid "the package isp-tester-tsmon is missing or too old"
+msgstr "brakuje pakietu isp-tester-tsmon albo jest za stary"
+
+msgid "the filter that keeps the test channel out of your home could not be set – the package kmod-nft-bridge is needed"
+msgstr "nie udało się ustawić filtra, który nie wpuszcza kanału testowego do domu – potrzebny jest pakiet kmod-nft-bridge"
+
+msgid "isp-tester-tsmon is not running"
+msgstr "isp-tester-tsmon nie działa"
+
+msgid "monitoring is off"
+msgstr "monitorowanie jest wyłączone"
+
+msgid "somebody watches this channel, or it is arriving already – choose another one"
+msgstr "ktoś ogląda ten kanał albo kanał już przychodzi – wybierz inny"
+
+msgid "a decoder chose the test channel; it goes on watching"
+msgstr "dekoder włączył kanał testowy i ogląda go dalej"
+
+msgid "the channel is not on the list of known channels"
+msgstr "kanału nie ma na liście znanych kanałów"
+
+msgid "the port towards the ISP belongs to the switch chip – confirm that the test channel may reach other ports"
+msgstr "port do operatora należy do przełącznika – potwierdź, że kanał testowy może trafić na inne porty"
+
+msgid "no decoder with a known address is on"
+msgstr "żaden dekoder o znanym adresie nie jest włączony"
+
+msgid "the full set may run once in 30 min"
+msgstr "pełny zestaw można uruchomić raz na 30 min"
+
+msgid "wait %s"
+msgstr "poczekaj %s"
+
+msgid "the limit of 80 leaves was reached"
+msgstr "osiągnięto limit 80 opuszczeń"
+
+msgid "another test is running"
+msgstr "trwa inny test"
+
+msgid "the monitor was restarted"
+msgstr "monitor został zrestartowany"
+
+msgid "took too long"
+msgstr "trwało za długo"
+
+msgid "the ISP did not send the test channel"
+msgstr "operator nie przysłał kanału testowego"
+
+msgid "the link towards the ISP was lost"
+msgstr "zanikło łącze do operatora"
+
+msgid "the messages could not be sent"
+msgstr "nie udało się wysłać komunikatów"
+
+msgid "it failed (%s)"
+msgstr "nie powiodło się (%s)"

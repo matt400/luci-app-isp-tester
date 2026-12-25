@@ -246,6 +246,8 @@ config notify 'notify'
 	option cooldown '300'
 	# auto = the language of LuCI (System -> Language) | en | pl
 	option lang 'auto'
+	# 1 = also when a test of the "IPTV test" tab has ended
+	option tests '0'
 
 # a channel name set by hand (multicast group -> name)
 #config channel
