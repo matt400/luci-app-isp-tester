@@ -9,7 +9,8 @@
 
 const MIN_CASES = 3;
 const MANY = 20;            /* so many answered questions without a stop exclude a cause */
-const LONG_S = 86400;       /* s an observation must have run to exclude what it did not see */
+const LONG_S = 23 * 3600;   /* s an observation must have run to exclude what it did not see: one of
+                             * 24 h less the short gaps of a restart */
 
 function by_id(list) {
 	let o = {};
@@ -79,15 +80,15 @@ function causes(R) {
 		[ ev_t(q.load), log.load ? { k: 'log', n: log.load, h: log.h } : null ]);
 
 	/* would a helper that answers for the decoders do any good? Only what was measured */
-	let back = [];
-	for (let r in (obs?.rows ?? [])) if (r.watched && r.ans == 'ok' && r.back != null) push(back, r.back);
+	let back = [], longest = [];
+	for (let r in (obs?.rows ?? [])) if (r.watched && r.ans == 'ok' && r.back != null) { push(back, r.back); push(longest, r.back_max ?? r.back); }
 	let a6 = a.a6, a7 = a.a7;
 	let helper = {
 		prevent: (a6?.why == 'helps') ? 'yes' : (a6?.why == 'no_help') ? 'no' : 'unknown',
 		cut: a6?.cut, n: a6?.n, base: a6?.base, base_n: a6?.base_n,
 		/* a channel asked for again at once comes back sooner than it did by itself */
 		shorten: (a7?.res == 'ok' && length(back)) ? ((max(...back) * 1000 > 2 * a7.ms) ? 'yes' : 'no') : (a7?.res == 'problem' ? 'no' : 'unknown'),
-		ms: a7?.ms, back: length(back) ? max(...back) : null
+		ms: a7?.ms, back: length(longest) ? max(...longest) : null
 	};
 	return { list: out, helper };
 }

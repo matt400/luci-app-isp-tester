@@ -4421,6 +4421,9 @@ msgstr "Czasy zmierzono na routerze klienta: odpowiedzi wyszły z niego na czas,
 msgid "The test did not start: %s"
 msgstr "Test nie ruszył: %s"
 
+msgid "The test could not be stopped: %s"
+msgstr "Nie udało się zatrzymać testu: %s"
+
 msgid "Choose two different test channels."
 msgstr "Wybierz dwa różne kanały testowe."
 
@@ -4751,6 +4754,9 @@ msgstr "Operator nie zatrzymał kanału w czasie testu."
 msgid "The ISP asks about every %s; IGMP snooping is on."
 msgstr "Operator pyta co około %s; IGMP snooping jest włączony."
 
+msgid "The ISP asks about every %s; whether IGMP snooping is on could not be read."
+msgstr "Operator pyta co około %s; nie udało się odczytać, czy IGMP snooping jest włączony."
+
 msgid "The ISP asks about every %s. IGMP snooping is off: every port gets every channel."
 msgstr "Operator pyta co około %s. IGMP snooping jest wyłączony: każdy port dostaje każdy kanał."
 
@@ -4945,6 +4951,9 @@ msgstr "Po ponownym zgłoszeniu zaraz po odcięciu kanał wrócił tylko %d z %d
 
 msgid "No general query came during the test."
 msgstr "W czasie testu nie przyszło zapytanie ogólne."
+
+msgid "The ISP asked about the test channel meanwhile and got an answer, so the time could not be measured. Repeat the test."
+msgstr "Operator zapytał w tym czasie o kanał testowy i dostał odpowiedź, więc czasu nie dało się zmierzyć. Powtórz test."
 
 msgid "Without answers the ISP stopped the channel after %s."
 msgstr "Bez odpowiedzi operator zatrzymał kanał po %s."

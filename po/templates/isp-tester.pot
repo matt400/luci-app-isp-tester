@@ -4418,6 +4418,9 @@ msgstr ""
 msgid "The test did not start: %s"
 msgstr ""
 
+msgid "The test could not be stopped: %s"
+msgstr ""
+
 msgid "Choose two different test channels."
 msgstr ""
 
@@ -4748,6 +4751,9 @@ msgstr ""
 msgid "The ISP asks about every %s; IGMP snooping is on."
 msgstr ""
 
+msgid "The ISP asks about every %s; whether IGMP snooping is on could not be read."
+msgstr ""
+
 msgid "The ISP asks about every %s. IGMP snooping is off: every port gets every channel."
 msgstr ""
 
@@ -4941,6 +4947,9 @@ msgid "Asked for again right after the cut, the channel came back only %d of %d 
 msgstr ""
 
 msgid "No general query came during the test."
+msgstr ""
+
+msgid "The ISP asked about the test channel meanwhile and got an answer, so the time could not be measured. Repeat the test."
 msgstr ""
 
 msgid "Without answers the ISP stopped the channel after %s."

@@ -178,7 +178,7 @@ function ispReport(r, now, fmt) {
 	}
 	if (r.active) {
 		h.push('<h2>' + x(_('Active tests')) + '</h2><p>' + x(_('%s, IGMPv2 reports and leaves for one test channel nobody was watching; no queries were sent.').format(fmt(r.active.ts))) + '</p><ul>' +
-			r.active.res.filter(function(a) { return a.res === 'ok' || a.res === 'problem'; }).map(function(a) { return '<li>' + x(tv.title(a.id) + ': ' + tv.why(a)) + '</li>'; }).join('') + '</ul>');
+			r.active.res.filter(function(a) { return a.res === 'ok' || a.res === 'problem'; }).map(function(a) { return '<li>' + x(tv.title(a.id) + ': ' + tv.why(a) + (a.ts ? ' (' + fmt(a.ts) + ')' : '')) + '</li>'; }).join('') + '</ul>');
 	}
 	h.push('<h2>' + x(_('What this cannot tell')) + '</h2><p>' + x(_('The times are those at the customer\'s router: the answers left it in time, whether they reached the ISP\'s equipment is not visible from here. That a query came from another subscriber\'s leave is concluded from nobody at home having left the channel.')) + '</p>');
 	return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + x(_('IPTV channel interruptions – measurement')) + '</title><style>body{font:14px/1.45 sans-serif;margin:2em;color:#222;max-width:60em}h1{font-size:1.4em}h2{font-size:1.1em;margin-top:1.4em}' +
@@ -199,7 +199,7 @@ return view.extend({
 		window.clearTimeout(this.timer);
 		this.timer = window.setTimeout(function() {
 			if (!document.body.contains(self.root)) return;
-			callStatus().then(function(r) { self.st = r; self.draw(); self.next(); }).catch(function() { self.next(5000); });
+			callStatus().then(function(r) { self.st = r; self.channels(); self.draw(); self.next(); }).catch(function() { self.next(5000); });
 		}, ms || (this.run() ? 1500 : 6000));
 	},
 
@@ -216,7 +216,10 @@ return view.extend({
 
 	stop: function(what) {
 		var self = this;
-		return callStop(what).then(function() { self.next(1200); });
+		return callStop(what).then(function(r) {
+			if (!r || !r.result) ui.addNotification(null, E('p', {}, _('The test could not be stopped: %s').format(tv.errText(r && r.error))), 'warning');
+			self.next(1200);
+		}).catch(function(e) { ui.addNotification(null, E('p', {}, _('The test could not be stopped: %s').format(e.message)), 'error'); });
 	},
 
 	/* what will be sent is shown first */
@@ -229,6 +232,13 @@ return view.extend({
 		}
 		var secs = ACTIVE.reduce(function(n, a) { return tests.indexOf(a[0]) >= 0 ? n + a[1] : n; }, 0);
 		var isSwitch = !!(st.state && st.state.sw);
+		/* (nothing to press until the box is ticked) */
+		var go = E('button', { 'class': 'btn cbi-button-positive', 'click': function() {
+			ui.hideModal();
+			self.start('active', { tests: tests, group: g, group2: two ? g2 : '', own_src: own, flood_ok: sw.checked, confirm: true });
+		} }, _('Start'));
+		go.disabled = isSwitch;
+		sw.addEventListener('change', function() { go.disabled = isSwitch && !sw.checked; });
 		ui.showModal(_('Start the active tests?'), [
 			E('p', {}, _('The router will ask the ISP for the channel “%s” and leave it again, in your home\'s name (IGMPv2 reports and leaves, at least 2 s between two leaves). Nothing else is sent, no queries and no address of anybody else.').format(st.channels[g])),
 			E('ul', { 'style': 'margin-left:1.2em' }, [
@@ -240,11 +250,7 @@ return view.extend({
 			isSwitch ? E('label', { 'style': 'display:block;margin:.6em 0' }, [ sw, ' ', _('The port towards the ISP belongs to the router\'s switch chip. I accept that the test channel may also be sent to other ports of the router.') ]) : '',
 			E('div', { 'class': 'right' }, [
 				E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')), ' ',
-				E('button', { 'class': 'btn cbi-button-positive', 'click': function() {
-					if (isSwitch && !sw.checked) return;
-					ui.hideModal();
-					self.start('active', { tests: tests, group: g, group2: two ? g2 : '', own_src: own, flood_ok: sw.checked, confirm: true });
-				} }, _('Start'))
+				go
 			])
 		]);
 	},
@@ -305,12 +311,18 @@ return view.extend({
 		this.compare();
 	},
 
-	/* the channels to choose from, once */
+	/* the channels to choose from: filled again only when they changed (the page
+	 * was opened before the first one was known), the choice stays */
 	channels: function() {
+		var known = JSON.stringify((this.st && this.st.channels) || {}), was = [ this.chan.value, this.chan2.value ];
+		if (known === this.chKey) return;
+		this.chKey = known;
 		var ch = (this.st && this.st.channels) || {}, gs = Object.keys(ch).sort(function(a, b) { return ch[a].localeCompare(ch[b]); });
 		var opts = function() { return [ E('option', { 'value': '' }, gs.length ? _('– choose –') : _('no channel known yet')) ].concat(gs.map(function(g) { return E('option', { 'value': g }, ch[g]); })); };
 		dom.content(this.chan, opts());
 		dom.content(this.chan2, opts());
+		if (ch[was[0]]) this.chan.value = was[0];
+		if (ch[was[1]]) this.chan2.value = was[1];
 	},
 
 	compare: function() {
@@ -336,7 +348,9 @@ return view.extend({
 
 	report: function() {
 		var st = this.st, list = st.results || [], r = Object.assign({}, list[list.length - 1] || {}), self = this;
-		for (var i = list.length - 1; i >= 0; i--) { if (!r.active && list[i].active) r.active = list[i].active; if (!r.obs && list[i].obs) r.obs = list[i].obs; }
+		/* (only what was measured with the versions named in it) */
+		r.active = tv.lastActive(list, r.ver);
+		r.obs = tv.lastPart(list, 'obs', r.ver);
 		if (st.state && st.state.obs) r.obs = st.state.obs;
 		var html = ispReport(r, st.now, function(ts) { return self.fmt(ts); });
 		var win = window.open('', '_blank');

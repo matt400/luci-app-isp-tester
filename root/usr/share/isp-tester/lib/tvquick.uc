@@ -34,7 +34,7 @@ function q_querier(D) {
 	let o = { id: 'querier', who: D.who, mode: D.mode, every: D.every };
 	/* asked about one channel, the decoders never hear it: nobody answers */
 	if (D.filter) return { ...o, res: 'problem', why: 'filter' };
-	if (length(D.gq)) return { ...o, res: 'ok', why: D.snooping === 0 ? 'no_snooping' : 'asks' };
+	if (length(D.gq)) return { ...o, res: 'ok', why: D.snooping === 0 ? 'no_snooping' : D.snooping == null ? 'asks_only' : 'asks' };
 	if (D.who == 'none') return { ...o, res: 'problem', why: 'nobody' };
 	return { ...o, res: 'unknown', why: 'no_query', secs: D.secs };
 }
@@ -100,7 +100,10 @@ function q_suppress(D) {
 	if (!g) return { ...o, res: 'unknown', why: 'no_query' };
 	if (D.lan == null) return { ...o, res: 'unknown', why: 'no_listen' };
 	let end = g.ts + (g.mr ?? ANSWER_S) + 1, spoke = [], quiet = [];
-	for (let p in same.ports) push(first_after(D.lan[p] ?? [], same.grp, g.ts, end) != null ? spoke : quiet, p);
+	/* (a port nobody listened to is not a quiet one) */
+	let heard = filter(same.ports, (p) => D.lan[p] != null);
+	if (length(heard) < 2) return { ...o, res: 'unknown', why: 'no_listen' };
+	for (let p in heard) push(first_after(D.lan[p], same.grp, g.ts, end) != null ? spoke : quiet, p);
 	o = { ...o, ch: same.ch, spoke, quiet };
 	if (!length(spoke)) return { ...o, res: 'unknown', why: 'hardware' };
 	if (!length(quiet)) return { ...o, res: 'ok', why: 'all' };
@@ -133,7 +136,9 @@ function q_links(D) {
 	let o = { id: 'links', list: [] }, bad = [], known = 0;
 	for (let dev, p in (D.ports ?? {})) {
 		let why = [];
-		if (p.up === false) continue;
+		/* (a port at home without a link is a device switched off; the one towards
+		 * the ISP that lost it during the check is the fault looked for) */
+		if (p.up === false && !(p.uplink && p.carrier > 0)) continue;
 		if (p.crc > 0) push(why, 'crc');
 		if (p.drop > 0) push(why, 'drop');
 		if (p.carrier > 0) push(why, 'carrier');

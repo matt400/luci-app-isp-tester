@@ -72,6 +72,16 @@ test('test 9: two results side by side, one of them incomplete', () => {
 	assert.deepEqual(compareRows(undefined, undefined), []);
 });
 
+test('the last result of each active test, of one version', () => {
+	const r = (ts, o, res) => ({ ts, ver: V(o, '6'), active: { ts, res } });
+	const l = [ r(1, 'old', [ { id: 'a7', res: 'ok' } ]), r(2, 'new', [ { id: 'a3', res: 'ok' }, { id: 'a11', res: 'ok' } ]),
+		r(3, 'new', [ { id: 'a8', res: 'ok' }, { id: 'a3', res: 'unknown', why: 'part' } ]) ];
+	const a = tv.lastActive(l, V('new', '6'));
+	assert.deepEqual([ a.ts, a.res.map((x) => [ x.id, x.res, x.ts ]) ], [ 3, [ [ 'a3', 'ok', 2 ], [ 'a8', 'ok', undefined ], [ 'a11', 'ok', 2 ] ] ]);
+	assert.equal(tv.lastActive(l, V('x', '6')), null);
+	assert.equal(tv.lastPart(l, 'obs', V('new', '6')), null);
+});
+
 test('test 8: the report for the ISP - numbers, no address', () => {
 	const h = ispReport(full, 10, (t) => 'T' + t);
 	assert.match(h, /answered in time: 14\. The channel stopped anyway: 3\./);

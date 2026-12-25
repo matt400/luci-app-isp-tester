@@ -70,6 +70,8 @@ def put(state, reason=None, runs=2):
         json.dump({'v': 1, 'state': state, 'reason': reason, 'pid': os.getpid(), 'leaves': 4, 'pct': 50, 'left': 5, 'cur': {'t': tests[0], 'i': 1, 'n': 3}, 'tests': t, 'ended': {'left': True, 'stopped': True}}, f)
     os.rename(out + '.new', out)
 def term(*x): note('TERM leave'); put('aborted', 'stopped'); os._exit(5)
+def usr2(*x): note('USR2 leave the first'); put('aborted', 'decoder'); os._exit(3)
+signal.signal(signal.SIGUSR2, usr2)
 def usr1(*x): note('USR1'); put('aborted', 'decoder'); os._exit(3)
 signal.signal(signal.SIGTERM, term); signal.signal(signal.SIGUSR1, usr1)
 open(D + '/testing', 'w').close()
@@ -279,6 +281,22 @@ class TestTvTest(unittest.TestCase):
 		s.until(lambda: (s.tv().get('err') or {}).get('code') == 'decoder')
 		s.ask(**self.ACT)
 		s.until(lambda: (s.tv().get('err') or {}).get('code') == 'watched')
+
+	def test_decoder_takes_the_second_channel(self):
+		"""A10: the first one stays filtered until the ISP has stopped it"""
+		s, y = self.s, '239.0.0.8'
+		s.put('secs', 60)
+		s.go()
+		s.ask(op='active', tests=['a10'], grp=X, grp2=y)
+		s.until(lambda: s.text('var/tvtest.igmp'))
+		s.mdb([A, y])
+		s.until(lambda: 'USR2' in s.text('igmp.log'), 10)
+		self.assertNotIn('USR1', s.text('igmp.log'))
+		s.until(lambda: (s.tv().get('err') or {}).get('code') == 'decoder')
+		self.assertIn('delete element', s.text('nft.log'))
+		self.assertIn('{ %s }' % y, s.text('nft.log'))
+		self.assertNotEqual(s.text('tables').strip(), '')
+		self.clean()
 
 	def test_refused(self):
 		s = self.s

@@ -110,6 +110,11 @@ function filter_on(dev, vid, untagged, grps, secs) {
 	return true;
 }
 
+/* some of its channels pass from now on, the others do not yet */
+function filter_pass(grps) {
+	if (T.filt && length(grps)) nft(`delete element bridge ${T.filt.tab} g { ${join(', ', grps)} }\n`);
+}
+
 function filter_off() {
 	if (!T.filt) return;
 	nft(`delete table bridge ${T.filt.tab}\n`);
@@ -133,6 +138,21 @@ function newest(part) {
 	return null;
 }
 
+/* the last result of each active test, measured with the software of now: A8 done
+ * by itself after the full set leaves the others standing, and a run that got
+ * nowhere does not take the place of a good one. ts: of an older run */
+function newest_active() {
+	let by = {}, top = null, weak = (x) => x.res == 'unknown' && index([ 'not_run', 'no_stream', 'part' ], x.why) >= 0;
+	for (let i = length(T.recs) - 1; i >= 0; i--) {
+		let a = T.recs[i].active;
+		if (!a || ver_key(T.recs[i].ver) != ver_key(T.ver)) continue;
+		top ??= a;
+		for (let x in (a.res ?? []))
+			if (!by[x.id] || (weak(by[x.id]) && !weak(x))) by[x.id] = (a === top) ? x : { ...x, ts: a.ts };
+	}
+	return top ? { ...top, res: filter(map(TESTS, (t) => by[t]), (x) => x != null) } : null;
+}
+
 /* what the timeline of the last day says (causes: "log") */
 function log_counts(t) {
 	let o = { h: 0, port_stall: 0, link: 0, loss: 0, load: 0 }, evs = C.events ? C.events() : [], old = t;
@@ -151,7 +171,7 @@ function log_counts(t) {
 
 function conclude(t) {
 	let o = obs_out() ?? newest('obs');
-	T.causes = causes({ obs: o ? { ...o, now: t } : null, quick: newest('quick')?.res, active: newest('active')?.res, log: log_counts(t) });
+	T.causes = causes({ obs: o ? { ...o, now: t } : null, quick: newest('quick')?.res, active: newest_active()?.res, log: log_counts(t) });
 	T.caus_t = t;
 	return T.causes;
 }
@@ -213,7 +233,7 @@ function tvtest_out() {
 	if (!o && !length(T.recs)) return null;
 	let r = T.recs[length(T.recs) - 1];
 	if (now() - T.caus_t > 60 || now() < T.caus_t) conclude(now());
-	return { run: T.run?.what, ver: T.ver, ts: r?.ts, quick: newest('quick'), active: newest('active'),
+	return { run: T.run?.what, ver: T.ver, ts: r?.ts, quick: newest('quick'), active: newest_active(),
 		obs: o ? obs_brief(o) : newest('obs'), causes: T.causes };
 }
 
@@ -299,7 +319,7 @@ function listen_read(r) {
 		if (type(j?.jrn) != 'array') continue;
 		let l = r.lan[p] ??= [], last = r.lan_s[p] ?? 0;
 		for (let e in j.jrn)
-			if (e.s > last) { r.lan_s[p] = e.s; if (e.k == 'r' && e.w >= r.ts - 1) push(l, { grp: e.grp, ts: +e.w }); }
+			if (e.s > last) { r.lan_s[p] = e.s; if (e.k == 'r' && e.w >= r.ts) push(l, { grp: e.grp, ts: +e.w }); }
 	}
 }
 
@@ -397,9 +417,11 @@ function quick_end(why) {
 	let r = T.run;
 	if (why != 'stopped') {
 		quick_sample(r);
-		let res = quick_judge(quick_data(r)), n = tally(res);
+		let data = quick_data(r);
 		listen_stop(r);
+		/* (before judging: whatever goes wrong there, the check has ended) */
 		T.run = null;
+		let res = quick_judge(data), n = tally(res);
 		record('quick', { ts: r.ts, secs: int(mono() - r.m0), res });
 		log('end', 'quick', n);
 	}
@@ -452,7 +474,7 @@ function active_start(q) {
 	let args = [ '-i', dev, '-v', `${int(vid)}`, '-g', grps[0] ];
 	if (grps[1]) push(args, '-G', grps[1]);
 	if (src) push(args, '-s', src);
-	let r = { what: 'active', ts: now(), m0: mono(), tests, grps, ch: chn_name(grps[0]), args, src: src ? 1 : 0, st: null };
+	let r = { what: 'active', ts: now(), m0: mono(), tests, grps, ch: chn_name(grps[0]), args, src: src ? 1 : 0, st: null, took: {} };
 	T.mac = lc(rd(dev, 'address') ?? '') || null;
 	T.win = filter(T.win, (w) => index(grps, w.grp) < 0);
 	for (let g in grps) push(T.win, { grp: g, from: r.ts, to: null });
@@ -480,7 +502,15 @@ function active_read(r) {
 }
 
 /* leave the channels of a run that could not do it itself */
-function clean_up(args) {
+function clean_up(args, only) {
+	/* (only: the ones still ours; a decoder has the other one) */
+	if (only) {
+		let l = [];
+		for (let i = 0; i < length(args); i++)
+			if (args[i] == '-g' || args[i] == '-G') i++;
+			else push(l, args[i]);
+		args = [ ...l, '-g', only[0], ...(only[1] ? [ '-G', only[1] ] : []) ];
+	}
 	if (IGMPT) uloop.process(IGMPT, [ ...args, '-L', '-S', STAMP ], null, () => null);
 }
 
@@ -490,14 +520,21 @@ active_end = function(code) {
 	active_read(r);
 	T.run = null;
 	fs.unlink(RUN);
-	let j = r.st ?? {}, taken = code == 3 || r.taken;
-	/* a decoder switched to the channel: it is a real one from now on */
-	for (let w in T.win) if (w.to == null) w.to = taken ? t : t + LINGER;
-	if (taken) filter_off();
-	else T.filt && (T.filt.off = mono() + ((j.ended?.stopped === true) ? 1 : SETTLE_S));
+	let j = r.st ?? {}, bits = int(j.took ?? 0), took = filter(r.grps, (g, i) => r.took[g] || (bits & (1 << i)));
+	/* (an older helper does not say which one) */
+	if (code == 3 && !length(took)) took = r.grps;
+	let taken = length(took) > 0, rest = filter(r.grps, (g) => index(took, g) < 0);
+	/* a decoder switched to the channel: it is a real one from now on. The other
+	 * one of A10 was left and trails off like after any run */
+	for (let w in T.win) if (w.to == null) w.to = (index(took, w.grp) >= 0) ? t : t + LINGER;
+	if (!length(rest)) filter_off();
+	else if (T.filt) {
+		filter_pass(filter(took, (g) => !r.took[g]));
+		T.filt.off = mono() + ((j.ended?.stopped === true) ? 1 : SETTLE_S);
+	}
 	/* killed (code < 0) or crashed: it left nothing in order */
-	if (!taken && (code < 0 || code > 6)) clean_up(r.args);
-	let why = taken ? 'decoder' : r.late ? 'too_long' : j.reason ?? ({ '2': 'usage', '4': 'busy', '5': 'stopped', '6': 'flowing' }[`${code}`]) ?? (code ? 'failed' : null);
+	if (length(rest) && (code < 0 || code > 6)) clean_up(r.args, rest);
+	let why = taken ? 'decoder' : (r.late && j.state != 'done') ? 'too_long' : (r.stopping && j.state != 'done') ? 'stopped' : j.reason ?? ({ '2': 'usage', '4': 'busy', '5': 'stopped', '6': 'flowing' }[`${code}`]) ?? (code ? 'failed' : null);
 	let part = {};
 	for (let k, v in (j.tests ?? {})) if (length(v?.runs)) part[k] = true;
 	if (length(part) || why == 'no_stream') {
@@ -515,10 +552,10 @@ function active_tick(r) {
 	active_read(r);
 	/* a decoder asks for it: over at once, and the channel is not left */
 	for (let e in (vl.mdb ?? []))
-		if (!r.taken && index(r.grps, e.grp) >= 0 && valid_dev(e.port) && e.port != vl.upstream && e.port != vl.bridge) {
-			r.taken = true;
-			filter_off();
-			kill_pids('USR1', [ r.proc.pid() ]);
+		if (!r.took[e.grp] && index(r.grps, e.grp) >= 0 && valid_dev(e.port) && e.port != vl.upstream && e.port != vl.bridge) {
+			r.took[e.grp] = true;
+			filter_pass([ e.grp ]);
+			kill_pids(e.grp == r.grps[0] ? 'USR1' : 'USR2', [ r.proc.pid() ]);
 		}
 	if (!r.late && mono() - r.m0 > ACTIVE_MAX) { r.late = true; kill_pids('TERM', [ r.proc.pid() ]); }
 	/* asked to stop and still there: killed, and the channel is left for it */
@@ -647,7 +684,8 @@ function tvtest_start() {
 		for (let g in (j.grps ?? [])) push(T.win, { grp: g, from: j.ts, to: now() + LINGER });
 		/* (ended in order: isp-tester-igmp left the channel itself) */
 		if (!j.ended) {
-			if (type(j.args) == 'array') clean_up(j.args);
+			/* (hours ago: the ISP has long stopped it, and a decoder may watch it by now) */
+			if (type(j.args) == 'array' && absf(now() - (j.ts ?? 0)) < ACTIVE_MAX + 300) clean_up(j.args);
 			log('end', 'active', { why: 'restart' });
 		}
 		T.err = { what: 'active', code: 'restart', ts: now() };
@@ -660,7 +698,10 @@ function tvtest_start() {
  * leaves the channel; the filter stays until the ISP has stopped it */
 function tvtest_exit() {
 	let r = T.run;
-	if (r?.what == 'quick') listen_stop(r);
+	if (r?.what == 'quick') {
+		listen_stop(r);
+		log('end', 'quick', { why: 'restart' });
+	}
 	if (r?.what == 'active') {
 		kill_pids('TERM', [ r.proc.pid() ]);
 		log('end', 'active', { why: 'restart' });
@@ -674,6 +715,8 @@ function tvtest_exit() {
 function tvtest_shift(by) {
 	obs_shift(by);
 	for (let w in T.win) { w.from += by; if (w.to != null) w.to += by; }
+	if (T.err) T.err.ts += by;
+	for (let p, l in (T.run?.lan ?? {})) for (let x in l) x.ts += by;
 	if (T.run) { T.run.ts += by; for (let g in (T.run.gq ?? [])) g.ts += by; for (let u in (T.run.up ?? [])) u.ts += by; }
 }
 
