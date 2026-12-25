@@ -77,7 +77,7 @@ if [ "$WHAT" = all ] || [ "$WHAT" = test ]; then
 
 	step "igmp: tests against a simulated operator (ASan + UBSan)"
 	# (it builds the helper itself: once as shipped, once with short times)
-	IGMP_BUILD=$STUB python3 tests/igmp/test_igmp.py || bad "igmp tests"
+	IGMP_BUILD=$STUB UCODE="$UCODE" python3 tests/igmp/test_igmp.py || bad "igmp tests"
 
 	step "ucode unit tests"
 	# (a folder of their own: some modules write to VARDIR)
@@ -101,6 +101,9 @@ if [ "$WHAT" = all ] || [ "$WHAT" = test ]; then
 
 	step "the collector on a simulated router (needs ucode with uloop)"
 	UCODE="$UCODE" python3 tests/collector/test_collector.py || bad collector
+
+	step "the IPTV test tab in the collector"
+	UCODE="$UCODE" python3 tests/collector/test_tvtest.py || bad "IPTV test tab"
 fi
 
 echo

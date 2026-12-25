@@ -257,6 +257,54 @@ function ct_result(txt) {
 	return { done, pairs, ok: done && length(pairs) > 0 && !length(filter(pairs, (x) => x.code != 'OK')), err: length(pairs) ? null : err };
 }
 
+/* ------------------------------------------------------------ TV test tab */
+
+/* The collector runs the tests (lib/tvtest.uc); here a request is checked and
+ * left for it. What may be sent, how often and to which port is decided there
+ * and in isp-tester-igmp again: this is the first of three checks */
+const TV_REQ = `${VARDIR}/tvtest.req`;
+const TV_ETC = global.ISPT_TEST?.etc ?? '/etc/isp-tester';
+const TV_BIN = global.ISPT_TEST?.igmp ?? '/usr/sbin/isp-tester-igmp';
+const TV_TESTS = [ 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9', 'a10', 'a11' ];
+
+function tv_group(g) {
+	let m = match(type(g) == 'string' ? g : '', /^(22[4-9]|23[0-9])\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$/);
+	return !!m && +m[2] <= 255 && +m[3] <= 255 && +m[4] <= 255 && !match(g, /^224\.0\.0\./) && !match(g, /^239\.255\.255\.25[03]$/);
+}
+
+/* the channels known by name: read from the streams, or set by hand */
+function tv_channels() {
+	let out = {}, db = read_json('channels.json', {});
+	for (let g, e in (type(db) == 'object' ? db : {}))
+		if (tv_group(g) && type(e?.name) == 'string' && e.kind != 'data') out[g] = e.name;
+	cursor().foreach('isp_tester', 'channel', (s) => { let g = trim(s.group ?? ''); if (tv_group(g) && s.name) out[g] = s.name; });
+	return out;
+}
+
+/* the settings an active test depends on: null = fine */
+function tv_setup() {
+	let c = cursor(), vid = `${c.get('isp_tester', 'iptv', 'vlan') ?? ''}`, up = c.get('isp_tester', 'iptv', 'upstream');
+	if (c.get('isp_tester', 'general', 'role') == 'ap') return 'ap';
+	if (!uci_on(c.get('isp_tester', 'iptv', 'enabled'), true)) return 'iptv_off';
+	if (!match(vid, /^[0-9]{1,4}$/) || int(vid) < 1 || int(vid) > 4094) return 'no_vlan';
+	if (up && (!valid_dev(up) || !stat(`${SYSNET}/${up}`))) return 'no_uplink';
+	return null;
+}
+
+function tv_state() {
+	let s = read_json('tvtest.json', null, VARDIR);
+	return (type(s) == 'object') ? s : {};
+}
+
+function tv_request(o) {
+	mkdir(VARDIR);
+	let f = open(TV_REQ, 'a');
+	if (!f) return { result: false, error: 'write' };
+	f.write(sprintf('%J\n', { ...o, ts: time() }));
+	f.close();
+	return { result: true };
+}
+
 /* for the unit test */
 if (global.ISPT_TEST) {
 	global.ISPT_TEST.ct_command = ct_command;
@@ -596,6 +644,61 @@ return {
 				mkdir(VARDIR);
 				writefile(`${VARDIR}/channels_forget`, '1');
 				return { result: true, running: true };
+			}
+		},
+
+		/* the TV test tab: what runs, the last results, what is missing */
+		iptv_test_status: {
+			call: function() {
+				let c = cursor(), run = service_running(), mods = readfile('/proc/modules') ?? '';
+				let res = read_json('tvtest.json', null, TV_ETC), s = run ? tv_state() : { obs: tv_state().obs };
+				return { running: run, enabled: is_enabled(), role: c.get('isp_tester', 'general', 'role') == 'ap' ? 'ap' : 'main',
+					now: time(), tz: router_tz(), state: s, results: (type(res?.list) == 'array') ? res.list : [],
+					channels: tv_channels(), setup: tv_setup(),
+					tool: stat(TV_BIN) != null, tsmon: stat(TSMON_BIN) != null,
+					nft: index(mods, 'nft_meta_bridge ') >= 0 || pkg_installed('kmod-nft-bridge'), pm: stat('/usr/bin/apk') ? 'apk' : 'opkg' };
+			}
+		},
+
+		/* what: obs (hours 1 / 24 / 0 = until stopped), quick, active (tests, the
+		 * test channel; confirm: the user saw what will be sent) */
+		iptv_test_start: {
+			args: { what: '', hours: 24, tests: [], group: '', group2: '', own_src: false, flood_ok: false, confirm: false },
+			call: function(req) {
+				let a = req.args, no = (e) => ({ result: false, error: e });
+				if (index([ 'obs', 'quick', 'active' ], a.what) < 0) return no('bad_test');
+				if (!service_running()) return no('not_running');
+				if (cursor().get('isp_tester', 'general', 'role') == 'ap') return no('ap');
+				let s = tv_state();
+				if (a.what == 'obs') {
+					if (s.obs?.on) return no('busy');
+					let h = int(+(a.hours ?? 24));
+					if (index([ 0, 1, 24 ], h) < 0) return no('bad_hours');
+					return tv_request({ op: 'obs', hours: h });
+				}
+				if (s.run) return no('busy');
+				if (a.what == 'quick') return tv_request({ op: 'quick' });
+				let bad = tv_setup();
+				if (bad) return no(bad);
+				if (!stat(TV_BIN)) return no('no_tool');
+				if (a.confirm !== true) return no('confirm');
+				let tests = (type(a.tests) == 'array') ? a.tests : [];
+				if (!length(tests) || length(tests) > length(TV_TESTS) || length(filter(tests, (t) => index(TV_TESTS, t) < 0))) return no('bad_test');
+				let known = tv_channels(), two = index(tests, 'a10') >= 0;
+				for (let g in (two ? [ a.group, a.group2 ] : [ a.group ]))
+					if (!tv_group(g) || !known[g]) return no('bad_channel');
+				if (two && a.group == a.group2) return no('bad_channel');
+				return tv_request({ op: 'active', tests, grp: a.group, ...(two ? { grp2: a.group2 } : {}),
+					own_src: a.own_src === true, flood_ok: a.flood_ok === true });
+			}
+		},
+
+		iptv_test_stop: {
+			args: { what: '' },
+			call: function(req) {
+				if (index([ 'obs', 'run' ], req.args.what) < 0) return { result: false, error: 'bad_test' };
+				if (!service_running()) return { result: false, error: 'not_running' };
+				return tv_request({ op: req.args.what == 'obs' ? 'obs_stop' : 'stop' });
 			}
 		},
 
