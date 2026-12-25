@@ -69,7 +69,7 @@ def put(state, reason=None, runs=2):
     with open(out + '.new', 'w') as f:
         json.dump({'v': 1, 'state': state, 'reason': reason, 'pid': os.getpid(), 'leaves': 4, 'pct': 50, 'left': 5, 'cur': {'t': tests[0], 'i': 1, 'n': 3}, 'tests': t, 'ended': {'left': True, 'stopped': True}}, f)
     os.rename(out + '.new', out)
-def term(*x): note('TERM leave'); put('done', 'stopped'); os._exit(5)
+def term(*x): note('TERM leave'); put('aborted', 'stopped'); os._exit(5)
 def usr1(*x): note('USR1'); put('aborted', 'decoder'); os._exit(3)
 signal.signal(signal.SIGTERM, term); signal.signal(signal.SIGUSR1, usr1)
 open(D + '/testing', 'w').close()

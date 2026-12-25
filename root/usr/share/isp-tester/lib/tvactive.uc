@@ -125,7 +125,7 @@ function active_judge(j, tests) {
 			/* stopped in the middle: only what was measured until then */
 			let want = j.tests[t].n;
 			/* (a1: a channel the ISP never stopped cannot be asked for again) */
-			if (want > length(runs) && !(t == 'a1' && j.state == 'done')) all[t].part = [ length(runs), want ];
+			if (want > length(runs) && !(t == 'a1' && j.state == 'done' && !j.reason)) all[t].part = [ length(runs), want ];
 			if (all[t].part && all[t].res == 'ok') { all[t].res = 'unknown'; all[t].why = 'part'; }
 		}
 	}
