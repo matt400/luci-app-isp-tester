@@ -175,6 +175,9 @@ test('failures: a text for every case, value, verdict and reason', () => {
 	assert.equal(ids.length, 21);
 	assert.deepEqual(tv.FAULTS.flatMap((g) => g[1]).sort(), ids.slice().sort());
 	ids.forEach((id) => { const c = tv.faultCase(id); assert.ok(c[0] !== id && c[1], id); });
+	tv.GOALS.forEach((g) => { assert.ok(g.name && g.cases.length); g.cases.forEach((id) => assert.ok(ids.includes(id), id)); });
+	// the one that takes the Internet away is only under Advanced
+	assert.ok(!tv.GOALS.some((g) => g.cases.includes('h2')));
 	assert.equal(tv.faultParam('s6', 'd10'), 'doubled, 1%');
 	assert.equal(tv.faultParam('s3', 1), '0.1%');
 	// all v('verdict', 'why') of judge(); missed has one sentence for all

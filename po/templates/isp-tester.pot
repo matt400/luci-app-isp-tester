@@ -5719,3 +5719,27 @@ msgstr ""
 
 msgid "not checked yet"
 msgstr ""
+
+msgid "The picture stops for a few seconds"
+msgstr ""
+
+msgid "The picture breaks up or shows squares"
+msgstr ""
+
+msgid "A decoder loses the network"
+msgstr ""
+
+msgid "Whether the ISP cuts a channel somebody watches"
+msgstr ""
+
+msgid "What do you want to check?"
+msgstr ""
+
+msgid "How"
+msgstr ""
+
+msgid "All failures"
+msgstr ""
+
+msgid "Every single one, two at once or one after the other. Progress and the result are shown above, under “Simulate a fault”."
+msgstr ""

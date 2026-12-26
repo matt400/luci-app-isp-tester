@@ -503,6 +503,15 @@ function faultCase(id) {
 	}
 }
 
+/* what one wants to check -> the cases for it, the plainest first; all of them
+ * are under Advanced */
+var GOALS = [
+	{ id: 'stop', name: _('The picture stops for a few seconds'), cases: [ 's1', 's2', 'o3' ] },
+	{ id: 'squares', name: _('The picture breaks up or shows squares'), cases: [ 's3', 's4', 's6' ] },
+	{ id: 'net', name: _('A decoder loses the network'), cases: [ 'h1' ] },
+	{ id: 'isp', name: _('Whether the ISP cuts a channel somebody watches'), cases: [ 'o1', 'o2', 'o4' ] }
+];
+
 function faultParam(id, p) {
 	if (p == null) return '';
 	switch (id) {
@@ -574,7 +583,7 @@ function faultEvent(d) {
 }
 
 return baseclass.extend({
-	SIDES: SIDES, sideText: sideText, side: side, sideChip: sideChip, summary: summary, FAULTS: FAULTS, faultCase: faultCase, faultParam: faultParam, conflictText: conflictText,
+	SIDES: SIDES, sideText: sideText, side: side, sideChip: sideChip, summary: summary, FAULTS: FAULTS, GOALS: GOALS, faultCase: faultCase, faultParam: faultParam, conflictText: conflictText,
 	faultVerdict: faultVerdict, faultWhyNot: faultWhyNot,
 	LOCALE: LOCALE, num: num, ms: ms, secs: secs, resText: resText, title: title, descr: descr, why: why, lastActive: lastActive, lastPart: lastPart,
 	srcText: srcText, ansText: ansText, backText: backText, obsSum: obsSum, causeText: causeText, verdictText: verdictText,

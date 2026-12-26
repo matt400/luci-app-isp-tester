@@ -5722,3 +5722,27 @@ msgstr "wykluczono %d z %d"
 
 msgid "not checked yet"
 msgstr "jeszcze nie sprawdzono"
+
+msgid "The picture stops for a few seconds"
+msgstr "Obraz staje na kilka sekund"
+
+msgid "The picture breaks up or shows squares"
+msgstr "Obraz się rwie albo widać kwadraty"
+
+msgid "A decoder loses the network"
+msgstr "Dekoder traci sieć"
+
+msgid "Whether the ISP cuts a channel somebody watches"
+msgstr "Czy operator odcina oglądany kanał"
+
+msgid "What do you want to check?"
+msgstr "Co chcesz sprawdzić?"
+
+msgid "How"
+msgstr "W jaki sposób"
+
+msgid "All failures"
+msgstr "Wszystkie usterki"
+
+msgid "Every single one, two at once or one after the other. Progress and the result are shown above, under “Simulate a fault”."
+msgstr "Każda osobno, dwie naraz albo po kolei. Postęp i wynik widać wyżej, w części „Zasymuluj usterkę”."

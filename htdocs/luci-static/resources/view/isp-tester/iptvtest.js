@@ -94,6 +94,8 @@ var CSS = [
 	'.ispt-form{display:grid;grid-template-columns:minmax(0,1fr);gap:.5em;margin:.6em 0}',
 	'.ispt-form select{width:100%;max-width:100%;box-sizing:border-box}',
 	'.ispt-form .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5em}',
+	'.ispt-goals{display:grid;gap:.45em}',
+	'.ispt-goals label{display:flex;gap:.5em;align-items:baseline;margin:0;cursor:pointer}',
 	'.ispt-modes{display:flex;gap:.3em 1.2em;flex-wrap:wrap}',
 	'.ispt-modes label{display:inline-flex;gap:.4em;align-items:center}',
 	'@media(max-width:600px){.ispt-obs{font-size:.85em}.ispt-obs th,.ispt-obs td{padding:.3em .25em}}'
@@ -427,17 +429,21 @@ return view.extend({
 
 	/* ---- failures brought about by hand */
 
-	/* the form: drawn again only when the choice or what is possible changed (an
-	 * open list would close every second) */
+	/* the forms - by what one wants to check, and all cases under Advanced. Drawn
+	 * again only when the choice or what is possible changed (an open list would
+	 * close every second) */
 	drawFault: function(run, idle) {
-		var self = this, st = this.st || {}, info = st.faults, f = this.fault;
+		var self = this, st = this.st || {}, info = st.faults;
 		var no = !info || !info.cases ? (st.running ? 'wait' : 'not_running') : info.no;
-		var key = JSON.stringify([ info && info.cases, info && info.to, no, st.panel, f ]);
-		if (key !== this.faultKey) {
-			this.faultKey = key;
-			dom.content(this.faultForm, no ? E('p', { 'class': 'ispt-warn-text' }, no === 'wait' ? _('Looking for what is possible here…') : _('Not possible now: %s.').format(tv.errText(no))) : this.faultInputs(info));
-		}
-		this.faultBtn.disabled = !idle || !!no || !this.faultCases().length;
+		[ this.fault, this.faultAll ].forEach(function(f) {
+			var key = JSON.stringify([ info && info.cases, info && info.to, no, st.panel, f.set, f.off, f.mode, f.goal, f.a, f.b ]);
+			if (key !== f.key) {
+				dom.content(f.form, no ? E('p', { 'class': 'ispt-warn-text' }, no === 'wait' ? _('Looking for what is possible here…') : _('Not possible now: %s.').format(tv.errText(no)))
+					: f.goal !== undefined ? self.goalInputs(info, f) : self.faultInputs(info, f));
+				f.key = JSON.stringify([ info && info.cases, info && info.to, no, st.panel, f.set, f.off, f.mode, f.goal, f.a, f.b ]);
+			}
+			f.btn.disabled = !idle || !!no || !self.faultCases(f).length;
+		});
 		this.faultStop.style.display = run ? '' : 'none';
 		dom.content(this.faultRun, !run ? '' : [
 			E('div', { 'class': 'ispt-bar' }, E('div', { 'style': 'width:' + Math.max(2, Math.min(100, run.pct || 0)) + '%' })),
@@ -455,8 +461,8 @@ return view.extend({
 	},
 
 	/* the cases chosen, complete; [] = nothing that can be done */
-	faultCases: function() {
-		var info = this.st && this.st.faults, f = this.fault, panel = this.st && this.st.panel;
+	faultCases: function(f) {
+		var info = this.st && this.st.faults, panel = this.st && this.st.panel;
 		if (!info || !info.cases || info.no) return [];
 		var ok = function(id) { return info.cases[id] && !info.cases[id].why; };
 		if (f.mode === 'series')
@@ -468,13 +474,53 @@ return view.extend({
 		return b && !b.why ? [ a, b.c ] : [];
 	},
 
-	faultInputs: function(info) {
-		var self = this, f = this.fault, panel = this.st.panel;
+	/* why a case is not possible here, '' = it is */
+	faultWhy: function(info, id) {
+		var c = info.cases[id] || { why: 'bad_case' };
+		return !c.why ? '' : c.why === 'pkg' ? _('needs the package %s').format(c.pkg) : tv.errText(c.why);
+	},
+
+	/* how much and where; first: the other case of a pair */
+	faultMore: function(info, f, id, x, first) {
+		var self = this, c = info.cases[id], out = [];
+		var set = function(k, v) { (f.set[id] = f.set[id] || {})[k] = v; self.draw(); };
+		if (c.p) out.push(E('select', { 'class': 'cbi-input-select', 'aria-label': _('How much'), 'change': function(ev) { set('p', ev.target.value); } },
+			c.p.map(function(p) { return E('option', { 'value': p, 'selected': p === x.p ? '' : null }, tv.faultParam(id, p)); })));
+		if (c.at) out.push(E('select', { 'class': 'cbi-input-select', 'aria-label': _('Where'), 'change': function(ev) { set(c.at === 'dec' ? 'mac' : 'port', ev.target.value); } },
+			targetsOf(info, id).map(function(t) { return E('option', { 'value': t[0], 'selected': t[0] === (x.mac || x.port) ? '' : null,
+				'disabled': first && c.at !== 'dec' && conflictOf(info, first, Object.assign({}, x, { port: t[0] })) ? '' : null }, t[1]); })));
+		return out.length ? E('div', { 'class': out.length > 1 ? 'two' : '' }, out) : '';
+	},
+
+	/* what one wants to check, then only the cases for that */
+	goalInputs: function(info, f) {
+		var self = this, can = function(id) { return !self.faultWhy(info, id); };
+		var goal = function() { return tv.GOALS.filter(function(g) { return g.id === f.goal; })[0]; };
+		if (!goal() || !goal().cases.some(can)) f.goal = (tv.GOALS.filter(function(g) { return g.cases.some(can); })[0] || {}).id || null;
+		var g = goal();
+		if (g && (g.cases.indexOf(f.a) < 0 || !can(f.a))) f.a = g.cases.filter(can)[0];
+		if (!g) f.a = null;
+		return E('div', { 'class': 'ispt-form' }, [
+			E('b', {}, _('What do you want to check?')),
+			E('div', { 'class': 'ispt-goals' }, tv.GOALS.map(function(x) {
+				var on = x.cases.some(can);
+				return E('label', {}, [ E('input', { 'type': 'radio', 'name': 'ispt-goal', 'checked': x.id === f.goal ? '' : null, 'disabled': on ? null : '', 'change': function() { f.goal = x.id; self.draw(); } }),
+					E('span', {}, [ x.name, on ? '' : E('div', { 'class': 'ispt-sub' }, self.faultWhy(info, x.cases[0])) ]) ]);
+			}))
+		].concat(!g ? [] : [
+			g.cases.length > 1 ? E('select', { 'class': 'cbi-input-select', 'aria-label': _('How'), 'change': function(ev) { f.a = ev.target.value; self.draw(); } }, g.cases.map(function(id) {
+				var w = self.faultWhy(info, id);
+				return E('option', { 'value': id, 'disabled': w ? '' : null, 'selected': f.a === id ? '' : null }, tv.faultCase(id)[0] + (w ? ' – ' + w : ''));
+			})) : '',
+			E('div', { 'class': 'ispt-sub' }, tv.faultCase(f.a)[1]),
+			this.faultMore(info, f, f.a, fillCase(info, Object.assign({ id: f.a }, f.set[f.a]), this.st.panel))
+		]));
+	},
+
+	faultInputs: function(info, f) {
+		var self = this, panel = this.st.panel;
 		var redraw = function() { self.draw(); };
-		var why = function(id) {
-			var c = info.cases[id] || {};
-			return !c.why ? '' : c.why === 'pkg' ? _('needs the package %s').format(c.pkg) : tv.errText(c.why);
-		};
+		var why = function(id) { return self.faultWhy(info, id); };
 		var full = function(id) { return fillCase(info, Object.assign({ id: id }, f.set[id]), panel); };
 		var second = function(id) { return fillSecond(info, full(f.a), Object.assign({ id: id }, f.set[id]), panel); };
 		/* the first one possible, when nothing was chosen or it is not possible any more */
@@ -484,16 +530,7 @@ return view.extend({
 		if (!info.cases[f.a] || info.cases[f.a].why) f.a = first();
 		if (f.mode === 'pair' && f.a && (!info.cases[f.b] || info.cases[f.b].why || second(f.b).why)) f.b = first(f.a);
 
-		var set = function(id, k, v) { (f.set[id] = f.set[id] || {})[k] = v; redraw(); };
-		var more = function(id, beside) {
-			var c = info.cases[id], x = beside ? second(id).c : full(id), out = [];
-			if (c.p) out.push(E('select', { 'class': 'cbi-input-select', 'aria-label': _('How much'), 'change': function(ev) { set(id, 'p', ev.target.value); } },
-				c.p.map(function(p) { return E('option', { 'value': p, 'selected': p === x.p ? '' : null }, tv.faultParam(id, p)); })));
-			if (c.at) out.push(E('select', { 'class': 'cbi-input-select', 'aria-label': _('Where'), 'change': function(ev) { set(id, c.at === 'dec' ? 'mac' : 'port', ev.target.value); } },
-				targetsOf(info, id).map(function(t) { return E('option', { 'value': t[0], 'selected': t[0] === (x.mac || x.port) ? '' : null,
-					'disabled': beside && c.at !== 'dec' && conflictOf(info, full(beside), Object.assign({}, x, { port: t[0] })) ? '' : null }, t[1]); })));
-			return out.length ? E('div', { 'class': out.length > 1 ? 'two' : '' }, out) : '';
-		};
+		var more = function(id, beside) { return self.faultMore(info, f, id, beside ? second(id).c : full(id), beside ? full(beside) : null); };
 		var chooser = function(key, other) {
 			return [ E('select', { 'class': 'cbi-input-select', 'aria-label': _('Failure'), 'change': function(ev) { f[key] = ev.target.value; redraw(); } }, tv.FAULTS.map(function(g) {
 				return E('optgroup', { 'label': g[0] }, g[1].map(function(id) {
@@ -521,13 +558,15 @@ return view.extend({
 	},
 
 	/* what will happen is shown first */
-	confirmFault: function() {
-		var self = this, st = this.st, cases = this.faultCases(), info = st.faults, f = this.fault, panel = st.panel;
+	confirmFault: function(f) {
+		var self = this, st = this.st, cases = this.faultCases(f), info = st.faults, panel = st.panel;
 		if (!cases.length) return;
 		var wan = cases.some(function(c) { return c.id === 'h2'; });
 		var mine = cases.some(function(c) { return (c.id === 'h1' || c.id === 'h3') && (!panel || panel.indexOf(c.port) >= 0); });
 		var boxes = [], go = E('button', { 'class': 'btn cbi-button-negative', 'click': function() {
 			ui.hideModal();
+			/* (the progress and the result are there) */
+			if (f === self.faultAll) { self.faultFold.open = true; self.faultFold.scrollIntoView({ block: 'start' }); }
 			self.start('fault', { mode: f.mode, cases: cases, own_src: self.own.checked, confirm: true, wan_ok: wan, panel_ok: mine });
 		} }, _('Bring it about'));
 		var must = function(text) {
@@ -647,8 +686,10 @@ return view.extend({
 		this.st = st || {};
 		var btn = function(text, cls, fn) { return E('button', { 'class': 'cbi-button ' + cls, 'click': fn }, text); };
 		var out = function() { return E('div'); };
-		[ 'top', 'tvOut', 'main', 'fullOut', 'actOut', 'helpOut', 'obsOut', 'cmpOut', 'faultForm', 'faultRun', 'faultOut' ].forEach(function(k) { self[k] = out(); });
-		this.fault = { mode: 'one', a: null, b: null, set: {}, off: {} };
+		[ 'top', 'tvOut', 'main', 'fullOut', 'actOut', 'helpOut', 'obsOut', 'cmpOut', 'faultRun', 'faultOut' ].forEach(function(k) { self[k] = out(); });
+		/* (by what one wants to check: long and strong enough to be seen) */
+		this.fault = { mode: 'one', goal: null, a: null, set: { s1: { p: 5 }, s2: { p: 5 }, s3: { p: 10 }, s6: { p: 'o10' } }, off: {}, form: out() };
+		this.faultAll = { mode: 'one', a: null, b: null, set: {}, off: {}, form: out() };
 		this.answered = {};
 
 		this.tvBtn = btn(_('Check the TV'), 'cbi-button-action important', function() { self.checkTv(); });
@@ -671,7 +712,7 @@ return view.extend({
 			if (t.length) self.confirm(t);
 		});
 		this.runStop = btn(_('Stop'), 'cbi-button-negative', function() { self.stop('run'); });
-		this.faultBtn = btn(_('Start'), 'cbi-button-action', function() { self.confirmFault(); });
+		[ this.fault, this.faultAll ].forEach(function(f) { f.btn = btn(_('Start'), 'cbi-button-action', function() { self.confirmFault(f); }); });
 		this.faultStop = btn(_('Stop'), 'cbi-button-negative', function() { self.stop('run'); });
 		this.cmpA = E('select', { 'class': 'cbi-input-select', 'change': function() { self.compare(); } });
 		this.cmpB = E('select', { 'class': 'cbi-input-select', 'change': function() { self.compare(); } });
@@ -695,10 +736,10 @@ return view.extend({
 				E('div', { 'class': 'ispt-actions' }, [ E('label', {}, [ _('Test channel'), this.chan ]), this.fullBtn, this.fullStop ]),
 				this.fullOut
 			]),
-			fold(_('Bring about a failure'), [
+			this.faultFold = fold(_('Bring about a failure'), [
 				sub(_('To see what a certain fault looks like on your TV and whether the tester recognizes it. It works on the channel somebody watches now: the picture may really freeze. None of it counts in the statistics, the conclusion or the report.')),
-				this.faultForm,
-				E('div', { 'class': 'ispt-actions' }, [ this.faultBtn, this.faultStop ]),
+				this.fault.form,
+				E('div', { 'class': 'ispt-actions' }, [ this.fault.btn, this.faultStop ]),
 				this.faultRun, this.faultOut,
 				E('p', { 'class': 'ispt-sub' }, _('What cannot be brought about: a neighbour leaving the channel (the ISP\'s question is closest to it, but it comes from your own line), a fault in the ISP\'s network, a really damaged cable, a decoder that hangs. Switching the decoder off or changing the channel: do it with the remote control while the observation is running.'))
 			]),
@@ -721,7 +762,12 @@ return view.extend({
 				E('div', { 'class': 'ispt-actions' }, [ E('label', {}, [ _('Second one (A10)'), this.chan2 ]), this.selBtn, this.runStop ]),
 				E('div', { 'class': 'ispt-actions' }, E('label', {}, [ this.own, _('Use the address of a decoder of mine (only when the ISP does not react without one)') ])),
 				E('p', { 'class': 'ispt-sub' }, _('The full set is A1–A7, A9 and A11, 63 leaves, at most once in 30 min. Closing this page stops nothing.')),
-				this.actOut, this.helpOut, this.cmpSec
+				this.actOut, this.helpOut,
+				E('h4', {}, _('All failures')),
+				sub(_('Every single one, two at once or one after the other. Progress and the result are shown above, under “Simulate a fault”.')),
+				this.faultAll.form,
+				E('div', { 'class': 'ispt-actions' }, this.faultAll.btn),
+				this.cmpSec
 			])
 		]);
 		this.channels();
