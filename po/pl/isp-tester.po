@@ -5270,8 +5270,8 @@ msgstr "Sprawdź TV"
 msgid "Quick check only"
 msgstr "Samo szybkie sprawdzenie"
 
-msgid "Check how the ISP reacts (6 min)"
-msgstr "Sprawdź, jak reaguje operator (6 min)"
+msgid "How the ISP reacts (6 min)"
+msgstr "Jak reaguje operator (6 min)"
 
 msgid "Asks the ISP for a channel nobody at home watches and measures whether it comes and goes as it should. The TV should go on. At most once in 30 minutes."
 msgstr "Prosi operatora o kanał, którego nikt w domu nie ogląda, i mierzy, czy włącza się i wyłącza tak, jak powinien. Telewizja powinna działać dalej. Najwyżej raz na 30 minut."
@@ -5810,8 +5810,8 @@ msgstr "Płynął bez przerwy."
 msgid "The router saw no stop."
 msgstr "Router nie zauważył zatrzymania."
 
-msgid "Done"
-msgstr "Zrobiono"
+msgid "Simulated"
+msgstr "Symulacja"
 
 msgid "Tester"
 msgstr "Tester"
@@ -5824,3 +5824,6 @@ msgstr "nie zauważył"
 
 msgid "Does the ISP ask who is watching"
 msgstr "Czy operator pyta, kto ogląda"
+
+msgid "Which fault"
+msgstr "Która usterka"

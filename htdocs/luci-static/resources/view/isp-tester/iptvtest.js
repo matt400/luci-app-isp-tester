@@ -545,7 +545,7 @@ return view.extend({
 
 		var more = function(id, beside) { return self.faultMore(info, f, id, beside ? second(id).c : full(id), beside ? full(beside) : null); };
 		var chooser = function(key, other) {
-			return [ E('select', { 'class': 'cbi-input-select', 'aria-label': _('Fault'), 'change': function(ev) { f[key] = ev.target.value; redraw(); } }, tv.FAULTS.map(function(g) {
+			return [ E('select', { 'class': 'cbi-input-select', 'aria-label': _('Which fault'), 'change': function(ev) { f[key] = ev.target.value; redraw(); } }, tv.FAULTS.map(function(g) {
 				return E('optgroup', { 'label': g[0] }, g[1].map(function(id) {
 					var w = why(id), c = !w && other ? second(id).why : null;
 					return E('option', { 'value': id, 'disabled': w || c ? '' : null, 'selected': f[key] === id ? '' : null },
@@ -630,8 +630,8 @@ return view.extend({
 					}))) ].concat(it.cases.map(function(c) {
 					var v = tv.faultVerdict(c), what = [ tv.faultParam(c.id, c.p), c.port ].filter(function(x) { return x; }).join(', ');
 					var name = tv.faultCase(c.id)[0] + (what ? ' (' + what + ')' : '');
-					if (!c.ok) return lines([ [ _('Done'), [ name, ' ', chip(v[0], v[1]), E('div', {}, v[2]) ] ] ]);
-					return lines([ [ _('Done'), name ],
+					if (!c.ok) return lines([ [ _('Simulated'), [ name, ' ', chip(v[0], v[1]), E('div', {}, v[2]) ] ] ]);
+					return lines([ [ _('Simulated'), name ],
 						[ _('Channel'), c.stop == null ? tv.faultWent(c) : c.dur != null ? _('The channel stopped at %s for %s.').format(self.fmt(c.stop), tv.secs(c.dur)) : _('The channel stopped at %s.').format(self.fmt(c.stop)) ],
 						[ _('Tester'), [ chip(v[0], v[1]), ' ', v[2],
 							c.like ? ' ' + _('Like the last real freeze (%s) in %d of %d points – a hint, no proof.').format(self.fmt(c.like.ts), c.like.same, c.like.n) : '' ] ] ]);
@@ -747,7 +747,7 @@ return view.extend({
 			this.tvOut,
 			this.main,
 			this.rows.isp, this.rows.router, this.rows.home,
-			fold(_('Check how the ISP reacts (6 min)'), [
+			fold(_('How the ISP reacts (6 min)'), [
 				sub(_('Asks the ISP for a channel nobody at home watches and measures whether it comes and goes as it should. The TV should go on. At most once in 30 minutes.')),
 				E('div', { 'class': 'ispt-actions' }, [ E('label', {}, [ _('Test channel'), this.chan ]), this.fullBtn, this.fullStop ]),
 				this.fullOut

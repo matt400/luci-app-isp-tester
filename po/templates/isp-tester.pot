@@ -5267,7 +5267,7 @@ msgstr ""
 msgid "Quick check only"
 msgstr ""
 
-msgid "Check how the ISP reacts (6 min)"
+msgid "How the ISP reacts (6 min)"
 msgstr ""
 
 msgid "Asks the ISP for a channel nobody at home watches and measures whether it comes and goes as it should. The TV should go on. At most once in 30 minutes."
@@ -5807,7 +5807,7 @@ msgstr ""
 msgid "The router saw no stop."
 msgstr ""
 
-msgid "Done"
+msgid "Simulated"
 msgstr ""
 
 msgid "Tester"
@@ -5820,4 +5820,7 @@ msgid "noticed nothing"
 msgstr ""
 
 msgid "Does the ISP ask who is watching"
+msgstr ""
+
+msgid "Which fault"
 msgstr ""

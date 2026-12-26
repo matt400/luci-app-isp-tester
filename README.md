@@ -181,7 +181,7 @@ The **VLANs from the ISP** tab lists the VLAN tags the ISP actually sends on a p
 
 The **IPTV test** tab (on the main router) finds out which of the possible causes of TV freezes is there. It needs `isp-tester-tsmon` and the IPTV VLAN set; the active tests also `kmod-nft-bridge`. Nothing starts by itself, and closing the page stops nothing.
 
-**Check the TV** does the quick check and goes on observing for 24 hours; it sends nothing. Below it is one answer: who is probably to blame, the most important number and what to do. As long as too little is known it says *Not known yet*, never *OK*. A problem seen only by the quick check is named too, with the note that the freezes need not come from it. The rows *ISP*, *Router and cables* and *Decoders* say how many causes are ruled out and unfold into the causes and checks behind it. **Check how the ISP reacts** runs the full set of the active tests with a channel it proposes itself. The single tests, the table of the observation and the comparison are under *Advanced*.
+**Check the TV** does the quick check and goes on observing for 24 hours; it sends nothing. Below it is one answer: who is probably to blame, the most important number and what to do. As long as too little is known it says *Not known yet*, never *OK*. A problem seen only by the quick check is named too, with the note that the freezes need not come from it. The rows *ISP*, *Router and cables* and *Decoders* say how many causes are ruled out and unfold into the causes and checks behind it. **How the ISP reacts** runs the full set of the active tests with a channel it proposes itself. The single tests, the table of the observation and the comparison are under *Advanced*.
 
 | Part | What it does | Time |
 |---|---|---|
