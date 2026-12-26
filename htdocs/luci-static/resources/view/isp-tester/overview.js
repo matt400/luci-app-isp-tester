@@ -1140,6 +1140,14 @@ var TL_MAX = 200;
 /* maintenance periods [{ from, to, note }] (this router) that touch [from, to] */
 function maintIn(events, from, to, nowTs) {
 	var out = [], open = null;
+	/* failures brought about by hand (IPTV test) are such a time as well */
+	var hand = null;
+	events.filter(function(e) { return !e.host && e.type === 'iptv_test' && e.d && e.d.what === 'fault'; })
+		.sort(function(a, b) { return a.ts - b.ts; }).forEach(function(e) {
+			if (hand != null) out.push({ from: hand, to: e.d.op === 'end' ? e.ts : Math.min(e.ts, hand + 1800), note: _('brought about by hand') });
+			hand = e.d.op === 'start' ? e.ts : null;
+		});
+	if (hand != null) out.push({ from: hand, to: Math.min(nowTs, hand + 7200), note: _('brought about by hand') });
 	events.filter(function(e) { return !e.host && (e.type === 'maint_start' || e.type === 'maint_end'); })
 		.sort(function(a, b) { return a.ts - b.ts; }).forEach(function(e) {
 			if (e.type === 'maint_start') {
@@ -3510,11 +3518,11 @@ return view.extend({
 					}
 				}, [ E('summary', {}, eventText(e)), jr ? journalTable(e.d) : traceTable(e.d) ])
 				: eventText(e);
-			return E('tr', { 'class': 'click lvl-' + e.lvl + (e.m ? ' maint' : ''), 'title': e.m ? _('During maintenance – not counted') : _('Show this moment in the charts'),
+			return E('tr', { 'class': 'click lvl-' + e.lvl + (e.m ? ' maint' : ''), 'title': e.d && e.d.fault ? _('Brought about by hand – not counted') : e.m ? _('During maintenance – not counted') : _('Show this moment in the charts'),
 				'click': function() { self.setWindow(self.range > 3600 ? 3600 : self.range, e.ts + Math.min(self.range, 3600) / 2); } }, [
 				E('td', { 'class': 'when' }, fmtTime(e.ts)),
 				E('td', { 'class': 'area' }, [ hostBadge(e), areaName(e.area) ]),
-				E('td', {}, [ text, e.m ? E('span', { 'class': 'ispt-mtag' }, _('maintenance')) : '' ])
+				E('td', {}, [ text, e.m ? E('span', { 'class': 'ispt-mtag' }, e.d && e.d.fault ? _('brought about by hand') : _('maintenance')) : '' ])
 			]);
 		});
 

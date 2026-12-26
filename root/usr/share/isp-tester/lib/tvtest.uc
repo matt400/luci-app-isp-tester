@@ -4,6 +4,7 @@
  * luci-app-isp-tester: the TV test tab ("Test IPTV"), run by the collector.
  *   observation   tvobs.uc    sends nothing, up to the time chosen
  *   quick check   tvquick.uc  sends nothing, about a minute
+ *   failures      tvfault.uc  brought about by hand on the channel watched
  *   active tests  tvactive.uc isp-tester-igmp asks the ISP for a channel nobody
  *                             here watches and leaves it again
  * The page only leaves requests (rpcd appends them to REQ) and reads STATE:
@@ -34,10 +35,11 @@ import { pq_read } from './portq.uc';
 import { tsq, vl, igmp, dec, hwp, port_tx, tsm_peek, PEEK_S, is_data, is_av, chn_name, igmpq_limit, resume_by, jrn_out_seen, jrn_whole, uplink_trouble, tsq_target, igmpq_expected } from './iptv.uc';
 import { querier_out } from './querier.uc';
 import { tvport_out } from './tvport.uc';
-import { obs_init, obs_entry, obs_step, obs_out, obs_start, obs_stop, obs_load, obs_save, obs_on, obs_due, obs_shift } from './tvobs.uc';
+import { obs_init, obs_entry, obs_step, obs_out, obs_start, obs_stop, obs_load, obs_save, obs_on, obs_due, obs_shift, obs_hold } from './tvobs.uc';
 import { quick_judge, quick_ready, QUICK_MAX } from './tvquick.uc';
 import { TESTS, FULL, active_judge } from './tvactive.uc';
 import { causes } from './tvcause.uc';
+import { fault_init, fault_boot, fault_exit, fault_shift, fault_start, fault_stop, fault_tick, fault_out, fault_info, fault_answer, fault_on } from './tvfault.uc';
 
 let C = null;
 
@@ -52,7 +54,7 @@ const SETTLE_S = 12;        /* s after a run until the filter goes (the ISP stop
 const LISTEN_MAX = 4;       /* home ports listened to in a quick check */
 
 /* (assigned further down: ucode does not hoist functions) */
-let active_end = null, arm = null;
+let active_end = null, arm = null, busy_groups = null;
 
 let T = { run: null, win: [], filt: null, timer: null, recs: [], err: null, wrote: 0, mac: null, causes: null, caus_t: 0, ver: null };
 
@@ -203,6 +205,7 @@ function obs_brief(o) {
 function run_out() {
 	let r = T.run;
 	if (!r) return null;
+	if (r.what == 'fault') return fault_out();
 	let o = { what: r.what, ts: r.ts, tests: r.tests, ch: r.ch, stopping: r.stopping ? 1 : null };
 	if (r.what == 'quick') {
 		let s = mono() - r.m0, g = r.gq[0];
@@ -224,6 +227,8 @@ function state_write(force) {
 		/* the port towards the ISP is one of the switch chip; no message of a
 		 * decoder seen there although the helper has listened for a while */
 		sw: valid_dev(vl.upstream) && is_switch_port(vl.upstream),
+		/* what may not be the test channel: watched or arriving now */
+		busy: busy_groups(),
 		blind: tsq.proc != null && t - tsq.started > 900 && !jrn_out_seen() }));
 }
 
@@ -449,6 +454,13 @@ function in_use(g) {
 	return length(filter(tsq.flow?.groups ?? [], (x) => x.grp == g && (x.idle ?? 99) <= 3)) > 0;
 }
 
+busy_groups = () => {
+	let o = {};
+	for (let g in (igmp.groups ?? [])) o[g] = true;
+	for (let g in (tsq.r?.groups ?? [])) if ((g.idle ?? 99) <= 3) o[g.grp] = true;
+	return filter(keys(o), (g) => !test_chan(g, now()));
+};
+
 function active_start(q) {
 	let vid = C.cfg.iptv.vlan, dev = vl.upstream, bad = (c, m) => fail('active', c, m);
 	if (!C.cfg.iptv.enabled || !(vid >= 1 && vid <= 4094)) return bad('no_vlan');
@@ -590,6 +602,7 @@ function requests() {
 		if (C.cfg.role == 'ap') { fail(q.op ?? '', 'ap'); continue; }
 		if (q.op == 'stop') {
 			if (T.run?.what == 'quick') quick_end('stopped');
+			else if (T.run?.what == 'fault') fault_stop();
 			else if (T.run && !T.run.stopping) { T.run.stopping = mono(); kill_pids('TERM', [ T.run.proc.pid() ]); }
 		}
 		else if (q.op == 'obs_stop') obs_finish('stopped');
@@ -600,6 +613,12 @@ function requests() {
 			obs_start(h ? now() + h * 3600 : null);
 			T.err = null;
 			log('start', 'obs', { hours: h });
+		}
+		else if (q.op == 'answer') fault_answer(q.id, q.i, q.a);
+		else if (q.op == 'fault') {
+			let bad = T.run ? 'busy' : T.filt ? 'cleaning' : fault_start(q);
+			if (bad) fail('fault', bad);
+			else { T.run = { what: 'fault', ts: now() }; T.err = null; }
 		}
 		else if (q.op == 'quick' || q.op == 'active') {
 			if (T.run) fail(q.op, 'busy');
@@ -629,6 +648,10 @@ function work() {
 		let q = quick_ready(mono() - r.m0, r.gq[0], now());
 		if (q) quick_end(q);
 	}
+	else if (r?.what == 'fault') {
+		fault_tick();
+		if (!fault_on()) { T.run = null; T.mac = null; }
+	}
 	else if (r) active_tick(r);
 	else if (T.filt?.off != null && mono() >= T.filt.off) filter_off();
 	/* the trail of the last run: a decoder that takes the channel ends it */
@@ -646,7 +669,10 @@ arm = function() {
 };
 
 /* every second or tick of the collector */
-function tvtest_poll() { requests(); }
+function tvtest_poll() {
+	requests();
+	fault_info();
+}
 
 /* a new message of the journal */
 function tvtest_entry(e) {
@@ -657,12 +683,27 @@ function tvtest_entry(e) {
 	else if (e.k == 'R' || e.k == 'r') push(r.up, { grp: e.grp, ts: e.ts, k: e.k, h: e.h });
 }
 
+/* in the background: a run that hangs is waited for up to 6 s */
+function fault_restore() {
+	let cmd = split(rtrim(fs.readfile('/proc/self/cmdline') ?? '', '\0'), '\0'), l = [];
+	for (let a in cmd) {
+		let m = match(a, /^(.*)collector\.uc$/);
+		push(l, `'${replace(m ? `${m[1]}tvfault-run.uc` : a, /'/g, '')}'`);
+		if (m) { system(`${join(' ', l)} restore </dev/null >/dev/null 2>&1 &`); return true; }
+	}
+	return false;
+}
+
 function tvtest_init(ctx) {
 	C = ctx;
 	T.ver = versions();
 	obs_init({ is_data, link: uplink_trouble, whole: jrn_whole, seen: jrn_out_seen, limit: igmpq_limit,
 		label: (g) => chn_name(g), held: (g) => index(igmp.groups ?? [], g) >= 0,
 		by: (g, a, b) => resume_by(g, g, a, b)?.by });
+	fault_init({ cfg: C.cfg, emit: C.emit, events: C.events, peers: ctx.peers, watched, in_use, own_ip, hold: obs_hold, log: (op, more) => log(op, 'fault', more),
+		mac: (m) => { T.mac = m; }, restore: fault_restore,
+		/* its second channel is a test channel like any other */
+		window: (g) => { let w = { grp: g, from: now(), to: null }; push(T.win, w); return () => { w.to = now() + LINGER; }; } });
 	recs_load();
 	/* set up another way (an access point): it does not go on */
 	obs_load();
@@ -671,6 +712,10 @@ function tvtest_init(ctx) {
 
 /* after uloop.init(): what a run cut short left behind */
 function tvtest_start() {
+	if (fault_boot()) {
+		log('end', 'fault', { why: 'restart' });
+		T.err = { what: 'fault', code: 'restart', ts: now() };
+	}
 	/* (it goes a little later: the ISP may still be sending) */
 	for (let t in filter_tables()) {
 		if (!T.filt) T.filt = { tab: t, off: mono() + SETTLE_S };
@@ -698,6 +743,7 @@ function tvtest_start() {
  * leaves the channel; the filter stays until the ISP has stopped it */
 function tvtest_exit() {
 	let r = T.run;
+	if (r?.what == 'fault') { fault_exit(); obs_hold(false); }
 	if (r?.what == 'quick') {
 		listen_stop(r);
 		log('end', 'quick', { why: 'restart' });
@@ -714,6 +760,7 @@ function tvtest_exit() {
 /* the clock was stepped */
 function tvtest_shift(by) {
 	obs_shift(by);
+	fault_shift(by);
 	for (let w in T.win) { w.from += by; if (w.to != null) w.to += by; }
 	if (T.err) T.err.ts += by;
 	for (let p, l in (T.run?.lan ?? {})) for (let x in l) x.ts += by;

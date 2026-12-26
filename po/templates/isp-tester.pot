@@ -4466,9 +4466,6 @@ msgstr ""
 msgid "No message of a decoder has been seen on the port towards the ISP lately. If a decoder is on, the switch chip passes them by itself, and answers will read “not known”."
 msgstr ""
 
-msgid "Nothing has been tested yet. Suggested order: quick check, observation for a day, tests A1–A3, then the full set."
-msgstr ""
-
 msgid "One case never confirms a cause; it takes three. Good results of A3 and A11 do not rule out cuts after a question from outside – only the observation can tell."
 msgstr ""
 
@@ -4484,9 +4481,6 @@ msgstr ""
 msgid "Observed %s – %s; a channel was watched for %s."
 msgstr ""
 
-msgid "waiting for the ISP's general query"
-msgstr ""
-
 msgid "waiting for the answers"
 msgstr ""
 
@@ -4500,9 +4494,6 @@ msgid "Stopping, the test channel is being left…"
 msgstr ""
 
 msgid "about %s left"
-msgstr ""
-
-msgid "Last run: %s, %s."
 msgstr ""
 
 msgid "Not possible now: %s."
@@ -4535,9 +4526,6 @@ msgstr ""
 msgid "Stop"
 msgstr ""
 
-msgid "Full set"
-msgstr ""
-
 msgid "Selected tests"
 msgstr ""
 
@@ -4547,9 +4535,6 @@ msgstr ""
 msgid "The last 5 results are kept, also over an update of OpenWrt. Put two side by side to see whether an update or a setting changed anything."
 msgstr ""
 
-msgid "Conclusion"
-msgstr ""
-
 msgid "Sends nothing, does not disturb the TV. Follows every question of the ISP about one channel: who caused it, whether a decoder answered in time, whether the channel stopped all the same. The only proof for cuts caused from outside – let it run for a day."
 msgstr ""
 
@@ -4557,12 +4542,6 @@ msgid "To try it with real decoders: choose the same channel on two decoders and
 msgstr ""
 
 msgid "Quick check"
-msgstr ""
-
-msgid "Sends nothing, does not disturb the TV. Takes about 70 s (one general query of the ISP and the time for the answers), at most 150 s. Switch on a channel on at least one decoder, better the same one on two."
-msgstr ""
-
-msgid "Asks the ISP for a test channel nobody at home watches, leaves it again and measures what the ISP does. A leave by a neighbour cannot be brought about from your line: these tests show how the ISP reacts to your messages, the real case from outside is caught only by the observation."
 msgstr ""
 
 msgid "Test channel"
@@ -4580,16 +4559,10 @@ msgstr ""
 msgid "Should not interrupt the TV."
 msgstr ""
 
-msgid "Use the address of a decoder of mine (only when the ISP does not send the channel without one)"
-msgstr ""
-
 msgid "The full set is A1–A7, A9 and A11, 63 leaves, at most once in 30 min. Closing this page stops nothing."
 msgstr ""
 
 msgid "IPTV test"
-msgstr ""
-
-msgid "Finds out why the TV freezes: whether the ISP cuts channels, the answers from home come too late, or something at home is to blame."
 msgstr ""
 
 msgid "Ended IPTV tests"
@@ -4748,15 +4721,6 @@ msgstr ""
 msgid "The ISP did not stop the channel within the time of the test."
 msgstr ""
 
-msgid "The ISP asks about every %s; IGMP snooping is on."
-msgstr ""
-
-msgid "The ISP asks about every %s; whether IGMP snooping is on could not be read."
-msgstr ""
-
-msgid "The ISP asks about every %s. IGMP snooping is off: every port gets every channel."
-msgstr ""
-
 msgid "The setting “Only the router” drops the ISP's queries: nobody can answer when it asks about a channel."
 msgstr ""
 
@@ -4778,9 +4742,6 @@ msgstr ""
 msgid "No report went out for: %s."
 msgstr ""
 
-msgid "A report was not seen, but the IGMP journal has a gap."
-msgstr ""
-
 msgid "The decoders' reports cannot be seen on the ISP port (the switch chip passes them by itself)."
 msgstr ""
 
@@ -4794,9 +4755,6 @@ msgid "The reports reach the ISP port but are not visible on the decoder ports (
 msgstr ""
 
 msgid "No decoder sent a report during the check."
-msgstr ""
-
-msgid "A report was not seen on the ISP port, but the IGMP journal has a gap."
 msgstr ""
 
 msgid "%d of %d reports from the decoders did not get to the ISP port."
@@ -4857,9 +4815,6 @@ msgid "%d packets lost in %s."
 msgstr ""
 
 msgid "The stream paused %d times without losing packets."
-msgstr ""
-
-msgid "Tables the decoder needs were missing (PAT %d×, PMT %d×)."
 msgstr ""
 
 msgid "Uneven delivery: the decoder needed up to %s of buffer."
@@ -4971,9 +4926,6 @@ msgid "The second channel did not come; the first one stayed."
 msgstr ""
 
 msgid "Asking for the second channel stopped the first one."
-msgstr ""
-
-msgid "%d CRC errors"
 msgstr ""
 
 msgid "%d dropped packets"
@@ -5193,4 +5145,562 @@ msgid "the messages could not be sent"
 msgstr ""
 
 msgid "it failed (%s)"
+msgstr ""
+
+msgid "waiting for the ISP's question"
+msgstr ""
+
+msgid "A hint so far, no proof: that takes three cases."
+msgstr ""
+
+msgid "What to do: %s"
+msgstr ""
+
+msgid "Observing in the background%s. Sends nothing."
+msgstr ""
+
+msgid "until %s"
+msgstr ""
+
+msgid "Checked: %s."
+msgstr ""
+
+msgid "Takes one to two minutes, sends nothing, and goes on observing for 24 hours."
+msgstr ""
+
+msgid "not known yet"
+msgstr ""
+
+msgid "Nothing has been checked yet."
+msgstr ""
+
+msgid "Last time %s: %d fine, %d with a problem, %d undetermined."
+msgstr ""
+
+msgid "Looking for what is possible here…"
+msgstr ""
+
+msgid "%d of %d"
+msgstr ""
+
+msgid "stopping, everything is being put back…"
+msgstr ""
+
+msgid "checking whether the channel passes here"
+msgstr ""
+
+msgid "on, about %s left"
+msgstr ""
+
+msgid "over, waiting for the TV to come back"
+msgstr ""
+
+msgid "needs the package %s"
+msgstr ""
+
+msgid "How much"
+msgstr ""
+
+msgid "Where"
+msgstr ""
+
+msgid "Failure"
+msgstr ""
+
+msgid "One"
+msgstr ""
+
+msgid "Two at once"
+msgstr ""
+
+msgid "One after the other"
+msgstr ""
+
+msgid "Bring it about"
+msgstr ""
+
+msgid "The Internet goes too, for the whole home, and may need a minute to come back."
+msgstr ""
+
+msgid "This page comes through one of these ports: it will be unreachable for a moment. The failure ends by itself."
+msgstr ""
+
+msgid "It is not known through which port this page comes: it may be unreachable for a moment. The failure ends by itself."
+msgstr ""
+
+msgid "Bring about a failure?"
+msgstr ""
+
+msgid "The TV may really freeze, for whoever is watching now."
+msgstr ""
+
+msgid "Everything is put back at the end, also when you press Stop or the monitor ends. Nothing is saved in the settings, so restarting the router puts it back too."
+msgstr ""
+
+msgid "The answer was not saved: %s"
+msgstr ""
+
+msgid "Yes"
+msgstr ""
+
+msgid "No"
+msgstr ""
+
+msgid "I did not look"
+msgstr ""
+
+msgid "Result, %s"
+msgstr ""
+
+msgid "The channel stopped at %s for %s."
+msgstr ""
+
+msgid "The channel stopped at %s."
+msgstr ""
+
+msgid "Like the last real freeze (%s) in %d of %d points – a hint, no proof."
+msgstr ""
+
+msgid "Did the picture freeze? %s."
+msgstr ""
+
+msgid "Did the picture freeze?"
+msgstr ""
+
+msgid "Check the TV"
+msgstr ""
+
+msgid "Quick check only"
+msgstr ""
+
+msgid "Thorough test of the ISP"
+msgstr ""
+
+msgid "Asks the ISP for a channel nobody at home watches, leaves it again and measures what the ISP does. Takes about 6 minutes, at most once in 30 minutes; the TV should go on."
+msgstr ""
+
+msgid "Bring about a failure"
+msgstr ""
+
+msgid "To see what a certain fault looks like on your TV and whether the tester recognizes it. It works on the channel somebody watches now: the picture may really freeze. None of it counts in the statistics, the conclusion or the report."
+msgstr ""
+
+msgid "What cannot be brought about: a neighbour leaving the channel (the ISP's question is closest to it, but it comes from your own line), a fault in the ISP's network, a really damaged cable, a decoder that hangs. Switching the decoder off or changing the channel: do it with the remote control while the observation is running."
+msgstr ""
+
+msgid "Advanced"
+msgstr ""
+
+msgid "With the test channel chosen above. A leave by a neighbour cannot be brought about from your line: these tests show how the ISP reacts to your messages, the real case from outside is caught only by the observation."
+msgstr ""
+
+msgid "Use the address of a decoder of mine (only when the ISP does not react without one)"
+msgstr ""
+
+msgid "brought about by hand"
+msgstr ""
+
+msgid "Brought about by hand – not counted"
+msgstr ""
+
+msgid "The ISP asks about every %s, and the router sends a channel only to the ports that watch it."
+msgstr ""
+
+msgid "The ISP asks about every %s. Whether the router sends a channel only to the ports that watch it could not be read."
+msgstr ""
+
+msgid "The ISP asks about every %s. The router sends every channel to every port."
+msgstr ""
+
+msgid "A report was not seen, but some messages were not recorded."
+msgstr ""
+
+msgid "A report was not seen on the ISP port, but some messages were not recorded."
+msgstr ""
+
+msgid "Data the decoder needs to start the picture was missing (%d×)."
+msgstr ""
+
+msgid "%d damaged packets"
+msgstr ""
+
+msgid "nobody watches a channel – switch a decoder on"
+msgstr ""
+
+msgid "something is still being put back – try again in a moment"
+msgstr ""
+
+msgid "these two do not go together"
+msgstr ""
+
+msgid "this choice is not possible here"
+msgstr ""
+
+msgid "the Internet goes too – that has to be confirmed"
+msgstr ""
+
+msgid "this page comes through that port, or it is not known through which one – that has to be confirmed"
+msgstr ""
+
+msgid "a package is missing"
+msgstr ""
+
+msgid "the TV did not come back within 5 min"
+msgstr ""
+
+msgid "a setting could not be put back exactly – restart the router"
+msgstr ""
+
+msgid "it was not confirmed"
+msgstr ""
+
+msgid "the router sends every channel to every port, so there is nothing to change"
+msgstr ""
+
+msgid "no other known channel that nobody watches"
+msgstr ""
+
+msgid "the second router is not known (Settings → Second router)"
+msgstr ""
+
+msgid "no port at home gets a channel now"
+msgstr ""
+
+msgid "no other port has a link"
+msgstr ""
+
+msgid "no decoder is seen"
+msgstr ""
+
+msgid "Router and cables"
+msgstr ""
+
+msgid "Send the report below to your ISP."
+msgstr ""
+
+msgid "Check the cable from the ISP first. If it goes on, send the report to your ISP."
+msgstr ""
+
+msgid "Turn on “Always feed TV to these ports” for the ports of the decoders (Settings → IPTV), and restart the decoder."
+msgstr ""
+
+msgid "Check who asks in the settings (Settings → IPTV): the ISP's questions must reach the decoders."
+msgstr ""
+
+msgid "Turn on “Always feed TV to these ports” for this port (Settings → IPTV), then check the cable to the decoder."
+msgstr ""
+
+msgid "Replace the cable to the ISP's device or plug it in again."
+msgstr ""
+
+msgid "See what loads the router at that time."
+msgstr ""
+
+msgid "Probably the ISP"
+msgstr ""
+
+msgid "Probably the router or a cable"
+msgstr ""
+
+msgid "Probably the decoder or a cable at home"
+msgstr ""
+
+msgid "Not known yet"
+msgstr ""
+
+msgid "Leave the observation running and look here again after the next freeze."
+msgstr ""
+
+msgid "No cause found"
+msgstr ""
+
+msgid "All %d possible causes are ruled out for now."
+msgstr ""
+
+msgid "If the TV freezes again, press “Check the TV” right after it."
+msgstr ""
+
+msgid "%d of %d possible causes are ruled out."
+msgstr ""
+
+msgid "Leave the observation running for a day; it catches the next freeze."
+msgstr ""
+
+msgid "Switch a channel on and press “Check the TV”."
+msgstr ""
+
+msgid "From the ISP"
+msgstr ""
+
+msgid "Messages at home"
+msgstr ""
+
+msgid "Picture and network at home"
+msgstr ""
+
+msgid "Hardware"
+msgstr ""
+
+msgid "The ISP asks about the channel"
+msgstr ""
+
+msgid "The router says “not watching any more” once; the decoder should answer by itself."
+msgstr ""
+
+msgid "A series of such questions"
+msgstr ""
+
+msgid "The same again and again, at least 2 s apart."
+msgstr ""
+
+msgid "The channel is really cut off"
+msgstr ""
+
+msgid "The ISP asks and nobody answers; then the channel is asked for again."
+msgstr ""
+
+msgid "The answer comes late"
+msgstr ""
+
+msgid "The decoder's answer is kept back, the router answers later."
+msgstr ""
+
+msgid "One more channel on the line"
+msgstr ""
+
+msgid "A second channel is asked for beside the one watched."
+msgstr ""
+
+msgid "A decoder does not answer"
+msgstr ""
+
+msgid "What this decoder reports is not passed on to the ISP."
+msgstr ""
+
+msgid "The router passes no report on"
+msgstr ""
+
+msgid "The reports of all decoders are kept back."
+msgstr ""
+
+msgid "The ISP's questions do not reach the decoders"
+msgstr ""
+
+msgid "They are kept back in the router."
+msgstr ""
+
+msgid "The router forgets who watches"
+msgstr ""
+
+msgid "It forgets once that this port watches the channel."
+msgstr ""
+
+msgid "Every channel goes to every port"
+msgstr ""
+
+msgid "The router stops sorting the channels for a while."
+msgstr ""
+
+msgid "The channel does not reach a port"
+msgstr ""
+
+msgid "It is kept back on its way to this port."
+msgstr ""
+
+msgid "The channel does not reach the second router"
+msgstr ""
+
+msgid "It is kept back on its way there."
+msgstr ""
+
+msgid "Packets get lost"
+msgstr ""
+
+msgid "Some packets of the channel are thrown away for 30 s."
+msgstr ""
+
+msgid "Short gaps"
+msgstr ""
+
+msgid "The channel is kept back for a moment every 10 s, for 30 s."
+msgstr ""
+
+msgid "Uneven delivery"
+msgstr ""
+
+msgid "Everything to this port is delayed, now more, now less, for 30 s."
+msgstr ""
+
+msgid "Wrong order or doubled packets"
+msgstr ""
+
+msgid "Everything to this port, for 30 s."
+msgstr ""
+
+msgid "Port too slow for the channel"
+msgstr ""
+
+msgid "Less of the channel gets through than it needs, for 30 s."
+msgstr ""
+
+msgid "Lost link of a decoder or the second router"
+msgstr ""
+
+msgid "The port is switched off for a moment; everything behind it is offline."
+msgstr ""
+
+msgid "Lost link of the ISP"
+msgstr ""
+
+msgid "The port to the ISP is switched off: the Internet goes too, and may need a minute to come back."
+msgstr ""
+
+msgid "The port slows down to 100 Mbit/s"
+msgstr ""
+
+msgid "The link drops for some seconds at the start and at the end."
+msgstr ""
+
+msgid "The router is overloaded"
+msgstr ""
+
+msgid "All cores are kept busy."
+msgstr ""
+
+msgid "%d questions"
+msgstr ""
+
+msgid "%s%%"
+msgstr ""
+
+msgid "wrong order, %s%%"
+msgstr ""
+
+msgid "doubled, %s%%"
+msgstr ""
+
+msgid "%d%% of what it needs"
+msgstr ""
+
+msgid "both send messages to the ISP"
+msgstr ""
+
+msgid "without the ISP's line there is nothing to disturb"
+msgstr ""
+
+msgid "there is nothing to forget then"
+msgstr ""
+
+msgid "one of them includes the other"
+msgstr ""
+
+msgid "nothing passes a port that is switched off"
+msgstr ""
+
+msgid "both need the queue of the port"
+msgstr ""
+
+msgid "the same one twice"
+msgstr ""
+
+msgid "did not happen"
+msgstr ""
+
+msgid "The failure could not be brought about: %s."
+msgstr ""
+
+msgid "It saw that the channel stopped coming from the ISP."
+msgstr ""
+
+msgid "Nothing stopped, and it reported nothing."
+msgstr ""
+
+msgid "It saw that the answer from home was missing."
+msgstr ""
+
+msgid "It saw that the port did not get the channel."
+msgstr ""
+
+msgid "It saw the lost link."
+msgstr ""
+
+msgid "It saw the slower port."
+msgstr ""
+
+msgid "It saw the overload."
+msgstr ""
+
+msgid "It reported a freeze although the channel went on."
+msgstr ""
+
+msgid "It looked for the fault at home, but the channel had stopped at the ISP."
+msgstr ""
+
+msgid "It blamed the ISP, but the fault was at home."
+msgstr ""
+
+msgid "The switch chip does not show what this port gets."
+msgstr ""
+
+msgid "Too short to be seen from the router."
+msgstr ""
+
+msgid "It happens behind the point where the router measures: only the TV shows it."
+msgstr ""
+
+msgid "The channel was changed meanwhile, so it cannot be judged."
+msgstr ""
+
+msgid "recognized"
+msgstr ""
+
+msgid "wrongly judged"
+msgstr ""
+
+msgid "missed"
+msgstr ""
+
+msgid "It noticed nothing."
+msgstr ""
+
+msgid "not visible from the router"
+msgstr ""
+
+msgid "the channel goes through the switch chip and past the router's rules"
+msgstr ""
+
+msgid "no such message came in this time"
+msgstr ""
+
+msgid "the ISP did not ask"
+msgstr ""
+
+msgid "the port has a queue of its own (SQM), which is left alone"
+msgstr ""
+
+msgid "the queue could not be set"
+msgstr ""
+
+msgid "the driver of the port does not do it"
+msgstr ""
+
+msgid "the channel was switched off or changed"
+msgstr ""
+
+msgid "the channel was not coming"
+msgstr ""
+
+msgid "the rules could not be set"
+msgstr ""
+
+msgid "Failure brought about by hand: %s"
+msgstr ""
+
+msgid "Failure brought about by hand, over: %s"
+msgstr ""
+
+msgid "recognized %d, wrongly judged %d, missed %d"
+msgstr ""
+
+msgid "%d of %d times the channel stopped although the answer came in time."
 msgstr ""

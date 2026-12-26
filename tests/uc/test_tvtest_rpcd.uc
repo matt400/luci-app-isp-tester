@@ -4,11 +4,12 @@
 
 import * as fs from 'fs';
 import { eq, ok, done } from './t.uc';
+import { IDS } from '../../root/usr/share/isp-tester/lib/tvfcase.uc';
 
 let dir = `/tmp/ispt-rpcd-tv-${time()}`;
 fs.mkdir(dir);
 fs.mkdir(`${dir}/net`); fs.mkdir(`${dir}/net/eth1`);
-global.ISPT_TEST = { rundir: dir, vardir: dir, etc: dir, sysnet: `${dir}/net`, pidfile: `${dir}/pid`, igmp: `${dir}/igmp` };
+global.ISPT_TEST = { rundir: dir, vardir: dir, etc: dir, sysnet: `${dir}/net`, pidfile: `${dir}/pid`, igmp: `${dir}/igmp`, procnet: `${dir}/proc`, bridge: `${dir}/bridge` };
 global.UCI_GET = { 'isp_tester.iptv.vlan': '10', 'isp_tester.iptv.upstream': 'eth1' };
 global.UCI_STUB = { isp_tester: [ { group: '239.9.1.2', name: 'TV B' } ] };
 let m = loadfile('root/usr/share/rpcd/ucode/luci.isp_tester')()['luci.isp_tester'];
@@ -38,6 +39,33 @@ fs.writefile(`${dir}/tvtest.json`, sprintf('%J', { run: { what: 'quick' }, obs: 
 eq('one at a time', [ start(act), start({ what: 'quick' }), start({ what: 'obs' }) ], [ 'busy', 'busy', 'busy' ]);
 eq('stop', [ m.iptv_test_stop.call({ args: { what: 'run' } }).result, m.iptv_test_stop.call({ args: { what: 'x' } }).error, asked() ], [ true, 'bad_test', [ { op: 'stop' } ] ]);
 eq('status', [ m.iptv_test_status.call().state.run.what, m.iptv_test_status.call().role, m.iptv_test_status.call().tool ], [ 'quick', 'main', true ]);
+
+/* failures brought about by hand */
+fs.unlink(`${dir}/tvtest.json`);
+let hand = (cases, more) => start({ what: 'fault', mode: 'one', cases, confirm: true, ...(more ?? {}) });
+eq('a failure', [ hand([ { id: 's1', p: 5, port: 'lan1', more: 1 } ]), asked() ], [ 'ok', [ { op: 'fault', mode: 'one', cases: [ { id: 's1', p: 5, port: 'lan1', mac: null } ], own: false, wan_ok: false } ] ]);
+eq('refused', [ hand([ { id: 'o1' } ], { confirm: false }), hand([]), hand([ { id: 'x' } ]), hand([ { id: 'o1' }, { id: 'o1' } ], { mode: 'series' }), hand([ { id: 's1', p: 5, port: 'a;b' } ]), hand([ 'o1' ]), hand([ { id: 'o1' } ], { mode: 'all' }), hand([ { id: 'h2', p: 3 } ]) ],
+	[ 'confirm', 'bad_case', 'bad_case', 'bad_case', 'bad_case', 'bad_case', 'bad_case', 'wan_ok' ]);
+eq('the Internet too, when confirmed', hand([ { id: 'h2', p: 3 } ], { wan_ok: true }), 'ok');
+asked();
+/* the port this page comes through: 192.0.2.7, connected to port 80 */
+fs.mkdir(`${dir}/proc`);
+let h1 = (port, more) => hand([ { id: 'h1', p: 3, port } ], more);
+eq('not known: has to be confirmed', [ h1('lan1'), h1('lan1', { panel_ok: true }) ], [ 'panel_port', 'ok' ]);
+global.UCI_STUB.uhttpd = [ { listen_http: [ '0.0.0.0:80', '[::]:80' ], listen_https: [ '0.0.0.0:443' ] } ];
+let tcp = (l) => fs.writefile(`${dir}/proc/tcp`, `  sl  local_address rem_address   st\n   0: 010200C0:0050 ${l} 01 0\n   1: 010200C0:0016 630200C0:C000 01 0\n`);
+tcp('070200C0:D431');
+fs.writefile(`${dir}/proc/arp`, 'IP address HW type Flags HW address Mask Device\n192.0.2.7 0x1 0x2 aa:bb:cc:00:00:07 * br-lan\n');
+fs.writefile(`${dir}/bridge`, '#!/bin/sh\necho \'[{"mac":"aa:bb:cc:00:00:07","ifname":"lan3"},{"mac":"aa:bb:cc:00:00:08","ifname":"lan1"}]\'\n');
+fs.chmod(`${dir}/bridge`, 0755);
+eq('known', [ m.iptv_test_status.call().panel, h1('lan3'), h1('lan3', { panel_ok: true }), h1('lan1') ], [ [ 'lan3' ], 'panel_port', 'ok', 'ok' ]);
+tcp('090200C0:D431');
+eq('its device is not known', [ m.iptv_test_status.call().panel, h1('lan1') ], [ null, 'panel_port' ]);
+asked();
+let ans = (ts, step, answer) => { let r = m.iptv_fault_answer.call({ args: { ts, step, answer } }); return r.result ? 'ok' : r.error; };
+eq('did it freeze?', [ ans(5, 0, 'yes'), ans(5, -1, 'yes'), ans(5, 0, 'x'), asked() ], [ 'ok', 'bad_answer', 'bad_answer', [ { op: 'answer', id: 5, i: 0, a: 'yes' } ] ]);
+/* the list here is the one of the collector */
+eq('every case can be asked for', filter(IDS, (id) => hand([ { id } ], { wan_ok: true, panel_ok: true }) != 'ok'), []);
 
 system([ 'rm', '-rf', dir ]);
 done('test_tvtest_rpcd');

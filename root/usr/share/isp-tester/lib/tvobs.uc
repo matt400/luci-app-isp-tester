@@ -37,6 +37,8 @@ function fresh() {
 		watch_s: 0, recent: [], dec: {}, dec_n: 0 };
 }
 let O = fresh();
+/* since when it looks away (failures brought about by hand), null = it does not */
+let held = null;
 /* what is being followed now: not kept over a restart (a gap is noted) */
 let L = null;
 function live() { return { eps: [], stops: [], flows: {}, hosts: {}, lv: {}, t: null, saved: 0 }; }
@@ -56,7 +58,7 @@ function add_val(list, v) {
 
 /* one new message of the journal (iptv.uc jrn_ingest) */
 function obs_entry(e) {
-	if (!O.on || e == null || e.ts < O.from) return;
+	if (!O.on || held != null || e == null || e.ts < O.from) return;
 	let g = e.grp;
 	if (e.k == 'R') {
 		let hk = e.h ?? '?';
@@ -176,7 +178,7 @@ function stop_judge(s) {
 
 /* one reading of the helper (r = its state, without the test channel) */
 function obs_step(r) {
-	if (!O.on || type(r?.groups) != 'array') return;
+	if (!O.on || held != null || type(r?.groups) != 'array') return;
 	let t = r.tsw ?? r.ts;
 	if (!(t > 0) || t == L.t) return;
 	let dt = (L.t != null && t > L.t) ? t - L.t : 0;
@@ -261,6 +263,18 @@ function obs_step(r) {
 	for (let g, f in L.flows) if (t - f.prev > 60 && (!f.stop || f.stop.done)) delete L.flows[g];
 }
 
+/* failures brought about by hand: the time is a gap, nothing of it is noted */
+function obs_hold(on) {
+	if (on) { held ??= now(); return; }
+	if (held != null && O.on) {
+		push(O.gaps, [ held, max(held, now()) ]);
+		let sv = L.saved;
+		L = live();
+		L.saved = sv;
+	}
+	held = null;
+}
+
 function obs_save(force) {
 	let t = now();
 	if (!force && t - L.saved < 15 && t >= L.saved) return;
@@ -291,6 +305,7 @@ function obs_start(until) {
 	O.on = true;
 	O.from = now();
 	O.until = until;
+	if (held != null) held = O.from;
 	obs_save(true);
 }
 
@@ -326,7 +341,8 @@ function obs_shift(by) {
 	for (let k in [ 'from', 'until', 'end' ]) if (O[k] != null) O[k] += by;
 	O.gaps = map(O.gaps, (g) => [ g[0] + by, g[1] + by ]);
 	for (let r in O.recent) r.ts += by;
+	if (held != null) held += by;
 	L = live();
 }
 
-export { obs_init, obs_entry, obs_step, obs_out, obs_start, obs_stop, obs_load, obs_save, obs_on, obs_due, obs_shift };
+export { obs_init, obs_entry, obs_step, obs_out, obs_start, obs_stop, obs_load, obs_save, obs_on, obs_due, obs_shift, obs_hold };

@@ -17,7 +17,7 @@
 			"ubus": {
 				"luci.isp_tester": [ "clear", "set_enabled", "mark", "test_notify", "channels_forget", "maint",
 					"push_pubkey", "push_test", "push_now", "vlan_scan", "hint_close", "cable_test",
-					"iptv_test_start", "iptv_test_stop" ]
+					"iptv_test_start", "iptv_test_stop", "iptv_fault_answer" ]
 			},
 			"uci": [ "isp_tester" ]
 		}

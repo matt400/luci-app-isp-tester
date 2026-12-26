@@ -102,6 +102,9 @@ if [ "$WHAT" = all ] || [ "$WHAT" = test ]; then
 	step "the collector on a simulated router (needs ucode with uloop)"
 	UCODE="$UCODE" python3 tests/collector/test_collector.py || bad collector
 
+	step "failures brought about by hand, on a real bridge (needs root, nft, tc)"
+	UCODE="$UCODE" python3 tests/fault/test_fault.py || bad "failures by hand"
+
 	step "the IPTV test tab in the collector"
 	UCODE="$UCODE" python3 tests/collector/test_tvtest.py || bad "IPTV test tab"
 fi

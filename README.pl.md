@@ -181,13 +181,15 @@ Zakładka **VLAN-y od operatora** pokazuje tagi VLAN, które operator faktycznie
 
 Zakładka **Test IPTV** (na routerze głównym) sprawdza, która z możliwych przyczyn zacięć TV zachodzi. Wymaga `isp-tester-tsmon` i ustawionego VLAN-u IPTV; testy aktywne także `kmod-nft-bridge`. Nic nie uruchamia się samo, a zamknięcie strony niczego nie przerywa.
 
+**Sprawdź TV** robi szybkie sprawdzenie i dalej obserwuje przez 24 godziny; nic nie wysyła. Pod przyciskiem jest jedna odpowiedź: kto jest prawdopodobnie winny, najważniejsza liczba i co zrobić. Dopóki wiadomo za mało, widać *Jeszcze nie wiadomo*, nigdy *OK*. Wiersze *Operator*, *Router i kable* i *Dekodery* rozwijają się w przyczyny i sprawdzenia, z których to wynika. **Dokładny test operatora** uruchamia pełny zestaw testów aktywnych na kanale, który sam proponuje. Pojedyncze testy, tabela obserwacji i porównanie są w części *Zaawansowane*.
+
 | Część | Co robi | Czas |
 |---|---|---|
 | **Obserwacja** | Nic nie wysyła. Śledzi każde pytanie operatora o konkretny kanał: czy ktoś w domu opuścił go tuż przedtem, czy dekoder odpowiedział na czas i czy kanał mimo to stanął | 1 h / 24 h / do wyłączenia |
 | **Szybkie sprawdzenie** | Nic nie wysyła. Querier, odpowiedzi na zapytanie ogólne, droga raportów z portów LAN do operatora, uciszanie się dekoderów, kanał na portach, błędy portów, jakość strumienia, obciążenie | ok. 70 s, najwyżej 150 s |
 | **Testy aktywne** (A1–A11) | `isp-tester-igmp` zamawia i opuszcza kanał, którego nikt w domu nie ogląda, i mierzy reakcję operatora: czas startu, limit odpowiedzi, odcięcia mimo odpowiedzi, powrót | pełny zestaw ok. 5 min |
 
-Kolejność: szybkie sprawdzenie → obserwacja przez dobę → A1–A3 → pełny zestaw. Każdy wynik to *OK*, *problem*, *nieustalone* albo *nie dotyczy*, a na górze zakładki jest wniosek: przyczyny *potwierdzone*, *prawdopodobne*, *wykluczone* lub *nieustalone* z liczbami. Jeden przypadek nigdy niczego nie potwierdza.
+Każdy wynik to *OK*, *problem*, *nieustalone* albo *nie dotyczy*, a przyczyny są *potwierdzone*, *prawdopodobne*, *wykluczone* lub *nieustalone* z liczbami. Jeden przypadek nigdy niczego nie potwierdza.
 
 **Ograniczenia**
 
@@ -199,6 +201,24 @@ Kolejność: szybkie sprawdzenie → obserwacja przez dobę → A1–A3 → peł
 - Gdy dekoder włączy kanał testowy, test się kończy, a dekoder ogląda dalej.
 
 Ostatnie 5 wyników jest zapisywanych w `/etc/isp-tester/tvtest.json` (zostają po sysupgrade); dwa można porównać obok siebie, np. sprzed i po aktualizacji OpenWrt. Wyniki są też w raporcie, a *Raport dla operatora* to krótka wersja bez adresów, MAC i VLAN.
+
+### Wywołaj awarię
+
+Pokazuje, jak dana usterka wygląda na telewizorze i czy tester ją rozpozna. Dotyczy kanału, który ktoś właśnie ogląda, więc **obraz może się naprawdę zaciąć**. Można wywołać jedną awarię, dwie naraz albo kilka po kolei (następna dopiero, gdy obraz wróci, najwyżej po 5 min).
+
+| Gdzie | Awarie |
+|---|---|
+| Od strony operatora (prawdziwe IGMP) | operator pyta o kanał, raz albo seriami; prawdziwe odcięcie kanału; spóźniona odpowiedź; dodatkowy kanał na łączu |
+| Komunikaty w domu | dekoder nie odpowiada; router nie przekazuje zgłoszeń; pytania operatora nie docierają do dekoderów; router zapomina, kto ogląda; wyłączony IGMP snooping |
+| Obraz i sieć | kanał nie dociera na port albo do drugiego routera; gubienie pakietów; krótkie przerwy; nierówne dostarczanie; zła kolejność lub duplikaty; za wolny port |
+| Sprzęt | zanik łącza portu albo operatora (także Internetu); port na 100 Mbit/s; przeciążony router |
+
+- Wynik mówi, kiedy kanał stanął i wrócił oraz czy tester to rozpoznał: *rozpoznał poprawnie*, *błędnie*, *nie zauważył* albo *nie do wykrycia z routera*. To ostatnie jest częste dla usterek między routerem a telewizorem. Strona pyta też, czy obraz się zaciął.
+- Awaria jest oznaczona na osi czasu i nigdzie się nie liczy: ani w statystykach, ani we wniosku, powiadomieniach i raporcie. Obserwacja ma w tym czasie przerwę. Drugi router zapisuje na własnej osi czasu to, co zobaczył; tam nie jest to oznaczone.
+- Najwyżej 60 s na awarię (do 6 min dla komunikatów), limity opuszczeń jak wyżej. Wszystko wraca do poprzedniego stanu na końcu, po *Stop*, po błędzie i po zatrzymaniu monitora; gdy monitor zostanie zabity, robi to osobny proces. Nic nie zapisuje się w ustawieniach, więc restart też przywraca stan.
+- Ruchu, który układ przełącznika przekazuje sam, reguły nie zakłócą. Strona pisze wtedy, że awarii *nie wywołano*.
+- Nierówne dostarczanie i zła kolejność wymagają `tc-tiny` i `kmod-netem`, a port na 100 Mbit/s – `ethtool`. Nie instalują się razem z pakietem; bez nich te awarie są wyszarzone.
+- Nie da się wywołać: opuszczenia kanału przez sąsiada, awarii w sieci operatora, prawdziwych błędów CRC na kablu, zawieszenia dekodera.
 
 ![Test IPTV](docs/screenshots/iptv-test.png)
 

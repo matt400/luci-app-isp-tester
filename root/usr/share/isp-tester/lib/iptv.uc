@@ -1612,6 +1612,9 @@ function jrn_ingest(r) {
 		if (k != 'G' && (!valid_group(e.grp) || mc_ignored(e.grp))) continue;
 		/* the active test's own channel (tvtest.uc): no decoder's message */
 		if (k != 'G' && test_chan(e.grp, w)) continue;
+		/* a leave of the router's own, to make the ISP ask (tvfault.uc): nobody
+		 * at home has left the channel - so it looks from there too */
+		if (k == 'L' && e.o && C.fault_at?.(w) != null) continue;
 		/* h: which decoder sent it. The helper's numbers start anew with each run
 		 * of it: with the pid no two decoders share one */
 		push(l, { ts: w, k, grp: (k == 'G') ? null : e.grp,
@@ -2814,6 +2817,8 @@ function link_mark(e) {
 		let x = evs[i];
 		if (x.ts < sp[0] - 3 * LINK_WIN) break;
 		if (x.area != 'iptv' || x.d?.zap || x.d?.main) continue;
+		/* a link taken down by hand explains only what came of that */
+		if (!!x.d?.fault != !!e.d?.fault) continue;
 		let near = x.ts >= sp[0] - LINK_WIN && x.ts <= sp[1] + LINK_WIN;
 		if (x.type == 'stream_stall' && near && x.d?.who != 'left') {
 			if (x.host) { if (x.d.mw != 'link') { x.d.mw = 'link'; delete x.d.mmiss; x.d.mlink = dev; x.d.mlink_why = link_why(e); n++; } }
