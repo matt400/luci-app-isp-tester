@@ -417,8 +417,22 @@ function todoText(c) {
 	}
 }
 
+/* what to do about a check that found something */
+function checkTodo(x) {
+	switch (x.id) {
+	case 'querier':  return x.why === 'filter' ? todoText('router_block') : '';
+	case 'suppress': return todoText('no_answer');
+	case 'ports':    return todoText('home_port');
+	case 'quality':  return todoText('loss');
+	case 'links':    return _('Check the cables of the ports named here.');
+	case 'load':     return todoText('load');
+	default:         return '';
+	}
+}
+
 /* the one result: { who: isp | router | home | none | unknown, sure, head, num,
- * todo }. The strongest cause, the one with more cases first */
+ * todo }. The strongest cause, the one with more cases first. found: only the
+ * check just now shows something, not yet that the TV freezes because of it */
 function summary(causes, quick) {
 	var rank = { confirmed: 2, likely: 1 }, list = ((causes && causes.list) || []), best = null, weight = function(x) {
 		return (rank[x.v] || 0) * 1000 + (x.ev || []).reduce(function(n, e) { return Math.max(n, e.stop || e.cut || e.n || 0); }, 0);
@@ -432,8 +446,14 @@ function summary(causes, quick) {
 			head: who === 'isp' ? _('Probably the ISP') : who === 'router' ? _('Probably the router or a cable') : _('Probably the decoder or a cable at home'),
 			text: causeText(best.c) };
 	}
-	var bad = (quick || []).filter(function(x) { return x.res === 'problem'; })[0];
-	if (bad) return { who: 'unknown', head: _('Not known yet'), num: title(bad.id) + ': ' + why(bad), text: '', todo: _('Leave the observation running and look here again after the next freeze.') };
+	var bad = (quick || []).filter(function(x) { return x.res === 'problem'; });
+	if (bad.length) {
+		var of = function(x) { return Object.keys(SIDES).filter(function(s) { return SIDES[s].t.indexOf(x.id) >= 0; })[0]; };
+		var sides = bad.map(of).filter(function(s, i, l) { return l.indexOf(s) === i; });
+		return { who: sides[0], found: true, head: _('Problem found: %s').format(sides.map(sideText).join(', ')), num: title(bad[0].id) + ': ' + why(bad[0]),
+			text: _('It is not known yet whether the TV freezes because of it'),
+			todo: checkTodo(bad[0]) || _('Leave the observation running and look here again after the next freeze.') };
+	}
 	if (list.length && list.every(function(x) { return x.v === 'excluded'; }))
 		return { who: 'none', head: _('No cause found'), num: _('All %d possible causes are ruled out for now.').format(list.length), text: '', todo: _('If the TV freezes again, press “Check the TV” right after it.') };
 	return { who: 'unknown', head: _('Not known yet'), num: list.length ? _('%d of %d possible causes are ruled out.').format(list.filter(function(x) { return x.v === 'excluded'; }).length, list.length) : '', text: '',

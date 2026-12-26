@@ -5704,3 +5704,12 @@ msgstr ""
 
 msgid "%d of %d times the channel stopped although the answer came in time."
 msgstr ""
+
+msgid "Problem found: %s"
+msgstr ""
+
+msgid "It is not known yet whether the TV freezes because of it"
+msgstr ""
+
+msgid "Check the cables of the ports named here."
+msgstr ""

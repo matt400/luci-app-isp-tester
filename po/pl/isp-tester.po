@@ -5707,3 +5707,12 @@ msgstr "rozpoznane poprawnie %d, błędnie %d, niezauważone %d"
 
 msgid "%d of %d times the channel stopped although the answer came in time."
 msgstr "%d z %d razy kanał stanął, choć odpowiedź była na czas."
+
+msgid "Problem found: %s"
+msgstr "Znaleziono problem: %s"
+
+msgid "It is not known yet whether the TV freezes because of it"
+msgstr "Nie wiadomo jeszcze, czy to przez to TV się zacina"
+
+msgid "Check the cables of the ports named here."
+msgstr "Sprawdź kable przy wymienionych tu portach."

@@ -79,6 +79,7 @@ var CSS = [
 	'.ispt-off{opacity:.5;pointer-events:none}',
 	'.ispt-main{border:1px solid rgba(128,128,128,.35);border-left:5px solid #8a8a8a;border-radius:6px;padding:.7em .9em;margin:.7em 0}',
 	'.ispt-main.isp,.ispt-main.router,.ispt-main.home{border-left-color:#b3261e}',
+	'.ispt-main.found{border-left-color:#f0ad4e}',
 	'.ispt-main.none{border-left-color:#1e7d3c}',
 	'.ispt-main .big{font-size:1.3em;font-weight:700;line-height:1.25}',
 	'.ispt-main p{margin:.35em 0}',
@@ -370,12 +371,12 @@ return view.extend({
 		this.tvBtn.disabled = this.quickBtn.disabled = !idle || !!run;
 		this.tvStop.style.display = is('quick') ? '' : 'none';
 		var sum = tv.summary(s.causes, q && q.res);
-		this.main.className = 'ispt-main ' + sum.who;
+		this.main.className = 'ispt-main ' + (sum.found ? 'found' : sum.who);
 		dom.content(this.main, [
 			E('div', { 'class': 'big' }, sum.head),
 			sum.text ? E('p', {}, sum.text + '.') : '',
 			sum.num ? E('p', {}, E('b', {}, sum.num)) : '',
-			sum.who !== 'unknown' && sum.who !== 'none' && !sum.sure ? E('p', { 'class': 'ispt-sub' }, _('A hint so far, no proof: that takes three cases.')) : '',
+			sum.who !== 'unknown' && sum.who !== 'none' && !sum.found && !sum.sure ? E('p', { 'class': 'ispt-sub' }, _('A hint so far, no proof: that takes three cases.')) : '',
 			sum.todo ? E('p', {}, _('What to do: %s').format(sum.todo)) : '',
 			last || obs ? E('div', { 'class': 'ispt-actions' }, E('button', { 'class': 'cbi-button', 'click': function() { self.report(); } }, _('Report for the ISP'))) : ''
 		]);

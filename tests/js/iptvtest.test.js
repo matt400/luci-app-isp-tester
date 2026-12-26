@@ -140,6 +140,18 @@ test('one answer on top: who, the number, what to do', () => {
 	all('x').forEach((x) => { const r = tv.summary(set(x.c, 'likely', []), []); assert.ok(r.todo && r.text && r.head, x.c); });
 });
 
+test('a problem of the quick check is named on top, not hidden behind "not known yet"', () => {
+	const none = { list: [ { c: 'cable', v: 'unknown', ev: [] } ] };
+	Object.keys(tv.SIDES).forEach((s) => tv.SIDES[s].t.forEach((id) => {
+		const r = tv.summary(none, [ { id, res: 'problem' } ]);
+		assert.deepEqual([ r.who, r.found, r.sure ], [ s, true, undefined ], id);
+		assert.ok(r.head.includes(tv.sideText(s)) && r.text && r.todo, id);
+	}));
+	assert.equal(tv.summary(none, [ { id: 'links', res: 'problem' }, { id: 'load', res: 'problem' }, { id: 'ports', res: 'problem' } ]).head, 'Problem found: Router and cables, Decoders');
+	// a cause with evidence goes first
+	assert.equal(tv.summary({ list: [ { c: 'cut_out', v: 'likely', ev: [] } ] }, [ { id: 'links', res: 'problem' } ]).found, undefined);
+});
+
 test('three rows: every cause and check is in one, OK only when all is ruled out', () => {
 	const cs = Object.values(tv.SIDES).flatMap((s) => s.c), ts = Object.values(tv.SIDES).flatMap((s) => s.t);
 	assert.equal(new Set(cs).size, 9); assert.equal(cs.length, 9); assert.equal(new Set(ts).size, 8); assert.equal(ts.length, 8);
