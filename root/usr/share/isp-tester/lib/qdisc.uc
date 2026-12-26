@@ -14,19 +14,12 @@
  */
 
 import * as fs from 'fs';
-import { SYSNET, find_bin, mono, valid_dev } from './common.uc';
+import { SYSNET, find_bin, mono, valid_dev, cmd_read } from './common.uc';
 
 const TC = find_bin('ISP_TESTER_TC', [ '/sbin/tc', '/usr/sbin/tc', '/usr/bin/tc' ]);
 
 let qd = {
-	run: (dev) => {
-		if (!TC) return null;
-		let f = fs.popen(`${TC} -s qdisc show dev ${dev} 2>/dev/null`, 'r');
-		if (!f) return null;
-		let out = f.read('all');
-		f.close();
-		return out;
-	},
+	run: (dev) => TC ? cmd_read(`${TC} -s qdisc show dev ${dev} 2>/dev/null`) : null,
 	exists: (dev) => fs.stat(`${SYSNET}/${dev}`) != null,
 	/* dev -> last root counters */
 	prev: {}
