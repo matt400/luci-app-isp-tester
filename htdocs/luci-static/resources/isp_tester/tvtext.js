@@ -503,6 +503,44 @@ function faultCase(id) {
 	}
 }
 
+/* s it lasts, as case_secs in lib/tvfcase.uc */
+function faultSecs(c) {
+	switch (c.id) {
+	case 'o1': case 'o4': case 'o5': return 14;
+	case 'o2': return Math.min(Math.floor(c.p * 2.2) + 13, 60);
+	case 'o3': return c.p + 8;
+	case 'k4': return 60;
+	case 's3': case 's4': case 's5': case 's6': case 's7': return 30;
+	default:   return c.p;
+	}
+}
+
+/* what to look for on the TV */
+function faultSee(id) {
+	switch (id) {
+	case 'o1': case 'o2': return _('Nothing should change. If the picture stops, the ISP cut the channel although somebody watches.');
+	case 'o3': case 's1': case 's2': return _('The picture stops and comes back by itself. A very short break may pass unnoticed.');
+	case 'o4': return _('The picture stops if the ISP does not wait that long.');
+	case 'o5': return _('Nothing should change, unless the ISP limits the number of channels.');
+	case 'k1': case 'k2': case 'k3': return _('Nothing at first. The picture stops if the ISP gets no answer for too long.');
+	case 'k4': return _('The picture may stop until the decoder asks for the channel again.');
+	case 'k5': return _('Usually nothing.');
+	case 's5': case 'h4': return _('The picture may stutter.');
+	case 'h1': case 'h2': return _('The picture stops and comes back by itself.');
+	case 'h3': return _('The picture stops twice for some seconds, at the start and at the end.');
+	default:   return _('Squares, a torn picture or short stops.');
+	}
+}
+
+/* the Internet meanwhile, the worst of the cases */
+function faultNet(cases) {
+	var any = function(l) { return cases.some(function(c) { return l.indexOf(c.id) >= 0; }); };
+	return any([ 'h2' ]) ? _('goes off in the whole home and may need a minute to come back')
+		: any([ 'h1', 'h3' ]) ? _('goes off for the devices behind this port')
+		: any([ 's5', 's6' ]) ? _('works worse for the devices behind this port')
+		: any([ 'h4', 'k5' ]) ? _('works, may be slower') : _('works as usual');
+}
+
 /* what one wants to check -> the cases for it, the plainest first; all of them
  * are under Advanced */
 var GOALS = [
@@ -583,7 +621,7 @@ function faultEvent(d) {
 }
 
 return baseclass.extend({
-	SIDES: SIDES, sideText: sideText, side: side, sideChip: sideChip, summary: summary, FAULTS: FAULTS, GOALS: GOALS, faultCase: faultCase, faultParam: faultParam, conflictText: conflictText,
+	SIDES: SIDES, sideText: sideText, side: side, sideChip: sideChip, summary: summary, FAULTS: FAULTS, GOALS: GOALS, faultCase: faultCase, faultSecs: faultSecs, faultSee: faultSee, faultNet: faultNet, faultParam: faultParam, conflictText: conflictText,
 	faultVerdict: faultVerdict, faultWhyNot: faultWhyNot,
 	LOCALE: LOCALE, num: num, ms: ms, secs: secs, resText: resText, title: title, descr: descr, why: why, lastActive: lastActive, lastPart: lastPart,
 	srcText: srcText, ansText: ansText, backText: backText, obsSum: obsSum, causeText: causeText, verdictText: verdictText,

@@ -94,6 +94,7 @@ var CSS = [
 	'.ispt-form{display:grid;grid-template-columns:minmax(0,1fr);gap:.5em;margin:.6em 0}',
 	'.ispt-form select{width:100%;max-width:100%;box-sizing:border-box}',
 	'.ispt-form .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5em}',
+	'.ispt-lines{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.25em .8em;font-size:.92em;line-height:1.45;margin:.4em 0;overflow-wrap:anywhere}',
 	'.ispt-goals{display:grid;gap:.45em}',
 	'.ispt-goals label{display:flex;gap:.5em;align-items:baseline;margin:0;cursor:pointer}',
 	'.ispt-modes{display:flex;gap:.3em 1.2em;flex-wrap:wrap}',
@@ -159,6 +160,17 @@ function fillSecond(info, a, c, panel) {
 	if (!why || !b.port) return { c: b, why: why };
 	var ok = targetsOf(info, c.id).map(function(t) { return Object.assign({}, b, { port: t[0] }); }).filter(function(x) { return !conflictOf(info, a, x); })[0];
 	return ok ? { c: ok, why: null } : { c: b, why: why };
+}
+
+/* label and text, line by line */
+function lines(list) {
+	return E('div', { 'class': 'ispt-lines' }, [].concat.apply([], list.map(function(l) { return [ E('b', {}, l[0]), E('div', {}, l[1]) ]; })));
+}
+
+/* before the start: what will be seen, for how long, and the Internet */
+function ahead(cases) {
+	var secs = cases.map(tv.faultSecs), see = cases.map(function(c) { return tv.faultSee(c.id); }).filter(function(t, i, l) { return l.indexOf(t) === i; });
+	return lines([ [ _('On the TV'), see.join(' ') ], [ _('Takes'), _('about %s').format(tv.secs(Math.max.apply(null, secs))) ], [ _('Internet'), tv.faultNet(cases) ] ]);
 }
 
 /* results of the quick check or the active tests, one block each */
@@ -513,7 +525,8 @@ return view.extend({
 				return E('option', { 'value': id, 'disabled': w ? '' : null, 'selected': f.a === id ? '' : null }, tv.faultCase(id)[0] + (w ? ' – ' + w : ''));
 			})) : '',
 			E('div', { 'class': 'ispt-sub' }, tv.faultCase(f.a)[1]),
-			this.faultMore(info, f, f.a, fillCase(info, Object.assign({ id: f.a }, f.set[f.a]), this.st.panel))
+			this.faultMore(info, f, f.a, fillCase(info, Object.assign({ id: f.a }, f.set[f.a]), this.st.panel)),
+			ahead(this.faultCases(f))
 		]));
 	},
 
@@ -579,11 +592,13 @@ return view.extend({
 				: _('It is not known through which port this page comes: it may be unreachable for a moment. The failure ends by itself.')) : '' ];
 		go.disabled = boxes.length > 0;
 		ui.showModal(_('Bring about a failure?'), [
-			E('p', {}, _('The TV may really freeze, for whoever is watching now.')),
+			E('p', {}, _('This happens on the channel somebody watches now.')),
 			E('ul', { 'style': 'margin-left:1.2em' }, cases.map(function(c) {
 				var at = targetsOf(info, c.id).filter(function(t) { return t[0] === (c.mac || c.port); })[0];
-				return E('li', {}, [ tv.faultCase(c.id)[0], [ tv.faultParam(c.id, c.p), at && at[1] ].filter(function(x) { return x; }).map(function(x) { return ' · ' + x; }).join('') ]);
+				return E('li', {}, [ tv.faultCase(c.id)[0], [ tv.faultParam(c.id, c.p), at && at[1] ].filter(function(x) { return x; }).map(function(x) { return ' · ' + x; }).join('') + (f.mode === 'series' ? ' · ' + tv.secs(tv.faultSecs(c)) : '') ]);
 			})),
+			f.mode === 'series' ? lines([ [ _('On the TV'), _('The picture may stop or break up several times.') ],
+				[ _('Takes'), _('about %s and the breaks between them').format(tv.secs(cases.reduce(function(n, c) { return n + tv.faultSecs(c); }, 0))) ], [ _('Internet'), tv.faultNet(cases) ] ]) : ahead(cases),
 			E('p', {}, _('Everything is put back at the end, also when you press Stop or the monitor ends. Nothing is saved in the settings, so restarting the router puts it back too.')),
 		].concat(asks, [ E('div', { 'class': 'right' }, [ E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')), ' ', go ]) ]));
 	},

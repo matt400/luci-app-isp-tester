@@ -175,6 +175,13 @@ test('failures: a text for every case, value, verdict and reason', () => {
 	assert.equal(ids.length, 21);
 	assert.deepEqual(tv.FAULTS.flatMap((g) => g[1]).sort(), ids.slice().sort());
 	ids.forEach((id) => { const c = tv.faultCase(id); assert.ok(c[0] !== id && c[1], id); });
+	// how long, told before the start: the same as the router does
+	const src = uc.match(/^function case_secs\([^]*?^\}/m)[0] + uc.match(/^function long_case.*$/m)[0] + uc.match(/^const LIMIT_S.*$/m)[0];
+	const secs = new Function('int', 'min', 'index', src + 'return case_secs;')(Math.floor, Math.min, (l, x) => l.indexOf(x));
+	[ ...table.matchAll(/\b([oksh]\d): \{(?: p: \[([^\]]*)\])?/g) ].forEach((m) => (m[2] ? m[2].split(',').map((p) => /'/.test(p) ? p.replace(/[' ]/g, '') : +p) : [ undefined ]).forEach((p) =>
+		assert.equal(tv.faultSecs({ id: m[1], p }), secs({ id: m[1], p }), m[1] + ' ' + p)));
+	ids.forEach((id) => assert.ok(tv.faultSee(id) && tv.faultNet([ { id } ]), id));
+	assert.match(tv.faultNet([ { id: 's1' }, { id: 'h2' } ]), /whole home/);
 	tv.GOALS.forEach((g) => { assert.ok(g.name && g.cases.length); g.cases.forEach((id) => assert.ok(ids.includes(id), id)); });
 	// the one that takes the Internet away is only under Advanced
 	assert.ok(!tv.GOALS.some((g) => g.cases.includes('h2')));

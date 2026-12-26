@@ -5231,9 +5231,6 @@ msgstr ""
 msgid "Bring about a failure?"
 msgstr ""
 
-msgid "The TV may really freeze, for whoever is watching now."
-msgstr ""
-
 msgid "Everything is put back at the end, also when you press Stop or the monitor ends. Nothing is saved in the settings, so restarting the router puts it back too."
 msgstr ""
 
@@ -5742,4 +5739,70 @@ msgid "All failures"
 msgstr ""
 
 msgid "Every single one, two at once or one after the other. Progress and the result are shown above, under “Simulate a fault”."
+msgstr ""
+
+msgid "Nothing should change. If the picture stops, the ISP cut the channel although somebody watches."
+msgstr ""
+
+msgid "The picture stops and comes back by itself. A very short break may pass unnoticed."
+msgstr ""
+
+msgid "The picture stops if the ISP does not wait that long."
+msgstr ""
+
+msgid "Nothing should change, unless the ISP limits the number of channels."
+msgstr ""
+
+msgid "Nothing at first. The picture stops if the ISP gets no answer for too long."
+msgstr ""
+
+msgid "The picture may stop until the decoder asks for the channel again."
+msgstr ""
+
+msgid "Usually nothing."
+msgstr ""
+
+msgid "The picture may stutter."
+msgstr ""
+
+msgid "The picture stops and comes back by itself."
+msgstr ""
+
+msgid "The picture stops twice for some seconds, at the start and at the end."
+msgstr ""
+
+msgid "Squares, a torn picture or short stops."
+msgstr ""
+
+msgid "goes off in the whole home and may need a minute to come back"
+msgstr ""
+
+msgid "goes off for the devices behind this port"
+msgstr ""
+
+msgid "works worse for the devices behind this port"
+msgstr ""
+
+msgid "works, may be slower"
+msgstr ""
+
+msgid "works as usual"
+msgstr ""
+
+msgid "On the TV"
+msgstr ""
+
+msgid "Takes"
+msgstr ""
+
+msgid "about %s"
+msgstr ""
+
+msgid "This happens on the channel somebody watches now."
+msgstr ""
+
+msgid "The picture may stop or break up several times."
+msgstr ""
+
+msgid "about %s and the breaks between them"
 msgstr ""

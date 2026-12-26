@@ -5234,9 +5234,6 @@ msgstr "Nie wiadomo, przez który port działa ta strona, więc może na chwilę
 msgid "Bring about a failure?"
 msgstr "Wywołać awarię?"
 
-msgid "The TV may really freeze, for whoever is watching now."
-msgstr "Obraz może się naprawdę zaciąć temu, kto teraz ogląda."
-
 msgid "Everything is put back at the end, also when you press Stop or the monitor ends. Nothing is saved in the settings, so restarting the router puts it back too."
 msgstr "Na końcu wszystko wraca do poprzedniego stanu, także po Stop i po zatrzymaniu monitora. Nic nie zapisuje się w ustawieniach, więc restart routera też przywraca stan."
 
@@ -5746,3 +5743,69 @@ msgstr "Wszystkie usterki"
 
 msgid "Every single one, two at once or one after the other. Progress and the result are shown above, under “Simulate a fault”."
 msgstr "Każda osobno, dwie naraz albo po kolei. Postęp i wynik widać wyżej, w części „Zasymuluj usterkę”."
+
+msgid "Nothing should change. If the picture stops, the ISP cut the channel although somebody watches."
+msgstr "Nic nie powinno się zmienić. Jeśli obraz stanie, operator odciął kanał, choć ktoś go ogląda."
+
+msgid "The picture stops and comes back by itself. A very short break may pass unnoticed."
+msgstr "Obraz stanie i sam wróci. Bardzo krótkiej przerwy może nie być widać."
+
+msgid "The picture stops if the ISP does not wait that long."
+msgstr "Obraz stanie, jeśli operator nie czeka tak długo."
+
+msgid "Nothing should change, unless the ISP limits the number of channels."
+msgstr "Nic nie powinno się zmienić, chyba że operator ogranicza liczbę kanałów."
+
+msgid "Nothing at first. The picture stops if the ISP gets no answer for too long."
+msgstr "Na początku nic. Obraz stanie, jeśli operator zbyt długo nie dostanie odpowiedzi."
+
+msgid "The picture may stop until the decoder asks for the channel again."
+msgstr "Obraz może stanąć, dopóki dekoder znów nie poprosi o kanał."
+
+msgid "Usually nothing."
+msgstr "Zwykle nic."
+
+msgid "The picture may stutter."
+msgstr "Obraz może się przycinać."
+
+msgid "The picture stops and comes back by itself."
+msgstr "Obraz stanie i sam wróci."
+
+msgid "The picture stops twice for some seconds, at the start and at the end."
+msgstr "Obraz stanie dwa razy na kilka sekund: na początku i na końcu."
+
+msgid "Squares, a torn picture or short stops."
+msgstr "Kwadraty, rwany obraz albo krótkie zatrzymania."
+
+msgid "goes off in the whole home and may need a minute to come back"
+msgstr "zniknie w całym domu i może wracać około minuty"
+
+msgid "goes off for the devices behind this port"
+msgstr "zniknie na urządzeniach za tym portem"
+
+msgid "works worse for the devices behind this port"
+msgstr "będzie działać gorzej na urządzeniach za tym portem"
+
+msgid "works, may be slower"
+msgstr "działa, może być wolniejszy"
+
+msgid "works as usual"
+msgstr "działa bez zmian"
+
+msgid "On the TV"
+msgstr "Na telewizorze"
+
+msgid "Takes"
+msgstr "Potrwa"
+
+msgid "about %s"
+msgstr "ok. %s"
+
+msgid "This happens on the channel somebody watches now."
+msgstr "Dotyczy kanału, który ktoś teraz ogląda."
+
+msgid "The picture may stop or break up several times."
+msgstr "Obraz może kilka razy stanąć albo się rwać."
+
+msgid "about %s and the breaks between them"
+msgstr "ok. %s i przerwy pomiędzy"
