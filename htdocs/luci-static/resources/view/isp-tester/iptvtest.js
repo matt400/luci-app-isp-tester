@@ -623,18 +623,19 @@ return view.extend({
 			r.why ? E('p', { 'class': 'ispt-warn-text' }, _('Ended early: %s.').format(tv.errText(r.why))) : '',
 			E('div', { 'class': 'ispt-t' }, (r.items || []).map(function(it, i) {
 				var seen = self.answered[r.ts + ':' + i] || it.seen, any = it.cases.some(function(c) { return c.ok; });
-				return E('div', {}, it.cases.map(function(c) {
-					var v = tv.faultVerdict(c), what = [ tv.faultParam(c.id, c.p), c.port ].filter(function(x) { return x; }).join(', ');
-					return E('div', {}, [
-						E('div', { 'class': 'hd' }, [ E('b', {}, tv.faultCase(c.id)[0] + (what ? ' (' + what + ')' : '')), chip(v[0], v[1]) ]),
-						E('div', { 'class': 'ispt-sub' }, [ v[2],
-							c.stop != null ? ' ' + (c.dur != null ? _('The channel stopped at %s for %s.').format(self.fmt(c.stop), tv.secs(c.dur)) : _('The channel stopped at %s.').format(self.fmt(c.stop))) : '',
-							c.like ? ' ' + _('Like the last real freeze (%s) in %d of %d points – a hint, no proof.').format(self.fmt(c.like.ts), c.like.same, c.like.n) : '' ])
-					]);
-				}).concat(!any ? [] : seen ? E('div', { 'class': 'ispt-sub' }, _('Did the picture freeze? %s.').format(ans[seen])) : E('div', { 'class': 'ispt-actions', 'style': 'margin:.4em 0 0' }, [
-					E('span', {}, _('Did the picture freeze?')) ].concat([ 'yes', 'no', 'away' ].map(function(a) {
+				/* the question first: only the one who watches can answer it */
+				return E('div', {}, [ !any ? '' : seen ? E('div', {}, _('Did the picture freeze? %s.').format(ans[seen])) : E('div', { 'class': 'ispt-actions', 'style': 'margin:0 0 .4em' }, [
+					E('b', {}, _('Did the picture freeze?')) ].concat([ 'yes', 'no', 'away' ].map(function(a) {
 						return E('button', { 'class': 'cbi-button', 'click': function() { self.answer(r.ts, i, a); } }, ans[a]);
-					})))));
+					}))) ].concat(it.cases.map(function(c) {
+					var v = tv.faultVerdict(c), what = [ tv.faultParam(c.id, c.p), c.port ].filter(function(x) { return x; }).join(', ');
+					var name = tv.faultCase(c.id)[0] + (what ? ' (' + what + ')' : '');
+					if (!c.ok) return lines([ [ _('Done'), [ name, ' ', chip(v[0], v[1]), E('div', {}, v[2]) ] ] ]);
+					return lines([ [ _('Done'), name ],
+						[ _('Channel'), c.stop == null ? tv.faultWent(c) : c.dur != null ? _('The channel stopped at %s for %s.').format(self.fmt(c.stop), tv.secs(c.dur)) : _('The channel stopped at %s.').format(self.fmt(c.stop)) ],
+						[ _('Tester'), [ chip(v[0], v[1]), ' ', v[2],
+							c.like ? ' ' + _('Like the last real freeze (%s) in %d of %d points – a hint, no proof.').format(self.fmt(c.like.ts), c.like.same, c.like.n) : '' ] ] ]);
+				})));
 			})) ];
 	},
 

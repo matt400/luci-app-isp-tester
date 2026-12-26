@@ -5651,20 +5651,17 @@ msgstr "Dzieje się to za miejscem, w którym router mierzy: widać to tylko na 
 msgid "The channel was changed meanwhile, so it cannot be judged."
 msgstr "W trakcie zmieniono kanał, więc nie da się tego ocenić."
 
-msgid "recognized"
-msgstr "rozpoznał poprawnie"
+msgid "recognized it"
+msgstr "rozpoznał"
 
-msgid "wrongly judged"
-msgstr "rozpoznał błędnie"
-
-msgid "missed"
-msgstr "nie zauważył"
+msgid "was wrong"
+msgstr "pomylił się"
 
 msgid "It noticed nothing."
 msgstr "Tester niczego nie zauważył."
 
-msgid "not visible from the router"
-msgstr "nie do wykrycia z routera"
+msgid "visible only on the TV"
+msgstr "widać tylko na TV"
 
 msgid "the channel goes through the switch chip and past the router's rules"
 msgstr "kanał idzie przez układ przełącznika i omija reguły routera"
@@ -5809,3 +5806,21 @@ msgstr "Obraz może kilka razy stanąć albo się rwać."
 
 msgid "about %s and the breaks between them"
 msgstr "ok. %s i przerwy pomiędzy"
+
+msgid "It went on without a break."
+msgstr "Płynął bez przerwy."
+
+msgid "The router saw no stop."
+msgstr "Router nie zauważył zatrzymania."
+
+msgid "Done"
+msgstr "Zrobiono"
+
+msgid "Tester"
+msgstr "Tester"
+
+msgid "rightly silent"
+msgstr "słusznie milczał"
+
+msgid "noticed nothing"
+msgstr "nie zauważył"

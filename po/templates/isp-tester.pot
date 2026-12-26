@@ -5648,19 +5648,16 @@ msgstr ""
 msgid "The channel was changed meanwhile, so it cannot be judged."
 msgstr ""
 
-msgid "recognized"
+msgid "recognized it"
 msgstr ""
 
-msgid "wrongly judged"
-msgstr ""
-
-msgid "missed"
+msgid "was wrong"
 msgstr ""
 
 msgid "It noticed nothing."
 msgstr ""
 
-msgid "not visible from the router"
+msgid "visible only on the TV"
 msgstr ""
 
 msgid "the channel goes through the switch chip and past the router's rules"
@@ -5805,4 +5802,22 @@ msgid "The picture may stop or break up several times."
 msgstr ""
 
 msgid "about %s and the breaks between them"
+msgstr ""
+
+msgid "It went on without a break."
+msgstr ""
+
+msgid "The router saw no stop."
+msgstr ""
+
+msgid "Done"
+msgstr ""
+
+msgid "Tester"
+msgstr ""
+
+msgid "rightly silent"
+msgstr ""
+
+msgid "noticed nothing"
 msgstr ""

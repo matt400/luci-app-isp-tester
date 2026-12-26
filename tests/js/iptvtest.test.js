@@ -192,6 +192,8 @@ test('failures: a text for every case, value, verdict and reason', () => {
 	const vs = [ ...judge.matchAll(/v\('(\w+)', '(\w+)'\)/g) ].map((m) => [ m[1], m[2] ]);
 	assert.ok(vs.length > 20);
 	vs.forEach(([ v, vw ]) => assert.ok(tv.faultVerdict({ ok: true, v, vw })[2], v + ':' + vw));
+	assert.match(tv.faultWent({ v: 'right', vw: 'quiet' }), /went on/);
+	assert.match(tv.faultWent({ v: 'hidden', vw: 'behind' }), /saw no stop/, 'not known is not "went on"');
 	[ ...uc.matchAll(/return '(igmp|uplink_down|no_table|covers|port_down|queue)'/g) ].forEach((m) => assert.notEqual(tv.conflictText(m[1]), 'the same one twice'));
 	const whys = new Set([ ...run.matchAll(/why(?: \?\?)?= '(\w+)'/g), ...run.matchAll(/finish\('(\w+)'\)/g), ...col.matchAll(/return (?:finish\()?'(\w+)'/g), ...col.matchAll(/why: '(\w+)'/g) ].map((m) => m[1]));
 	[ 'failed', 'collector', 'restart', 'pkg', 'ap' ].forEach((w) => whys.delete(w));

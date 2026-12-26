@@ -589,12 +589,18 @@ function faultVerdict(c) {
 		'open:zap': _('The channel was changed meanwhile, so it cannot be judged.')
 	}[c.v + ':' + c.vw];
 	switch (c.v) {
-	case 'right':  return [ 'ok', _('recognized'), say ];
-	case 'wrong':  return [ 'problem', _('wrongly judged'), say ];
-	case 'missed': return [ 'likely', _('missed'), _('It noticed nothing.') ];
-	case 'hidden': return [ 'na', _('not visible from the router'), say ];
+	case 'right':  return [ 'ok', c.vw === 'quiet' ? _('rightly silent') : _('recognized it'), say ];
+	case 'wrong':  return [ 'problem', _('was wrong'), say ];
+	case 'missed': return [ 'likely', _('noticed nothing'), _('It noticed nothing.') ];
+	case 'hidden': return [ 'na', _('visible only on the TV'), say ];
 	default:       return [ 'na', _('undetermined'), say || '' ];
 	}
+}
+
+/* the channel, when no stop was seen: that it went on is said only when the
+ * router can know it */
+function faultWent(c) {
+	return c.vw === 'quiet' || c.vw === 'false_alarm' ? _('It went on without a break.') : _('The router saw no stop.');
 }
 
 function faultWhyNot(w) {
@@ -622,7 +628,7 @@ function faultEvent(d) {
 
 return baseclass.extend({
 	SIDES: SIDES, sideText: sideText, side: side, sideChip: sideChip, summary: summary, FAULTS: FAULTS, GOALS: GOALS, faultCase: faultCase, faultSecs: faultSecs, faultSee: faultSee, faultNet: faultNet, faultParam: faultParam, conflictText: conflictText,
-	faultVerdict: faultVerdict, faultWhyNot: faultWhyNot,
+	faultVerdict: faultVerdict, faultWent: faultWent, faultWhyNot: faultWhyNot,
 	LOCALE: LOCALE, num: num, ms: ms, secs: secs, resText: resText, title: title, descr: descr, why: why, lastActive: lastActive, lastPart: lastPart,
 	srcText: srcText, ansText: ansText, backText: backText, obsSum: obsSum, causeText: causeText, verdictText: verdictText,
 	evText: evText, helperText: helperText, stallNote: stallNote, versions: versions, eventText: eventText, errText: errText
