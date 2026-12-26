@@ -151,7 +151,9 @@ class Router:
 		"""all a failure may touch, read from outside"""
 		n, o = self.ns, {}
 		o['vlans'] = json.loads(self.bridge('-j', '-d', 'vlan', 'show'))
-		o['global'] = json.loads(self.bridge('-j', '-d', 'vlan', 'global', 'show'))
+		# (the settings, not what the bridge has learned: who asks, its timers)
+		o['global'] = [{k: v for k, v in x.items() if 'querier_state' not in k and k != 'router_ports'}
+			for b in json.loads(self.bridge('-j', '-d', 'vlan', 'global', 'show')) for x in b['vlans']]
 		o['queues'] = [x for x in run('tc', '-n', n, 'qdisc', 'show').stdout.splitlines()]
 		o['links'] = [(x['ifname'], 'UP' in x['flags'], x.get('master')) for x in json.loads(run('ip', '-n', n, '-j', 'link').stdout)]
 		o['nft'] = run('ip', 'netns', 'exec', n, 'nft', 'list', 'ruleset').stdout
