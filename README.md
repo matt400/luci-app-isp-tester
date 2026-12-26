@@ -181,7 +181,7 @@ The **VLANs from the ISP** tab lists the VLAN tags the ISP actually sends on a p
 
 The **IPTV test** tab (on the main router) finds out which of the possible causes of TV freezes is there. It needs `isp-tester-tsmon` and the IPTV VLAN set; the active tests also `kmod-nft-bridge`. Nothing starts by itself, and closing the page stops nothing.
 
-**Check the TV** does the quick check and goes on observing for 24 hours; it sends nothing. Below it is one answer: who is probably to blame, the most important number and what to do. As long as too little is known it says *Not known yet*, never *OK*. The rows *ISP*, *Router and cables* and *Decoders* unfold into the causes and checks behind it. **Thorough test of the ISP** runs the full set of the active tests with a channel it proposes itself. The single tests, the table of the observation and the comparison are under *Advanced*.
+**Check the TV** does the quick check and goes on observing for 24 hours; it sends nothing. Below it is one answer: who is probably to blame, the most important number and what to do. As long as too little is known it says *Not known yet*, never *OK*. A problem seen only by the quick check is named too, with the note that the freezes need not come from it. The rows *ISP*, *Router and cables* and *Decoders* say how many causes are ruled out and unfold into the causes and checks behind it. **Check how the ISP reacts** runs the full set of the active tests with a channel it proposes itself. The single tests, the table of the observation and the comparison are under *Advanced*.
 
 | Part | What it does | Time |
 |---|---|---|
@@ -193,7 +193,7 @@ Every result is *OK*, *problem*, *undetermined* or *not applicable*; the causes 
 
 **Limits**
 
-- A neighbour leaving a channel cannot be brought about from your own line. The active tests show how the ISP reacts to your messages; the case from outside is caught only by the observation.
+- A neighbour leaving a channel cannot be simulated from your own line. The active tests show how the ISP reacts to your messages; the case from outside is caught only by the observation.
 - It is seen that an answer left the router, not whether it reached the ISP.
 - The tests send only IGMPv2 reports and leaves, never queries, with the address 0.0.0.0 (on request that of your own decoder that is on). The limits are in the code: at least 2 s between leaves, at most 80 per run, one full set per 30 min.
 - Both "test viewers" share one address. An ISP that counts viewers by address stops the channel without asking – A3, A6 and A11 are *undetermined* then.
@@ -202,23 +202,23 @@ Every result is *OK*, *problem*, *undetermined* or *not applicable*; the causes 
 
 The last 5 results are kept in `/etc/isp-tester/tvtest.json` (they survive a sysupgrade); two can be put side by side, e.g. from before and after an OpenWrt update. The results are in the report too, and *Report for the ISP* is a short version without addresses, MACs and VLANs.
 
-### Bring about a failure
+### Simulate a fault
 
-Shows what a certain fault looks like on your TV and whether the tester recognizes it. It works on the channel somebody watches now, so **the picture may really freeze**. One failure, two at once, or several one after the other (the next one only when the TV is back, at most 5 min).
+Shows what a certain fault looks like on your TV and whether the tester recognizes it. It works on the channel somebody watches now, so **the picture may really freeze**. Choose what you want to check (the picture stops, it breaks up, a decoder loses the network, the ISP cuts the channel); before the start the page says what to expect on the TV, for how long, and what happens to the Internet. All faults, also two at once or several one after the other (the next one only when the TV is back, at most 5 min), are under *Advanced*.
 
-| Where | Failures |
+| Where | Faults |
 |---|---|
-| From the ISP (real IGMP) | the ISP asks about the channel, once or in a series; the channel is really cut off; a late answer; one more channel on the line |
+| From the ISP (real IGMP) | the ISP checks whether anybody watches, once or many times; it switches the channel off; a late answer; one more channel on the line |
 | Messages at home | a decoder does not answer; the router passes no reports on; the ISP's questions do not reach the decoders; the router forgets who watches; IGMP snooping off |
 | Picture and network | the channel does not reach a port or the second router; lost packets; short gaps; uneven delivery; wrong order or doubled packets; a port too slow |
 | Hardware | lost link of a port or of the ISP (the Internet too); port at 100 Mbit/s; overloaded router |
 
-- The result says when the channel stopped and came back, and whether the tester recognized it: *recognized*, *wrongly judged*, *missed* or *not visible from the router*. What happens behind the port towards the ISP on its way to the TV often is not. It also asks whether the picture froze.
+- The result says when the channel stopped and came back, and whether the tester recognized it: *recognized it*, *was wrong*, *noticed nothing* or *visible only on the TV*. What happens behind the port towards the ISP on its way to the TV often is not. It also asks whether the picture froze.
 - It is marked on the timeline and counts nowhere: not in the statistics, the conclusion, the notifications nor the report. The observation has a gap there. A second router notes on its own timeline what it saw; there it is not marked.
-- At most 60 s per failure (up to 6 min for those about messages), the limits for leaves as above. Everything is put back at the end, after *Stop*, after an error and when the monitor ends; a separate process does it when the monitor was killed. Nothing is written to the settings, so a restart puts it back too.
-- Traffic the switch chip forwards by itself cannot be disturbed by rules. The page then says that the failure *did not happen*.
-- Uneven delivery and wrong order need `tc-tiny` and `kmod-netem`, the 100 Mbit/s port `ethtool`. They are not installed along; without them these failures are greyed out.
-- It cannot bring about: a neighbour leaving the channel, a fault in the ISP's network, real CRC errors on a cable, a decoder that hangs.
+- At most 60 s per fault (up to 6 min for those about messages), the limits for leaves as above. Everything is put back at the end, after *Stop*, after an error and when the monitor ends; a separate process does it when the monitor was killed. Nothing is written to the settings, so a restart puts it back too.
+- Traffic the switch chip forwards by itself cannot be disturbed by rules. The page then says that the fault *did not happen*.
+- Uneven delivery and wrong order need `tc-tiny` and `kmod-netem`, the 100 Mbit/s port `ethtool`. They are not installed along; without them these faults are greyed out.
+- It cannot simulate: a neighbour leaving the channel, a fault in the ISP's network, real CRC errors on a cable, a decoder that hangs.
 
 ![IPTV test](docs/screenshots/iptv-test.png)
 
