@@ -95,7 +95,7 @@ eq('nothing is sent', length(notif.pending), q0);
 notify_queue({ ts: time(), lvl: 'info', area: 'iptv', src: 'test', type: 'iptv_test', d: { op: 'end', what: 'quick', ok: 1, problem: 0, unknown: 0 } });
 eq('another test is, when asked for', length(notif.pending), q0 + 1);
 let e = { type: 'iptv_test', src: 'test', d: { op: 'end', what: 'fault', right: 1, wrong: 0, missed: 2 } };
-eq('the text', [ event_text(e, 'pl'), event_text(e, 'en') ], [ 'Test IPTV - awaria wywołana ręcznie: koniec, rozpoznane poprawnie: 1, błędnie: 0, niezauważone: 2',
-	'IPTV test - failure brought about by hand: finished, recognized: 1, wrongly: 0, missed: 2' ]);
+eq('the text', [ event_text(e, 'pl'), event_text(e, 'en') ], [ 'Test IPTV - symulacja usterki: koniec, rozpoznane poprawnie: 1, błędnie: 0, niezauważone: 2',
+	'IPTV test - simulated fault: finished, recognized: 1, wrongly: 0, missed: 2' ]);
 
 done('test_tvfault');

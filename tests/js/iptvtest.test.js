@@ -65,7 +65,7 @@ const full = { ts: 2, ver: V('25.12.7', '6.12'), quick: { ts: 4, res: [ { id: 'g
 test('test 9: two results side by side, one of them incomplete', () => {
 	const old = { ts: 1, ver: V('25.12.5', '6.12'), quick: { res: [ { id: 'general', res: 'ok', why: 'answered', n: 1, ms: 900 } ] } };
 	const r = compareRows(old, full);
-	assert.deepEqual(r[0], [ "Answers to the ISP's query", 'OK · 900 ms', 'problem' ]);
+	assert.deepEqual(r[0], [ "Do the decoders answer the ISP", 'OK · 900 ms', 'problem' ]);
 	assert.deepEqual(r.find((x) => /^A11/.test(x[0])).slice(1), [ '–', 'problem · 5 of 20 cut' ]);
 	assert.deepEqual(r.find((x) => /outside/.test(x[0])).slice(1), [ '–', '3 of 14 cut' ]);
 	assert.ok(r.findIndex((x) => /^A1 /.test(x[0])) < r.findIndex((x) => /^A11 /.test(x[0])));
@@ -219,7 +219,7 @@ test('failures by hand are left out like a maintenance', () => {
 	assert.deepEqual(maintIn([ e(100, 'start'), e(160, 'end') ], 0, 1e6, 1e6).map((p) => [ p.from, p.to ]), [ [ 100, 160 ] ]);
 	// one without its end (a crash) does not swallow the rest
 	assert.deepEqual(maintIn([ e(100, 'start'), e(90000, 'start'), e(90060, 'end') ], 0, 1e6, 1e6).map((p) => [ p.from, p.to ]), [ [ 100, 1900 ], [ 90000, 90060 ] ]);
-	assert.match(tv.eventText({ op: 'end', what: 'fault', cases: [ 'o1+s1' ], right: 1, wrong: 0, missed: 1 }), /The ISP asks about the channel \+ The channel does not reach a port · recognized 1, wrongly judged 0, missed 1/);
+	assert.match(tv.eventText({ op: 'end', what: 'fault', cases: [ 'o1+s1' ], right: 1, wrong: 0, missed: 1 }), /The ISP checks whether anybody watches \+ The channel does not reach a port · recognized 1, wrongly judged 0, missed 1/);
 });
 
 test('the texts of the timeline', () => {

@@ -545,7 +545,7 @@ return view.extend({
 
 		var more = function(id, beside) { return self.faultMore(info, f, id, beside ? second(id).c : full(id), beside ? full(beside) : null); };
 		var chooser = function(key, other) {
-			return [ E('select', { 'class': 'cbi-input-select', 'aria-label': _('Failure'), 'change': function(ev) { f[key] = ev.target.value; redraw(); } }, tv.FAULTS.map(function(g) {
+			return [ E('select', { 'class': 'cbi-input-select', 'aria-label': _('Fault'), 'change': function(ev) { f[key] = ev.target.value; redraw(); } }, tv.FAULTS.map(function(g) {
 				return E('optgroup', { 'label': g[0] }, g[1].map(function(id) {
 					var w = why(id), c = !w && other ? second(id).why : null;
 					return E('option', { 'value': id, 'disabled': w || c ? '' : null, 'selected': f[key] === id ? '' : null },
@@ -581,17 +581,17 @@ return view.extend({
 			/* (the progress and the result are there) */
 			if (f === self.faultAll) { self.faultFold.open = true; self.faultFold.scrollIntoView({ block: 'start' }); }
 			self.start('fault', { mode: f.mode, cases: cases, own_src: self.own.checked, confirm: true, wan_ok: wan, panel_ok: mine });
-		} }, _('Bring it about'));
+		} }, _('Simulate'));
 		var must = function(text) {
 			var b = E('input', { 'type': 'checkbox', 'change': function() { go.disabled = boxes.some(function(x) { return !x.checked; }); } });
 			boxes.push(b);
 			return E('label', { 'style': 'display:block;margin:.6em 0' }, [ b, ' ', text ]);
 		};
 		var asks = [ wan ? must(_('The Internet goes too, for the whole home, and may need a minute to come back.')) : '',
-			mine ? must(panel ? _('This page comes through one of these ports: it will be unreachable for a moment. The failure ends by itself.')
-				: _('It is not known through which port this page comes: it may be unreachable for a moment. The failure ends by itself.')) : '' ];
+			mine ? must(panel ? _('This page comes through one of these ports: it will be unreachable for a moment. The simulation ends by itself.')
+				: _('It is not known through which port this page comes: it may be unreachable for a moment. The simulation ends by itself.')) : '' ];
 		go.disabled = boxes.length > 0;
-		ui.showModal(_('Bring about a failure?'), [
+		ui.showModal(_('Simulate a fault?'), [
 			E('p', {}, _('This happens on the channel somebody watches now.')),
 			E('ul', { 'style': 'margin-left:1.2em' }, cases.map(function(c) {
 				var at = targetsOf(info, c.id).filter(function(t) { return t[0] === (c.mac || c.port); })[0];
@@ -747,17 +747,17 @@ return view.extend({
 			this.tvOut,
 			this.main,
 			this.rows.isp, this.rows.router, this.rows.home,
-			fold(_('Thorough test of the ISP'), [
-				sub(_('Asks the ISP for a channel nobody at home watches, leaves it again and measures what the ISP does. Takes about 6 minutes, at most once in 30 minutes; the TV should go on.')),
+			fold(_('Check how the ISP reacts (6 min)'), [
+				sub(_('Asks the ISP for a channel nobody at home watches and measures whether it comes and goes as it should. The TV should go on. At most once in 30 minutes.')),
 				E('div', { 'class': 'ispt-actions' }, [ E('label', {}, [ _('Test channel'), this.chan ]), this.fullBtn, this.fullStop ]),
 				this.fullOut
 			]),
-			this.faultFold = fold(_('Bring about a failure'), [
-				sub(_('To see what a certain fault looks like on your TV and whether the tester recognizes it. It works on the channel somebody watches now: the picture may really freeze. None of it counts in the statistics, the conclusion or the report.')),
+			this.faultFold = fold(_('Simulate a fault'), [
+				sub(_('See what a fault looks like on your TV and whether the tester recognizes it. Switch a channel on first: its picture may really freeze. It does not count in the statistics or the report.')),
 				this.fault.form,
 				E('div', { 'class': 'ispt-actions' }, [ this.fault.btn, this.faultStop ]),
 				this.faultRun, this.faultOut,
-				E('p', { 'class': 'ispt-sub' }, _('What cannot be brought about: a neighbour leaving the channel (the ISP\'s question is closest to it, but it comes from your own line), a fault in the ISP\'s network, a really damaged cable, a decoder that hangs. Switching the decoder off or changing the channel: do it with the remote control while the observation is running.'))
+				E('p', { 'class': 'ispt-sub' }, _('What cannot be simulated: a neighbour leaving the channel, a fault in the ISP\'s network, a damaged cable, a decoder that hangs.'))
 			]),
 			fold(_('Advanced'), [
 				E('h4', {}, _('Observation')),
@@ -766,7 +766,7 @@ return view.extend({
 				this.obsOut,
 				E('p', { 'class': 'ispt-sub' }, _('To try it with real decoders: choose the same channel on two decoders and change it on one of them. The other one should go on; the table shows what the ISP did.')),
 				E('h4', {}, _('Active tests')),
-				sub(_('With the test channel chosen above. A leave by a neighbour cannot be brought about from your line: these tests show how the ISP reacts to your messages, the real case from outside is caught only by the observation.')),
+				sub(_('With the test channel chosen above. These tests show how the ISP reacts to your messages. A neighbour leaving a channel cannot be simulated from your line: only the observation catches that.')),
 				E('div', { 'class': 'ispt-t' }, ACTIVE.map(function(a) {
 					self.boxes[a[0]] = E('input', { 'type': 'checkbox', 'checked': [ 'a1', 'a2', 'a3' ].indexOf(a[0]) >= 0 ? '' : null });
 					return E('div', {}, [
@@ -779,7 +779,7 @@ return view.extend({
 				E('div', { 'class': 'ispt-actions' }, E('label', {}, [ this.own, _('Use the address of a decoder of mine (only when the ISP does not react without one)') ])),
 				E('p', { 'class': 'ispt-sub' }, _('The full set is A1–A7, A9 and A11, 63 leaves, at most once in 30 min. Closing this page stops nothing.')),
 				this.actOut, this.helpOut,
-				E('h4', {}, _('All failures')),
+				E('h4', {}, _('All faults')),
 				sub(_('Every single one, two at once or one after the other. Progress and the result are shown above, under “Simulate a fault”.')),
 				this.faultAll.form,
 				E('div', { 'class': 'ispt-actions' }, this.faultAll.btn),

@@ -48,11 +48,11 @@ function resText(res) {
 /* what a test is: [ title, one sentence ] */
 function title(id) {
 	switch (id) {
-	case 'querier':  return _('Who asks');
-	case 'general':  return _('Answers to the ISP\'s query');
-	case 'uplink':   return _('Reports passed on to the ISP');
-	case 'suppress': return _('Decoders silencing each other');
-	case 'ports':    return _('Channel on the decoder ports');
+	case 'querier':  return _('Does the ISP ask who is watching');
+	case 'general':  return _('Do the decoders answer the ISP');
+	case 'uplink':   return _('Does the router pass the answers on');
+	case 'suppress': return _('Does every decoder answer for itself');
+	case 'ports':    return _('Does the channel reach every decoder');
 	case 'links':    return _('Cables and ports');
 	case 'quality':  return _('Quality of the stream');
 	case 'load':     return _('Load of the router');
@@ -478,25 +478,25 @@ var FAULTS = [
 /* [ name, what is done ] */
 function faultCase(id) {
 	switch (id) {
-	case 'o1': return [ _('The ISP asks about the channel'), _('The router says “not watching any more” once; the decoder should answer by itself.') ];
-	case 'o2': return [ _('A series of such questions'), _('The same again and again, at least 2 s apart.') ];
-	case 'o3': return [ _('The channel is really cut off'), _('The ISP asks and nobody answers; then the channel is asked for again.') ];
-	case 'o4': return [ _('The answer comes late'), _('The decoder\'s answer is kept back, the router answers later.') ];
-	case 'o5': return [ _('One more channel on the line'), _('A second channel is asked for beside the one watched.') ];
-	case 'k1': return [ _('A decoder does not answer'), _('What this decoder reports is not passed on to the ISP.') ];
-	case 'k2': return [ _('The router passes no report on'), _('The reports of all decoders are kept back.') ];
+	case 'o1': return [ _('The ISP checks whether anybody watches'), _('The router says “not watching any more” once; the decoder should answer by itself.') ];
+	case 'o2': return [ _('The ISP checks many times in a row'), _('The same again and again, at least 2 s apart.') ];
+	case 'o3': return [ _('The ISP switches the channel off'), _('The ISP asks and nobody answers; then the channel is asked for again.') ];
+	case 'o4': return [ _('The answer to the ISP comes late'), _('The decoder\'s answer is kept back, the router answers later.') ];
+	case 'o5': return [ _('A second channel on the line'), _('A second channel is asked for beside the one watched.') ];
+	case 'k1': return [ _('A decoder does not answer the ISP'), _('What this decoder reports is not passed on to the ISP.') ];
+	case 'k2': return [ _('No answer gets to the ISP'), _('The reports of all decoders are kept back.') ];
 	case 'k3': return [ _('The ISP\'s questions do not reach the decoders'), _('They are kept back in the router.') ];
-	case 'k4': return [ _('The router forgets who watches'), _('It forgets once that this port watches the channel.') ];
+	case 'k4': return [ _('The router stops sending the channel to a decoder'), _('It forgets once that this port watches the channel.') ];
 	case 'k5': return [ _('Every channel goes to every port'), _('The router stops sorting the channels for a while.') ];
 	case 's1': return [ _('The channel does not reach a port'), _('It is kept back on its way to this port.') ];
 	case 's2': return [ _('The channel does not reach the second router'), _('It is kept back on its way there.') ];
-	case 's3': return [ _('Packets get lost'), _('Some packets of the channel are thrown away for 30 s.') ];
-	case 's4': return [ _('Short gaps'), _('The channel is kept back for a moment every 10 s, for 30 s.') ];
-	case 's5': return [ _('Uneven delivery'), _('Everything to this port is delayed, now more, now less, for 30 s.') ];
-	case 's6': return [ _('Wrong order or doubled packets'), _('Everything to this port, for 30 s.') ];
+	case 's3': return [ _('Part of the channel\'s data gets lost'), _('Some packets of the channel are thrown away for 30 s.') ];
+	case 's4': return [ _('Short gaps in the channel'), _('The channel is kept back for a moment every 10 s, for 30 s.') ];
+	case 's5': return [ _('The picture arrives with delays'), _('Everything to this port is delayed, now more, now less, for 30 s.') ];
+	case 's6': return [ _('Data in the wrong order or doubled'), _('Everything to this port, for 30 s.') ];
 	case 's7': return [ _('Port too slow for the channel'), _('Less of the channel gets through than it needs, for 30 s.') ];
-	case 'h1': return [ _('Lost link of a decoder or the second router'), _('The port is switched off for a moment; everything behind it is offline.') ];
-	case 'h2': return [ _('Lost link of the ISP'), _('The port to the ISP is switched off: the Internet goes too, and may need a minute to come back.') ];
+	case 'h1': return [ _('A decoder or the second router loses the network'), _('The port is switched off for a moment; everything behind it is offline.') ];
+	case 'h2': return [ _('The ISP\'s line goes down (the Internet too)'), _('The port to the ISP is switched off: the Internet goes too, and may need a minute to come back.') ];
 	case 'h3': return [ _('The port slows down to 100 Mbit/s'), _('The link drops for some seconds at the start and at the end.') ];
 	case 'h4': return [ _('The router is overloaded'), _('All cores are kept busy.') ];
 	default:   return [ id, '' ];
@@ -577,7 +577,7 @@ function conflictText(w) {
 
 /* what the tester made of it: [ chip class, chip text, sentence ] */
 function faultVerdict(c) {
-	if (!c.ok) return [ 'na', _('did not happen'), _('The failure could not be brought about: %s.').format(faultWhyNot(c.why)) ];
+	if (!c.ok) return [ 'na', _('did not happen'), _('The fault could not be simulated: %s.').format(faultWhyNot(c.why)) ];
 	var say = {
 		'right:uplink': _('It saw that the channel stopped coming from the ISP.'), 'right:quiet': _('Nothing stopped, and it reported nothing.'),
 		'right:no_answer': _('It saw that the answer from home was missing.'), 'right:port': _('It saw that the port did not get the channel.'),
@@ -621,7 +621,7 @@ function faultWhyNot(w) {
 /* the start or end on the timeline */
 function faultEvent(d) {
 	var names = (d.cases || []).map(function(l) { return String(l).split('+').map(function(id) { return faultCase(id)[0]; }).join(' + '); }).join(', ');
-	var t = d.op === 'start' ? _('Failure brought about by hand: %s').format(names) : _('Failure brought about by hand, over: %s').format(names || '–');
+	var t = d.op === 'start' ? _('Simulated fault: %s').format(names) : _('Simulated fault, over: %s').format(names || '–');
 	if (d.op === 'end' && d.right != null) t += ' · ' + _('recognized %d, wrongly judged %d, missed %d').format(d.right, d.wrong, d.missed);
 	return t + (d.why ? ' (' + errText(d.why) + ')' : '');
 }

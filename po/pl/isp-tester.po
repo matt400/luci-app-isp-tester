@@ -4616,17 +4616,17 @@ msgstr "nie dotyczy"
 msgid "undetermined"
 msgstr "nieustalone"
 
-msgid "Answers to the ISP's query"
-msgstr "Odpowiedzi na zapytanie operatora"
+msgid "Do the decoders answer the ISP"
+msgstr "Czy dekodery odpowiadają operatorowi"
 
-msgid "Reports passed on to the ISP"
-msgstr "Zgłoszenia przekazane operatorowi"
+msgid "Does the router pass the answers on"
+msgstr "Czy router przekazuje odpowiedzi"
 
-msgid "Decoders silencing each other"
-msgstr "Dekodery uciszające się nawzajem"
+msgid "Does every decoder answer for itself"
+msgstr "Czy każdy dekoder odpowiada sam"
 
-msgid "Channel on the decoder ports"
-msgstr "Kanał na portach dekoderów"
+msgid "Does the channel reach every decoder"
+msgstr "Czy kanał dociera do każdego dekodera"
 
 msgid "Cables and ports"
 msgstr "Kable i porty"
@@ -5207,9 +5207,6 @@ msgstr "Ile"
 msgid "Where"
 msgstr "Gdzie"
 
-msgid "Failure"
-msgstr "Awaria"
-
 msgid "One"
 msgstr "Jedna"
 
@@ -5219,20 +5216,20 @@ msgstr "Dwie naraz"
 msgid "One after the other"
 msgstr "Po kolei"
 
-msgid "Bring it about"
-msgstr "Wywołaj"
+msgid "Simulate"
+msgstr "Zasymuluj"
 
 msgid "The Internet goes too, for the whole home, and may need a minute to come back."
 msgstr "Zniknie też Internet w całym domu i może wracać około minuty."
 
-msgid "This page comes through one of these ports: it will be unreachable for a moment. The failure ends by itself."
-msgstr "Ta strona działa przez jeden z tych portów i na chwilę przestanie odpowiadać. Awaria skończy się sama."
+msgid "This page comes through one of these ports: it will be unreachable for a moment. The simulation ends by itself."
+msgstr "Ta strona działa przez jeden z tych portów, więc na chwilę przestanie odpowiadać. Symulacja skończy się sama."
 
-msgid "It is not known through which port this page comes: it may be unreachable for a moment. The failure ends by itself."
-msgstr "Nie wiadomo, przez który port działa ta strona, więc może na chwilę przestać odpowiadać. Awaria skończy się sama."
+msgid "It is not known through which port this page comes: it may be unreachable for a moment. The simulation ends by itself."
+msgstr "Nie wiadomo, przez który port działa ta strona, więc może na chwilę przestać odpowiadać. Symulacja skończy się sama."
 
-msgid "Bring about a failure?"
-msgstr "Wywołać awarię?"
+msgid "Simulate a fault?"
+msgstr "Zasymulować usterkę?"
 
 msgid "Everything is put back at the end, also when you press Stop or the monitor ends. Nothing is saved in the settings, so restarting the router puts it back too."
 msgstr "Na końcu wszystko wraca do poprzedniego stanu, także po Stop i po zatrzymaniu monitora. Nic nie zapisuje się w ustawieniach, więc restart routera też przywraca stan."
@@ -5273,35 +5270,35 @@ msgstr "Sprawdź TV"
 msgid "Quick check only"
 msgstr "Samo szybkie sprawdzenie"
 
-msgid "Thorough test of the ISP"
-msgstr "Dokładny test operatora"
+msgid "Check how the ISP reacts (6 min)"
+msgstr "Sprawdź, jak reaguje operator (6 min)"
 
-msgid "Asks the ISP for a channel nobody at home watches, leaves it again and measures what the ISP does. Takes about 6 minutes, at most once in 30 minutes; the TV should go on."
-msgstr "Zamawia u operatora kanał, którego nikt w domu nie ogląda, rezygnuje z niego i mierzy, co robi operator. Trwa ok. 6 minut, najwyżej raz na 30 minut; telewizja powinna działać dalej."
+msgid "Asks the ISP for a channel nobody at home watches and measures whether it comes and goes as it should. The TV should go on. At most once in 30 minutes."
+msgstr "Prosi operatora o kanał, którego nikt w domu nie ogląda, i mierzy, czy włącza się i wyłącza tak, jak powinien. Telewizja powinna działać dalej. Najwyżej raz na 30 minut."
 
-msgid "Bring about a failure"
-msgstr "Wywołaj awarię"
+msgid "Simulate a fault"
+msgstr "Zasymuluj usterkę"
 
-msgid "To see what a certain fault looks like on your TV and whether the tester recognizes it. It works on the channel somebody watches now: the picture may really freeze. None of it counts in the statistics, the conclusion or the report."
-msgstr "Pokazuje, jak dana usterka wygląda na Twoim telewizorze i czy tester ją rozpozna. Dotyczy kanału, który ktoś teraz ogląda: obraz może się naprawdę zaciąć. Nie liczy się to do statystyk, wniosku ani raportu."
+msgid "See what a fault looks like on your TV and whether the tester recognizes it. Switch a channel on first: its picture may really freeze. It does not count in the statistics or the report."
+msgstr "Zobacz, jak usterka wygląda na telewizorze i czy tester ją rozpozna. Najpierw włącz kanał: obraz może się naprawdę zaciąć. Nie liczy się to do statystyk ani raportu."
 
-msgid "What cannot be brought about: a neighbour leaving the channel (the ISP's question is closest to it, but it comes from your own line), a fault in the ISP's network, a really damaged cable, a decoder that hangs. Switching the decoder off or changing the channel: do it with the remote control while the observation is running."
-msgstr "Czego nie da się wywołać: opuszczenia kanału przez sąsiada (najbliżej jest pytanie operatora o kanał, ale wychodzi ono z Twojego łącza), awarii w sieci operatora, naprawdę uszkodzonego kabla, zawieszenia dekodera. Wyłączenie dekodera i zmianę kanału zrób pilotem, gdy trwa obserwacja."
+msgid "What cannot be simulated: a neighbour leaving the channel, a fault in the ISP's network, a damaged cable, a decoder that hangs."
+msgstr "Czego nie da się zasymulować: opuszczenia kanału przez sąsiada, awarii w sieci operatora, uszkodzonego kabla, zawieszenia dekodera."
 
 msgid "Advanced"
 msgstr "Zaawansowane"
 
-msgid "With the test channel chosen above. A leave by a neighbour cannot be brought about from your line: these tests show how the ISP reacts to your messages, the real case from outside is caught only by the observation."
-msgstr "Na kanale testowym wybranym wyżej. Opuszczenia kanału przez sąsiada nie da się wywołać z Twojego łącza: te testy pokazują, jak operator reaguje na Twoje zgłoszenia, a prawdziwy przypadek z zewnątrz wyłapie tylko obserwacja."
+msgid "With the test channel chosen above. These tests show how the ISP reacts to your messages. A neighbour leaving a channel cannot be simulated from your line: only the observation catches that."
+msgstr "Na kanale testowym wybranym wyżej. Te testy pokazują, jak operator reaguje na Twoje zgłoszenia. Opuszczenia kanału przez sąsiada nie da się zasymulować z Twojego łącza: wyłapie je tylko obserwacja."
 
 msgid "Use the address of a decoder of mine (only when the ISP does not react without one)"
 msgstr "Użyj adresu mojego dekodera (tylko gdy operator bez niego nie reaguje)"
 
-msgid "brought about by hand"
-msgstr "wywołana ręcznie"
+msgid "simulated"
+msgstr "symulacja"
 
-msgid "Brought about by hand – not counted"
-msgstr "Wywołana ręcznie – nie liczy się"
+msgid "Simulated – not counted"
+msgstr "Symulacja – nie liczy się"
 
 msgid "The ISP asks about every %s, and the router sends a channel only to the ports that watch it."
 msgstr "Operator pyta co ok. %s, a router wysyła kanał tylko na porty, które go oglądają."
@@ -5441,44 +5438,44 @@ msgstr "Obraz i sieć w domu"
 msgid "Hardware"
 msgstr "Sprzęt"
 
-msgid "The ISP asks about the channel"
-msgstr "Operator pyta o oglądany kanał"
+msgid "The ISP checks whether anybody watches"
+msgstr "Operator sprawdza, czy ktoś ogląda"
 
 msgid "The router says “not watching any more” once; the decoder should answer by itself."
 msgstr "Router raz zgłasza „już nie oglądam”; dekoder powinien sam odpowiedzieć."
 
-msgid "A series of such questions"
-msgstr "Seria takich pytań"
+msgid "The ISP checks many times in a row"
+msgstr "Operator sprawdza wiele razy z rzędu"
 
 msgid "The same again and again, at least 2 s apart."
 msgstr "To samo raz za razem, w odstępach co najmniej 2 s."
 
-msgid "The channel is really cut off"
-msgstr "Prawdziwe odcięcie kanału"
+msgid "The ISP switches the channel off"
+msgstr "Operator wyłącza kanał"
 
 msgid "The ISP asks and nobody answers; then the channel is asked for again."
 msgstr "Operator pyta i nikt nie odpowiada; potem kanał jest zamawiany ponownie."
 
-msgid "The answer comes late"
-msgstr "Spóźniona odpowiedź"
+msgid "The answer to the ISP comes late"
+msgstr "Odpowiedź dla operatora się spóźnia"
 
 msgid "The decoder's answer is kept back, the router answers later."
 msgstr "Odpowiedź dekodera jest wstrzymana, router odpowiada później."
 
-msgid "One more channel on the line"
-msgstr "Dodatkowy kanał na łączu"
+msgid "A second channel on the line"
+msgstr "Drugi kanał na łączu"
 
 msgid "A second channel is asked for beside the one watched."
 msgstr "Obok oglądanego zamawiany jest drugi kanał."
 
-msgid "A decoder does not answer"
-msgstr "Dekoder nie odpowiada"
+msgid "A decoder does not answer the ISP"
+msgstr "Dekoder nie odpowiada operatorowi"
 
 msgid "What this decoder reports is not passed on to the ISP."
 msgstr "Zgłoszenia tego dekodera nie trafiają do operatora."
 
-msgid "The router passes no report on"
-msgstr "Router nie przekazuje zgłoszeń"
+msgid "No answer gets to the ISP"
+msgstr "Żadna odpowiedź nie dociera do operatora"
 
 msgid "The reports of all decoders are kept back."
 msgstr "Wstrzymane są zgłoszenia wszystkich dekoderów."
@@ -5489,8 +5486,8 @@ msgstr "Pytania operatora nie docierają do dekoderów"
 msgid "They are kept back in the router."
 msgstr "Zatrzymują się w routerze."
 
-msgid "The router forgets who watches"
-msgstr "Router zapomina, kto ogląda"
+msgid "The router stops sending the channel to a decoder"
+msgstr "Router przestaje wysyłać kanał do dekodera"
 
 msgid "It forgets once that this port watches the channel."
 msgstr "Raz zapomina, że ten port ogląda kanał."
@@ -5513,26 +5510,26 @@ msgstr "Kanał nie dociera do drugiego routera"
 msgid "It is kept back on its way there."
 msgstr "Zatrzymuje się w drodze do niego."
 
-msgid "Packets get lost"
-msgstr "Gubienie pakietów"
+msgid "Part of the channel's data gets lost"
+msgstr "Ginie część danych kanału"
 
 msgid "Some packets of the channel are thrown away for 30 s."
 msgstr "Przez 30 s część pakietów kanału jest wyrzucana."
 
-msgid "Short gaps"
-msgstr "Krótkie przerwy"
+msgid "Short gaps in the channel"
+msgstr "Krótkie przerwy w kanale"
 
 msgid "The channel is kept back for a moment every 10 s, for 30 s."
 msgstr "Przez 30 s kanał jest co 10 s na chwilę wstrzymywany."
 
-msgid "Uneven delivery"
-msgstr "Nierówne dostarczanie"
+msgid "The picture arrives with delays"
+msgstr "Obraz dociera z opóźnieniami"
 
 msgid "Everything to this port is delayed, now more, now less, for 30 s."
 msgstr "Przez 30 s wszystko na ten port dociera z raz większym, raz mniejszym opóźnieniem."
 
-msgid "Wrong order or doubled packets"
-msgstr "Zła kolejność lub duplikaty"
+msgid "Data in the wrong order or doubled"
+msgstr "Dane w złej kolejności lub podwójne"
 
 msgid "Everything to this port, for 30 s."
 msgstr "Dotyczy całego ruchu na ten port, przez 30 s."
@@ -5543,14 +5540,14 @@ msgstr "Port za wolny dla kanału"
 msgid "Less of the channel gets through than it needs, for 30 s."
 msgstr "Przez 30 s przechodzi mniej, niż kanał potrzebuje."
 
-msgid "Lost link of a decoder or the second router"
-msgstr "Zanik łącza dekodera lub drugiego routera"
+msgid "A decoder or the second router loses the network"
+msgstr "Dekoder lub drugi router traci sieć"
 
 msgid "The port is switched off for a moment; everything behind it is offline."
 msgstr "Port na chwilę się wyłącza; wszystko za nim traci sieć."
 
-msgid "Lost link of the ISP"
-msgstr "Zanik łącza operatora"
+msgid "The ISP's line goes down (the Internet too)"
+msgstr "Znika łącze operatora (także Internet)"
 
 msgid "The port to the ISP is switched off: the Internet goes too, and may need a minute to come back."
 msgstr "Port do operatora się wyłącza: znika też Internet i może wracać około minuty."
@@ -5606,8 +5603,8 @@ msgstr "dwa razy to samo"
 msgid "did not happen"
 msgstr "nie wywołano"
 
-msgid "The failure could not be brought about: %s."
-msgstr "Awarii nie udało się wywołać: %s."
+msgid "The fault could not be simulated: %s."
+msgstr "Usterki nie udało się zasymulować: %s."
 
 msgid "It saw that the channel stopped coming from the ISP."
 msgstr "Zauważył, że kanał przestał przychodzić od operatora."
@@ -5690,11 +5687,11 @@ msgstr "kanał nie przychodził"
 msgid "the rules could not be set"
 msgstr "nie udało się ustawić reguł"
 
-msgid "Failure brought about by hand: %s"
-msgstr "Awaria wywołana ręcznie: %s"
+msgid "Simulated fault: %s"
+msgstr "Symulacja usterki: %s"
 
-msgid "Failure brought about by hand, over: %s"
-msgstr "Koniec awarii wywołanej ręcznie: %s"
+msgid "Simulated fault, over: %s"
+msgstr "Koniec symulacji usterki: %s"
 
 msgid "recognized %d, wrongly judged %d, missed %d"
 msgstr "rozpoznane poprawnie %d, błędnie %d, niezauważone %d"
@@ -5735,7 +5732,7 @@ msgstr "Co chcesz sprawdzić?"
 msgid "How"
 msgstr "W jaki sposób"
 
-msgid "All failures"
+msgid "All faults"
 msgstr "Wszystkie usterki"
 
 msgid "Every single one, two at once or one after the other. Progress and the result are shown above, under “Simulate a fault”."
@@ -5824,3 +5821,6 @@ msgstr "słusznie milczał"
 
 msgid "noticed nothing"
 msgstr "nie zauważył"
+
+msgid "Does the ISP ask who is watching"
+msgstr "Czy operator pyta, kto ogląda"
