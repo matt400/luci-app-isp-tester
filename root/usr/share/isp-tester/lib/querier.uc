@@ -39,7 +39,7 @@
  */
 
 import * as fs from 'fs';
-import { VARDIR, SYSNET, BRIDGE, IPCMD, NFT, now, mono, num, valid_dev, round } from './common.uc';
+import { VARDIR, SYSNET, BRIDGE, IPCMD, NFT, now, mono, num, valid_dev, round, cmd_read } from './common.uc';
 import { rd, bridge_json } from './sysinfo.uc';
 
 let C = null;
@@ -67,10 +67,7 @@ let q = {
 function querier_init(ctx) { C = ctx; }
 
 function json_of(cmd) {
-	let f = fs.popen(`${cmd} 2>/dev/null`, 'r');
-	if (!f) return null;
-	let out = f.read('all');
-	f.close();
+	let out = cmd_read(`${cmd} 2>/dev/null`);
 	try { return json(out || 'null'); } catch (e) { return null; }
 }
 
@@ -145,9 +142,10 @@ function wire_querier(iq) {
 let prints = {};
 function prints_querier(cmd, minor) {
 	if (prints[cmd] == null) {
-		let f = fs.popen(`${cmd} -V 2>/dev/null`, 'r');
-		let v = match(f?.read('all') ?? '', /([0-9]+)\.([0-9]+)/);
-		f?.close();
+		let out = cmd_read(`${cmd} -V 2>/dev/null`);
+		/* (not read: asked again next time, not kept as the answer) */
+		if (out == null) return true;
+		let v = match(out, /([0-9]+)\.([0-9]+)/);
 		prints[cmd] = !v || +v[1] > 6 || (+v[1] == 6 && +v[2] >= minor);
 	}
 	return prints[cmd];
