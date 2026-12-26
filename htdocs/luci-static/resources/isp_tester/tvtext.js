@@ -403,6 +403,12 @@ function side(s, causes, quick) {
 	return { res: bad ? 'problem' : cs.length === SIDES[s].c.length && out === cs.length ? 'ok' : 'unknown', causes: cs, tests: ts, out: out, all: SIDES[s].c.length };
 }
 
+/* the text of its chip: how far it got, rather than only "not known yet" */
+function sideChip(d) {
+	if (d.res !== 'unknown') return resText(d.res);
+	return d.out ? _('%d of %d ruled out').format(d.out, d.all) : d.causes.length || d.tests.length ? _('not known yet') : _('not checked yet');
+}
+
 /* what to do about a cause, one sentence */
 function todoText(c) {
 	switch (c) {
@@ -568,7 +574,7 @@ function faultEvent(d) {
 }
 
 return baseclass.extend({
-	SIDES: SIDES, sideText: sideText, side: side, summary: summary, FAULTS: FAULTS, faultCase: faultCase, faultParam: faultParam, conflictText: conflictText,
+	SIDES: SIDES, sideText: sideText, side: side, sideChip: sideChip, summary: summary, FAULTS: FAULTS, faultCase: faultCase, faultParam: faultParam, conflictText: conflictText,
 	faultVerdict: faultVerdict, faultWhyNot: faultWhyNot,
 	LOCALE: LOCALE, num: num, ms: ms, secs: secs, resText: resText, title: title, descr: descr, why: why, lastActive: lastActive, lastPart: lastPart,
 	srcText: srcText, ansText: ansText, backText: backText, obsSum: obsSum, causeText: causeText, verdictText: verdictText,

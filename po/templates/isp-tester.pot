@@ -5713,3 +5713,9 @@ msgstr ""
 
 msgid "Check the cables of the ports named here."
 msgstr ""
+
+msgid "%d of %d ruled out"
+msgstr ""
+
+msgid "not checked yet"
+msgstr ""

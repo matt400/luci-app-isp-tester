@@ -161,6 +161,11 @@ test('three rows: every cause and check is in one, OK only when all is ruled out
 	assert.equal(tv.side('home', c('excluded'), good).res, 'ok');
 	assert.equal(tv.side('home', c('excluded'), [ { id: 'ports', res: 'problem' } ]).res, 'problem');
 	assert.equal(tv.side('home', c('likely'), good).res, 'problem');
+	const some = { list: [ { c: 'router_block', v: 'excluded' }, { c: 'cable', v: 'excluded' }, { c: 'load', v: 'unknown' } ] };
+	assert.equal(tv.sideChip(tv.side('router', some, null)), '2 of 3 ruled out');
+	assert.equal(tv.sideChip(tv.side('home', c('unknown'), good)), 'not known yet');
+	assert.equal(tv.sideChip(tv.side('home', null, null)), 'not checked yet');
+	assert.equal(tv.sideChip(tv.side('home', c('excluded'), good)), 'OK');
 });
 
 test('failures: a text for every case, value, verdict and reason', () => {

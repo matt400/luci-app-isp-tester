@@ -387,7 +387,7 @@ return view.extend({
 		/* three rows */
 		[ 'isp', 'router', 'home' ].forEach(function(k) {
 			var d = tv.side(k, s.causes, q && q.res), row = self.rows[k];
-			dom.content(row.firstChild, [ E('span', {}, tv.sideText(k)), chip(d.res, d.res === 'unknown' ? _('not known yet') : tv.resText(d.res)) ]);
+			dom.content(row.firstChild, [ E('span', {}, tv.sideText(k)), chip(d.res, tv.sideChip(d)) ]);
 			dom.content(row.lastChild, !d.causes.length && !d.tests.length ? E('p', { 'class': 'ispt-sub' }, _('Nothing has been checked yet.')) : [
 				d.causes.length ? causeList(d.causes) : '',
 				d.tests.length ? results(d.tests) : ''

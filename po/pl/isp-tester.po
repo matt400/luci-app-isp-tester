@@ -5716,3 +5716,9 @@ msgstr "Nie wiadomo jeszcze, czy to przez to TV się zacina"
 
 msgid "Check the cables of the ports named here."
 msgstr "Sprawdź kable przy wymienionych tu portach."
+
+msgid "%d of %d ruled out"
+msgstr "wykluczono %d z %d"
+
+msgid "not checked yet"
+msgstr "jeszcze nie sprawdzono"
