@@ -736,6 +736,9 @@ function peer_tv() {
 	return null;
 }
 
+/* the second routers that report, by name (tvfault.uc: the port they are behind) */
+function peer_list() { return peer.peers; }
+
 function peer_out() {
 	if (C.cfg.peer.role == 'off') return null;
 	let o = { role: C.cfg.peer.role, port: C.cfg.peer.port, err: C.cfg.peer.err, bad: peer.bad, bad_addr: peer.bad_addr, bad_ts: peer.bad_ts };
@@ -762,4 +765,4 @@ function peer_shift(by) {
 	peer_saved.ts = 0;
 }
 
-export { peer_tv, peer_rejudged, peer_update, peer_acked, peer_out_save, peer_out_load, peer_event, peer_fit, peer_zap, peer_ingest, peer_reboot_mark, reboot_explain, peer_explain, peer, peer_shift, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_save, peer_load };
+export { peer_tv, peer_list, peer_rejudged, peer_update, peer_acked, peer_out_save, peer_out_load, peer_event, peer_fit, peer_zap, peer_ingest, peer_reboot_mark, reboot_explain, peer_explain, peer, peer_shift, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_save, peer_load };

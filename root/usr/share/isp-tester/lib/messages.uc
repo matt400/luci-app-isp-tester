@@ -202,7 +202,8 @@ const MAIN = {
 };
 
 /* the TV test tab (tvtest.uc): which part, and why one ended early */
-const TV_WHAT = { obs: [ 'observation', 'obserwacja' ], quick: [ 'quick check', 'szybkie sprawdzenie' ], active: [ 'active tests', 'testy aktywne' ] };
+const TV_WHAT = { obs: [ 'observation', 'obserwacja' ], quick: [ 'quick check', 'szybkie sprawdzenie' ], active: [ 'active tests', 'testy aktywne' ],
+	fault: [ 'failure brought about by hand', 'awaria wywołana ręcznie' ] };
 const TV_WHY = {
 	stopped: [ 'stopped by the user', 'zatrzymane ręcznie' ], decoder: [ 'a decoder chose the test channel', 'dekoder włączył kanał testowy' ],
 	restart: [ 'the monitor was restarted', 'monitor został zrestartowany' ], no_stream: [ 'the ISP did not send the channel', 'operator nie przysłał kanału' ],
@@ -213,6 +214,7 @@ function tv_text(d, lang) {
 	let i = (lang == 'pl') ? 1 : 0, w = TV_WHY[d.why]?.[i];
 	if (d.op == 'start') return i ? 'start' : 'started';
 	if (d.stopped) return TV_WHY.stopped[i];
+	if (d.what == 'fault') return w ?? sprintf(i ? 'koniec, rozpoznane poprawnie: %d, błędnie: %d, niezauważone: %d' : 'finished, recognized: %d, wrongly: %d, missed: %d', d.right ?? 0, d.wrong ?? 0, d.missed ?? 0);
 	if (d.what == 'obs') return sprintf(i ? 'koniec, pytań operatora: %d, kanał stanął: %d' : 'finished, questions of the ISP: %d, the channel stopped: %d', d.n ?? 0, d.stop ?? 0);
 	if (d.ok == null) return w ?? (i ? 'przerwane' : 'broken off');
 	return sprintf(i ? 'koniec, OK: %d, problem: %d, nieustalone: %d' : 'finished, OK: %d, problem: %d, undetermined: %d', d.ok, d.problem, d.unknown) + (w ? ` (${w})` : '');

@@ -62,7 +62,7 @@ function notify_queue(e) {
 		want = (e.lvl == 'err') || (e.lvl == 'warn' && n.min_level == 'warn');
 		if (want) notif.open[`${key}|${e.type}`] = true;
 		/* a TV test that ended (off by default); nothing has to follow it */
-		if (e.type == 'iptv_test') want = !!n.tests && e.d?.op == 'end';
+		if (e.type == 'iptv_test') want = !!n.tests && e.d?.op == 'end' && e.d.what != 'fault';
 	}
 	if (!want) return;
 	/* the entry itself, written out when it is sent: its time (and what it

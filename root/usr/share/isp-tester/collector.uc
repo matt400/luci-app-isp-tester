@@ -53,10 +53,11 @@ import { tstamp_off } from './lib/messages.uc';
 import { zap_back, dec_off_now, late_run, iptv, zap_stats, link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
 import { wl_tick, wan_init, wan_shift, targets, source, wansess, wanst, trace, bloat, sfp, target_why, target_level, bloat_load_peak, bloat_tick, bloat_out, sample_sfp, sfp_out, gateway_ip, sample_pings, ping_coarse, v6s, v6_out, dns_log_line, dns_judge_servers, sample_dns, refresh_wan6, refresh_wan_device } from './lib/wan.uc';
 import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, clk_shift_hist, clk_tail, ev_resort, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
-import { peer_rejudged, peer_update, peer_out_save, peer_out_load, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift, peer_zap, peer_tv } from './lib/peer.uc';
+import { peer_rejudged, peer_update, peer_out_save, peer_out_load, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift, peer_zap, peer_tv, peer_list } from './lib/peer.uc';
 import { querier_init, querier_tick, querier_out, querier_shift, querier_none, querier_query, querier_router, querier_off } from './lib/querier.uc';
 import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, boot_resume, restated, restate_on, full_dur, left_open, boot_step, prev_step, start_event, boot_shift, STARTUP_MAX } from './lib/boot.uc';
 import { tvport_init, tvport_tick, tvport_out } from './lib/tvport.uc';
+import { fault_at, fault_on } from './lib/tvfault.uc';
 import { tvtest_init, tvtest_start, tvtest_poll, tvtest_entry, tvtest_exit, tvtest_shift, tvtest_out, tvtest_mark, test_chan, test_mac } from './lib/tvtest.uc';
 import { RECOVERY, notify_init, notify_known, notify_queue, notify_flush, notify_test, notify_status, notify_save, notify_load } from './lib/notify.uc';
 
@@ -274,6 +275,9 @@ function cut_events(list) {
  * everything that is newer. */
 function store_event(e) {
 	if (e.type != 'maint_start' && e.type != 'maint_end' && maint_at(e.ts)) e.m = 1;
+	/* what the user brought about by hand (tvfault.uc) counts nowhere either */
+	let fc = (e.type != 'iptv_test' && e.type != 'maint_start' && e.type != 'maint_end' && e.type != 'user_mark') ? fault_at(e.ts) : null;
+	if (fc != null) { e.m = 1; e.d ??= {}; e.d.fault = fc; }
 	let n = length(events), i = n;
 	while (i > 0 && events[i - 1].ts > e.ts) i--;
 	if (i == n) push(events, e);
@@ -1807,7 +1811,7 @@ function port_full(m, r) {
 let still_seen = {};
 function still_down(devs, res) {
 	let up = uptime_s(), list = [], cur = {};
-	if (maint.until != null || su.on || restate_on() || (up != null && up < STARTUP_MAX)) {
+	if (maint.until != null || fault_on() || su.on || restate_on() || (up != null && up < STARTUP_MAX)) {
 		/* looked at again afterwards: it may have come back and gone meanwhile */
 		still_seen = {};
 		return;
@@ -2132,7 +2136,7 @@ function tick() {
 	let mdi_row = null;
 	if (dt > 0) {
 		let hv = { lvl: LEVEL[overall] };
-		if (maint_on()) hv.maint = 1;
+		if (maint_on() || fault_on()) hv.maint = 1;
 		if (me.cpu != null) hv['self:cpu'] = me.total;
 		if (wan?.sfp?.ok) {
 			if (wan.sfp.rx != null) hv['sfp:rx'] = wan.sfp.rx;
@@ -2380,12 +2384,12 @@ pq_init({ iv: cfg.portq.interval || cfg.interval });
 iptv_init({ cfg, emit, recent_level, events: () => events, save_events, querier_none, querier_query, querier_router, querier_off,
 	left_open: open_before, chan_noted: peer_zap, rejudged: peer_rejudged,
 	/* the TV test tab: its channel is no decoder's, the journal goes to it too */
-	test_chan, test_mac, jrn_new: tvtest_entry,
+	test_chan, test_mac, jrn_new: tvtest_entry, fault_at,
 	/* a part an access point has no use for, not unlocked by the user */
 	ap_skips: (part) => cfg.role == 'ap' && index(cfg.ap_keep, part) < 0 });
 querier_init({ cfg, emit, left_open: open_before });
 tvport_init({ cfg });
-tvtest_init({ cfg, emit, events: () => events, peer_tv });
+tvtest_init({ cfg, emit, events: () => events, peer_tv, peers: peer_list });
 wan_init({ cfg, emit, left_open: open_before, ubus: () => (ubus_conn ??= require('ubus').connect()), ubus_drop: () => { ubus_conn = null; }, ubus_objects });
 clock_init({ events: () => events, history: () => history, history_min: () => history_min,
 	/* (a minute starts at :00 also after a step of 137 s: the next point

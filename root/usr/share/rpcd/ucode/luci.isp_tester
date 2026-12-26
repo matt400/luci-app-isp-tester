@@ -262,6 +262,8 @@ function ct_result(txt) {
 /* The collector runs the tests (lib/tvtest.uc); here a request is checked and
  * left for it. What may be sent, how often and to which port is decided there
  * and in isp-tester-igmp again: this is the first of three checks */
+const PROCNET = global.ISPT_TEST?.procnet ?? '/proc/net';
+const BRIDGE_BIN = global.ISPT_TEST?.bridge ?? '/usr/sbin/bridge';
 const TV_REQ = `${VARDIR}/tvtest.req`;
 const TV_ETC = global.ISPT_TEST?.etc ?? '/etc/isp-tester';
 const TV_BIN = global.ISPT_TEST?.igmp ?? '/usr/sbin/isp-tester-igmp';
@@ -294,6 +296,42 @@ function tv_setup() {
 function tv_state() {
 	let s = read_json('tvtest.json', null, VARDIR);
 	return (type(s) == 'object') ? s : {};
+}
+
+/* failures brought about by hand: which there are; their limits are in
+ * lib/tvfcase.uc, and hold whatever is asked for here */
+const TV_FAULTS = [ 'o1', 'o2', 'o3', 'o4', 'o5', 'k1', 'k2', 'k3', 'k4', 'k5', 's1', 's2', 's3', 's4', 's5', 's6', 's7', 'h1', 'h2', 'h3', 'h4' ];
+
+/* the ports at home through which somebody uses this page right now: the
+ * connections to the web server -> MAC -> port. null = cannot be told */
+function panel_ports() {
+	let c = cursor(), web = {}, ips = {}, macs = {}, out = [];
+	c.foreach('uhttpd', 'uhttpd', (s) => {
+		for (let k in [ 'listen_http', 'listen_https' ])
+			for (let a in (type(s[k]) == 'array' ? s[k] : [ s[k] ])) { let m = match(`${a ?? ''}`, /([0-9]+)$/); if (m) web[sprintf('%04X', +m[1])] = true; }
+	});
+	let v4 = (h) => join('.', map([ 6, 4, 2, 0 ], (i) => hex(substr(h, i, 2))));
+	for (let f in [ 'tcp', 'tcp6' ])
+		for (let l in split(readfile(`${PROCNET}/${f}`) ?? '', '\n')) {
+			let x = split(trim(l), /[ \t]+/), a = split(x[1] ?? '', ':'), b = split(x[2] ?? '', ':');
+			if (x[3] != '01' || !web[a[1]]) continue;
+			if (length(b[0]) == 8) ips[v4(b[0])] = true;
+			else if (substr(b[0], 0, 24) == '0000000000000000FFFF0000') ips[v4(substr(b[0], 24))] = true;
+			/* (over IPv6 the address says nothing here: not told) */
+			else return null;
+		}
+	if (!length(ips)) return null;
+	for (let l in split(readfile(`${PROCNET}/arp`) ?? '', '\n')) {
+		let x = split(trim(l), /[ \t]+/);
+		if (ips[x[0]] && x[3]) { macs[lc(x[3])] = true; delete ips[x[0]]; }
+	}
+	if (length(ips)) return null;
+	let p = popen(`${BRIDGE_BIN} -j fdb show 2>/dev/null`, 'r'), j;
+	try { j = json(p?.read('all') || 'null'); } catch (e) { j = null; }
+	p?.close();
+	if (type(j) != 'array') return null;
+	for (let e in j) if (macs[lc(e?.mac ?? '')]) { delete macs[lc(e.mac)]; if (valid_dev(e.ifname) && index(out, e.ifname) < 0) push(out, e.ifname); }
+	return length(macs) ? null : out;
 }
 
 function tv_request(o) {
@@ -651,9 +689,13 @@ return {
 		iptv_test_status: {
 			call: function() {
 				let c = cursor(), run = service_running(), mods = readfile('/proc/modules') ?? '';
+				/* (the collector looks for what a failure needs only while the page is open) */
+				if (run) { let m = stat(`${VARDIR}/tvtest.page`)?.mtime; if (!(time() - m >= 0 && time() - m < 8)) writefile(`${VARDIR}/tvtest.page`, `${time()}`); }
+				let fl = read_json('tvfault.json', null, TV_ETC);
 				let res = read_json('tvtest.json', null, TV_ETC), s = run ? tv_state() : { obs: tv_state().obs };
 				return { running: run, enabled: is_enabled(), role: c.get('isp_tester', 'general', 'role') == 'ap' ? 'ap' : 'main',
 					now: time(), tz: router_tz(), state: s, results: (type(res?.list) == 'array') ? res.list : [],
+					faults: run ? read_json('tvfault.json', null, VARDIR) : null, fault_results: (type(fl?.list) == 'array') ? fl.list : [], panel: run ? panel_ports() : null,
 					channels: tv_channels(), setup: tv_setup(),
 					tool: stat(TV_BIN) != null, tsmon: stat(TSMON_BIN) != null,
 					nft: index(mods, 'nft_meta_bridge ') >= 0 || pkg_installed('kmod-nft-bridge'), pm: stat('/usr/bin/apk') ? 'apk' : 'opkg' };
@@ -661,12 +703,15 @@ return {
 		},
 
 		/* what: obs (hours 1 / 24 / 0 = until stopped), quick, active (tests, the
-		 * test channel; confirm: the user saw what will be sent) */
+		 * test channel; confirm: the user saw what will be sent), fault (a failure
+		 * brought about by hand: mode one / pair / series, cases: [ { id, p, port,
+		 * mac } ]; wan_ok: the Internet may go too, panel_ok: this page may) */
 		iptv_test_start: {
-			args: { what: '', hours: 24, tests: [], group: '', group2: '', own_src: false, flood_ok: false, confirm: false },
+			args: { what: '', hours: 24, tests: [], group: '', group2: '', own_src: false, flood_ok: false, confirm: false,
+				mode: '', cases: [], wan_ok: false, panel_ok: false },
 			call: function(req) {
 				let a = req.args, no = (e) => ({ result: false, error: e });
-				if (index([ 'obs', 'quick', 'active' ], a.what) < 0) return no('bad_test');
+				if (index([ 'obs', 'quick', 'active', 'fault' ], a.what) < 0) return no('bad_test');
 				if (!service_running()) return no('not_running');
 				if (cursor().get('isp_tester', 'general', 'role') == 'ap') return no('ap');
 				let s = tv_state();
@@ -680,6 +725,20 @@ return {
 				if (a.what == 'quick') return tv_request({ op: 'quick' });
 				let bad = tv_setup();
 				if (bad) return no(bad);
+				if (a.what == 'fault') {
+					if (a.confirm !== true) return no('confirm');
+					let l = (type(a.cases) == 'array') ? a.cases : [], out = [], ids = {};
+					if (!length(l) || length(l) > length(TV_FAULTS) || index([ 'one', 'pair', 'series' ], a.mode) < 0) return no('bad_case');
+					for (let c in l) {
+						if (type(c) != 'object' || index(TV_FAULTS, c.id) < 0 || ids[c.id] || (c.port != null && !valid_dev(c.port))) return no('bad_case');
+						ids[c.id] = true;
+						if (c.id == 'h2' && a.wan_ok !== true) return no('wan_ok');
+						/* the port this page comes through, or not known which one that is */
+						if ((c.id == 'h1' || c.id == 'h3') && a.panel_ok !== true) { let p = panel_ports(); if (p == null || index(p, c.port) >= 0) return no('panel_port'); }
+						push(out, { id: c.id, p: c.p, port: c.port, mac: c.mac });
+					}
+					return tv_request({ op: 'fault', mode: a.mode, cases: out, own: a.own_src === true, wan_ok: a.wan_ok === true });
+				}
 				if (!stat(TV_BIN)) return no('no_tool');
 				if (a.confirm !== true) return no('confirm');
 				let tests = (type(a.tests) == 'array') ? a.tests : [];
@@ -690,6 +749,17 @@ return {
 				if (two && a.group == a.group2) return no('bad_channel');
 				return tv_request({ op: 'active', tests, grp: a.group, ...(two ? { grp2: a.group2 } : {}),
 					own_src: a.own_src === true, flood_ok: a.flood_ok === true });
+			}
+		},
+
+		/* did the picture freeze in a failure brought about by hand? */
+		iptv_fault_answer: {
+			args: { ts: 0, step: 0, answer: '' },
+			call: function(req) {
+				let a = req.args;
+				if (type(a.ts) != 'int' || type(a.step) != 'int' || a.step < 0 || index([ 'yes', 'no', 'away' ], a.answer) < 0) return { result: false, error: 'bad_answer' };
+				if (!service_running()) return { result: false, error: 'not_running' };
+				return tv_request({ op: 'answer', id: a.ts, i: a.step, a: a.answer });
 			}
 		},
 
