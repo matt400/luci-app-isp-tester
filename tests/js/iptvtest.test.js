@@ -122,6 +122,77 @@ test('a real freeze is put beside the observation, without a new verdict', () =>
 	assert.match(d.findingText(withObs.findings.find((f) => f.code === 'stall_isp_q')), /3 of 14 cut/);
 });
 
+test('one answer on top: who, the number, what to do', () => {
+	const all = (v) => [ 'cut_out', 'cut_home', 'no_answer', 'router_block', 'home_port', 'cable', 'loss', 'silent_cut', 'load' ].map((c) => ({ c, v, ev: [] }));
+	const set = (c, v, ev) => ({ list: all('unknown').map((x) => x.c === c ? { c, v, ev } : x) });
+	const s = tv.summary(set('cut_out', 'confirmed', [ { k: 'obs', n: 14, stop: 3 } ]), []);
+	assert.deepEqual([ s.who, s.sure, s.num ], [ 'isp', true, '3 of 14 times the channel stopped although the answer came in time.' ]);
+	assert.equal(tv.summary(set('home_port', 'likely', [ { k: 'log', n: 1, h: 24 } ]), []).who, 'home');
+	assert.equal(tv.summary(set('cable', 'likely', []), []).who, 'router');
+	// the surer one, then the one with more cases
+	const two = set('cut_home', 'likely', [ { k: 'obs', n: 9, stop: 2 } ]);
+	two.list[4] = { c: 'home_port', v: 'confirmed', ev: [ { k: 'log', n: 3, h: 24 } ] };
+	assert.equal(tv.summary(two, []).cause, 'home_port');
+	// nothing measured is never OK
+	for (const none of [ null, { list: [] }, { list: all('unknown') } ]) assert.equal(tv.summary(none, []).who, 'unknown');
+	assert.equal(tv.summary({ list: all('excluded').slice(1).concat({ c: 'cut_out', v: 'unknown', ev: [] }) }, []).who, 'unknown');
+	assert.equal(tv.summary({ list: all('excluded') }, []).who, 'none');
+	all('x').forEach((x) => { const r = tv.summary(set(x.c, 'likely', []), []); assert.ok(r.todo && r.text && r.head, x.c); });
+});
+
+test('three rows: every cause and check is in one, OK only when all is ruled out', () => {
+	const cs = Object.values(tv.SIDES).flatMap((s) => s.c), ts = Object.values(tv.SIDES).flatMap((s) => s.t);
+	assert.equal(new Set(cs).size, 9); assert.equal(cs.length, 9); assert.equal(new Set(ts).size, 8); assert.equal(ts.length, 8);
+	const c = (v) => ({ list: tv.SIDES.home.c.map((x) => ({ c: x, v })) }), good = tv.SIDES.home.t.map((id) => ({ id, res: 'ok' }));
+	assert.equal(tv.side('home', null, null).res, 'unknown');
+	assert.equal(tv.side('home', c('unknown'), good).res, 'unknown');
+	assert.equal(tv.side('home', c('excluded'), good).res, 'ok');
+	assert.equal(tv.side('home', c('excluded'), [ { id: 'ports', res: 'problem' } ]).res, 'problem');
+	assert.equal(tv.side('home', c('likely'), good).res, 'problem');
+});
+
+test('failures: a text for every case, value, verdict and reason', () => {
+	const uc = fs.readFileSync(path.join(LIB, 'tvfcase.uc'), 'utf8'), run = fs.readFileSync(path.join(LIB, '../tvfault-run.uc'), 'utf8'), col = fs.readFileSync(path.join(LIB, 'tvfault.uc'), 'utf8');
+	const table = uc.match(/^const CASES = \{[^]*?^\};/m)[0];
+	const ids = [ ...table.matchAll(/\b([oksh]\d): \{/g) ].map((m) => m[1]);
+	assert.equal(ids.length, 21);
+	assert.deepEqual(tv.FAULTS.flatMap((g) => g[1]).sort(), ids.slice().sort());
+	ids.forEach((id) => { const c = tv.faultCase(id); assert.ok(c[0] !== id && c[1], id); });
+	assert.equal(tv.faultParam('s6', 'd10'), 'doubled, 1%');
+	assert.equal(tv.faultParam('s3', 1), '0.1%');
+	// all v('verdict', 'why') of judge(); missed has one sentence for all
+	const judge = uc.match(/^function judge\([^]*?^\}/m)[0];
+	const vs = [ ...judge.matchAll(/v\('(\w+)', '(\w+)'\)/g) ].map((m) => [ m[1], m[2] ]);
+	assert.ok(vs.length > 20);
+	vs.forEach(([ v, vw ]) => assert.ok(tv.faultVerdict({ ok: true, v, vw })[2], v + ':' + vw));
+	[ ...uc.matchAll(/return '(igmp|uplink_down|no_table|covers|port_down|queue)'/g) ].forEach((m) => assert.notEqual(tv.conflictText(m[1]), 'the same one twice'));
+	const whys = new Set([ ...run.matchAll(/why(?: \?\?)?= '(\w+)'/g), ...run.matchAll(/finish\('(\w+)'\)/g), ...col.matchAll(/return (?:finish\()?'(\w+)'/g), ...col.matchAll(/why: '(\w+)'/g) ].map((m) => m[1]));
+	[ 'failed', 'collector', 'restart', 'pkg', 'ap' ].forEach((w) => whys.delete(w));
+	assert.ok(whys.size > 15);
+	assert.deepEqual([ ...whys ].filter((w) => /^it failed/.test(tv.faultWhyNot(w))), []);
+});
+
+test('failures: what does not go together, another port for the second one', () => {
+	const f = new Function('tv', '_', fn('sameCase', page) + fn('conflictOf', page) + fn('targetsOf', page) + fn('fillCase', page) + fn('fillSecond', page) + 'return { conflictOf, fillCase, fillSecond };')(tv, _);
+	const info = { cases: { s1: { p: [ 1, 5 ], at: 'chan' }, h1: { p: [ 3 ], at: 'port' }, k1: { p: [ 60 ], at: 'dec' } }, same: { 's1+h1': 'port_down' }, other: {},
+		to: { chan: [ 'lan1', 'lan2' ], port: [ 'lan1', 'lan2' ], dec: [ { mac: 'aa:bb:cc:00:00:01', port: 'lan1' } ] } };
+	assert.equal(f.conflictOf(info, { id: 'h1', port: 'lan1' }, { id: 's1', port: 'lan1' }), 'port_down');
+	assert.deepEqual(f.fillCase(info, { id: 's1', p: '5' }, []), { id: 's1', p: 5, port: 'lan1' });
+	assert.equal(f.fillCase(info, { id: 'h1' }, [ 'lan1' ]).port, 'lan2', 'not the port of this page');
+	assert.deepEqual(f.fillSecond(info, { id: 'h1', port: 'lan1' }, { id: 's1' }, []), { c: { id: 's1', p: 1, port: 'lan2' }, why: null });
+	info.to.chan = [ 'lan1' ];
+	assert.equal(f.fillSecond(info, { id: 'h1', port: 'lan1' }, { id: 's1' }, []).why, 'port_down');
+});
+
+test('failures by hand are left out like a maintenance', () => {
+	const maintIn = new Function('_', fn('maintIn', read('view/isp-tester/overview.js')) + 'return maintIn;')(_);
+	const e = (ts, op) => ({ ts, type: 'iptv_test', d: { op, what: 'fault' } });
+	assert.deepEqual(maintIn([ e(100, 'start'), e(160, 'end') ], 0, 1e6, 1e6).map((p) => [ p.from, p.to ]), [ [ 100, 160 ] ]);
+	// one without its end (a crash) does not swallow the rest
+	assert.deepEqual(maintIn([ e(100, 'start'), e(90000, 'start'), e(90060, 'end') ], 0, 1e6, 1e6).map((p) => [ p.from, p.to ]), [ [ 100, 1900 ], [ 90000, 90060 ] ]);
+	assert.match(tv.eventText({ op: 'end', what: 'fault', cases: [ 'o1+s1' ], right: 1, wrong: 0, missed: 1 }), /The ISP asks about the channel \+ The channel does not reach a port · recognized 1, wrongly judged 0, missed 1/);
+});
+
 test('the texts of the timeline', () => {
 	assert.equal(tv.eventText({ op: 'end', what: 'active', ok: 7, problem: 1, unknown: 1 }), 'IPTV test – active tests: finished: OK 7, problem 1, undetermined 1');
 	assert.match(tv.eventText({ op: 'end', what: 'active', why: 'decoder' }), /broken off \(a decoder chose the test channel/);

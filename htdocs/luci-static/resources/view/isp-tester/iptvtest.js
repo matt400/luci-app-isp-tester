@@ -8,9 +8,11 @@
 
 /*
  * IPTV test: finds out which of the possible causes of TV freezes is there.
- * Three parts - the observation and the quick check only listen, the active
- * tests ask the ISP for a channel nobody here watches. All of it runs in the
- * collector (lib/tvtest.uc); this page starts, stops and shows it.
+ * One button and one answer on top; the thorough test of the ISP, failures
+ * brought about by hand and the single tests are folded below. The quick check
+ * and the observation only listen, the active tests ask the ISP for a channel
+ * nobody here watches. All of it runs in the collector (lib/tvtest.uc,
+ * lib/tvfault.uc); this page starts, stops and shows it.
  */
 
 /* text children become text nodes (see overview.js) */
@@ -32,7 +34,14 @@ var callStatus = rpc.declare({
 var callStart = rpc.declare({
 	object: 'luci.isp_tester',
 	method: 'iptv_test_start',
-	params: [ 'what', 'hours', 'tests', 'group', 'group2', 'own_src', 'flood_ok', 'confirm' ],
+	params: [ 'what', 'hours', 'tests', 'group', 'group2', 'own_src', 'flood_ok', 'confirm', 'mode', 'cases', 'wan_ok', 'panel_ok' ],
+	expect: { '': {} }
+});
+
+var callAnswer = rpc.declare({
+	object: 'luci.isp_tester',
+	method: 'iptv_fault_answer',
+	params: [ 'ts', 'step', 'answer' ],
 	expect: { '': {} }
 });
 
@@ -68,6 +77,24 @@ var CSS = [
 	'.ispt-warn-text{color:#b3261e;font-weight:600}',
 	'[data-darkmode="true"] .ispt-warn-text{color:#ff8a80}',
 	'.ispt-off{opacity:.5;pointer-events:none}',
+	'.ispt-main{border:1px solid rgba(128,128,128,.35);border-left:5px solid #8a8a8a;border-radius:6px;padding:.7em .9em;margin:.7em 0}',
+	'.ispt-main.isp,.ispt-main.router,.ispt-main.home{border-left-color:#b3261e}',
+	'.ispt-main.none{border-left-color:#1e7d3c}',
+	'.ispt-main .big{font-size:1.3em;font-weight:700;line-height:1.25}',
+	'.ispt-main p{margin:.35em 0}',
+	'.ispt-main .ispt-actions{margin:.6em 0 0}',
+	'.ispt-fold{border:1px solid rgba(128,128,128,.3);border-radius:6px;margin:.5em 0}',
+	'.ispt-fold>summary{display:flex;gap:.6em;align-items:center;justify-content:space-between;cursor:pointer;padding:.6em .8em;font-weight:600;list-style:none}',
+	'.ispt-fold>summary::-webkit-details-marker{display:none}',
+	'.ispt-fold>summary::before{content:"▸";flex:none;opacity:.6}',
+	'.ispt-fold[open]>summary::before{content:"▾"}',
+	'.ispt-fold>summary>span:first-child{flex:1}',
+	'.ispt-fold>div{padding:0 .8em .7em}',
+	'.ispt-form{display:grid;grid-template-columns:minmax(0,1fr);gap:.5em;margin:.6em 0}',
+	'.ispt-form select{width:100%;max-width:100%;box-sizing:border-box}',
+	'.ispt-form .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5em}',
+	'.ispt-modes{display:flex;gap:.3em 1.2em;flex-wrap:wrap}',
+	'.ispt-modes label{display:inline-flex;gap:.4em;align-items:center}',
 	'@media(max-width:600px){.ispt-obs{font-size:.85em}.ispt-obs th,.ispt-obs td{padding:.3em .25em}}'
 ].join('\n');
 
@@ -78,6 +105,58 @@ var FULL = [ 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a9', 'a11' ];
 var QUICK = [ 'querier', 'general', 'uplink', 'suppress', 'ports', 'links', 'quality', 'load' ];
 
 function chip(cls, text) { return E('span', { 'class': 'ispt-chip ' + cls }, text); }
+
+/* a folded part: stays as the user left it, only its contents are drawn anew */
+function fold(title, kids, open) {
+	return E('details', { 'class': 'ispt-fold', 'open': open ? '' : null }, [ E('summary', {}, [ E('span', {}, title) ]), E('div', {}, kids) ]);
+}
+
+/* in a series: all that is possible, but the ISP's line only when it is ticked */
+function chosen(f, id) { return f.off[id] == null ? id !== 'h2' : !f.off[id]; }
+
+function sameCase(a, b) { return a.id + '+' + b.id; }
+
+/* why two cases cannot be done at once, null = they can. The table comes from
+ * the router (conflict_table, tvfcase.uc): the rule is written down once */
+function conflictOf(info, a, b) {
+	var t = (a.port && a.port === b.port ? info.same : info.other) || {};
+	return t[sameCase(a, b)] || t[sameCase(b, a)] || null;
+}
+
+/* what a case can be done on: [ [ value, text ] ] */
+function targetsOf(info, id) {
+	var c = info.cases[id] || {}, to = info.to || {}, l = c.at ? to[c.at] || [] : [];
+	if (c.at === 'dec') return l.map(function(d) { return [ d.mac, (d.name || _('Decoder')) + ' (' + d.port + ')' ]; });
+	return l.map(function(p) {
+		var n = (to.dec || []).filter(function(d) { return d.port === p && d.name; }).map(function(d) { return d.name; });
+		return [ p, n.length ? p + ' – ' + n.join(', ') : p ];
+	});
+}
+
+/* the choice of one case completed: the shortest time, the first port - one
+ * this page does not come through, where that matters */
+function fillCase(info, c, panel) {
+	var k = info.cases[c.id];
+	if (!k) return null;
+	var o = { id: c.id };
+	if (k.p) o.p = k.p.some(function(p) { return String(p) === String(c.p); }) ? k.p.filter(function(p) { return String(p) === String(c.p); })[0] : k.p[0];
+	if (k.at) {
+		var l = targetsOf(info, c.id).map(function(t) { return t[0]; });
+		if (c.id === 'h1' || c.id === 'h3') l.sort(function(a, b) { return ((panel || []).indexOf(a) >= 0 ? 1 : 0) - ((panel || []).indexOf(b) >= 0 ? 1 : 0); });
+		var key = k.at === 'dec' ? 'mac' : 'port';
+		o[key] = l.indexOf(c[key]) >= 0 ? c[key] : l[0];
+	}
+	return o;
+}
+
+/* the second case beside the first one: on another port when the one chosen
+ * (or the first) does not go together with it. { c, why } */
+function fillSecond(info, a, c, panel) {
+	var b = fillCase(info, c, panel), why = conflictOf(info, a, b);
+	if (!why || !b.port) return { c: b, why: why };
+	var ok = targetsOf(info, c.id).map(function(t) { return Object.assign({}, b, { port: t[0] }); }).filter(function(x) { return !conflictOf(info, a, x); })[0];
+	return ok ? { c: ok, why: null } : { c: b, why: why };
+}
 
 /* results of the quick check or the active tests, one block each */
 function results(list) {
@@ -90,9 +169,9 @@ function results(list) {
 	}));
 }
 
-function causeList(c) {
-	return E('div', { 'class': 'ispt-t' }, c.list.map(function(x) {
-		var ev = (x.ev || []).map(tv.evText).filter(function(t) { return t; });
+function causeList(list) {
+	return E('div', { 'class': 'ispt-t' }, list.map(function(x) {
+		var ev = (x.ev || []).map(function(e) { return tv.evText(e, true); }).filter(function(t) { return t; });
 		return E('div', {}, [
 			E('div', { 'class': 'hd' }, [ E('b', {}, tv.causeText(x.c)), chip(x.v, tv.verdictText(x.v)) ]),
 			ev.length ? E('div', { 'class': 'ispt-sub' }, ev.join(' · ')) : ''
@@ -208,10 +287,17 @@ return view.extend({
 	start: function(what, arg) {
 		var self = this;
 		arg = arg || {};
-		return callStart(what, arg.hours || 0, arg.tests || [], arg.group || '', arg.group2 || '', !!arg.own_src, !!arg.flood_ok, !!arg.confirm).then(function(r) {
+		return callStart(what, arg.hours || 0, arg.tests || [], arg.group || '', arg.group2 || '', !!arg.own_src, !!arg.flood_ok, !!arg.confirm, arg.mode || '', arg.cases || [], !!arg.wan_ok, !!arg.panel_ok).then(function(r) {
 			if (!r || !r.result) ui.addNotification(null, E('p', {}, _('The test did not start: %s').format(tv.errText(r && r.error))), 'warning');
 			self.next(1200);
 		}).catch(function(e) { ui.addNotification(null, E('p', {}, _('The test did not start: %s').format(e.message)), 'error'); });
+	},
+
+	/* the one button: the quick check, and the observation beside it */
+	checkTv: function() {
+		var self = this, o = this.st.state && this.st.state.obs;
+		return (o && o.on ? Promise.resolve() : callStart('obs', 24, [], '', '', false, false, false, '', [], false, false).catch(function() {}))
+			.then(function() { return self.start('quick'); });
 	},
 
 	stop: function(what) {
@@ -259,6 +345,9 @@ return view.extend({
 	draw: function() {
 		var self = this, st = this.st || {}, s = st.state || {}, run = s.run, obs = s.obs, list = st.results || [], last = list[list.length - 1];
 		var ap = st.role === 'ap', idle = !ap && st.running;
+		var part = function(what) { for (var i = list.length - 1; i >= 0; i--) if (list[i][what]) return list[i][what]; return null; };
+		var q = part('quick'), a = part('active');
+		var is = function(what) { return !!run && run.what === what; };
 
 		dom.content(this.top, [
 			st.failed ? E('div', { 'class': 'alert-message warning' }, _('The status could not be read: %s').format(st.failed)) : '',
@@ -269,14 +358,58 @@ return view.extend({
 		]);
 		this.body.classList.toggle('ispt-off', ap);
 
-		dom.content(this.concl, !s.causes ? E('p', { 'class': 'ispt-sub' }, _('Nothing has been tested yet. Suggested order: quick check, observation for a day, tests A1–A3, then the full set.')) : [
-			causeList(s.causes),
-			E('ul', { 'class': 'ispt-sub', 'style': 'margin-left:1.2em' }, tv.helperText(s.causes.helper).map(function(t) { return E('li', {}, t); })),
-			E('p', { 'class': 'ispt-sub' }, _('One case never confirms a cause; it takes three. Good results of A3 and A11 do not rule out cuts after a question from outside – only the observation can tell.')),
+		/* a run */
+		var prog = function(r) {
+			var cur = r.what === 'quick' ? (r.wait === 'query' ? _('waiting for the ISP\'s question') : _('waiting for the answers'))
+				: r.cur ? _('%s, attempt %d of %d').format(tv.title(r.cur.t), r.cur.i, r.cur.n) : _('starting');
+			return [ E('div', { 'class': 'ispt-bar' }, E('div', { 'style': 'width:' + Math.max(2, Math.min(100, r.pct || 0)) + '%' })),
+				E('p', { 'class': 'ispt-sub' }, r.stopping ? _('Stopping, the test channel is being left…') : cur + (r.left != null ? ' · ' + _('about %s left').format(tv.secs(r.left)) : '')) ];
+		};
+
+		/* one button, one answer */
+		this.tvBtn.disabled = this.quickBtn.disabled = !idle || !!run;
+		this.tvStop.style.display = is('quick') ? '' : 'none';
+		var sum = tv.summary(s.causes, q && q.res);
+		this.main.className = 'ispt-main ' + sum.who;
+		dom.content(this.main, [
+			E('div', { 'class': 'big' }, sum.head),
+			sum.text ? E('p', {}, sum.text + '.') : '',
+			sum.num ? E('p', {}, E('b', {}, sum.num)) : '',
+			sum.who !== 'unknown' && sum.who !== 'none' && !sum.sure ? E('p', { 'class': 'ispt-sub' }, _('A hint so far, no proof: that takes three cases.')) : '',
+			sum.todo ? E('p', {}, _('What to do: %s').format(sum.todo)) : '',
 			last || obs ? E('div', { 'class': 'ispt-actions' }, E('button', { 'class': 'cbi-button', 'click': function() { self.report(); } }, _('Report for the ISP'))) : ''
 		]);
+		dom.content(this.tvOut, is('quick') ? prog(run) : [
+			E('p', { 'class': 'ispt-sub' }, obs && obs.on ? _('Observing in the background%s. Sends nothing.').format(obs.until ? ' ' + _('until %s').format(this.fmt(obs.until)) : '')
+				: q ? _('Checked: %s.').format(this.fmt(q.ts)) : _('Takes one to two minutes, sends nothing, and goes on observing for 24 hours.')) ]);
 
-		/* observation */
+		/* three rows */
+		[ 'isp', 'router', 'home' ].forEach(function(k) {
+			var d = tv.side(k, s.causes, q && q.res), row = self.rows[k];
+			dom.content(row.firstChild, [ E('span', {}, tv.sideText(k)), chip(d.res, d.res === 'unknown' ? _('not known yet') : tv.resText(d.res)) ]);
+			dom.content(row.lastChild, !d.causes.length && !d.tests.length ? E('p', { 'class': 'ispt-sub' }, _('Nothing has been checked yet.')) : [
+				d.causes.length ? causeList(d.causes) : '',
+				d.tests.length ? results(d.tests) : ''
+			]);
+		});
+
+		/* the thorough test, the single ones */
+		var bad = st.setup || (!st.tool ? 'no_tool' : !st.nft ? 'no_nft' : null);
+		this.fullBtn.disabled = this.selBtn.disabled = !idle || !!run || !!bad;
+		this.fullStop.style.display = this.runStop.style.display = is('active') ? '' : 'none';
+		var count = function(l, res) { return l.filter(function(x) { return x.res === res; }).length; };
+		dom.content(this.fullOut, is('active') ? prog(run) : [
+			bad && !ap ? E('p', { 'class': 'ispt-warn-text' }, _('Not possible now: %s.').format(tv.errText(bad))) : '',
+			a ? E('p', { 'class': 'ispt-sub' }, _('Last time %s: %d fine, %d with a problem, %d undetermined.').format(this.fmt(a.ts), count(a.res, 'ok'), count(a.res, 'problem'), count(a.res, 'unknown')) +
+				(a.end ? ' ' + _('Ended early: %s.').format(tv.errText(a.end)) : '')) : ''
+		]);
+		dom.content(this.actOut, a ? [ E('p', { 'class': 'ispt-sub' }, _('Last run: %s, %s, channel %s, %d leaves sent.').format(this.fmt(a.ts), tv.secs(a.secs), a.ch || '–', a.leaves || 0)), results(a.res) ] : '');
+		dom.content(this.helpOut, !s.causes ? '' : [
+			E('ul', { 'class': 'ispt-sub', 'style': 'margin-left:1.2em' }, tv.helperText(s.causes.helper).map(function(t) { return E('li', {}, t); })),
+			E('p', { 'class': 'ispt-sub' }, _('One case never confirms a cause; it takes three. Good results of A3 and A11 do not rule out cuts after a question from outside – only the observation can tell.'))
+		]);
+
+		/* the observation */
 		this.obsBtn.disabled = !idle || !!(obs && obs.on);
 		this.obsHours.disabled = this.obsBtn.disabled;
 		this.obsStop.style.display = obs && obs.on ? '' : 'none';
@@ -287,42 +420,190 @@ return view.extend({
 			obsTable(obs)
 		]);
 
-		/* a run */
-		var part = function(what) { for (var i = list.length - 1; i >= 0; i--) if (list[i][what]) return list[i][what]; return null; };
-		var prog = function(r) {
-			var cur = r.what === 'quick' ? (r.wait === 'query' ? _('waiting for the ISP\'s general query') : _('waiting for the answers'))
-				: r.cur ? _('%s, attempt %d of %d').format(r.cur.t.toUpperCase() + ' · ' + tv.title(r.cur.t), r.cur.i, r.cur.n) : _('starting');
-			return [ E('div', { 'class': 'ispt-bar' }, E('div', { 'style': 'width:' + Math.max(2, Math.min(100, r.pct || 0)) + '%' })),
-				E('p', { 'class': 'ispt-sub' }, r.stopping ? _('Stopping, the test channel is being left…') : cur + (r.left != null ? ' · ' + _('about %s left').format(tv.secs(r.left)) : '')) ];
-		};
-		var q = part('quick'), a = part('active');
-		this.quickBtn.disabled = this.fullBtn.disabled = this.selBtn.disabled = !idle || !!run;
-		this.quickStop.style.display = run && run.what === 'quick' ? '' : 'none';
-		this.runStop.style.display = run && run.what === 'active' ? '' : 'none';
-		dom.content(this.quickOut, run && run.what === 'quick' ? prog(run) : q ? [ E('p', { 'class': 'ispt-sub' }, _('Last run: %s, %s.').format(this.fmt(q.ts), tv.secs(q.secs))), results(q.res) ] : '');
-		var bad = st.setup || (!st.tool ? 'no_tool' : !st.nft ? 'no_nft' : null);
-		if (bad && !ap) this.fullBtn.disabled = this.selBtn.disabled = true;
-		dom.content(this.actOut, run && run.what === 'active' ? prog(run) : [
-			bad && !ap ? E('p', { 'class': 'ispt-warn-text' }, _('Not possible now: %s.').format(tv.errText(bad))) : '',
-			a ? [ E('p', { 'class': 'ispt-sub' }, _('Last run: %s, %s, channel %s, %d leaves sent.').format(this.fmt(a.ts), tv.secs(a.secs), a.ch || '–', a.leaves || 0) +
-				(a.end ? ' ' + _('Ended early: %s.').format(tv.errText(a.end)) : '')), results(a.res) ] : ''
-		].reduce(function(l, x) { return l.concat(x); }, []));
-
 		this.compare();
+		this.drawFault(is('fault') ? run : null, idle && !run);
+	},
+
+	/* ---- failures brought about by hand */
+
+	/* the form: drawn again only when the choice or what is possible changed (an
+	 * open list would close every second) */
+	drawFault: function(run, idle) {
+		var self = this, st = this.st || {}, info = st.faults, f = this.fault;
+		var no = !info || !info.cases ? (st.running ? 'wait' : 'not_running') : info.no;
+		var key = JSON.stringify([ info && info.cases, info && info.to, no, st.panel, f ]);
+		if (key !== this.faultKey) {
+			this.faultKey = key;
+			dom.content(this.faultForm, no ? E('p', { 'class': 'ispt-warn-text' }, no === 'wait' ? _('Looking for what is possible here…') : _('Not possible now: %s.').format(tv.errText(no))) : this.faultInputs(info));
+		}
+		this.faultBtn.disabled = !idle || !!no || !this.faultCases().length;
+		this.faultStop.style.display = run ? '' : 'none';
+		dom.content(this.faultRun, !run ? '' : [
+			E('div', { 'class': 'ispt-bar' }, E('div', { 'style': 'width:' + Math.max(2, Math.min(100, run.pct || 0)) + '%' })),
+			E('p', { 'class': 'ispt-sub' }, (run.n > 1 ? _('%d of %d').format(run.i, run.n) + ' · ' : '') +
+				(run.step || []).map(function(c) { return tv.faultCase(c.id)[0]; }).join(' + ') + ': ' +
+				(run.stopping ? _('stopping, everything is being put back…') : run.phase === 'check' ? _('checking whether the channel passes here') :
+				run.phase === 'on' ? _('on, about %s left').format(tv.secs(run.left)) : _('over, waiting for the TV to come back')))
+		]);
+		var rk = JSON.stringify([ st.fault_results, this.answered ]);
+		if (rk !== this.faultResKey) {
+			this.faultResKey = rk;
+			dom.content(this.faultOut, this.faultResults((st.fault_results || []).slice(-1)[0]));
+		}
+		return self;
+	},
+
+	/* the cases chosen, complete; [] = nothing that can be done */
+	faultCases: function() {
+		var info = this.st && this.st.faults, f = this.fault, panel = this.st && this.st.panel;
+		if (!info || !info.cases || info.no) return [];
+		var ok = function(id) { return info.cases[id] && !info.cases[id].why; };
+		if (f.mode === 'series')
+			return Object.keys(info.cases).filter(function(id) { return ok(id) && chosen(f, id); }).map(function(id) { return fillCase(info, Object.assign({ id: id }, f.set[id]), panel); });
+		if (!ok(f.a)) return [];
+		var a = fillCase(info, Object.assign({ id: f.a }, f.set[f.a]), panel);
+		if (f.mode !== 'pair') return [ a ];
+		var b = ok(f.b) ? fillSecond(info, a, Object.assign({ id: f.b }, f.set[f.b]), panel) : null;
+		return b && !b.why ? [ a, b.c ] : [];
+	},
+
+	faultInputs: function(info) {
+		var self = this, f = this.fault, panel = this.st.panel;
+		var redraw = function() { self.draw(); };
+		var why = function(id) {
+			var c = info.cases[id] || {};
+			return !c.why ? '' : c.why === 'pkg' ? _('needs the package %s').format(c.pkg) : tv.errText(c.why);
+		};
+		var full = function(id) { return fillCase(info, Object.assign({ id: id }, f.set[id]), panel); };
+		var second = function(id) { return fillSecond(info, full(f.a), Object.assign({ id: id }, f.set[id]), panel); };
+		/* the first one possible, when nothing was chosen or it is not possible any more */
+		var first = function(not) {
+			return Object.keys(info.cases).filter(function(id) { return !info.cases[id].why && (!not || !second(id).why); })[0];
+		};
+		if (!info.cases[f.a] || info.cases[f.a].why) f.a = first();
+		if (f.mode === 'pair' && f.a && (!info.cases[f.b] || info.cases[f.b].why || second(f.b).why)) f.b = first(f.a);
+
+		var set = function(id, k, v) { (f.set[id] = f.set[id] || {})[k] = v; redraw(); };
+		var more = function(id, beside) {
+			var c = info.cases[id], x = beside ? second(id).c : full(id), out = [];
+			if (c.p) out.push(E('select', { 'class': 'cbi-input-select', 'aria-label': _('How much'), 'change': function(ev) { set(id, 'p', ev.target.value); } },
+				c.p.map(function(p) { return E('option', { 'value': p, 'selected': p === x.p ? '' : null }, tv.faultParam(id, p)); })));
+			if (c.at) out.push(E('select', { 'class': 'cbi-input-select', 'aria-label': _('Where'), 'change': function(ev) { set(id, c.at === 'dec' ? 'mac' : 'port', ev.target.value); } },
+				targetsOf(info, id).map(function(t) { return E('option', { 'value': t[0], 'selected': t[0] === (x.mac || x.port) ? '' : null,
+					'disabled': beside && c.at !== 'dec' && conflictOf(info, full(beside), Object.assign({}, x, { port: t[0] })) ? '' : null }, t[1]); })));
+			return out.length ? E('div', { 'class': out.length > 1 ? 'two' : '' }, out) : '';
+		};
+		var chooser = function(key, other) {
+			return [ E('select', { 'class': 'cbi-input-select', 'aria-label': _('Failure'), 'change': function(ev) { f[key] = ev.target.value; redraw(); } }, tv.FAULTS.map(function(g) {
+				return E('optgroup', { 'label': g[0] }, g[1].map(function(id) {
+					var w = why(id), c = !w && other ? second(id).why : null;
+					return E('option', { 'value': id, 'disabled': w || c ? '' : null, 'selected': f[key] === id ? '' : null },
+						tv.faultCase(id)[0] + (w ? ' – ' + w : c ? ' – ' + tv.conflictText(c) : ''));
+				}));
+			})), f[key] ? E('div', { 'class': 'ispt-sub' }, tv.faultCase(f[key])[1]) : '', f[key] ? more(f[key], other) : '' ];
+		};
+		var modes = [ [ 'one', _('One') ], [ 'pair', _('Two at once') ], [ 'series', _('One after the other') ] ];
+		return E('div', { 'class': 'ispt-form' }, [
+			E('div', { 'class': 'ispt-modes' }, modes.map(function(m) {
+				return E('label', {}, [ E('input', { 'type': 'radio', 'name': 'ispt-mode', 'checked': f.mode === m[0] ? '' : null, 'change': function() { f.mode = m[0]; redraw(); } }), m[1] ]);
+			}))
+		].concat(f.mode !== 'series' ? chooser('a').concat(f.mode === 'pair' && f.a ? chooser('b', f.a) : []) : tv.FAULTS.map(function(g) {
+			return E('div', { 'class': 'ispt-t' }, [ E('div', {}, E('b', {}, g[0])) ].concat(g[1].map(function(id) {
+				var w = why(id), on = !w && chosen(f, id);
+				return E('div', {}, [
+					E('label', { 'class': 'hd' }, [ E('input', { 'type': 'checkbox', 'checked': on ? '' : null, 'disabled': w ? '' : null, 'change': function(ev) { f.off[id] = !ev.target.checked; redraw(); } }),
+						E('span', {}, tv.faultCase(id)[0]) ]),
+					w ? E('div', { 'class': 'ispt-sub' }, w) : on ? more(id) : ''
+				]);
+			})));
+		})));
+	},
+
+	/* what will happen is shown first */
+	confirmFault: function() {
+		var self = this, st = this.st, cases = this.faultCases(), info = st.faults, f = this.fault, panel = st.panel;
+		if (!cases.length) return;
+		var wan = cases.some(function(c) { return c.id === 'h2'; });
+		var mine = cases.some(function(c) { return (c.id === 'h1' || c.id === 'h3') && (!panel || panel.indexOf(c.port) >= 0); });
+		var boxes = [], go = E('button', { 'class': 'btn cbi-button-negative', 'click': function() {
+			ui.hideModal();
+			self.start('fault', { mode: f.mode, cases: cases, own_src: self.own.checked, confirm: true, wan_ok: wan, panel_ok: mine });
+		} }, _('Bring it about'));
+		var must = function(text) {
+			var b = E('input', { 'type': 'checkbox', 'change': function() { go.disabled = boxes.some(function(x) { return !x.checked; }); } });
+			boxes.push(b);
+			return E('label', { 'style': 'display:block;margin:.6em 0' }, [ b, ' ', text ]);
+		};
+		var asks = [ wan ? must(_('The Internet goes too, for the whole home, and may need a minute to come back.')) : '',
+			mine ? must(panel ? _('This page comes through one of these ports: it will be unreachable for a moment. The failure ends by itself.')
+				: _('It is not known through which port this page comes: it may be unreachable for a moment. The failure ends by itself.')) : '' ];
+		go.disabled = boxes.length > 0;
+		ui.showModal(_('Bring about a failure?'), [
+			E('p', {}, _('The TV may really freeze, for whoever is watching now.')),
+			E('ul', { 'style': 'margin-left:1.2em' }, cases.map(function(c) {
+				var at = targetsOf(info, c.id).filter(function(t) { return t[0] === (c.mac || c.port); })[0];
+				return E('li', {}, [ tv.faultCase(c.id)[0], [ tv.faultParam(c.id, c.p), at && at[1] ].filter(function(x) { return x; }).map(function(x) { return ' · ' + x; }).join('') ]);
+			})),
+			E('p', {}, _('Everything is put back at the end, also when you press Stop or the monitor ends. Nothing is saved in the settings, so restarting the router puts it back too.')),
+		].concat(asks, [ E('div', { 'class': 'right' }, [ E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')), ' ', go ]) ]));
+	},
+
+	answer: function(ts, step, a) {
+		var self = this;
+		this.answered[ts + ':' + step] = a;
+		this.draw();
+		return callAnswer(ts, step, a).then(function(r) {
+			if (r && r.result) return;
+			delete self.answered[ts + ':' + step];
+			ui.addNotification(null, E('p', {}, _('The answer was not saved: %s').format(tv.errText(r && r.error))), 'warning');
+			self.draw();
+		}).catch(function(e) { ui.addNotification(null, E('p', {}, e.message), 'error'); });
+	},
+
+	faultResults: function(r) {
+		var self = this;
+		if (!r) return '';
+		var ans = { yes: _('Yes'), no: _('No'), away: _('I did not look') };
+		return [ E('h4', {}, _('Result, %s').format(this.fmt(r.ts))),
+			r.why ? E('p', { 'class': 'ispt-warn-text' }, _('Ended early: %s.').format(tv.errText(r.why))) : '',
+			E('div', { 'class': 'ispt-t' }, (r.items || []).map(function(it, i) {
+				var seen = self.answered[r.ts + ':' + i] || it.seen, any = it.cases.some(function(c) { return c.ok; });
+				return E('div', {}, it.cases.map(function(c) {
+					var v = tv.faultVerdict(c), what = [ tv.faultParam(c.id, c.p), c.port ].filter(function(x) { return x; }).join(', ');
+					return E('div', {}, [
+						E('div', { 'class': 'hd' }, [ E('b', {}, tv.faultCase(c.id)[0] + (what ? ' (' + what + ')' : '')), chip(v[0], v[1]) ]),
+						E('div', { 'class': 'ispt-sub' }, [ v[2],
+							c.stop != null ? ' ' + (c.dur != null ? _('The channel stopped at %s for %s.').format(self.fmt(c.stop), tv.secs(c.dur)) : _('The channel stopped at %s.').format(self.fmt(c.stop))) : '',
+							c.like ? ' ' + _('Like the last real freeze (%s) in %d of %d points – a hint, no proof.').format(self.fmt(c.like.ts), c.like.same, c.like.n) : '' ])
+					]);
+				}).concat(!any ? [] : seen ? E('div', { 'class': 'ispt-sub' }, _('Did the picture freeze? %s.').format(ans[seen])) : E('div', { 'class': 'ispt-actions', 'style': 'margin:.4em 0 0' }, [
+					E('span', {}, _('Did the picture freeze?')) ].concat([ 'yes', 'no', 'away' ].map(function(a) {
+						return E('button', { 'class': 'cbi-button', 'click': function() { self.answer(r.ts, i, a); } }, ans[a]);
+					})))));
+			})) ];
 	},
 
 	/* the channels to choose from: filled again only when they changed (the page
-	 * was opened before the first one was known), the choice stays */
+	 * was opened before the first one was known). The test channel is proposed:
+	 * the one that worked last, else the first one nobody watches; a choice made
+	 * by hand stays */
 	channels: function() {
-		var known = JSON.stringify((this.st && this.st.channels) || {}), was = [ this.chan.value, this.chan2.value ];
-		if (known === this.chKey) return;
-		this.chKey = known;
-		var ch = (this.st && this.st.channels) || {}, gs = Object.keys(ch).sort(function(a, b) { return ch[a].localeCompare(ch[b]); });
-		var opts = function() { return [ E('option', { 'value': '' }, gs.length ? _('– choose –') : _('no channel known yet')) ].concat(gs.map(function(g) { return E('option', { 'value': g }, ch[g]); })); };
-		dom.content(this.chan, opts());
-		dom.content(this.chan2, opts());
-		if (ch[was[0]]) this.chan.value = was[0];
-		if (ch[was[1]]) this.chan2.value = was[1];
+		var st = this.st || {}, ch = st.channels || {}, busy = (st.state && st.state.busy) || [];
+		var gs = Object.keys(ch).sort(function(a, b) { return ch[a].localeCompare(ch[b]); });
+		var known = JSON.stringify(ch), was = [ this.chan.value, this.chan2.value ];
+		if (known !== this.chKey) {
+			this.chKey = known;
+			var opts = function() { return [ E('option', { 'value': '' }, gs.length ? _('– choose –') : _('no channel known yet')) ].concat(gs.map(function(g) { return E('option', { 'value': g }, ch[g]); })); };
+			dom.content(this.chan, opts());
+			dom.content(this.chan2, opts());
+			if (ch[was[0]]) this.chan.value = was[0];
+			if (ch[was[1]]) this.chan2.value = was[1];
+		}
+		if (this.picked && this.chan.value) return;
+		var good = ((st.results || []).slice().reverse().map(function(r) { return r.active; }).filter(function(a) {
+			return a && a.ch && (a.res || []).some(function(x) { return x.res === 'ok'; }); })[0] || {}).ch;
+		var free = gs.filter(function(g) { return busy.indexOf(g) < 0; });
+		this.chan.value = free.filter(function(g) { return ch[g] === good; })[0] || free[0] || '';
 	},
 
 	compare: function() {
@@ -365,51 +646,69 @@ return view.extend({
 		this.st = st || {};
 		var btn = function(text, cls, fn) { return E('button', { 'class': 'cbi-button ' + cls, 'click': fn }, text); };
 		var out = function() { return E('div'); };
-		this.top = out(); this.concl = out(); this.obsOut = out(); this.quickOut = out(); this.actOut = out(); this.cmpOut = out();
+		[ 'top', 'tvOut', 'main', 'fullOut', 'actOut', 'helpOut', 'obsOut', 'cmpOut', 'faultForm', 'faultRun', 'faultOut' ].forEach(function(k) { self[k] = out(); });
+		this.fault = { mode: 'one', a: null, b: null, set: {}, off: {} };
+		this.answered = {};
 
+		this.tvBtn = btn(_('Check the TV'), 'cbi-button-action important', function() { self.checkTv(); });
+		this.tvStop = btn(_('Stop'), 'cbi-button-negative', function() { self.stop('run'); });
 		this.obsHours = E('select', { 'class': 'cbi-input-select' }, [ [ 1, _('1 hour') ], [ 24, _('24 hours') ], [ 0, _('until switched off') ] ].map(function(h) {
 			return E('option', { 'value': h[0], 'selected': h[0] === 24 ? '' : null }, h[1]);
 		}));
 		this.obsBtn = btn(_('Start'), 'cbi-button-action', function() { self.start('obs', { hours: +self.obsHours.value }); });
 		this.obsStop = btn(_('Stop'), 'cbi-button-negative', function() { self.stop('obs'); });
-		this.quickBtn = btn(_('Start'), 'cbi-button-action', function() { self.start('quick'); });
-		this.quickStop = btn(_('Stop'), 'cbi-button-negative', function() { self.stop('run'); });
+		this.quickBtn = btn(_('Quick check only'), 'cbi-button', function() { self.start('quick'); });
 
-		this.chan = E('select', { 'class': 'cbi-input-select' });
+		this.chan = E('select', { 'class': 'cbi-input-select', 'change': function() { self.picked = !!self.chan.value; } });
 		this.chan2 = E('select', { 'class': 'cbi-input-select' });
 		this.own = E('input', { 'type': 'checkbox' });
 		this.boxes = {};
-		this.fullBtn = btn(_('Full set'), 'cbi-button-action', function() { self.confirm(FULL); });
+		this.fullBtn = btn(_('Start'), 'cbi-button-action', function() { self.confirm(FULL); });
+		this.fullStop = btn(_('Stop'), 'cbi-button-negative', function() { self.stop('run'); });
 		this.selBtn = btn(_('Selected tests'), 'cbi-button-action', function() {
 			var t = ACTIVE.map(function(a) { return a[0]; }).filter(function(id) { return self.boxes[id].checked; });
 			if (t.length) self.confirm(t);
 		});
 		this.runStop = btn(_('Stop'), 'cbi-button-negative', function() { self.stop('run'); });
+		this.faultBtn = btn(_('Start'), 'cbi-button-action', function() { self.confirmFault(); });
+		this.faultStop = btn(_('Stop'), 'cbi-button-negative', function() { self.stop('run'); });
 		this.cmpA = E('select', { 'class': 'cbi-input-select', 'change': function() { self.compare(); } });
 		this.cmpB = E('select', { 'class': 'cbi-input-select', 'change': function() { self.compare(); } });
-		this.cmpSec = E('div', { 'class': 'cbi-section' }, [
-			E('h3', {}, _('Before and after')),
-			E('div', { 'class': 'cbi-section-descr' }, _('The last 5 results are kept, also over an update of OpenWrt. Put two side by side to see whether an update or a setting changed anything.')),
+		this.cmpSec = E('div', {}, [
+			E('h4', {}, _('Before and after')),
+			E('div', { 'class': 'ispt-sub' }, _('The last 5 results are kept, also over an update of OpenWrt. Put two side by side to see whether an update or a setting changed anything.')),
 			E('div', { 'class': 'ispt-actions' }, [ this.cmpA, this.cmpB ]),
 			this.cmpOut
 		]);
 
-		var sec = function(title, text, kids) {
-			return E('div', { 'class': 'cbi-section' }, [ E('h3', {}, title), E('div', { 'class': 'cbi-section-descr' }, text) ].concat(kids));
-		};
+		this.rows = {};
+		[ 'isp', 'router', 'home' ].forEach(function(k) { self.rows[k] = fold('', []); });
+		var sub = function(text) { return E('div', { 'class': 'ispt-sub' }, text); };
 		this.body = E('div', {}, [
-			E('div', { 'class': 'cbi-section' }, [ E('h3', {}, _('Conclusion')), this.concl ]),
-			sec(_('Observation'), _('Sends nothing, does not disturb the TV. Follows every question of the ISP about one channel: who caused it, whether a decoder answered in time, whether the channel stopped all the same. The only proof for cuts caused from outside – let it run for a day.'), [
-				E('div', { 'class': 'ispt-actions' }, [ E('label', {}, [ _('Duration'), this.obsHours ]), this.obsBtn, this.obsStop ]),
+			E('div', { 'class': 'ispt-actions' }, [ this.tvBtn, this.tvStop ]),
+			this.tvOut,
+			this.main,
+			this.rows.isp, this.rows.router, this.rows.home,
+			fold(_('Thorough test of the ISP'), [
+				sub(_('Asks the ISP for a channel nobody at home watches, leaves it again and measures what the ISP does. Takes about 6 minutes, at most once in 30 minutes; the TV should go on.')),
+				E('div', { 'class': 'ispt-actions' }, [ E('label', {}, [ _('Test channel'), this.chan ]), this.fullBtn, this.fullStop ]),
+				this.fullOut
+			]),
+			fold(_('Bring about a failure'), [
+				sub(_('To see what a certain fault looks like on your TV and whether the tester recognizes it. It works on the channel somebody watches now: the picture may really freeze. None of it counts in the statistics, the conclusion or the report.')),
+				this.faultForm,
+				E('div', { 'class': 'ispt-actions' }, [ this.faultBtn, this.faultStop ]),
+				this.faultRun, this.faultOut,
+				E('p', { 'class': 'ispt-sub' }, _('What cannot be brought about: a neighbour leaving the channel (the ISP\'s question is closest to it, but it comes from your own line), a fault in the ISP\'s network, a really damaged cable, a decoder that hangs. Switching the decoder off or changing the channel: do it with the remote control while the observation is running.'))
+			]),
+			fold(_('Advanced'), [
+				E('h4', {}, _('Observation')),
+				sub(_('Sends nothing, does not disturb the TV. Follows every question of the ISP about one channel: who caused it, whether a decoder answered in time, whether the channel stopped all the same. The only proof for cuts caused from outside – let it run for a day.')),
+				E('div', { 'class': 'ispt-actions' }, [ E('label', {}, [ _('Duration'), this.obsHours ]), this.obsBtn, this.obsStop, this.quickBtn ]),
 				this.obsOut,
-				E('p', { 'class': 'ispt-sub' }, _('To try it with real decoders: choose the same channel on two decoders and change it on one of them. The other one should go on; the table shows what the ISP did.'))
-			]),
-			sec(_('Quick check'), _('Sends nothing, does not disturb the TV. Takes about 70 s (one general query of the ISP and the time for the answers), at most 150 s. Switch on a channel on at least one decoder, better the same one on two.'), [
-				E('div', { 'class': 'ispt-actions' }, [ this.quickBtn, this.quickStop ]),
-				this.quickOut
-			]),
-			sec(_('Active tests'), _('Asks the ISP for a test channel nobody at home watches, leaves it again and measures what the ISP does. A leave by a neighbour cannot be brought about from your line: these tests show how the ISP reacts to your messages, the real case from outside is caught only by the observation.'), [
-				E('div', { 'class': 'ispt-actions' }, [ E('label', {}, [ _('Test channel'), this.chan ]), E('label', {}, [ _('Second one (A10)'), this.chan2 ]) ]),
+				E('p', { 'class': 'ispt-sub' }, _('To try it with real decoders: choose the same channel on two decoders and change it on one of them. The other one should go on; the table shows what the ISP did.')),
+				E('h4', {}, _('Active tests')),
+				sub(_('With the test channel chosen above. A leave by a neighbour cannot be brought about from your line: these tests show how the ISP reacts to your messages, the real case from outside is caught only by the observation.')),
 				E('div', { 'class': 'ispt-t' }, ACTIVE.map(function(a) {
 					self.boxes[a[0]] = E('input', { 'type': 'checkbox', 'checked': [ 'a1', 'a2', 'a3' ].indexOf(a[0]) >= 0 ? '' : null });
 					return E('div', {}, [
@@ -418,17 +717,14 @@ return view.extend({
 							(a[0] === 'a10' ? _('May interrupt the TV if the ISP limits the channels per line.') : _('Should not interrupt the TV.')))
 					]);
 				})),
-				E('div', { 'class': 'ispt-actions' }, E('label', {}, [ this.own, _('Use the address of a decoder of mine (only when the ISP does not send the channel without one)') ])),
-				E('div', { 'class': 'ispt-actions' }, [ this.selBtn, this.fullBtn, this.runStop ]),
+				E('div', { 'class': 'ispt-actions' }, [ E('label', {}, [ _('Second one (A10)'), this.chan2 ]), this.selBtn, this.runStop ]),
+				E('div', { 'class': 'ispt-actions' }, E('label', {}, [ this.own, _('Use the address of a decoder of mine (only when the ISP does not react without one)') ])),
 				E('p', { 'class': 'ispt-sub' }, _('The full set is A1–A7, A9 and A11, 63 leaves, at most once in 30 min. Closing this page stops nothing.')),
-				this.actOut
-			]),
-			this.cmpSec
+				this.actOut, this.helpOut, this.cmpSec
+			])
 		]);
 		this.channels();
-		this.root = E('div', {}, [ E('style', {}, CSS), E('h2', {}, _('IPTV test')),
-			E('div', { 'class': 'cbi-map-descr' }, _('Finds out why the TV freezes: whether the ISP cuts channels, the answers from home come too late, or something at home is to blame.')),
-			this.top, this.body ]);
+		this.root = E('div', {}, [ E('style', {}, CSS), E('h2', {}, _('IPTV test')), this.top, this.body ]);
 		this.draw();
 		this.next();
 		return this.root;

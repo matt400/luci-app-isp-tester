@@ -100,9 +100,9 @@ function why(x) {
 		: _('The ISP did not ask, so there was nothing to answer.');
 	if (x.why === 'never_cut') return _('The ISP did not stop the channel within the time of the test.');
 	switch (x.id + ':' + x.why) {
-	case 'querier:asks':     return _('The ISP asks about every %s; IGMP snooping is on.').format(secs(x.every));
-	case 'querier:asks_only': return _('The ISP asks about every %s; whether IGMP snooping is on could not be read.').format(secs(x.every));
-	case 'querier:no_snooping': return _('The ISP asks about every %s. IGMP snooping is off: every port gets every channel.').format(secs(x.every));
+	case 'querier:asks':     return _('The ISP asks about every %s, and the router sends a channel only to the ports that watch it.').format(secs(x.every));
+	case 'querier:asks_only': return _('The ISP asks about every %s. Whether the router sends a channel only to the ports that watch it could not be read.').format(secs(x.every));
+	case 'querier:no_snooping': return _('The ISP asks about every %s. The router sends every channel to every port.').format(secs(x.every));
 	case 'querier:filter':   return _('The setting “Only the router” drops the ISP\'s queries: nobody can answer when it asks about a channel.');
 	case 'querier:nobody':   return _('Nobody asks in the IPTV VLAN: the subscriptions will expire.');
 	case 'querier:no_query': return _('No general query came within %s.').format(secs(x.secs));
@@ -110,13 +110,13 @@ function why(x) {
 	case 'general:no_query': return _('No general query came within %s – nothing to answer.').format(secs(x.secs));
 	case 'general:answered': return _('A report went out for each of the %d channels watched, at the latest after %s.').format(x.n, ms(x.ms));
 	case 'general:missing':  return _('No report went out for: %s.').format(list(x.miss));
-	case 'general:gap':      return _('A report was not seen, but the IGMP journal has a gap.');
+	case 'general:gap':      return _('A report was not seen, but some messages were not recorded.');
 	case 'general:blind':    return _('The decoders\' reports cannot be seen on the ISP port (the switch chip passes them by itself).');
 	case 'general:foreign':  return _('Another subscriber answered first, so a decoder here may rightly have kept quiet.');
 	case 'uplink:no_listen': return _('It was not possible to listen on the decoder ports.');
 	case 'uplink:hardware':  return _('The reports reach the ISP port but are not visible on the decoder ports (or the other way round): the switch chip passes them by itself. No fault of the router can be concluded.');
 	case 'uplink:none':      return _('No decoder sent a report during the check.');
-	case 'uplink:gap':       return _('A report was not seen on the ISP port, but the IGMP journal has a gap.');
+	case 'uplink:gap':       return _('A report was not seen on the ISP port, but some messages were not recorded.');
 	case 'uplink:lost':      return _('%d of %d reports from the decoders did not get to the ISP port.').format(x.lost, x.heard);
 	case 'uplink:passed':    return _('All %d reports from the decoders got to the ISP port, at most %s later.').format(x.heard, ms(x.ms));
 	case 'suppress:one_decoder': return _('Needs the same channel on two decoders at different ports.');
@@ -137,7 +137,7 @@ function why(x) {
 	case 'quality:own_drops': return _('Packets were missing, but this router dropped some itself: the ISP cannot be judged.');
 	case 'quality:loss':     return _('%d packets lost in %s.').format(x.lost + x.tei, secs(x.secs));
 	case 'quality:pause':    return _('The stream paused %d times without losing packets.').format(x.gaps);
-	case 'quality:tables':   return _('Tables the decoder needs were missing (PAT %d×, PMT %d×).').format(x.pat, x.pmt);
+	case 'quality:tables':   return _('Data the decoder needs to start the picture was missing (%d×).').format(x.pat + x.pmt);
 	case 'quality:jitter':   return _('Uneven delivery: the decoder needed up to %s of buffer.').format(ms(x.df));
 	case 'quality:clean':    return _('No packet lost in %s, at most %s of buffer needed.').format(secs(x.secs), ms(x.df));
 	case 'load:no_data':     return _('The load could not be read.');
@@ -186,7 +186,7 @@ function rates(x) {
 
 function linkBad(b, p) {
 	switch (b) {
-	case 'crc':     return _('%d CRC errors').format(p.crc);
+	case 'crc':     return _('%d damaged packets').format(p.crc);
 	case 'drop':    return _('%d dropped packets').format(p.drop);
 	case 'carrier': return _('the link was lost %d×').format(p.carrier);
 	default:        return _('half duplex');
@@ -285,13 +285,14 @@ function verdictText(v) {
 	}
 }
 
-function evText(e) {
+/* plain: without the number of the test (A11) */
+function evText(e, plain) {
 	switch (e.k) {
 	case 'obs':     return _('observation: %d of %d cut in spite of the answer').format(e.stop, e.n);
 	case 'answers': return _('observation: %d of %d questions not answered in time, %d stops after them').format(e.bad, e.n, e.stop);
 	case 'silent':  return _('observation: %d stops without a question in %d h').format(e.n, e.h);
 	case 'log':     return _('timeline: %d× in %d h').format(e.n, e.h);
-	case 'test':    return (/^a\d/.test(e.id) ? e.id.toUpperCase() : title(e.id)) + ': ' + (e.cut != null && e.n ? _('%d of %d cut').format(e.cut, e.n) : resText(e.res));
+	case 'test':    return (/^a\d/.test(e.id) && !plain ? e.id.toUpperCase() : title(e.id)) + ': ' + (e.cut != null && e.n ? _('%d of %d cut').format(e.cut, e.n) : resText(e.res));
 	default:        return '';
 	}
 }
@@ -323,6 +324,7 @@ function versions(v) {
 
 /* the end or start of a test on the timeline (event iptv_test) */
 function eventText(d) {
+	if (d.what === 'fault') return faultEvent(d);
 	var w = d.what === 'obs' ? _('observation') : d.what === 'quick' ? _('quick check') : _('active tests');
 	var t;
 	if (d.op === 'start') t = _('started');
@@ -358,11 +360,196 @@ function errText(c, x) {
 	case 'no_stream':  return _('the ISP did not send the test channel');
 	case 'link':       return _('the link towards the ISP was lost');
 	case 'send':       return _('the messages could not be sent');
+	case 'nobody':     return _('nobody watches a channel – switch a decoder on');
+	case 'cleaning':   return _('something is still being put back – try again in a moment');
+	case 'conflict':   return _('these two do not go together');
+	case 'bad_case': case 'bad_port': return _('this choice is not possible here');
+	case 'wan_ok':     return _('the Internet goes too – that has to be confirmed');
+	case 'panel_port': return _('this page comes through that port, or it is not known through which one – that has to be confirmed');
+	case 'no_pkg':     return _('a package is missing');
+	case 'no_return':  return _('the TV did not come back within 5 min');
+	case 'not_same':   return _('a setting could not be put back exactly – restart the router');
+	case 'confirm':    return _('it was not confirmed');
+	case 'snoop_off':  return _('the router sends every channel to every port, so there is nothing to change');
+	case 'no_channel': return _('no other known channel that nobody watches');
+	case 'no_peer':    return _('the second router is not known (Settings → Second router)');
+	case 'no_chan':    return _('no port at home gets a channel now');
+	case 'no_port':    return _('no other port has a link');
+	case 'no_dec':     return _('no decoder is seen');
 	default:           return _('it failed (%s)').format(c);
 	}
 }
 
+/* ---- one answer on top, three rows below it */
+
+/* what belongs to whom: the causes and the checks behind each row */
+var SIDES = {
+	isp:    { c: [ 'cut_out', 'cut_home', 'silent_cut', 'loss' ], t: [ 'quality' ] },
+	router: { c: [ 'router_block', 'cable', 'load' ], t: [ 'querier', 'uplink', 'links', 'load' ] },
+	home:   { c: [ 'no_answer', 'home_port' ], t: [ 'general', 'suppress', 'ports' ] }
+};
+
+function sideText(s) {
+	return s === 'isp' ? _('ISP') : s === 'router' ? _('Router and cables') : _('Decoders');
+}
+
+/* a row: { res: ok | problem | unknown, causes, tests }. ok only when every
+ * cause of it is ruled out - nothing measured is never OK */
+function side(s, causes, quick) {
+	var cs = ((causes && causes.list) || []).filter(function(x) { return SIDES[s].c.indexOf(x.c) >= 0; });
+	var ts = (quick || []).filter(function(x) { return SIDES[s].t.indexOf(x.id) >= 0; });
+	var bad = cs.some(function(x) { return x.v === 'confirmed' || x.v === 'likely'; }) || ts.some(function(x) { return x.res === 'problem'; });
+	var out = cs.filter(function(x) { return x.v === 'excluded'; }).length;
+	return { res: bad ? 'problem' : cs.length === SIDES[s].c.length && out === cs.length ? 'ok' : 'unknown', causes: cs, tests: ts, out: out, all: SIDES[s].c.length };
+}
+
+/* what to do about a cause, one sentence */
+function todoText(c) {
+	switch (c) {
+	case 'cut_out': case 'cut_home': case 'silent_cut': return _('Send the report below to your ISP.');
+	case 'loss':         return _('Check the cable from the ISP first. If it goes on, send the report to your ISP.');
+	case 'no_answer':    return _('Turn on “Always feed TV to these ports” for the ports of the decoders (Settings → IPTV), and restart the decoder.');
+	case 'router_block': return _('Check who asks in the settings (Settings → IPTV): the ISP\'s questions must reach the decoders.');
+	case 'home_port':    return _('Turn on “Always feed TV to these ports” for this port (Settings → IPTV), then check the cable to the decoder.');
+	case 'cable':        return _('Replace the cable to the ISP\'s device or plug it in again.');
+	case 'load':         return _('See what loads the router at that time.');
+	default:             return '';
+	}
+}
+
+/* the one result: { who: isp | router | home | none | unknown, sure, head, num,
+ * todo }. The strongest cause, the one with more cases first */
+function summary(causes, quick) {
+	var rank = { confirmed: 2, likely: 1 }, list = ((causes && causes.list) || []), best = null, weight = function(x) {
+		return (rank[x.v] || 0) * 1000 + (x.ev || []).reduce(function(n, e) { return Math.max(n, e.stop || e.cut || e.n || 0); }, 0);
+	};
+	list.forEach(function(x) { if (rank[x.v] && (!best || weight(x) > weight(best))) best = x; });
+	if (best) {
+		var who = Object.keys(SIDES).filter(function(s) { return SIDES[s].c.indexOf(best.c) >= 0; })[0];
+		var ev = (best.ev || []).filter(function(e) { return e.k !== 'test' || e.res === 'problem' || e.cut; }).map(function(e) {
+			return e.k === 'obs' ? _('%d of %d times the channel stopped although the answer came in time.').format(e.stop, e.n) : evText(e, true); }).filter(function(t) { return t; });
+		return { who: who, sure: best.v === 'confirmed', cause: best.c, num: ev[0] || '', todo: todoText(best.c),
+			head: who === 'isp' ? _('Probably the ISP') : who === 'router' ? _('Probably the router or a cable') : _('Probably the decoder or a cable at home'),
+			text: causeText(best.c) };
+	}
+	var bad = (quick || []).filter(function(x) { return x.res === 'problem'; })[0];
+	if (bad) return { who: 'unknown', head: _('Not known yet'), num: title(bad.id) + ': ' + why(bad), text: '', todo: _('Leave the observation running and look here again after the next freeze.') };
+	if (list.length && list.every(function(x) { return x.v === 'excluded'; }))
+		return { who: 'none', head: _('No cause found'), num: _('All %d possible causes are ruled out for now.').format(list.length), text: '', todo: _('If the TV freezes again, press “Check the TV” right after it.') };
+	return { who: 'unknown', head: _('Not known yet'), num: list.length ? _('%d of %d possible causes are ruled out.').format(list.filter(function(x) { return x.v === 'excluded'; }).length, list.length) : '', text: '',
+		todo: list.length ? _('Leave the observation running for a day; it catches the next freeze.') : _('Switch a channel on and press “Check the TV”.') };
+}
+
+/* ---- failures brought about by hand (lib/tvfcase.uc) */
+
+var FAULTS = [
+	[ _('From the ISP'), [ 'o1', 'o2', 'o3', 'o4', 'o5' ] ],
+	[ _('Messages at home'), [ 'k1', 'k2', 'k3', 'k4', 'k5' ] ],
+	[ _('Picture and network at home'), [ 's1', 's2', 's3', 's4', 's5', 's6', 's7' ] ],
+	[ _('Hardware'), [ 'h1', 'h2', 'h3', 'h4' ] ]
+];
+
+/* [ name, what is done ] */
+function faultCase(id) {
+	switch (id) {
+	case 'o1': return [ _('The ISP asks about the channel'), _('The router says “not watching any more” once; the decoder should answer by itself.') ];
+	case 'o2': return [ _('A series of such questions'), _('The same again and again, at least 2 s apart.') ];
+	case 'o3': return [ _('The channel is really cut off'), _('The ISP asks and nobody answers; then the channel is asked for again.') ];
+	case 'o4': return [ _('The answer comes late'), _('The decoder\'s answer is kept back, the router answers later.') ];
+	case 'o5': return [ _('One more channel on the line'), _('A second channel is asked for beside the one watched.') ];
+	case 'k1': return [ _('A decoder does not answer'), _('What this decoder reports is not passed on to the ISP.') ];
+	case 'k2': return [ _('The router passes no report on'), _('The reports of all decoders are kept back.') ];
+	case 'k3': return [ _('The ISP\'s questions do not reach the decoders'), _('They are kept back in the router.') ];
+	case 'k4': return [ _('The router forgets who watches'), _('It forgets once that this port watches the channel.') ];
+	case 'k5': return [ _('Every channel goes to every port'), _('The router stops sorting the channels for a while.') ];
+	case 's1': return [ _('The channel does not reach a port'), _('It is kept back on its way to this port.') ];
+	case 's2': return [ _('The channel does not reach the second router'), _('It is kept back on its way there.') ];
+	case 's3': return [ _('Packets get lost'), _('Some packets of the channel are thrown away for 30 s.') ];
+	case 's4': return [ _('Short gaps'), _('The channel is kept back for a moment every 10 s, for 30 s.') ];
+	case 's5': return [ _('Uneven delivery'), _('Everything to this port is delayed, now more, now less, for 30 s.') ];
+	case 's6': return [ _('Wrong order or doubled packets'), _('Everything to this port, for 30 s.') ];
+	case 's7': return [ _('Port too slow for the channel'), _('Less of the channel gets through than it needs, for 30 s.') ];
+	case 'h1': return [ _('Lost link of a decoder or the second router'), _('The port is switched off for a moment; everything behind it is offline.') ];
+	case 'h2': return [ _('Lost link of the ISP'), _('The port to the ISP is switched off: the Internet goes too, and may need a minute to come back.') ];
+	case 'h3': return [ _('The port slows down to 100 Mbit/s'), _('The link drops for some seconds at the start and at the end.') ];
+	case 'h4': return [ _('The router is overloaded'), _('All cores are kept busy.') ];
+	default:   return [ id, '' ];
+	}
+}
+
+function faultParam(id, p) {
+	if (p == null) return '';
+	switch (id) {
+	case 'o2': return _('%d questions').format(p);
+	case 'o4': case 's4': case 's5': return ms(p);
+	case 's3': return _('%s%%').format(num(p / 10, 1));
+	case 's6': return (String(p).charAt(0) === 'o' ? _('wrong order, %s%%') : _('doubled, %s%%')).format(num(String(p).slice(1) / 10, 1));
+	case 's7': return _('%d%% of what it needs').format(p);
+	default:   return secs(p);
+	}
+}
+
+/* why two cannot be done at once */
+function conflictText(w) {
+	switch (w) {
+	case 'igmp':        return _('both send messages to the ISP');
+	case 'uplink_down': return _('without the ISP\'s line there is nothing to disturb');
+	case 'no_table':    return _('there is nothing to forget then');
+	case 'covers':      return _('one of them includes the other');
+	case 'port_down':   return _('nothing passes a port that is switched off');
+	case 'queue':       return _('both need the queue of the port');
+	default:            return _('the same one twice');
+	}
+}
+
+/* what the tester made of it: [ chip class, chip text, sentence ] */
+function faultVerdict(c) {
+	if (!c.ok) return [ 'na', _('did not happen'), _('The failure could not be brought about: %s.').format(faultWhyNot(c.why)) ];
+	var say = {
+		'right:uplink': _('It saw that the channel stopped coming from the ISP.'), 'right:quiet': _('Nothing stopped, and it reported nothing.'),
+		'right:no_answer': _('It saw that the answer from home was missing.'), 'right:port': _('It saw that the port did not get the channel.'),
+		'right:link': _('It saw the lost link.'), 'right:speed': _('It saw the slower port.'), 'right:load': _('It saw the overload.'),
+		'wrong:false_alarm': _('It reported a freeze although the channel went on.'), 'wrong:home': _('It looked for the fault at home, but the channel had stopped at the ISP.'),
+		'wrong:isp': _('It blamed the ISP, but the fault was at home.'),
+		'hidden:blind': _('The switch chip does not show what this port gets.'), 'hidden:short': _('Too short to be seen from the router.'),
+		'hidden:behind': _('It happens behind the point where the router measures: only the TV shows it.'),
+		'open:zap': _('The channel was changed meanwhile, so it cannot be judged.')
+	}[c.v + ':' + c.vw];
+	switch (c.v) {
+	case 'right':  return [ 'ok', _('recognized'), say ];
+	case 'wrong':  return [ 'problem', _('wrongly judged'), say ];
+	case 'missed': return [ 'likely', _('missed'), _('It noticed nothing.') ];
+	case 'hidden': return [ 'na', _('not visible from the router'), say ];
+	default:       return [ 'na', _('undetermined'), say || '' ];
+	}
+}
+
+function faultWhyNot(w) {
+	switch (w) {
+	case 'bypass':     return _('the channel goes through the switch chip and past the router\'s rules');
+	case 'no_msg':     return _('no such message came in this time');
+	case 'no_ask':     return _('the ISP did not ask');
+	case 'queue_used': return _('the port has a queue of its own (SQM), which is left alone');
+	case 'no_netem':   return _('the queue could not be set');
+	case 'driver':     return _('the driver of the port does not do it');
+	case 'viewer_left': return _('the channel was switched off or changed');
+	case 'not_flowing': return _('the channel was not coming');
+	case 'no_nft':     return _('the rules could not be set');
+	default:           return errText(w);
+	}
+}
+
+/* the start or end on the timeline */
+function faultEvent(d) {
+	var names = (d.cases || []).map(function(l) { return String(l).split('+').map(function(id) { return faultCase(id)[0]; }).join(' + '); }).join(', ');
+	var t = d.op === 'start' ? _('Failure brought about by hand: %s').format(names) : _('Failure brought about by hand, over: %s').format(names || '–');
+	if (d.op === 'end' && d.right != null) t += ' · ' + _('recognized %d, wrongly judged %d, missed %d').format(d.right, d.wrong, d.missed);
+	return t + (d.why ? ' (' + errText(d.why) + ')' : '');
+}
+
 return baseclass.extend({
+	SIDES: SIDES, sideText: sideText, side: side, summary: summary, FAULTS: FAULTS, faultCase: faultCase, faultParam: faultParam, conflictText: conflictText,
+	faultVerdict: faultVerdict, faultWhyNot: faultWhyNot,
 	LOCALE: LOCALE, num: num, ms: ms, secs: secs, resText: resText, title: title, descr: descr, why: why, lastActive: lastActive, lastPart: lastPart,
 	srcText: srcText, ansText: ansText, backText: backText, obsSum: obsSum, causeText: causeText, verdictText: verdictText,
 	evText: evText, helperText: helperText, stallNote: stallNote, versions: versions, eventText: eventText, errText: errText
