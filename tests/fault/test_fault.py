@@ -109,6 +109,7 @@ class Router:
 		# (a port the user always feeds: its setting must outlive a lost link)
 		self.bridge('vlan', 'set', 'vid', '10', 'dev', 'lan2', 'mcast_router', '1')
 		time.sleep(2.2)          # the ports learn first (no STP, but the timers)
+		t0 = time.time()
 		self.op = subprocess.Popen(['ip', 'netns', 'exec', self.far['wan1'], sys.executable, T.__file__, '--op', 'eth0', json.dumps(o)],
 			stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 		assert self.op.stdout.readline() == 'ready\n'
@@ -117,6 +118,9 @@ class Router:
 		self.collector = subprocess.Popen(['bash', '-c', 'exec -a ucode %s -c "import time; time.sleep(9999)" /x/isp-tester/collector.uc' % sys.executable])
 		self.procs.append(self.collector)
 		self.until('the channel on both ports', lambda: all(self.flows(p) for p in ('lan1', 'lan2')), 20)
+		# until the bridge has heard the operator's general query and the time for its
+		# answers is over, it knows no querier and sends every channel everywhere
+		time.sleep(max(0, o['gq'] + 1.5 - (time.time() - t0)) if o['gq'] < 10 else 0)
 		self.before = self.state()
 
 	def bridge(self, *a):
