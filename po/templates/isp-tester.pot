@@ -4613,16 +4613,16 @@ msgstr ""
 msgid "undetermined"
 msgstr ""
 
-msgid "Answers to the ISP's query"
+msgid "Do the decoders answer the ISP"
 msgstr ""
 
-msgid "Reports passed on to the ISP"
+msgid "Does the router pass the answers on"
 msgstr ""
 
-msgid "Decoders silencing each other"
+msgid "Does every decoder answer for itself"
 msgstr ""
 
-msgid "Channel on the decoder ports"
+msgid "Does the channel reach every decoder"
 msgstr ""
 
 msgid "Cables and ports"
@@ -5204,9 +5204,6 @@ msgstr ""
 msgid "Where"
 msgstr ""
 
-msgid "Failure"
-msgstr ""
-
 msgid "One"
 msgstr ""
 
@@ -5216,22 +5213,19 @@ msgstr ""
 msgid "One after the other"
 msgstr ""
 
-msgid "Bring it about"
+msgid "Simulate"
 msgstr ""
 
 msgid "The Internet goes too, for the whole home, and may need a minute to come back."
 msgstr ""
 
-msgid "This page comes through one of these ports: it will be unreachable for a moment. The failure ends by itself."
+msgid "This page comes through one of these ports: it will be unreachable for a moment. The simulation ends by itself."
 msgstr ""
 
-msgid "It is not known through which port this page comes: it may be unreachable for a moment. The failure ends by itself."
+msgid "It is not known through which port this page comes: it may be unreachable for a moment. The simulation ends by itself."
 msgstr ""
 
-msgid "Bring about a failure?"
-msgstr ""
-
-msgid "The TV may really freeze, for whoever is watching now."
+msgid "Simulate a fault?"
 msgstr ""
 
 msgid "Everything is put back at the end, also when you press Stop or the monitor ends. Nothing is saved in the settings, so restarting the router puts it back too."
@@ -5273,34 +5267,34 @@ msgstr ""
 msgid "Quick check only"
 msgstr ""
 
-msgid "Thorough test of the ISP"
+msgid "How the ISP reacts (6 min)"
 msgstr ""
 
-msgid "Asks the ISP for a channel nobody at home watches, leaves it again and measures what the ISP does. Takes about 6 minutes, at most once in 30 minutes; the TV should go on."
+msgid "Asks the ISP for a channel nobody at home watches and measures whether it comes and goes as it should. The TV should go on. At most once in 30 minutes."
 msgstr ""
 
-msgid "Bring about a failure"
+msgid "Simulate a fault"
 msgstr ""
 
-msgid "To see what a certain fault looks like on your TV and whether the tester recognizes it. It works on the channel somebody watches now: the picture may really freeze. None of it counts in the statistics, the conclusion or the report."
+msgid "See what a fault looks like on your TV and whether the tester recognizes it. Switch a channel on first: its picture may really freeze. It does not count in the statistics or the report."
 msgstr ""
 
-msgid "What cannot be brought about: a neighbour leaving the channel (the ISP's question is closest to it, but it comes from your own line), a fault in the ISP's network, a really damaged cable, a decoder that hangs. Switching the decoder off or changing the channel: do it with the remote control while the observation is running."
+msgid "What cannot be simulated: a neighbour leaving the channel, a fault in the ISP's network, a damaged cable, a decoder that hangs."
 msgstr ""
 
 msgid "Advanced"
 msgstr ""
 
-msgid "With the test channel chosen above. A leave by a neighbour cannot be brought about from your line: these tests show how the ISP reacts to your messages, the real case from outside is caught only by the observation."
+msgid "With the test channel chosen above. These tests show how the ISP reacts to your messages. A neighbour leaving a channel cannot be simulated from your line: only the observation catches that."
 msgstr ""
 
 msgid "Use the address of a decoder of mine (only when the ISP does not react without one)"
 msgstr ""
 
-msgid "brought about by hand"
+msgid "simulated"
 msgstr ""
 
-msgid "Brought about by hand – not counted"
+msgid "Simulated – not counted"
 msgstr ""
 
 msgid "The ISP asks about every %s, and the router sends a channel only to the ports that watch it."
@@ -5441,43 +5435,43 @@ msgstr ""
 msgid "Hardware"
 msgstr ""
 
-msgid "The ISP asks about the channel"
+msgid "The ISP checks whether anybody watches"
 msgstr ""
 
 msgid "The router says “not watching any more” once; the decoder should answer by itself."
 msgstr ""
 
-msgid "A series of such questions"
+msgid "The ISP checks many times in a row"
 msgstr ""
 
 msgid "The same again and again, at least 2 s apart."
 msgstr ""
 
-msgid "The channel is really cut off"
+msgid "The ISP switches the channel off"
 msgstr ""
 
 msgid "The ISP asks and nobody answers; then the channel is asked for again."
 msgstr ""
 
-msgid "The answer comes late"
+msgid "The answer to the ISP comes late"
 msgstr ""
 
 msgid "The decoder's answer is kept back, the router answers later."
 msgstr ""
 
-msgid "One more channel on the line"
+msgid "A second channel on the line"
 msgstr ""
 
 msgid "A second channel is asked for beside the one watched."
 msgstr ""
 
-msgid "A decoder does not answer"
+msgid "A decoder does not answer the ISP"
 msgstr ""
 
 msgid "What this decoder reports is not passed on to the ISP."
 msgstr ""
 
-msgid "The router passes no report on"
+msgid "No answer gets to the ISP"
 msgstr ""
 
 msgid "The reports of all decoders are kept back."
@@ -5489,7 +5483,7 @@ msgstr ""
 msgid "They are kept back in the router."
 msgstr ""
 
-msgid "The router forgets who watches"
+msgid "The router stops sending the channel to a decoder"
 msgstr ""
 
 msgid "It forgets once that this port watches the channel."
@@ -5513,25 +5507,25 @@ msgstr ""
 msgid "It is kept back on its way there."
 msgstr ""
 
-msgid "Packets get lost"
+msgid "Part of the channel's data gets lost"
 msgstr ""
 
 msgid "Some packets of the channel are thrown away for 30 s."
 msgstr ""
 
-msgid "Short gaps"
+msgid "Short gaps in the channel"
 msgstr ""
 
 msgid "The channel is kept back for a moment every 10 s, for 30 s."
 msgstr ""
 
-msgid "Uneven delivery"
+msgid "The picture arrives with delays"
 msgstr ""
 
 msgid "Everything to this port is delayed, now more, now less, for 30 s."
 msgstr ""
 
-msgid "Wrong order or doubled packets"
+msgid "Data in the wrong order or doubled"
 msgstr ""
 
 msgid "Everything to this port, for 30 s."
@@ -5543,13 +5537,13 @@ msgstr ""
 msgid "Less of the channel gets through than it needs, for 30 s."
 msgstr ""
 
-msgid "Lost link of a decoder or the second router"
+msgid "A decoder or the second router loses the network"
 msgstr ""
 
 msgid "The port is switched off for a moment; everything behind it is offline."
 msgstr ""
 
-msgid "Lost link of the ISP"
+msgid "The ISP's line goes down (the Internet too)"
 msgstr ""
 
 msgid "The port to the ISP is switched off: the Internet goes too, and may need a minute to come back."
@@ -5606,7 +5600,7 @@ msgstr ""
 msgid "did not happen"
 msgstr ""
 
-msgid "The failure could not be brought about: %s."
+msgid "The fault could not be simulated: %s."
 msgstr ""
 
 msgid "It saw that the channel stopped coming from the ISP."
@@ -5651,19 +5645,16 @@ msgstr ""
 msgid "The channel was changed meanwhile, so it cannot be judged."
 msgstr ""
 
-msgid "recognized"
+msgid "recognized it"
 msgstr ""
 
-msgid "wrongly judged"
-msgstr ""
-
-msgid "missed"
+msgid "was wrong"
 msgstr ""
 
 msgid "It noticed nothing."
 msgstr ""
 
-msgid "not visible from the router"
+msgid "visible only on the TV"
 msgstr ""
 
 msgid "the channel goes through the switch chip and past the router's rules"
@@ -5693,14 +5684,143 @@ msgstr ""
 msgid "the rules could not be set"
 msgstr ""
 
-msgid "Failure brought about by hand: %s"
+msgid "Simulated fault: %s"
 msgstr ""
 
-msgid "Failure brought about by hand, over: %s"
+msgid "Simulated fault, over: %s"
 msgstr ""
 
 msgid "recognized %d, wrongly judged %d, missed %d"
 msgstr ""
 
 msgid "%d of %d times the channel stopped although the answer came in time."
+msgstr ""
+
+msgid "Problem found: %s"
+msgstr ""
+
+msgid "It is not known yet whether the TV freezes because of it"
+msgstr ""
+
+msgid "Check the cables of the ports named here."
+msgstr ""
+
+msgid "%d of %d ruled out"
+msgstr ""
+
+msgid "not checked yet"
+msgstr ""
+
+msgid "The picture stops for a few seconds"
+msgstr ""
+
+msgid "The picture breaks up or shows squares"
+msgstr ""
+
+msgid "A decoder loses the network"
+msgstr ""
+
+msgid "Whether the ISP cuts a channel somebody watches"
+msgstr ""
+
+msgid "What do you want to check?"
+msgstr ""
+
+msgid "How"
+msgstr ""
+
+msgid "All faults"
+msgstr ""
+
+msgid "Every single one, two at once or one after the other. Progress and the result are shown above, under “Simulate a fault”."
+msgstr ""
+
+msgid "Nothing should change. If the picture stops, the ISP cut the channel although somebody watches."
+msgstr ""
+
+msgid "The picture stops and comes back by itself. A very short break may pass unnoticed."
+msgstr ""
+
+msgid "The picture stops if the ISP does not wait that long."
+msgstr ""
+
+msgid "Nothing should change, unless the ISP limits the number of channels."
+msgstr ""
+
+msgid "Nothing at first. The picture stops if the ISP gets no answer for too long."
+msgstr ""
+
+msgid "The picture may stop until the decoder asks for the channel again."
+msgstr ""
+
+msgid "Usually nothing."
+msgstr ""
+
+msgid "The picture may stutter."
+msgstr ""
+
+msgid "The picture stops and comes back by itself."
+msgstr ""
+
+msgid "The picture stops twice for some seconds, at the start and at the end."
+msgstr ""
+
+msgid "Squares, a torn picture or short stops."
+msgstr ""
+
+msgid "goes off in the whole home and may need a minute to come back"
+msgstr ""
+
+msgid "goes off for the devices behind this port"
+msgstr ""
+
+msgid "works worse for the devices behind this port"
+msgstr ""
+
+msgid "works, may be slower"
+msgstr ""
+
+msgid "works as usual"
+msgstr ""
+
+msgid "On the TV"
+msgstr ""
+
+msgid "Takes"
+msgstr ""
+
+msgid "about %s"
+msgstr ""
+
+msgid "This happens on the channel somebody watches now."
+msgstr ""
+
+msgid "The picture may stop or break up several times."
+msgstr ""
+
+msgid "about %s and the breaks between them"
+msgstr ""
+
+msgid "It went on without a break."
+msgstr ""
+
+msgid "The router saw no stop."
+msgstr ""
+
+msgid "Simulated"
+msgstr ""
+
+msgid "Tester"
+msgstr ""
+
+msgid "rightly silent"
+msgstr ""
+
+msgid "noticed nothing"
+msgstr ""
+
+msgid "Does the ISP ask who is watching"
+msgstr ""
+
+msgid "Which fault"
 msgstr ""
