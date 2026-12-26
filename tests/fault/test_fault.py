@@ -150,10 +150,10 @@ class Router:
 	def state(self):
 		"""all a failure may touch, read from outside"""
 		n, o = self.ns, {}
-		o['vlans'] = json.loads(self.bridge('-j', '-d', 'vlan', 'show'))
-		# (the settings, not what the bridge has learned: who asks, its timers)
-		o['global'] = [{k: v for k, v in x.items() if 'querier_state' not in k and k != 'router_ports'}
-			for b in json.loads(self.bridge('-j', '-d', 'vlan', 'global', 'show')) for x in b['vlans']]
+		# (the settings, not what the bridge has learned: who asks, its timers, how many groups)
+		known = lambda t: [(b['ifname'], [{k: v for k, v in x.items() if 'querier_state' not in k and k not in ('router_ports', 'mcast_n_groups')} for x in b['vlans']]) for b in t]
+		o['vlans'] = known(json.loads(self.bridge('-j', '-d', 'vlan', 'show')))
+		o['global'] = known(json.loads(self.bridge('-j', '-d', 'vlan', 'global', 'show')))
 		o['queues'] = [x for x in run('tc', '-n', n, 'qdisc', 'show').stdout.splitlines()]
 		o['links'] = [(x['ifname'], 'UP' in x['flags'], x.get('master')) for x in json.loads(run('ip', '-n', n, '-j', 'link').stdout)]
 		o['nft'] = run('ip', 'netns', 'exec', n, 'nft', 'list', 'ruleset').stdout
