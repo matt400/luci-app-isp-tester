@@ -35,7 +35,7 @@ FAST = os.path.join(BUILD, 'isp-tester-igmp-fast')         # short times, few re
 SMALL = os.path.join(BUILD, 'isp-tester-igmp-small')       # FAST with a leave limit of 4
 SERIES = os.path.join(BUILD, 'isp-tester-igmp-series')     # short, but all 20 repeats
 FAST_DEF = dict(LEAVE_MIN_MS=700, CUT_MS=300, LISTEN_MS=400, JOIN_MS=1500, JOIN_AGAIN_MS=600, HOLD_MS=300,
-	PAIR_MS=100, WATCH_MS=2600, QWATCH_MS=1400, STOP_MS=6000, BACK_MS=2000, A8_LIMIT_MS=5000, A10_MS=1200,
+	PAIR_MS=100, WATCH_MS=2600, QWATCH_MS=1400, STOP_MS=6000, BACK_MS=2000, A8_LIMIT_MS=5000, A10_MS=1200, FAULT_WATCH_MS=3000, FAULT_GAP_MS=800,
 	N_CYC=2, N_LONG=2)
 
 VID = 10
@@ -118,7 +118,8 @@ def operator(dev, o):
 	"""o: vid; n queries after a leave, `lmqi` s apart, the cut `lmqi` s after
 	the last; deaf = answers are ignored; no0 = nothing from 0.0.0.0 is
 	accepted; gq = a general query every gq s, answered within gq_wait s or
-	the channel is dropped; always = groups sent unasked; nocut"""
+	the channel is dropped; always = groups sent unasked; nocut; ts = real
+	transport stream packets"""
 	s = raw_socket(dev)
 	s.setblocking(False)
 	vid, n, lmqi, mr = o.get('vid', VID), o.get('n', 2), o.get('lmqi', 1.0), o.get('mr', 10)
@@ -128,11 +129,17 @@ def operator(dev, o):
 	next_gq = time.monotonic() + o['gq'] if o.get('gq') else None
 	next_data = time.monotonic()
 
+	def send(f):
+		try:
+			s.send(f)
+		except OSError:         # the link is down (tests/fault, H2)
+			pass
+
 	def query(grp, code):
-		s.send(frame(OP_MAC, OP_IP, grp if grp != '0.0.0.0' else '224.0.0.1', 2, igmp(0x11, grp, code), vid, RA))
+		send(frame(OP_MAC, OP_IP, grp if grp != '0.0.0.0' else '224.0.0.1', 2, igmp(0x11, grp, code), vid, RA))
 		log.append(('q', time.monotonic(), grp))
 
-	data = {}
+	data, seq = {}, {}
 	print('ready', flush=True)
 	while True:
 		now = time.monotonic()
@@ -196,7 +203,12 @@ def operator(dev, o):
 			for grp in set(always) | {g for g, st in groups.items() if st.on}:
 				if grp not in data:
 					data[grp] = frame(OP_MAC, OP_IP, grp, 17, struct.pack('!HHHH', 5000, 5000, 958, 0) + bytes(950), vid)
-				s.send(data[grp])
+				if o.get('ts'):         # MPEG-TS, 7 packets each, their counters going on
+					k = seq[grp] = seq.get(grp, -1) + 1
+					body = b''.join(bytes([0x47, 1, 0, 0x10 | (k * 7 + i) & 15]) + bytes(184) for i in range(7))
+					send(frame(OP_MAC, OP_IP, grp, 17, struct.pack('!HHHH', 5000, 5000, 8 + len(body), 0) + body, vid))
+					continue
+				send(data[grp])
 			next_data = max(next_data + 0.01, now)
 	print(json.dumps(log), flush=True)
 
@@ -828,6 +840,139 @@ def reexec():
 		probe = w + ['sh', '-c', 'ip link add p0 type veth peer name p1']
 		if subprocess.run(probe, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL).returncode == 0:
 			os.execvp(w[0], w + env + inner)
+
+
+class Viewer:
+	"""a decoder that watches G1 and answers the queries after d s (None = never)"""
+	def __init__(self, rig, d=0.05):
+		self.rig, self.d, self.on = rig, d, True
+		rig.decoder(igmp(0x16, G1))
+		self.t = threading.Thread(target=self.loop, daemon=True)
+		self.t.start()
+		time.sleep(0.5)
+
+	def loop(self):
+		s = raw_socket(self.rig.dev)
+		s.settimeout(0.05)
+		while self.on:
+			try:
+				f, typ = raw_recv(s)
+			except (socket.timeout, OSError):
+				continue
+			if typ != 4 and f[12:14] == b'\x81\x00' and f[18 + 9] == 2 and f[18 + 24] == 0x11 and self.d is not None:
+				time.sleep(self.d)
+				self.rig.decoder(igmp(0x16, G1))
+		s.close()
+
+	def leave(self):
+		self.d = None
+		self.rig.decoder(igmp(0x17, G1), '224.0.0.2')
+
+	def stop(self):
+		self.on = False
+		self.t.join()
+
+
+def fault(tmp, case, *a, d=0.05, code=0, **opts):
+	"""one failure by hand on a watched channel; the channel flows after it"""
+	r = Rig(tmp, **opts)
+	v = Viewer(r, d)
+	p = subprocess.Popen(r.args('-F', case, '-o', r.out, *a), stderr=subprocess.PIPE, text=True)
+	st = r.finish(p, code)
+	v.stop()
+	sent = r.stop()
+	assert all(b - a > 0.68 for a, b in zip(r.leaves(), r.leaves()[1:]))
+	assert st['leaves'] == len([s for s in sent if s[1] == 0x17]), st
+	assert not sent or sent[-1][1] == 0x16 or st['fault']['flow'] or st['fault']['viewer_left'], st
+	return st, st['fault'], sent
+
+
+def t_fault_o1(tmp):
+	"""the ISP asks, the decoder answers by itself, nothing stops"""
+	st, f, sent = fault(tmp, 'o1')
+	assert st['state'] == 'done' and [s[1] for s in sent] == [0x17], sent
+	assert len(f['q']) == 1 and len(f['home']) == 1 and f['mr'] == 1000 and not f['cut'] and f['flow'] and f['own'] == -1, f
+	near(f['home'][0] - f['q'][0], 40, 300, 'answer')
+	near(f['t0'], time.time() - 30, time.time(), 'wall')
+
+
+def t_fault_o1_deaf(tmp):
+	"""an ISP that cuts all the same: the channel is asked for at the end"""
+	st, f, sent = fault(tmp, 'o1', deaf=True)
+	assert f['cut'] and f['flow'] and f['back_ms'] > f['cut_ms'], f
+	assert [s[1] for s in sent] == [0x17, 0x16], sent
+
+
+def t_fault_o2(tmp):
+	st, f, sent = fault(tmp, 'o2:4')
+	assert len(f['lv']) == 4 and len(f['q']) == 4 and len(f['home']) == 4 and not f['cut'], f
+
+
+def t_fault_o3(tmp):
+	"""nobody answers: cut after the second question, back at the end"""
+	st, f, sent = fault(tmp, 'o3:5', d=None)
+	assert f['cut'] and f['flow'] and not f['home'], f
+	near(f['cut_ms'], 1900, 2500, 'cut')
+	near(f['back_ms'], 4950, 5600, 'back')
+
+
+def t_fault_o4(tmp):
+	st, f, sent = fault(tmp, 'o4:500', d=None, n=1)
+	assert not f['cut'] and [s[1] for s in sent] == [0x17, 0x16], f
+	near(f['own'], 490, 700, 'answer')
+	st, f, sent = fault(tmp, 'o4:1500', d=None, n=1)
+	assert f['cut'] and f['flow'], f
+	near(f['gap_ms'], 350, 900, 'gap')
+
+
+def t_fault_o5(tmp):
+	st, f, sent = fault(tmp, 'o5', '-G', G2)
+	assert not f['cut'] and f['flow'] and 0 <= f['first_ms'] < 600, f
+	assert [(s[1], s[2]) for s in sent] == [(0x16, G2), (0x17, G2)], sent
+
+
+def t_fault_not_watched(tmp):
+	"""nothing is sent for a channel that does not flow"""
+	r = Rig(tmp)
+	p = subprocess.Popen(r.args('-F', 'o1', '-o', r.out), stderr=subprocess.PIPE, text=True)
+	assert r.finish(p, 7)['reason'] == 'not_flowing'
+	assert r.stop() == []
+
+
+def t_fault_viewer_leaves(tmp):
+	"""the viewer switched away: over, and the channel is not asked for again"""
+	r = Rig(tmp)
+	v = Viewer(r, None)
+	p = subprocess.Popen(r.args('-F', 'o3:30', '-o', r.out), stderr=subprocess.PIPE, text=True)
+	r.wait('leave', lambda st: st['leaves'] == 1)
+	v.leave()
+	st = r.finish(p, 8)
+	v.stop()
+	assert st['reason'] == 'viewer_left' and [s[1] for s in r.stop()] == [0x17], st
+
+
+def t_fault_stopped(tmp):
+	"""stopped or killed in the middle: the channel comes back"""
+	for sig in (signal.SIGTERM, signal.SIGKILL):
+		r = Rig(tmp)
+		v = Viewer(r, None)
+		p = subprocess.Popen(r.args('-F', 'o3:30', '-o', r.out), stderr=subprocess.PIPE, text=True)
+		r.wait('cut', lambda st: st.get('fault', {}).get('cut'))
+		p.send_signal(sig)
+		p.communicate(timeout=20)
+		if sig == signal.SIGKILL:
+			subprocess.run(r.args('-R'), check=True)
+		v.stop()
+		assert [s[1] for s in r.stop()] == [0x17, 0x16], r.sent
+
+
+def t_fault_arguments(tmp):
+	r = Rig(tmp)
+	for a in (['-F', 'o6'], ['-F', 'o2:21'], ['-F', 'o2:0'], ['-F', 'o3:31'], ['-F', 'o4:3001'], ['-F', 'o1:2'], ['-F', 'o2'], ['-F', 'o3:5x'], ['-F', 'o5'],
+			['-F', 'o1', '-L'], ['-F', 'o1', '-t', 'a1'], ['-R', '-L']):
+		p = subprocess.run(r.args(*a, *([] if '-R' in a else ['-o', r.out])), capture_output=True, text=True)
+		assert p.returncode == 2, (a, p.returncode, p.stderr)
+	assert r.stop() == []
 
 
 def main():

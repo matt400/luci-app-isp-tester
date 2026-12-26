@@ -1014,7 +1014,10 @@ struct jrn_ev {
 	uint32_t grp;            /* 0 = general query */
 	int host;                /* number (members[].num) of the decoder that sent it, -1 = not known */
 	unsigned mr;             /* a query's max response time, 1/10 s */
+	int own;                 /* sent by the port itself (isp-tester-igmp), not passed on for a decoder */
 };
+/* the address of the port listened on, for jrn_ev.own; all zero = not known */
+static uint8_t port_mac[6];
 static struct jrn_ev jrn[JRN_RING];
 static unsigned jrn_seq;
 
@@ -1049,6 +1052,7 @@ static void jrn_add(char k, uint32_t grp, double t, const uint8_t *mac, unsigned
 	e->k = k;
 	e->grp = grp;
 	e->host = host_num(mac);
+	e->own = mac && (port_mac[0] | port_mac[1] | port_mac[2] | port_mac[3] | port_mac[4] | port_mac[5]) && !memcmp(mac, port_mac, 6);
 	e->mr = mr;
 }
 
@@ -1859,6 +1863,7 @@ static void write_json(FILE *o, double t, double up, const char *dev, int vid, t
 			fprintf(o, "%s{\"s\":%u,\"w\":%.3f,\"k\":\"%c\",\"grp\":\"%s\",\"h\":%d",
 				first ? "" : ",", e->seq, e->wall, e->k, a, e->host);
 			if (e->k == 'G' || e->k == 'Q') fprintf(o, ",\"mr\":%u", e->mr);
+			if (e->own) fputs(",\"o\":1", o);
 			fputc('}', o);
 			first = 0;
 		}
@@ -2562,6 +2567,14 @@ static int run_live(const char *dev, int vid, int dir_out, const char *state)
 	struct prog prog;
 	unsigned ifindex = if_nametoindex(dev);
 	if (!ifindex) die(3, "no such device: %s", dev);
+	char path[80];
+	snprintf(path, sizeof(path), "/sys/class/net/%s/address", dev);
+	FILE *af = fopen(path, "re");
+	if (af) {
+		if (fscanf(af, "%2hhx:%2hhx:%2hhx:%2hhx:%2hhx:%2hhx", &port_mac[0], &port_mac[1], &port_mac[2], &port_mac[3], &port_mac[4], &port_mac[5]) != 6)
+			memset(port_mac, 0, sizeof(port_mac));
+		fclose(af);
+	}
 
 	/* protocol 0: the socket receives nothing until bind() below, so no
 	 * unfiltered packet is queued while the filter is being attached */

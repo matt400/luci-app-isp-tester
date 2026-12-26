@@ -29,7 +29,8 @@ define Package/isp-tester-tsmon/description
   queries and the decoders' own IGMP reports and leaves, and writes the
   bridge's per-VLAN counters once a second (netlink, no bridge process).
   isp-tester-igmp, started only by hand from the IPTV test, joins and
-  leaves a test channel and measures how the operator reacts.
+  leaves a test channel and measures how the operator reacts; for a failure
+  brought about by hand it makes the operator ask about the channel watched.
   Used by luci-app-isp-tester.
 endef
 

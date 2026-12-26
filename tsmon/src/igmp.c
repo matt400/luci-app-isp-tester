@@ -4,6 +4,8 @@
  *
  *   isp-tester-igmp -i DEV -v VID -g GROUP [-G GROUP2] [-s SRCIP] -t LIST -o STATUS.json -S STAMPFILE
  *   isp-tester-igmp -i DEV -v VID -g GROUP [-G GROUP2] [-s SRCIP] -L -S STAMPFILE
+ *   isp-tester-igmp -i DEV -v VID -g GROUP [-G GROUP2] [-s SRCIP] -F CASE -o STATUS.json -S STAMPFILE
+ *   isp-tester-igmp -i DEV -v VID -g GROUP [-s SRCIP] -R -S STAMPFILE
  *
  * tsmon only listens; this one asks. It joins and leaves a TEST channel that
  * nobody at home watches, as one or two viewers would, and measures what the
@@ -19,6 +21,16 @@
  * channel. Never a query: a second querier on the ISP's VLAN could win the
  * election and stop the ISP's own.
  *
+ * -F is the other way round: a failure brought about by hand, on the channel
+ * somebody at home IS watching (it must be flowing, the tests above refuse
+ * that). CASE: "o1" the ISP is made to ask about it (one leave, the decoder
+ * answers by itself), "o2:N" N such questions, "o3:SEC" nobody answers for SEC
+ * s (the caller keeps the decoders' answers back), "o4:MS" the only answer is
+ * ours, MS after the question, "o5" GROUP2 is asked for beside it. The watched
+ * channel is never left for good: however the run ends, it is asked for again
+ * unless it flows or the viewer has left it. -R does only that, to clean up
+ * after a process that was killed.
+ *
  * The limits below protect the ISP's equipment (and the user from a port
  * block); they are compiled in, no option changes them.
  *
@@ -28,7 +40,8 @@
  * here from its report); "took" in the status = which, as bits 1 / 2.
  *
  * Exit: 0 done, 1 error, 2 bad arguments, 3 a decoder took the channel,
- * 4 limit (cooldown, busy), 5 stopped, 6 the channel was already flowing.
+ * 4 limit (cooldown, busy), 5 stopped, 6 the channel was already flowing (with
+ * -F, -R: 7 the watched channel does not flow, 8 the viewer has left it).
  *
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -119,10 +132,21 @@
 #define N_LONG        20         /* repeats of a6, a11 */
 #endif
 
+/* a failure by hand (-F) */
+#ifndef FAULT_WATCH_MS
+#define FAULT_WATCH_MS 10000     /* watched after the last leave */
+#endif
+#ifndef FAULT_GAP_MS
+#define FAULT_GAP_MS  2200       /* o2: between two leaves (>= LEAVE_MIN_MS) */
+#endif
+#define FAULT_N_MAX   20         /* o2: questions */
+#define FAULT_S_MAX   30         /* o3: s without an answer */
+#define FAULT_MS_MAX  3000       /* o4: ms until the answer */
+
 #define QMAX      32             /* queries listed per run */
 #define SNAP_IGMP 2048
 
-enum { X_DONE, X_ERROR, X_USAGE, X_DECODER, X_LIMIT, X_STOPPED, X_FLOWING };
+enum { X_DONE, X_ERROR, X_USAGE, X_DECODER, X_LIMIT, X_STOPPED, X_FLOWING, X_NOT_FLOWING, X_VIEWER };
 
 /* ------------------------------------------------------------ state */
 
@@ -143,6 +167,7 @@ static struct stream {
 	/* the watched window */
 	int w_on, w_cut;
 	double w_gap, w_last, w_back;   /* longest pause; before the cut; first after it */
+	double l_from, l_to;     /* the longest cut that is over: its two ends */
 	uint64_t bytes;
 } grp[2];
 
@@ -176,6 +201,18 @@ static sigset_t wait_mask;
 static volatile sig_atomic_t sig_term, sig_decoder;   /* sig_decoder: bit 0 / 1 = GROUP / GROUP2 */
 static int took;                 /* the channels a decoder took, the same bits */
 
+/* -F: the case (1-5, 0 = none), its number, and what came of it. The answers
+ * are the decoders' own reports seen on the port (home) or ours */
+static struct {
+	int c, n;
+	double t0, wall;         /* the first leave (o5: the request) */
+	double lv[FAULT_N_MAX], q[2 * QMAX], home[QMAX];
+	int nlv, nq, mr, nhome;
+	int viewer;              /* 1 = the last message of a decoder was a leave */
+	int own;                 /* o4: ms from the question to our answer, -1 = none */
+	int first_ms, asked;     /* o5: the second channel */
+} fl;
+
 enum { A1 = 1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A_N };
 static struct test {
 	int want, n, runs;
@@ -200,6 +237,7 @@ static double cur_t0;
 static long est_total, est_done; /* ms */
 
 __attribute__((noreturn)) static void end_run(const char *state, const char *reason, int code, int leave);
+static void fault_back(void);
 static void taken(int bits);
 
 __attribute__((noreturn, format(printf, 2, 3)))
@@ -332,6 +370,8 @@ static void js_times(struct test *t, const char *key, const double *v, int n, do
 	js_add(t, "]");
 }
 
+static int flowing(const struct stream *s);
+
 static int status_write(const char *state, const char *reason, int wait)
 {
 	static char tmp[PATH_MAX];
@@ -364,6 +404,26 @@ static int status_write(const char *state, const char *reason, int wait)
 		struct test *t = &tests[a];
 		if (!t->runs) continue;
 		fprintf(o, "%s\"a%d\":{\"n\":%d,\"runs\":[%s]}", k++ ? "," : "", a, t->n, t->js);
+	}
+	if (fl.c) {
+		struct stream *s = &grp[0];
+#define FT(x) (ms_of((x) - fl.t0) * ((x) >= fl.t0))
+		fprintf(o, "},\"fault\":{\"c\":\"o%d\",\"n\":%d,\"t0\":%.3f,\"mr\":%d,\"flow\":%s,\"viewer_left\":%s", fl.c, fl.n, fl.wall, fl.mr,
+			flowing(s) ? "true" : "false", fl.viewer ? "true" : "false");
+		fputs(",\"lv\":[", o);
+		for (int i = 0; i < fl.nlv; i++) fprintf(o, "%s%d", i ? "," : "", FT(fl.lv[i]));
+		fputs("],\"q\":[", o);
+		for (int i = 0; i < fl.nq; i++) fprintf(o, "%s%d", i ? "," : "", FT(fl.q[i]));
+		fputs("],\"home\":[", o);
+		for (int i = 0, m = 0; i < fl.nhome; i++) if (fl.t0 && fl.home[i] >= fl.t0) fprintf(o, "%s%d", m++ ? "," : "", FT(fl.home[i]));
+		fprintf(o, "],\"own\":%d,\"cut\":%s,\"gap_ms\":%d", fl.own, s->w_cut ? "true" : "false", ms_of(s->w_gap));
+		/* the longest one: a hiccup of half a second is not what was brought about */
+		if (s->w_cut && s->t_last && now_s() - s->t_last >= CUT_MS / 1000.0 && now_s() - s->t_last > s->l_to - s->l_from)
+			fprintf(o, ",\"cut_ms\":%d", FT(s->t_last));
+		else if (s->w_cut && s->l_to > 0) fprintf(o, ",\"cut_ms\":%d,\"back_ms\":%d", FT(s->l_from), FT(s->l_to));
+		else if (s->w_cut) fprintf(o, ",\"cut_ms\":%d", FT(s->w_last));
+		if (fl.c == 5) fprintf(o, ",\"first_ms\":%d", fl.first_ms);
+#undef FT
 	}
 	fprintf(o, "},\"took\":%d,\"ended\":{\"left\":%s,\"stopped\":%s}}\n", took, end_left ? "true" : "false",
 		end_stopped < 0 ? "null" : end_stopped ? "true" : "false");
@@ -481,6 +541,7 @@ static void data_seen(struct stream *s, double t, unsigned len)
 		if (gap > s->w_gap) s->w_gap = gap;
 		if (gap >= CUT_MS / 1000.0 && !s->w_cut) { s->w_cut = 1; s->w_last = s->t_last; }
 		if (s->w_cut && !s->w_back) s->w_back = t;
+		if (gap >= CUT_MS / 1000.0 && gap > s->l_to - s->l_from) { s->l_from = s->t_last; s->l_to = t; }
 	}
 	if (!s->t_after && s->t_mark && t >= s->t_mark) s->t_after = t;
 	if (t > s->t_last) s->t_last = t;
@@ -516,6 +577,7 @@ static void query_seen(const uint8_t *g, int n, double t)
 			for (int k = 0; k < st.np; k++)
 				if (st.plan[k].qi == st.nq) st.plan[k].due = t + st.plan[k].ms / 1000.0;
 			if (st.nq < QMAX) st.q[st.nq++] = t;
+			if (fl.c && fl.nq < 2 * QMAX) { fl.q[fl.nq++] = t; fl.mr = mr; }
 			if (st.back && !ending) send_report(&grp[0]);
 		}
 		else if (grp[i].held) {
@@ -569,7 +631,16 @@ static void frame_seen(const uint8_t *f, int n, unsigned wire, int outgoing, dou
 		if (!outgoing) { if (g[0] == 0x11) query_seen(g, len, t); }
 		/* our own frames never come back to the socket that sent them, so
 		 * this is a decoder: its channel now, no leave may be sent for it */
-		else { int bits = is_join(g, len); if (bits) taken(bits); }
+		else {
+			int bits = is_join(g, len);
+			if (fl.c) {
+				/* the watched channel is a decoder's anyway; GROUP2 is not */
+				if (bits & 1) { fl.viewer = 0; if (fl.nhome < QMAX) fl.home[fl.nhome++] = t; }
+				else if (g[0] == 0x17 && !memcmp(g + 4, &grp[0].addr, 4)) fl.viewer = 1;
+				bits &= 2;
+			}
+			if (bits) taken(bits);
+		}
 		return;
 	}
 	if (outgoing) return;
@@ -722,6 +793,23 @@ static int flowing(const struct stream *s)
 	return s->t_last && now_s() - s->t_last < CUT_MS / 1000.0;
 }
 
+/* the watched channel must flow again: asked for (twice at most), unless the
+ * viewer has left it meanwhile. Called once, at the end of every -F and -R */
+static void fault_back(void)
+{
+	static int done;
+	struct stream *s = &grp[0];
+	if (done) return;
+	done = 1;
+	if (!ending) ending = 2;         /* no more signal, answer or leave from here on */
+	st.on = 0;
+	for (int i = 0; i < 2 && !flowing(s) && !fl.viewer; i++) {
+		send_igmp(s, 0);
+		double end = now_s() + JOIN_AGAIN_MS / 1000.0;
+		while (now_s() < end && !flowing(s)) pump(now_s() + 0.05);
+	}
+}
+
 /* a decoder has one of the channels (or both): that one is not left. The other
  * one is still ours alone: without a leave the ISP would go on sending it */
 static void taken(int bits)
@@ -759,6 +847,8 @@ static void end_run(const char *state, const char *reason, int code, int leave)
 			if (end_stopped < 0 && !sig_term) end_stopped = 0;
 		}
 	}
+	/* (code X_ERROR: the link is gone or nothing can be sent) */
+	if (fl.c && fl.t0 && code != X_ERROR) fault_back();
 	if (took) { state = "aborted"; reason = "decoder"; code = X_DECODER; }
 	status_write(state, reason, 0);
 	exit(code);
@@ -820,7 +910,7 @@ static void win_open(struct stream *s)
 {
 	s->w_on = 1;
 	s->w_cut = 0;
-	s->w_gap = s->w_last = s->w_back = 0;
+	s->w_gap = s->w_last = s->w_back = s->l_from = s->l_to = 0;
 }
 
 /* ends the window; a pause that has just begun is followed until it is
@@ -1079,6 +1169,69 @@ static void run_tests(void)
 	}
 }
 
+/* ------------------------------------------------------------ a failure by hand */
+
+/* a leave of the channel a decoder goes on watching: not "held", nothing is
+ * left at the end */
+static void fault_leave(void)
+{
+	leave_wait();
+	st.nq = 0;
+	st.on = 1;
+	double t = send_leave(&grp[0], 0);
+	if (!fl.t0) { fl.t0 = st.t0 = t; fl.wall = clk(CLOCK_REALTIME) - (now_s() - t); }
+	fl.lv[fl.nlv++] = t;
+}
+
+static void fault_run(void)
+{
+	struct stream *s = &grp[0], *s2 = &grp[1];
+	double end;
+	fl.own = fl.first_ms = -1;
+	win_open(s);
+	if (fl.c == 5) {
+		fl.t0 = now_s();
+		fl.wall = clk(CLOCK_REALTIME);
+		end = fl.t0 + A10_MS / 1000.0;
+		fl.first_ms = join(s2);
+		while (now_s() < end) pump(end);
+		win_close(s);
+		send_leave(s2, 0);
+		return;
+	}
+	if (fl.c == 4) plan(0, fl.n);
+	for (int i = 0; i < (fl.c == 2 ? fl.n : 1); i++) {
+		if (i) for (end = fl.lv[i - 1] + FAULT_GAP_MS / 1000.0; now_s() < end;) pump(end);
+		/* (nobody watches it any more: nothing left to disturb) */
+		if (fl.viewer) end_run("aborted", "viewer_left", X_VIEWER, 0);
+		fault_leave();
+	}
+	end = fl.lv[fl.nlv - 1] + (fl.c == 3 ? fl.n : FAULT_WATCH_MS / 1000.0);
+	while (now_s() < end) {
+		pump(end);
+		if (st.nans && fl.own < 0) fl.own = ms_of(st.ans[0] - st.q[0]);
+		if (fl.viewer) end_run("aborted", "viewer_left", X_VIEWER, 0);
+		/* cut and back again: seen enough */
+		if (fl.c != 3 && s->w_back && now_s() > s->w_back + 2) break;
+	}
+	/* the pause is followed until fault_back() has ended it */
+}
+
+static void arg_fault(const char *a)
+{
+	static const int lo[] = { 0, 1, 2, 1, 1, 1 }, hi[] = { 0, 1, FAULT_N_MAX, FAULT_S_MAX, FAULT_MS_MAX, 1 };
+	char *e;
+	if (a[0] != 'o' || a[1] < '1' || a[1] > '5') die(X_USAGE, "bad case: %s", a);
+	fl.c = a[1] - '0';
+	fl.n = 1;
+	int num = fl.c >= 2 && fl.c <= 4;
+	if (num ? a[2] != ':' : a[2] != 0) die(X_USAGE, "bad case: %s", a);
+	if (!num) return;
+	long v = strtol(a + 3, &e, 10);
+	if (a[3] < '0' || a[3] > '9' || *e || v < lo[fl.c] || v > hi[fl.c]) die(X_USAGE, "bad case: %s", a);
+	fl.n = (int)v;
+}
+
 /* ------------------------------------------------------------ start */
 
 /* kernel filter: IPv4 of the VLAN, IGMP whole, of the channels' UDP only the
@@ -1175,16 +1328,16 @@ static void arg_tests(const char *s)
 
 static void usage(void)
 {
-	die(X_USAGE, "usage: -i DEV -v VID -g GROUP [-G GROUP2] [-s SRCIP] {-t LIST -o STATUS.json | -L} -S STAMPFILE");
+	die(X_USAGE, "usage: -i DEV -v VID -g GROUP [-G GROUP2] [-s SRCIP] {-t LIST -o STATUS.json | -F CASE -o STATUS.json | -L | -R} -S STAMPFILE");
 }
 
 int main(int argc, char **argv)
 {
-	const char *list = NULL, *g1 = NULL, *g2 = NULL, *src = NULL, *vs = NULL;
-	int c, only_leave = 0;
+	const char *list = NULL, *fcase = NULL, *g1 = NULL, *g2 = NULL, *src = NULL, *vs = NULL;
+	int c, only_leave = 0, only_back = 0;
 	pid_t pp = getppid();
 
-	while ((c = getopt(argc, argv, "i:v:g:G:s:t:o:S:L")) != -1) {
+	while ((c = getopt(argc, argv, "i:v:g:G:s:t:o:S:LF:R")) != -1) {
 		switch (c) {
 		case 'i': dev = optarg; break;
 		case 'v': vs = optarg; break;
@@ -1195,11 +1348,14 @@ int main(int argc, char **argv)
 		case 'o': out = optarg; break;
 		case 'S': stamp_path = optarg; break;
 		case 'L': only_leave = 1; break;
+		case 'F': fcase = optarg; break;
+		case 'R': only_back = 1; break;
 		default: usage();
 		}
 	}
 	if (optind != argc || !dev || !vs || !g1 || !stamp_path || !*stamp_path) usage();
-	if (only_leave ? (list || out) : (!list || !out || !*out)) usage();
+	if ((list != NULL) + (fcase != NULL) + only_leave + only_back != 1) usage();
+	if (only_leave || only_back ? out != NULL : (!out || !*out)) usage();
 
 	char *e;
 	long v = strtol(vs, &e, 10);
@@ -1220,6 +1376,8 @@ int main(int argc, char **argv)
 		srcip = a.s_addr;
 	}
 	if (list) arg_tests(list);
+	if (fcase) arg_fault(fcase);
+	if (fl.c == 5 && ngrp < 2) die(X_USAGE, "o5 needs -G");
 	if (tests[A10].want && ngrp < 2) die(X_USAGE, "a10 needs -G");
 
 	if (strlen(dev) >= IFNAMSIZ || !(ifindex = if_nametoindex(dev))) die(X_USAGE, "no such device: %s", dev);
@@ -1246,7 +1404,7 @@ int main(int argc, char **argv)
 	signal(SIGPIPE, SIG_IGN);
 
 	wall0 = time(NULL);
-	if (!only_leave) {
+	if (!only_leave && !only_back) {
 		/* a test nobody waits for ends; the parent may have died before
 		 * prctl() already. The clean-up (-L) is quick and must be done
 		 * even if whoever started it is gone */
@@ -1271,6 +1429,30 @@ int main(int argc, char **argv)
 		drained = 1;
 		for (int i = 0; i < ngrp; i++) grp[i].held = 1;
 		end_run("aborted", NULL, X_DONE, 1);
+	}
+
+	if (only_back) {
+		/* after a failure by hand that was killed */
+		fl.c = 1;
+		fl.t0 = now_s();
+		open_socket();
+		link_check();
+		drained = 1;
+		sleep_ms(CUT_MS);
+		end_run("done", NULL, X_DONE, 0);
+	}
+	if (fl.c) {
+		est_total = fl.c == 2 ? (long)fl.n * FAULT_GAP_MS + FAULT_WATCH_MS : fl.c == 3 ? fl.n * 1000L : fl.c == 5 ? A10_MS : FAULT_WATCH_MS;
+		if (status_write("running", NULL, 0) < 0) die(X_ERROR, "%s: cannot write", out);
+		open_socket();
+		link_check();
+		drained = 1;
+		double until = now_s() + LISTEN_MS / 1000.0;
+		while (now_s() < until) pump(until);
+		if (!flowing(&grp[0])) end_run("aborted", "not_flowing", X_NOT_FLOWING, 0);
+		if (fl.c == 5 && grp[1].t_last) end_run("aborted", "flowing", X_FLOWING, 0);
+		fault_run();
+		end_run("done", NULL, X_DONE, 0);
 	}
 
 	planned = 1;                     /* the one that ends the run */
