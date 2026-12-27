@@ -74,7 +74,7 @@ uci -q get isp_tester.general.wizard >/dev/null || {
 	fi
 }
 uci -q commit isp_tester
-/usr/bin/ucode /usr/share/isp-tester/tvport-gen.uc --migrate >/dev/null 2>&1
+/usr/bin/ucode /usr/share/isp-tester/tvport-gen.uc migrate >/dev/null 2>&1
 
 # busybox ntpd tells hotplug only when its state changes: restart it once,
 # so the tester learns the current state (it re-syncs within seconds)

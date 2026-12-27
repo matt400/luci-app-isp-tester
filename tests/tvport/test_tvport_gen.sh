@@ -138,16 +138,16 @@ check "igmpfix: the user's line stays" has "$SU" /etc/config/mine
 check "igmpfix: its status file goes" [ ! -e "$T/var/igmpfix.json" ]
 check "igmpfix: reported as migrated" [ "$(status migrated)" = true ]
 
-# a table of that name without our script (set by hand): only --migrate drops it
+# a table of that name without our script (set by hand): only migrate drops it
 touch "$T/fixtable"
 gen
 check "igmpfix: a table of the user's own kept on a normal start" [ -e "$T/fixtable" ]
-gen --migrate
-check "igmpfix: dropped once on the upgrade (--migrate)" [ ! -e "$T/fixtable" ]
+gen migrate
+check "igmpfix: dropped once on the upgrade (migrate)" [ ! -e "$T/fixtable" ]
 # a script of that name that is not ours stays
 printf '#!/bin/sh\n# mine\n' > "$FX"
 printf '%s\n' "$FX" >> "$SU"
-gen --migrate
+gen migrate
 check "igmpfix: a script of the user's own kept" has "$FX" "# mine"
 check "igmpfix: its sysupgrade.conf line kept" has "$SU" "$FX"
 rm -f "$FX"
@@ -195,7 +195,7 @@ ln -s ../../devices/virtual/net/br-iptv "$T/sys/lan2/master"
 
 # ---- a port that cannot be set: said so
 touch "$T/fail.lan2"
-gen --force
+gen force
 check "cannot set: exit 1" [ "$RC" = 1 ]
 check "cannot set: apply_failed" [ "$(status err)" = '"apply_failed"' ]
 check "cannot set: the port named" has "$T/var/tvport.json" '"failed": [ "lan2" ]'
@@ -208,7 +208,7 @@ touch "$T/ipfull"
 printf '%s\n' \
 	'7: lan3@eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master br-iptv state UP mode DEFAULT' \
 	'5: lan1@eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master br-iptv state UP mode DEFAULT' > "$T/monitor"
-gen --force
+gen force
 W1=$(watcher)
 check "watcher: started" [ -n "$W1" ]
 envs ACTION=ifup sh "$S"
@@ -361,7 +361,7 @@ check "emptied: the watcher stopped" sh -c "[ -n '$W2' ] && ! { [ -r /proc/$W2/s
 
 # ---- upgrade from v0.2.25 - v0.2.32: the watcher of that version holds procd's
 # lock of the service. apk runs only the new package's scripts: uci-defaults
-# calls --migrate before it restarts the service, and that must free the lock
+# calls migrate before it restarts the service, and that must free the lock
 # (opkg runs the old prerm first, see "Upgrading" in the README)
 if command -v flock >/dev/null 2>&1; then
 	conf '["lan1"]'
@@ -372,8 +372,8 @@ if command -v flock >/dev/null 2>&1; then
 	W3=$(pgrep -f "$T/bin/ip -o monitor link" | tail -n 1)
 	echo "$W3" > "$T/run/iptv-tvport.pid"
 	check "upgrade: the old watcher holds the lock" sh -c "! flock -n '$T/lock' true"
-	gen --migrate
-	check "upgrade: --migrate frees the service's lock" flock -w 5 "$T/lock" true
+	gen migrate
+	check "upgrade: migrate frees the service's lock" flock -w 5 "$T/lock" true
 	check "upgrade: a new watcher runs" sh -c "[ -n '$(watcher)' ] && [ '$(watcher)' != '$W3' ]"
 	conf '[]'
 	gen
