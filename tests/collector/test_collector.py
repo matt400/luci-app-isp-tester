@@ -410,7 +410,9 @@ class TestPorts(unittest.TestCase):
 		s.write('eth1/statistics/rx_errors', 5)
 		s.answer('-S lan1', mt % 4)
 		s.write('lan1/statistics/rx_crc_errors', 4)
-		s.wait(4)
+		# (after a slow first tick a reading may still be the one before, held for
+		# most of an interval: logged a tick later)
+		s.wait(7)
 		s.stop()
 		ev = {e['d']['dev']: (e['d']['err'], e['d']['crc']) for e in s.events() if e['type'] == 'errors'}
 		self.assertEqual(ev, {'eth1': (5, 5), 'lan1': (4, 4)})

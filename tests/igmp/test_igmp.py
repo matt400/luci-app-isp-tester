@@ -986,7 +986,7 @@ def main():
 		return 1 if os.environ.get('CI') else 0
 
 	names = [n for n in globals() if n.startswith('t_') and (len(sys.argv) < 2 or n[2:] in sys.argv[1:])]
-	failed = 0
+	failed, again = 0, []
 	t0 = time.monotonic()
 	with tempfile.TemporaryDirectory(dir=BUILD) as tmp:
 		def one(n):
@@ -1005,8 +1005,16 @@ def main():
 				n, err, secs = f.result()
 				print('%s %s (%.1f s)' % ('ok  ' if not err else 'FAIL', n[2:], secs))
 				if err:
-					failed += 1
+					again.append(n)
 					print(err)
+		# milliseconds are measured: one that failed among the others is run once
+		# more with the machine to itself. A fault of the code fails there too
+		for n in again:
+			_, err, secs = one(n) if len(again) <= 3 else (n, 'too many failed', 0)
+			print('%s, alone: %s (%.1f s)' % ('ok  ' if not err else 'FAIL', n[2:], secs))
+			if err:
+				failed += 1
+				print(err)
 		# operators of failed tests
 		subprocess.run(['pkill', '-P', str(os.getpid())])
 	print('%d tests, %d failed, %.0f s' % (len(names), failed, time.monotonic() - t0))

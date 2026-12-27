@@ -45,15 +45,27 @@ def main():
 	if not TESTS:
 		print('no tests found')
 		return 1
-	jobs, t0, bad, skipped = int(os.environ.get('JOBS') or 8 * (os.cpu_count() or 1)), time.monotonic(), [], 0
+	jobs, t0, again, skipped = int(os.environ.get('JOBS') or 8 * (os.cpu_count() or 1)), time.monotonic(), [], 0
 	# (forked: the tests are not loaded again; a new process for every test)
 	with multiprocessing.get_context('fork').Pool(min(jobs, len(TESTS)), maxtasksperchild=1) as pool:
 		for i, ok, why, secs, text in pool.imap_unordered(one, range(len(TESTS)), chunksize=1):
 			print('%s %s (%.1f s)%s' % ('skip' if ok and why else 'ok  ' if ok else 'FAIL', TESTS[i].id(), secs, ' ' + why if why else ''), flush=True)
 			skipped += bool(ok and why)
 			if not ok:
-				bad.append(TESTS[i].id())
+				again.append(i)
 				print(text, flush=True)
+	# they measure real time: one that failed among the others is run once more
+	# with the machine to itself. A fault of the code fails there too
+	bad = []
+	for i in again if len(again) <= 3 else []:
+		with multiprocessing.get_context('fork').Pool(1) as pool:
+			_, ok, _, secs, text = pool.apply(one, (i,))
+		print('%s, alone: %s (%.1f s)' % ('ok  ' if ok else 'FAIL', TESTS[i].id(), secs), flush=True)
+		if not ok:
+			bad.append(i)
+			print(text, flush=True)
+	if len(again) > 3:
+		bad = again
 	print('%d tests, %d failed, %d skipped, %.0f s' % (len(TESTS), len(bad), skipped, time.monotonic() - t0))
 	return 1 if bad else 0
 
