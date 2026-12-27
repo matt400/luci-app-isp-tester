@@ -179,7 +179,7 @@ function put(to, c, item) {
 
 /* RULE_AT: by the first condition (the rarest one), NEED_AT: by all of them,
  * LAYER_AT: [ number of the layer, bad, the condition if it is no plain one, its signals ] */
-const RULE_AT = {}, NEED_AT = {}, LAYER_AT = {}, ORDER = {}, RANK = {}, NEEDS = {};
+const RULE_AT = {}, NEED_AT = {}, LAYER_AT = {}, ORDER = {}, RANK = {}, NEEDS = {}, ASK = {};
 for (let i, l in LAYERS) {
 	ORDER[l.id] = i;
 	for (let k in [ 'bad', 'ok' ])
@@ -188,6 +188,7 @@ for (let i, l in LAYERS) {
 for (let i, r in RULES) {
 	RANK[r.id] = i;
 	NEEDS[r.id] = names([ ...(r.need ?? []), ...(r.any ?? []) ]);
+	ASK[r.id] = uniq([ ...(r.want ?? []), ...names(r.not) ]);
 	for (let c in r.need ? [ r.need[0] ] : r.any) put(RULE_AT, c, r);
 	for (let c in r.need) put(NEED_AT, c, r);
 }
@@ -281,13 +282,12 @@ function cause(sig) {
 	}
 
 	/* a second one only for evidence the first one does not explain */
-	let used = {};
-	for (let n in main ? NEEDS[main.r.id] : []) used[n] = true;
+	let used = main ? NEEDS[main.r.id] : [];
 	for (let x in kept) {
 		if (x === main || x.g == 'N' || length(res.also) >= 2) continue;
 		/* (IPv6 gone with a bad cable: the cable's) */
 		if (main && !x.r.own && (ORDER[main.r.layer] <= ORDER[x.r.layer])) continue;
-		if (!length(filter(NEEDS[x.r.id], (n) => !used[n] && !SETTING[n] && sig[n] != null))) continue;
+		if (!length(filter(NEEDS[x.r.id], (n) => !SETTING[n] && index(used, n) < 0 && sig[n] != null))) continue;
 		push(res.also, shown(x));
 	}
 
@@ -299,10 +299,9 @@ function cause(sig) {
 	if (main) {
 		let r = main.r;
 		res.main = shown(main);
-		res.pro = names(filter([ ...(r.need ?? []), ...(r.any ?? []) ], (c) => hit(sig, c)));
-		res.con = names(filter(r.con ?? [], (c) => hit(sig, c)));
-		for (let n in [ ...(r.want ?? []), ...names(r.not) ])
-			if (sig[n] == null && index(res.miss, n) < 0) push(res.miss, n);
+		res.pro = r.any ? names(filter([ ...(r.need ?? []), ...r.any ], (c) => hit(sig, c))) : [ ...NEEDS[r.id] ];
+		if (r.con) res.con = names(filter(r.con, (c) => hit(sig, c)));
+		for (let n in ASK[r.id]) if (sig[n] == null) push(res.miss, n);
 		return res;
 	}
 

@@ -3,6 +3,7 @@
 /* why the Internet is gone (lib/wancause.uc): every rule, the choice between
  * them, and every combination of the 12 layers */
 
+import * as fs from 'fs';
 import { eq, ok, done } from './t.uc';
 import { RULES, LAYERS, cause } from '../../root/usr/share/isp-tester/lib/wancause.uc';
 
@@ -190,7 +191,22 @@ function walk(i, sig, bad) {
 	if ((sig.link === false || sig.silent == 'all') && LAYER_NO[m.layer] > 1) miss('a later layer than the dead line', sig);
 	if (sig.wan_down && RULE[m.id].wan_ok) miss('blames the home while the router has no Internet', sig);
 }
-walk(0, {}, false);
+/* one state of the cable each, side by side: two minutes one after the other */
+const PART = getenv('WANCAUSE_PART');
+if (PART != null) {
+	walk(1, PART == '0' ? {} : PART == '1' ? { ...GOOD.link } : { ...BAD.link }, PART == '2');
+	print(sprintf('%J', { n, wrong, seen }));
+	exit(0);
+}
+let me = join(' ', map(filter(split(fs.readfile('/proc/self/cmdline'), '\0'), (x) => length(x)), (x) => `'${x}'`));
+let parts = map([ 0, 1, 2 ], (i) => fs.popen(`WANCAUSE_PART=${i} ${me}`, 'r'));
+for (let p in parts) {
+	let j = json(p.read('all') || '{}');
+	p.close();
+	n += j.n ?? 0;
+	for (let k in j.wrong) wrong[k] ??= j.wrong[k];
+	for (let k in j.seen) seen[k] = true;
+}
 eq('all 3^12 combinations', n, 531441);
 eq('nothing wrong in any of them', wrong, {});
 ok('several different answers', length(keys(seen)) > 6);

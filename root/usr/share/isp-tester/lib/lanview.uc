@@ -118,6 +118,13 @@ function lan_tick(wan_ok, own) {
 	lan.skipped = false;
 	let text = fs.readfile(`${PROC}/net/nf_conntrack`);
 	if (text == null) { lan.last = null; return; }
+	/* (most looks end here: hardly any connection waits for an answer, and the
+	 * thousand others need not be taken apart line by line) */
+	if (!lan.on && lan.bad == null && length(split(text, ' SYN_SENT ')) <= TRIES) {
+		lan.seen = null;
+		lan.last = { tries: 0, hosts: 0, ok: null, off: null, who: (wan_ok === true && index(text, ' ESTABLISHED ') >= 0) ? 'no' : null };
+		return;
+	}
 	let r = ct_count(text, lan.seen, own);
 	let first = lan.seen == null;
 	lan.seen = r.keys;

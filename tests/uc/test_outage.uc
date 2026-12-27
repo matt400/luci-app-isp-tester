@@ -102,6 +102,10 @@ run(30, 0, 1200000, false);
 o = outage_out().now;
 eq('two phases, two causes', [ length(o.phases), o.phases[0].main.id, o.phases[1].main.id ], [ 2, 'M1', 'T3' ]);
 eq('the TV was first', map(filter(evs, (e) => e.type == 'uplink_silent_ok'), (e) => [ e.d.back, e.d.still, e.d.stray ]), [ [ [ 'tv' ], [ 'wan' ], 3 ] ]);
+/* the lease runs out meanwhile, nobody could be asked: still the same cause */
+global.ISPT_SKIP += 50000;
+run(3, 0, 1200000, false);
+eq('a lease that ended in the outage is a result of it', outage_out().now.main.id, 'T3');
 /* WAN restarted by hand: the same address, the Internet at once */
 wansess.uptime = 20; wansess.since = t();
 lease_line({ ts: t(), msg: 'broadcasting discover' }, false);

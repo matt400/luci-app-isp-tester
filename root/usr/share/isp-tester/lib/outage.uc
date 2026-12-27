@@ -173,6 +173,7 @@ function collect(t) {
 	if (dns.has_unans && dns.last?.fwd > 0) sig.dns_srv = !dns.bad;
 	if (lan.on) { sig.lan_fail = lan.last?.who ?? 'some'; sig.new_ok = lan.last?.ok > 0; }
 	else if (lan.last?.ok > 0) { sig.lan_fail = 'no'; sig.new_ok = true; }
+	else if (lan.last?.who == 'no') sig.lan_fail = 'no';
 	let w = S.strangers ?? [];
 	if (S.strangers) sig.rogue_dhcp = length(filter(w, (x) => x.dhcp > 0)) > 0;
 	sig.pool_full = S.pool != null && t - S.pool < 900 ? true : null;
@@ -182,7 +183,7 @@ function collect(t) {
 	if (b && sig.wan_down === false) {
 		if (b.ip >= 0) sig.by_ip = !!b.ip;
 		if (b.name >= 0) sig.by_name = !!b.name;
-		if (!b.ip && index([ null, 'no' ], sig.lan_fail) >= 0) sig.lan_fail = lan.last?.ok > 0 ? 'one' : 'some';
+		if (!b.ip && index([ null, 'no' ], sig.lan_fail) >= 0) sig.lan_fail = (lan.last?.ok > 0 || lan.last?.who == 'no') ? 'one' : 'some';
 	}
 	if (web) {
 		if (web.web != null) sig.web = web.web;
@@ -193,7 +194,7 @@ function collect(t) {
 	if (tcp) {
 		if (tcp.res == 'stall') { sig.old_stall = true; sig.new_ok ??= true; }
 		else if (tcp.res == 'ok') sig.old_stall = false;
-		else if (tcp.res == 'noconn' && sig.wan_down === false && lan.last?.ok > 0) sig.lan_fail = 'behind';
+		else if (tcp.res == 'noconn' && sig.wan_down === false && (lan.last?.ok > 0 || lan.last?.who == 'no')) sig.lan_fail = 'behind';
 	}
 	if (S.res.ab != null) sig.offload_ab = S.res.ab;
 
@@ -212,6 +213,10 @@ function collect(t) {
 	else if (up.vlan_there != null) sig.vlan_there = up.vlan_there;
 	if (O) {
 		sig.prev = O.prev ?? null;
+		/* a lease that ran out because nobody could be asked was good when it
+		 * began: its end is a result, not the reason */
+		O.lease0 ??= sig.lease_ok;
+		if (O.lease0) sig.lease_ok = true;
 		for (let k in [ 'loop', 'loop_ref', 'pc', 'outside', 'gw_out_usual' ]) if (O[k] != null) sig[k] = O[k];
 		if (journal.now?.loop_ref) sig.loop_ref ??= true;
 		if (journal.now?.gw_out) sig.gw_out_usual ??= true;
