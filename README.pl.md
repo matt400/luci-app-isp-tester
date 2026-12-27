@@ -16,6 +16,7 @@ Pakiet OpenWrt z interfejsem LuCI, który pilnuje łącza internetowego, strumie
 - **Prawdopodobna przyczyna** – werdykt *operator*, *router / sieć domowa* albo *mieszane*, wraz z ustaleniami.
 - **Historia (do 24 h) i oś czasu** – ping z pasmami strat, bitrate IPTV z pasmami zacięć, błędy interfejsów; kliknięcie zdarzenia przybliża wykresy.
 - **Test IPTV** – obserwacja, szybkie sprawdzenie i testy aktywne, które potwierdzają albo wykluczają przyczyny zacięć TV ([niżej](#test-iptv)).
+- **Przyczyna zaniku** – gdy Internet przestaje działać, jedno zdanie mówi, co nie działa, od kiedy, gdzie się urywa i co zrobić ([niżej](#dlaczego-nie-ma-internetu)).
 - **⚑ Problem teraz** – zaznacz moment, gdy obraz się zawiesza; analiza powie, czy router coś wtedy zmierzył.
 - **Raport dla operatora** – podsumowanie do druku (pokrycie pomiarem, awarie, zacięcia, werdykt, dziennik zdarzeń) z wyborem dni i godzin; eksport CSV.
 - **Pracuję przy sieci** – oznacz własne prace, żeby nie zostały policzone jako awaria. Usterka, która trwa po ich zakończeniu, jest zapisywana ponownie i liczona od tej chwili.
@@ -65,6 +66,10 @@ Oś czasu:
 | Obciążenie łącza przy stratach | liczniki WAN czytane co sekundę | strata przy pustym łączu (operator) vs. przy pełnym (własny ruch) |
 | Strumień TV *(opcja)* | `isp-tester-tsmon` | MDI (RFC 4445: delay factor, media loss rate), TR 101 290 (brak PAT / PMT, przerwy PCR, dokładność PCR – tylko na strumieniu o stałej przepływności, „nie dotyczy” na zwykłym IPTV o zmiennej), czas zmiany kanału (do pierwszego pakietu i do pierwszej PMT) |
 | Router | `/proc` | przeciążenie CPU/RAM, pełna tablica conntrack |
+| Port operatora podczas zaniku | liczniki portu dla każdego VLAN-u, `isp-tester-tsmon` dla pojedynczych ramek, most, ARP, trasy, zapora | nic nie przychodzi, choć łącze jest: we wszystkich VLAN-ach lub w jednym; dane wróciły po … |
+| Adres od operatora | komunikaty DHCP w logu systemowym, netifd | odnowienie bez odpowiedzi, bez próby na czas albo odrzucone; restart WAN i kto go zrobił |
+| Urządzenia w domu | tablica połączeń | router ma Internet, a urządzenia (wszystkie, jedno, Wi-Fi, za drugim routerem) nie |
+| Zmiany na routerze | wersje, lista pakietów, sumy kontrolne plików ustawień | zmienił się OpenWrt, pakiet lub plik ustawień (tylko nazwa, nigdy treść) |
 | Trasa | `mtr` lub `traceroute` przy stratach | skok, od którego zaczynają się straty |
 | Bufferbloat | ping vs. obciążenie WAN | ping rośnie tylko przy pełnym łączu |
 | Luki | boot id, `alive.json`, watchdog procd | restart routera, brak pomiaru od X do Y |
@@ -222,13 +227,44 @@ Pokazuje, jak dana usterka wygląda na telewizorze i czy tester ją rozpozna. Do
 
 ![Test IPTV](docs/screenshots/iptv-test.png)
 
+## Dlaczego nie ma Internetu
+
+![Przyczyna zaniku](docs/screenshots/outage-cause.png)
+
+Karta pod banerem sprawdza połączenie warstwa po warstwie: kabel, port, VLAN, brama, adres (DHCP / PPPoE), trasa, sieć operatora, zapora, przekazywanie (offloading), DNS, sieć domowa, urządzenie. Każda *działa*, *nie działa* albo nie ma o niej *danych*; dotknij jej, aby zobaczyć dowód. Tabela reguł (`lib/wancause.uc`) zamienia to na jedną przyczynę:
+
+- **potwierdzone** – dowód bezpośredni albo to samo trzy razy; **prawdopodobne**; **nieustalone** – karta mówi wtedy, czego brakuje i jak to zdobyć. Objawy, które nie pasują do żadnej reguły, są nieznaną kombinacją i nie są dopasowywane na siłę.
+- Zanik może mieć **fazy**, każdą z własną przyczyną, np. najpierw milczy cała linia, potem wraca TV i brakuje już tylko sesji Internetu.
+- Działające łącze nie mówi nic o operatorze: zawieszony port routera wygląda tak samo. Bez dowodu żadna strona nie jest obwiniana. Pojedyncze ramki, które przychodzą podczas ciszy, pokazują, że port odbierał (potrzebny `isp-tester-tsmon`).
+- Po powrocie widać, ile to trwało i co przywróciło Internet. Zapisywane jest 50 ostatnich zaników i 50 zmian na routerze, z wzorcami (ta sama godzina, stały odstęp, po odnowieniu DHCP…) i porównaniem *przed i po* zmianie. To poszlaki, nie dowody.
+- **Nie mam Internetu** – router robi zrzut stanu (adresy, MAC-i i VLAN-y zamaskowane) i sprawdza sam siebie, a strona próbuje z Twojego urządzenia dotrzeć do 1.1.1.1, 8.8.8.8 i openwrt.org. Gdy przeglądarce nie wolno, pokazuje dwa polecenia do wpisania.
+
+Router tylko patrzy; gdy coś jest nie tak, wysyła kilka pingów i jeden traceroute. Wyłączysz to w Ustawienia → Internet (WAN) → *Ustalaj przyczynę zaniku*. Na punkcie dostępowym nie działa.
+
+### Widok z zewnątrz
+
+Od środka milcząca linia zawsze wygląda tak samo. Z zewnątrz widać, dokąd droga jeszcze działa:
+
+| Podczas ciszy | Miejsce |
+|---|---|
+| brama odpowiada, router nie | między bramą operatora a domem |
+| brama milczy, wcześniejszy przeskok odpowiada | brama lub jej otoczenie |
+| milczy już wejście do sieci operatora | szersza awaria operatora |
+| router odpowiada | linia działa, szukaj w domu |
+
+Brama, która nigdy nie odpowiada z zewnątrz, niczego nie dowodzi, a za CGNAT do routera nie da się dotrzeć wcale. Wynik to odcinek, nie rodzaj usterki: brak zasilania od błędnej konfiguracji odróżni tylko dziennik operatora.
+
+- **Sprawdź z telefonu przez LTE** – przycisk podczas zaniku, z adresami do sprawdzenia i polem na wynik. Korzysta z [globalping.io](https://globalping.io); ta usługa pozna adresy, które wpiszesz. Nie ma pomiarów według harmonogramu, więc sama nie może pilnować linii.
+- **Świadek z zewnątrz** (domyślnie wyłączony) – Twój skrypt na komputerze w innym miejscu, raz na minutę ([docs/witness](docs/witness/)). **Ten komputer i każdy, kto nim zarządza, pozna Twój publiczny adres.** Wyniki są pobierane po zaniku.
+
 ## Jak ustalana jest prawdopodobna przyczyna
 
 Analiza patrzy na to, co działo się w tym samym czasie (do 30 s). Kilka przykładów:
 
 | Obserwacja | Wskazuje na |
 |---|---|
-| Straty już do bramy operatora, brak Internetu przy aktywnym linku WAN, zerwane sesje | operatora |
+| Straty już do bramy operatora, zerwane sesje | operatora |
+| Brak Internetu przy aktywnym linku WAN | stronę jego [przyczyny](#dlaczego-nie-ma-internetu); nikogo, gdy jest nieustalona |
 | Spadek mocy optycznej / brak światła | linię operatora (światłowód, złącze) |
 | Zgubione pakiety w przychodzącym strumieniu IPTV, zacięcie mimo subskrypcji kanału | multicast operatora |
 | Zacięcia IPTV w regularnych odstępach (~125 s / ~260 s) | timeout IGMP – konfigurację routera |
@@ -248,8 +284,10 @@ Powtarzające się ustalenia liczą się maksymalnie 5×. Werdykt to *operator* 
 | `/tmp/isp-tester/events.json` | oś czasu (bufor cykliczny, domyślnie 1000 wpisów) |
 | `/tmp/isp-tester/samples.csv` | jeden wiersz na interwał (*Przechowuj pomiary przez*, domyślnie 24 h); pełny staje się `samples.prev.csv` i zaczyna się nowy – eksport łączy oba |
 | `/tmp/isp-tester/channels.json` | poznane nazwy kanałów |
+| `/var/run/isp-tester/snaps/` | 5 ostatnich zrzutów z zaniku, zamaskowanych |
+| `/etc/isp-tester/outages.json` | 50 ostatnich zaników i zmian (flash, zostaje po sysupgrade) |
 
-Domyślnie wszystkie pomiary są w RAM – pamięć flash jest zapisywana tylko przy zapisie ustawień, zamknięciu podpowiedzi, po zakończonym teście IPTV i przy włączeniu trybu *Pracuję przy sieci* (żeby przetrwał restart routera). Przed restartem pobierz pliki CSV albo ustaw *Zapisuj dane w* na folder na pendrivie.
+Domyślnie wszystkie pomiary są w RAM – pamięć flash jest zapisywana tylko przy zapisie ustawień, zamknięciu podpowiedzi, po zakończonym teście IPTV i przy włączeniu trybu *Pracuję przy sieci* (żeby przetrwał restart routera) oraz przy zaniku lub zmianie na routerze (najwyżej 20 razy na dobę). Przed restartem pobierz pliki CSV albo ustaw *Zapisuj dane w* na folder na pendrivie.
 
 ## Wiersz poleceń
 

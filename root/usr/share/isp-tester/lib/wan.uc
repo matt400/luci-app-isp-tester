@@ -8,6 +8,7 @@ import * as fs from 'fs';
 import * as uloop from 'uloop';
 import { absf, RUNDIR, VARDIR, SYSNET, NO_UBUS, LOGREAD, MTR, TRACEROUTE, TRACEROUTE6, ETHTOOL, now, mono, num, round, valid_dev, valid_host, write_atomic, kill_pids } from './common.uc';
 import { trace_parse_mtr, trace_parse_tr, trace_judge, median, sfp_median, uniq_list } from './parsers.uc';
+import { uplink_find } from './uplink.uc';
 import { default_gateway, local_addrs, sfp_read, cd_unixsock, cd_rrd, dnsmasq_pids } from './sysinfo.uc';
 import { dnsmasq_logqueries, wan_dns_set } from './config.uc';
 
@@ -1162,11 +1163,47 @@ function dns_log_line(l) {
 
 /* after a dump: what each server did since the previous one, summed over
  * the dnsmasq instances that use it */
+/* with the whole Internet gone no server answers: that is the outage, not the
+ * servers. Nothing is judged, what was open is ended, and the counters start
+ * anew afterwards (27.12: one outage wrote more than 100 entries) */
+function dns_hold() {
+	if (wanst.down == null && wansess.up !== false) {
+		if (dns.held && now() - dns.held > DNS_WIN) dns.held = null;
+		return dns.held != null;
+	}
+	if (dns.bad) {
+		dns.bad = false;
+		dns.quiet = null;
+		C.emit('info', 'wan', 'dns', 'dns_ok', { dur: max(0, (wanst.down ?? now()) - dns.since), max_pct: dns.max_pct, no_data: true, all_down: 1 });
+	}
+	for (let k in keys(dns.srv_bad)) {
+		delete dns.srv_bad[k];
+		C.emit('info', 'wan', k, 'dns_server_ok', { server: k, no_data: true, all_down: 1 });
+	}
+	dns.win = [];
+	dns.prev = null;
+	dns.held = now();
+	return true;
+}
+
+/* is it only DNS? Pings read after the first lost answer tell: they come up to
+ * a minute later than dnsmasq's numbers, and until then it may be the line */
+function dns_alone() {
+	let any = false;
+	for (let k, t in targets) {
+		if (!t.active || t.own || !t.res) continue;
+		any = true;
+		if (t.res.ts >= dns.first_bad && t.res.loss < 100) return true;
+	}
+	return !any || now() - dns.first_bad > 120;
+}
+
 function dns_judge_servers() {
 	if (dns.dump_got == null) return;
 	dns.dump_got = null;
 	let cur = dns.raw, by = {};
 	dns.raw = {};
+	if (dns_hold()) { dns.raw_prev = {}; return; }
 	for (let key, s in cur) {
 		if (!dns_wanted(s.server)) continue;
 		let a = by[s.server] ??= { sent: 0, retried: 0, failed: 0, nx: null, lat: null, ts: s.ts, d: null, lw: 0, ls: 0 };
@@ -1222,7 +1259,7 @@ function dns_judge_servers() {
 
 function sample_dns() {
 	if (!C.cfg.dns.enabled) return null;
-	let t = now(), m = dnsmasq_metrics();
+	let t = now(), m = dnsmasq_metrics(), hold = dns_hold();
 	if (m == null) {
 		dns.err = 'no_metrics';
 		dns.prev = null;
@@ -1249,8 +1286,11 @@ function sample_dns() {
 	let pct = (s.fwd > 0) ? min(100, round(s.unans * 100.0 / s.fwd, 0)) : 0;
 	dns.last = { ...s, pct, q: s.fwd + s.local };
 
-	if (dns.has_unans && s.n) {
-		if (!dns.bad && s.fwd >= C.cfg.dns.min_queries && pct >= C.cfg.dns.warn_pct) {
+	if (!(s.unans > 0)) dns.first_bad = null;
+	if (dns.has_unans && s.n && !hold) {
+		if (!dns.bad && s.unans > 0) dns.first_bad ??= t;
+		if (!dns.bad && s.fwd >= C.cfg.dns.min_queries && pct >= C.cfg.dns.warn_pct && !dns_alone()) dns.waiting = true;
+		else if (!dns.bad && s.fwd >= C.cfg.dns.min_queries && pct >= C.cfg.dns.warn_pct) {
 			dns.bad = dns.asked = true;
 			dns.quiet = null;
 			/* from the first interval with unanswered queries */
@@ -1372,7 +1412,17 @@ function refresh_wan_device() {
 	/* the physical port (for ethtool -m): without the VLAN, not pppoe-* */
 	if (valid_dev(st.device)) {
 		wansess.dev = st.device;
-		wansess.phys = replace(st.device, /\.[0-9]+$/, '');
+		/* the WAN on a VLAN of the bridge: the port is the one in that VLAN
+		 * towards the ISP, not the bridge that is left when ".10" is cut off.
+		 * Asked again once a minute; not known (two ports fit) = none */
+		if (st.device != wansess.phys_of || mono() - (wansess.phys_m ?? 0) >= 60) {
+			let f = uplink_find(st.device);
+			/* (the VLAN gone from its port for a moment: still that port) */
+			if (f.dev || st.device != wansess.phys_of || f.why != 'vlan_empty') wansess.phys = f.dev;
+			wansess.bridged = f.br != null;
+			wansess.phys_of = st.device;
+			wansess.phys_m = mono();
+		}
 		/* a session on top of it (pppoe-wan), with a device of its own */
 		wansess.over = match(st.proto ?? '', /^ppp/) != null || (!!st.l3_device && st.l3_device != st.device);
 	}
@@ -1404,7 +1454,7 @@ function wan_shift(by) {
 	mv(wanst, [ 'down', 'v6_down', 'v6_gone' ]);
 	mv(bloat, [ 'since', 'peak_saved' ]);
 	mv(sfp, [ 'los_since', 'drop_since', 'alarm_since', 'gone_since', 'ts' ]);
-	mv(dns, [ 'since', 'dump_ts', 'quiet' ]);
+	mv(dns, [ 'since', 'dump_ts', 'quiet', 'held', 'first_bad' ]);
 	mv(trace, [ 'last' ]);
 	/* the reading judged last: else the next one's interval holds the step */
 	for (let h in keys(bloat.seen)) if (bloat.seen[h] != null) bloat.seen[h] += by;

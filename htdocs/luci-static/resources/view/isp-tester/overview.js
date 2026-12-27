@@ -8,6 +8,7 @@
 'require isp_tester.diagnose as diagnose';
 'require isp_tester.wizard as wizard';
 'require isp_tester.tvtext as tv';
+'require isp_tester.outage as outage';
 
 /*
  * Text children of E() become text nodes. LuCI's dom.append() puts a plain
@@ -1031,6 +1032,10 @@ function eventText0(e) {
 	case 'conntrack_full':  return _('Connection table %d%% full (%d of %d)').format(d.pct, d.n, d.max);
 	case 'conntrack_full_ok': return _('Connection table OK again after %s').format(fmtDur(d.dur));
 	case 'iptv_test':       return tv.eventText(d);
+	case 'uplink_silent': case 'uplink_silent_ok': case 'uplink_gap': case 'wan_dhcp': case 'wan_restarted': case 'outage_cause':
+	case 'lan_noinet': case 'lan_noinet_ok': case 'isp_changed': case 'cfg_changed': case 'path_mtu': case 'path_mtu_ok':
+	case 'offload_stall': case 'rogue_dhcp': case 'dhcp_pool': case 'wan_fix': case 'loop_test': case 'offload_test':
+		return outage.eventText(e, { dur: fmtDur, time: fmtShort });
 	case 'user_mark':       return _('You reported: %s').format(markText(d.what)) + (d.note ? ' – „' + d.note + '”' : '');
 	case 'log':             return logText(d.kind) + ' – ' + d.prog + ': „' + d.msg + '”' + (d.n > 1 ? ' (%d×)'.format(d.n) : '');
 	case 'trace':           return traceText(e);
@@ -1075,11 +1080,12 @@ function eventText0(e) {
 	case 'v6_route_back':   return d.down ? _('IPv6 default route: its loss (%s) went on as a lost IPv6 session').format(fmtDur(d.dur))
 		: _('IPv6 default route back after %s').format(fmtDur(d.dur));
 	case 'dns_fail':        return _('DNS FAILING: %d%% of the queries sent upstream got no answer (%d of %d within %s)').format(d.pct, d.unans, d.fwd, fmtDur(d.win));
-	case 'dns_ok':          return d.no_data ? _('DNS: no queries for 10 min, the failure is no longer watched (at worst %d%% unanswered)').format(d.max_pct)
+	/* (all_down: it ended because nothing at all answers any more) */
+	case 'dns_ok':          return d.all_down ? _('DNS: not judged any more, the whole Internet is down') : d.no_data ? _('DNS: no queries for 10 min, the failure is no longer watched (at worst %d%% unanswered)').format(d.max_pct)
 		: _('DNS answers again after %s (at worst %d%% unanswered)').format(fmtDur(d.dur), d.max_pct);
 	case 'dns_server_bad':  return _('DNS server %s: %d of %d queries retried or failed within %s (%d retried = no answer in time, %d failed = SERVFAIL/REFUSED)').format(e.src, d.bad, d.sent, fmtDur(d.win), d.retried, d.failed) +
 		(d.lat != null ? ' · ' + _('average %d ms').format(d.lat) : '');
-	case 'dns_server_ok':   return d.no_data
+	case 'dns_server_ok':   return d.all_down ? _('DNS: not judged any more, the whole Internet is down') : d.no_data
 		? _('DNS server %s: no statistics any more (removed from the DNS settings, or the statistics are off)').format(e.src)
 		: _('DNS server %s answers normally again').format(e.src);
 	case 'router_reboot':   return _('ROUTER RESTARTED – up since %s').format(d.boot ? fmtTime(d.boot) : '?') + (d.ram ? ' · ' + _('earlier data was in RAM and is lost') : '');
@@ -1178,7 +1184,7 @@ var MARKS = [
 	[ 'tv_freeze', _('TV froze') ],
 	[ 'tv_pixel', _('TV picture breaks up') ],
 	[ 'net_slow', _('Internet is slow') ],
-	[ 'net_down', _('Internet does not work') ],
+	[ 'net_down', _('I have no Internet') ],
 	[ 'other', _('Something else') ]
 ];
 
@@ -1899,6 +1905,8 @@ return view.extend({
 	allEvents: [],
 	minHist: null,
 	evCache: null,
+	outData: null,        /* the journal of outages (ubus "outage") */
+	outKeep: {},          /* what is open on its card */
 
 	load: function() {
 		/* (rpcd restarting after an update: an error page that stayed; the poll
@@ -2234,7 +2242,11 @@ return view.extend({
 		ui.showModal(_('What is wrong right now?'), [
 			E('p', _('This puts a mark on the timeline. The analysis then checks whether the router measured something at that moment.')),
 			E('div', { 'class': 'ispt-choices' }, MARKS.map(function(m) {
-				return E('button', { 'class': 'cbi-button cbi-button-action', 'click': function() { send(m[0]); } }, m[1]);
+				return E('button', { 'class': 'cbi-button cbi-button-action', 'click': function() {
+					send(m[0]);
+					/* (the page is a device at home: what it reaches tells the router from the rest) */
+					if (m[0] === 'net_down' && self.last && self.last[0].state && self.last[0].state.outage) return outage.noInternet();
+				} }, m[1]);
 			})),
 			note,
 			E('div', { 'class': 'right', 'style': 'margin-top:.8em' }, E('button', { 'class': 'cbi-button', 'click': ui.hideModal }, _('Cancel')))
@@ -3424,6 +3436,7 @@ return view.extend({
 				(st.wan.sfp.gone ? ' · ' + _('the module does not answer now') : st.wan.sfp.rx != null ? ' · ' + _('now RX %s dBm, usually %s dBm, weakest %s dBm since start').format(dnum(st.wan.sfp.rx), dnum(st.wan.sfp.base), dnum(st.wan.sfp.min_rx)) : '')) : '') +
 			row(_('Problems reported by the user'), _('%d×').format(count(function(e) { return e.type === 'user_mark'; }))) +
 			'</table>' + reportTv(st, evs, count, x, row) + (st.iptv_test ? reportTest(st, x, row) : '') + reportPorts(st, evs, count, x, row) +
+			outage.report(this.outData, w.from, w.to, x, row, Object.assign(this.outFmt(), { time: fmtTime })) +
 			'<h2>' + x(_('Assessment')) + '</h2><p><b>' + x(diagnose.verdictText(r.verdict)) + '</b> (' + x(diagnose.confidenceText(r.confidence)) + ')</p><ul>' +
 			r.findings.slice().sort(function(a, b) { return (b.last || 0) - (a.last || 0); }).map(function(f) {
 				return '<li>[' + x(diagnose.sideText(f.side)) + '] ' + x(diagnose.findingText(f)) + (f.last ? ' <span class="muted">(' + x(_('last %s').format(fmtShort(f.last))) + ')</span>' : '') + '</li>';
@@ -3686,6 +3699,7 @@ return view.extend({
 		if (st) parts.push(this.renderMaint(st), this.renderClock(st), this.renderRestarts(st));
 
 		if (st) {
+			parts.splice(1, 0, this.renderOutage(st));
 			parts.push(this.renderDiagnosis(st, w));
 			parts.push(E('div', { 'class': 'ispt-cards' }, [ this.renderWan(st), this.renderIptv(st), this.renderPorts(st) ].concat(this.renderPeers(st))));
 			parts.push(this.renderCharts(st, w));
@@ -3698,9 +3712,26 @@ return view.extend({
 		dom.content(this.root, parts);
 	},
 
+	/* ---- why the Internet is gone, directly under the banner */
+	outFmt: function() {
+		return { time: fmtShort, dur: fmtDur, num: num, now: rnow, side: function(id) { return id ? diagnose.causeSide(id, 'P') : 'info'; },
+			save: function(name, text) { download(name, text, 'text/plain'); } };
+	},
+
+	renderOutage: function(st) {
+		var self = this;
+		return outage.renderCard(st.outage, this.outData, this.outKeep, this.outFmt(), function() { self.redraw(); });
+	},
+
+	refreshOutage: function() {
+		var self = this, st = this.last && this.last[0] && this.last[0].state;
+		if (!st || !st.outage) return Promise.resolve();
+		return outage.load().then(function(r) { if (r && r.list) self.outData = r; }).catch(function() {});
+	},
+
 	refreshSlow: function() {
 		var self = this;
-		return Promise.all([ readJson('/tmp/isp-tester/events.json'), readJson('/tmp/isp-tester/history.json') ]).then(function(d) {
+		return Promise.all([ readJson('/tmp/isp-tester/events.json'), readJson('/tmp/isp-tester/history.json'), this.refreshOutage() ]).then(function(d) {
 			if (Array.isArray(d[0])) self.allEvents = d[0];
 			/* (gone after "Clear logs", also one asked for in another tab: the old
 			 * chart stayed until the page was opened again. A read that failed -
@@ -3719,6 +3750,7 @@ return view.extend({
 		this.root = E('div');
 
 		this.redraw();
+		this.refreshOutage().then(function() { self.redraw(); });
 
 		poll.add(function() {
 			/* a page in a background tab: every 30 s instead of every 5 */
@@ -3748,7 +3780,7 @@ return view.extend({
 		wizard.banner().then(function(b) { if (b) setup.appendChild(b); });
 
 		return E([], [
-			E('style', {}, CSS),
+			E('style', {}, CSS + '\n' + outage.CSS),
 			E('h2', {}, _('ISP Tester')),
 			E('div', { 'class': 'cbi-map-descr' }, _('Watches the Internet connection, IPTV stream and switch ports, and records every problem with a timestamp – so you have proof when you call your ISP.')),
 			setup,

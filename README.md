@@ -16,6 +16,7 @@ An OpenWrt package with a LuCI web interface that watches your Internet connecti
 - **Probable cause** – verdict *ISP*, *router / home network* or *mixed*, with the findings behind it.
 - **History (up to 24 h) and timeline** – ping with loss bands, IPTV bitrate with freeze bands, interface errors; click an event to zoom in.
 - **IPTV test** – an observation, a quick check and active tests that confirm or rule out the causes of TV freezes ([below](#iptv-test)).
+- **Cause of an outage** – when the Internet stops, one sentence says what does not work, since when, where it breaks and what to do ([below](#why-the-internet-is-gone)).
 - **⚑ Problem now** – mark the moment the TV freezes; the analysis tells you whether the router saw anything.
 - **Report for the ISP** – printable summary (coverage, outages, freezes, verdict, event log), filterable by days and hours; CSV export.
 - **Maintenance mode** – flag your own work on the network so it is not counted as an outage. A fault still there when it ends is logged again and counted from then on.
@@ -65,6 +66,10 @@ Timeline:
 | Line load at a loss | WAN counters read every second | loss on an idle line (ISP) vs. on a full one (own traffic) |
 | TV stream *(optional)* | `isp-tester-tsmon` | MDI (RFC 4445: delay factor, media loss rate), TR 101 290 (PAT / PMT missing, PCR gaps, PCR accuracy – only on a constant-rate stream, "not applicable" on the usual variable-rate IPTV), channel change time (to the first packet and to the first PMT) |
 | Router | `/proc` | CPU/RAM overload, conntrack table full |
+| ISP's port during an outage | per-VLAN counters of the port, `isp-tester-tsmon` for single frames, bridge, ARP, routes, firewall | nothing arrives although the link is up, for all VLANs or one; data is back after … |
+| Address from the ISP | DHCP messages in the system log, netifd | renewal unanswered, not tried in time or refused; WAN restarted, and by whom |
+| Devices at home | connection table | the router has Internet, the devices (all, one, Wi-Fi, behind the second router) do not |
+| Changes on the router | versions, package list, checksums of settings files | OpenWrt, a package or a settings file changed (the name only, never the content) |
 | Path | `mtr` or `traceroute` on loss | hop where the loss starts |
 | Bufferbloat | ping vs. WAN load | ping rises only when the link is full |
 | Gaps | boot id, `alive.json`, procd watchdog | router restarted, not measured from X to Y |
@@ -222,13 +227,44 @@ Shows what a certain fault looks like on your TV and whether the tester recogniz
 
 ![IPTV test](docs/screenshots/iptv-test.png)
 
+## Why the Internet is gone
+
+![Cause of an outage](docs/screenshots/outage-cause.png)
+
+The card under the banner follows the connection layer by layer: cable, port, VLAN, gateway, address (DHCP / PPPoE), route, the ISP's network, firewall, passing on (offloading), DNS, home network, device. Each one *works*, *does not work* or has *no data*; touch it to see the evidence. A table of rules (`lib/wancause.uc`) turns this into one cause:
+
+- **confirmed** – direct evidence, or the same thing three times; **probable**; **undetermined** – the card then says what is missing and how to get it. Signs that fit no rule are called an unknown combination, not forced into one.
+- An outage can have **phases** with a cause each, e.g. first the whole line is silent, then TV is back and only the Internet session is missing.
+- A link that is up proves nothing about the ISP: a port of the router that hangs looks the same. Without evidence neither side is blamed. Single frames that arrive during the silence show that the port was receiving (needs `isp-tester-tsmon`).
+- Afterwards it says how long it took and what brought the Internet back. The last 50 outages and 50 changes on the router are kept, with patterns (same hour, steady distance, after a DHCP renewal…) and a comparison *before and after* a change. Those are hints, not proof.
+- **I have no Internet** – the router takes a snapshot (addresses, MACs and VLANs masked) and checks itself, while the page tries from your device to reach 1.1.1.1, 8.8.8.8 and openwrt.org. When the browser may not do that, it shows two commands to type.
+
+The router only looks; it sends a few pings and one traceroute once something is wrong. Switch it off in Settings → Internet (WAN) → *Find the cause of an outage*. It does not run on an access point.
+
+### Seen from outside
+
+From inside a silent line always looks the same. From outside you can see how far the way still works:
+
+| During the silence | Where |
+|---|---|
+| the gateway answers, the router does not | between the ISP's gateway and your home |
+| the gateway is silent, the hop before it answers | the gateway or close to it |
+| not even the way into the ISP's network answers | a wider outage of the ISP |
+| the router answers | the line works, look at home |
+
+A gateway that never answers from outside proves nothing, and behind CGNAT the router cannot be reached at all. The result is a segment, not the kind of fault: only the ISP's log can tell a loss of power from a configuration.
+
+- **Check from your phone over LTE** – a button during an outage, with the addresses to try and a field for the result. It uses [globalping.io](https://globalping.io); that service learns the addresses you type in. It has no scheduled measurements, so it cannot watch the line by itself.
+- **Witness from outside** (off by default) – a script of your own on a machine somewhere else, once a minute ([docs/witness](docs/witness/)). **That machine, and whoever runs it, learns your public address.** Its answers are fetched after the outage.
+
 ## How the probable cause is decided
 
 The analysis looks at what happened at the same time (within 30 s). A few examples:
 
 | Observation | Points to |
 |---|---|
-| Loss already at the ISP gateway, Internet down with WAN link up, session drops | ISP |
+| Loss already at the ISP gateway, session drops | ISP |
+| Internet down with WAN link up | the side of its [cause](#why-the-internet-is-gone); nobody when that is undetermined |
 | Optical power fell / no light | ISP line (fibre, connector) |
 | Lost packets in the incoming IPTV stream, freeze while still subscribed | ISP multicast |
 | IPTV freezes at a regular interval (~125 s / ~260 s) | IGMP timeout – router configuration |
@@ -248,8 +284,10 @@ Repeated findings count up to 5×. The verdict is *ISP* or *home* when one side 
 | `/tmp/isp-tester/events.json` | timeline (ring buffer, default 1000 entries) |
 | `/tmp/isp-tester/samples.csv` | one row per interval (*Keep measurements for*, default 24 h); when full it becomes `samples.prev.csv` and a new one starts – the export joins the two |
 | `/tmp/isp-tester/channels.json` | learned channel names |
+| `/var/run/isp-tester/snaps/` | the last 5 snapshots of an outage, masked |
+| `/etc/isp-tester/outages.json` | the last 50 outages and changes (flash, kept over a sysupgrade) |
 
-Everything measured is in RAM by default – flash is written only when you save the settings, close a suggestion, end an IPTV test or start *Working on the network* (so that it lasts over a reboot). Download the CSVs before rebooting, or set *Keep data on* to a USB folder.
+Everything measured is in RAM by default – flash is written only when you save the settings, close a suggestion, end an IPTV test or start *Working on the network* (so that it lasts over a reboot), and at an outage or a change on the router (at most 20 times a day). Download the CSVs before rebooting, or set *Keep data on* to a USB folder.
 
 ## Command line
 

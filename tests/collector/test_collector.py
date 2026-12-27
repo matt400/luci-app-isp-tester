@@ -1586,5 +1586,95 @@ class TestClock(unittest.TestCase):
 		self.assertLess(now - t[0], 60)
 
 
+@unittest.skipUnless(have_uloop(), 'ucode without the uloop module')
+class TestOutage(unittest.TestCase):
+	"""the cause of an outage in the real collector (the long course of one is
+	in tests/uc/test_outage.uc)"""
+
+	def setUp(self):
+		self.s = s = Sim()
+		s.port('eth1', speed=1000)
+		s.port('lan1', speed=1000)
+		s.cfg.update({'ports': [], 'wan': {'enabled': True, 'interface': 'wan'}, 'iptv': {'enabled': False}, 'dns': {'enabled': False}})
+		os.unlink(os.path.join(s.proc_dir, 'net'))
+		os.makedirs(os.path.join(s.proc_dir, 'net'))
+		self.wan(True)
+		self.env = {'ISP_TESTER_WANSTATUS': os.path.join(s.dir, 'wan.json'), 'ISP_TESTER_TRACEROUTE': '/bin/false', 'ISP_TESTER_ROOT': '/nonexistent',
+			'ISP_TESTER_SYSUPGRADE': os.path.join(s.dir, 'sysupgrade.conf'), 'ISP_TESTER_TSMON': '/bin/false', 'ISP_TESTER_NFT': '/bin/false'}
+		with open(self.env['ISP_TESTER_SYSUPGRADE'], 'w') as f:
+			f.write('/etc/x')
+
+	def tearDown(self):
+		if getattr(self.s, 'proc', None) and self.s.proc.poll() is None:
+			self.s.stop()
+		self.s.close()
+
+	def wan(self, up, uptime=5000):
+		with open(os.path.join(self.s.dir, 'wan.json'), 'w') as f:
+			json.dump({'up': up, 'uptime': uptime, 'device': 'eth1', 'l3_device': 'eth1', 'proto': 'dhcp', 'data': {'leasetime': 86400},
+				'ipv4-address': [{'address': '192.0.2.50', 'mask': 24}] if up else [], 'route': [{'target': '0.0.0.0', 'mask': 0, 'nexthop': '192.0.2.1'}] if up else []}, f)
+
+	def test_cable_out_and_in(self):
+		s = self.s
+		s.start(env=self.env)
+		s.wait(4)
+		o = s.state()['outage']
+		self.assertIsNone(o['now'], o)
+		self.assertEqual(o['port']['dev'], 'eth1')
+		self.assertEqual(len(o['layers']), 12)
+		s.link('eth1', False)
+		self.wan(False)
+		s.wait(5)
+		o = s.state()['outage']
+		self.assertEqual((o['now']['kind'], o['now']['main']['id'], o['now']['main']['g']), ('down', 'K1', 'P'), o)
+		s.link('eth1', True)
+		self.wan(True, 3)
+		s.wait(5)
+		o = s.state()['outage']
+		self.assertIsNone(o['now'])
+		self.assertEqual(o['last']['main']['id'], 'K1')
+		log = s.stop()
+		self.assertNotIn('failed', log)
+		self.assertIn('outage_cause', [e['type'] for e in s.events()])
+		with open(os.path.join(s.dir, 'etc/outages.json')) as f:
+			j = json.load(f)
+		self.assertEqual([(x['main']['id'], x['to'] is not None) for x in j['out']], [('K1', True)])
+		self.assertNotIn('192.0.2', json.dumps(j))
+		with open(self.env['ISP_TESTER_SYSUPGRADE']) as f:
+			self.assertEqual(f.read(), '/etc/x\n' + os.path.join(s.dir, 'etc/outages.json') + '\n')
+		self.assertEqual(s.log.count('Reference error'), 0, s.log)
+
+	def test_damaged_journal_and_restart_in_an_outage(self):
+		s = self.s
+		os.makedirs(os.path.join(s.dir, 'etc'))
+		with open(os.path.join(s.dir, 'etc/outages.json'), 'w') as f:
+			f.write('{"out": [ {"id": 1, "fr')
+		s.start(env=self.env)
+		s.wait(3)
+		s.link('eth1', False)
+		self.wan(False)
+		s.wait(4)
+		s.stop()
+		self.assertTrue(os.path.exists(os.path.join(s.dir, 'etc/outages.json.bad')))
+		s.start(env=self.env)
+		s.wait(5)
+		s.link('eth1', True)
+		self.wan(True, 3)
+		s.wait(4)
+		s.stop()
+		with open(os.path.join(s.dir, 'etc/outages.json')) as f:
+			j = json.load(f)
+		self.assertEqual(len(j['out']), 1, 'one outage over a restart, not two')
+		self.assertIsNotNone(j['out'][0]['to'])
+
+	def test_access_point_has_none(self):
+		s = self.s
+		s.cfg['role'] = 'ap'
+		s.start(env=self.env)
+		s.wait(3)
+		s.stop()
+		self.assertIsNone(s.state()['outage'])
+
+
 if __name__ == '__main__':
 	unittest.main(verbosity=2)

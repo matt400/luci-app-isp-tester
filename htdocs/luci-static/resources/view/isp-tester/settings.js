@@ -939,6 +939,33 @@ return view.extend({
 		o.depends('bloat', '1');
 		adv(o);
 
+		/* ---- why the Internet is gone */
+		s = m.section(form.NamedSection, 'outage', 'outage', _('Cause of an outage'),
+			_('When the Internet stops, the router checks layer by layer where it breaks: cable, port, VLAN, gateway, address, route, the ISP\'s network, firewall, DNS, home network. It only looks, and sends a few pings and one traceroute once something is wrong. The last 50 outages and changes are kept over a restart.'));
+		place(s, 'wan', true);
+
+		o = s.option(form.Flag, 'enabled', _('Find the cause of an outage'));
+		o.default = '1';
+		o.rmempty = false;
+
+		o = s.option(form.Flag, 'witness', _('Witness from outside'),
+			_('During a silence nothing can be seen from inside. A script on a machine of your own somewhere else (docs/witness in the source) checks your router and the ISP\'s gateway once a minute; its answers are fetched after the outage. <strong>That machine, and whoever runs it, learns the public address of your router.</strong> It makes no sense behind CGNAT, or when neither the router nor the gateway answers pings from the Internet.'));
+		o.default = '0';
+		o.rmempty = false;
+		o.depends('enabled', '1');
+		adv(o);
+
+		o = s.option(form.Value, 'witness_url', _('Address of its answers'),
+			_('Where the file written by the script can be fetched. Use a name that nobody can guess.'));
+		o.placeholder = 'https://example.org/secret/witness.json';
+		o.depends('witness', '1');
+		o.rmempty = false;
+		/* (the same check as the router's, so a value it ignores is refused here) */
+		o.validate = function(id, v) {
+			return /^https?:\/\/[A-Za-z0-9._~:/?&=%-]+$/.test(v || '') ? true : _('Enter an address that begins with http:// or https://');
+		};
+		adv(o);
+
 		/* ---- DNS */
 		s = m.section(form.NamedSection, 'dns', 'dns', _('DNS'),
 			_('Pages that do not open while ping works are often DNS. No own test: dnsmasq\'s statistics are read – over ubus every interval (queries sent upstream, answered from the cache, unanswered), and per upstream server from the statistics dnsmasq writes to the system log on SIGUSR1 (queries sent, retried = no answer in time, failed = SERVFAIL/REFUSED, average latency). Only the WAN\'s servers are judged: the ones entered on the WAN interface (Network → Interfaces → wan → Advanced → Use custom DNS servers), or, when none are entered, the ones the ISP gives it.'));

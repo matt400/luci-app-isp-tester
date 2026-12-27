@@ -212,9 +212,6 @@ msgstr "Obraz TV się rozsypuje"
 msgid "Internet is slow"
 msgstr "Internet działa wolno"
 
-msgid "Internet does not work"
-msgstr "Internet nie działa"
-
 msgid "Something else"
 msgstr "Coś innego"
 
@@ -959,9 +956,6 @@ msgstr "niska pewność – mało danych"
 
 msgid "WAN port lost link %d× – cable to the ONT/modem, or the ONT itself (power, fault)."
 msgstr "Port WAN stracił łącze %d× – kabel do ONT/modemu albo sam ONT (zasilanie, awaria)."
-
-msgid "Internet completely down %d× while the WAN link stayed up – outage in the ISP network."
-msgstr "Internet całkowicie padł %d×, choć łącze WAN było aktywne – awaria w sieci operatora."
 
 msgid "Packet loss already at the ISP gateway (%d×) – problem on the line / ISP access network."
 msgstr "Straty pakietów już na bramie operatora (%d×) – problem na linii / w sieci dostępowej operatora."
@@ -5827,3 +5821,1419 @@ msgstr "Czy operator pyta, kto ogląda"
 
 msgid "Which fault"
 msgstr "Która usterka"
+
+msgid "Cause of an outage"
+msgstr "Przyczyna zaniku"
+
+msgid "When the Internet stops, the router checks layer by layer where it breaks: cable, port, VLAN, gateway, address, route, the ISP's network, firewall, DNS, home network. It only looks, and sends a few pings and one traceroute once something is wrong. The last 50 outages and changes are kept over a restart."
+msgstr "Gdy Internet przestaje działać, router sprawdza warstwa po warstwie, gdzie się urywa: kabel, port, VLAN, brama, adres, trasa, sieć operatora, zapora, DNS, sieć domowa. Tylko patrzy, a gdy coś jest nie tak, wysyła kilka pingów i jeden traceroute. Ostatnie 50 zaników i zmian zostaje także po restarcie."
+
+msgid "Find the cause of an outage"
+msgstr "Ustalaj przyczynę zaniku"
+
+msgid "Witness from outside"
+msgstr "Świadek z zewnątrz"
+
+msgid "During a silence nothing can be seen from inside. A script on a machine of your own somewhere else (docs/witness in the source) checks your router and the ISP's gateway once a minute; its answers are fetched after the outage. <strong>That machine, and whoever runs it, learns the public address of your router.</strong> It makes no sense behind CGNAT, or when neither the router nor the gateway answers pings from the Internet."
+msgstr "Podczas ciszy od środka nic nie widać. Skrypt na Twoim komputerze w innym miejscu (docs/witness w źródłach) co minutę sprawdza router i bramę operatora, a jego wyniki są pobierane po zaniku. <strong>Ten komputer i każdy, kto nim zarządza, pozna publiczny adres Twojego routera.</strong> Nie ma to sensu za CGNAT ani wtedy, gdy ani router, ani brama nie odpowiadają na pingi z Internetu."
+
+msgid "Address of its answers"
+msgstr "Adres jego wyników"
+
+msgid "Where the file written by the script can be fetched. Use a name that nobody can guess."
+msgstr "Skąd można pobrać plik zapisywany przez skrypt. Użyj nazwy, której nikt nie zgadnie."
+
+msgid "Enter an address that begins with http:// or https://"
+msgstr "Podaj adres zaczynający się od http:// lub https://"
+
+msgid "DNS: not judged any more, the whole Internet is down"
+msgstr "DNS: nie jest już oceniany, nie działa cały Internet"
+
+msgid "I have no Internet"
+msgstr "Nie mam Internetu"
+
+msgid "The router has no connection to the ISP's device: the cable is out, or that device has no power."
+msgstr "Router nie ma połączenia z urządzeniem operatora: kabel jest wypięty albo to urządzenie nie ma zasilania."
+
+msgid "Check that the ISP's device has power, plug the cable in again at both ends, then try another cable."
+msgstr "Sprawdź, czy urządzenie operatora ma zasilanie, wepnij kabel ponownie z obu stron, potem spróbuj innego kabla."
+
+msgid "The connection to the ISP's device keeps dropping and coming back: the cable, a plug or the power supply of that device."
+msgstr "Połączenie z urządzeniem operatora ciągle zanika i wraca: kabel, wtyk albo zasilacz tego urządzenia."
+
+msgid "Replace the cable. If it goes on, report it to the ISP with the times from this page."
+msgstr "Wymień kabel. Jeśli to się powtarza, zgłoś operatorowi z godzinami z tej strony."
+
+msgid "Data arrives damaged on the cable to the ISP's device: a bad cable or plug."
+msgstr "Na kablu do urządzenia operatora dane przychodzą uszkodzone: zły kabel lub wtyk."
+
+msgid "Replace the cable. If that does not help, use another port of the ISP's device or of the router."
+msgstr "Wymień kabel. Jeśli to nie pomoże, użyj innego portu w urządzeniu operatora lub w routerze."
+
+msgid "The cable to the ISP's device now runs at a tenth of its speed: most likely one pair in it is broken."
+msgstr "Kabel do urządzenia operatora działa teraz z dziesiątą częścią prędkości: najpewniej jedna para w nim jest przerwana."
+
+msgid "Replace the cable."
+msgstr "Wymień kabel."
+
+msgid "The router's port and the ISP's device do not agree on how to talk (half duplex, collisions)."
+msgstr "Port routera i urządzenie operatora nie zgadzają się co do sposobu pracy (half duplex, kolizje)."
+
+msgid "Switch autonegotiation back on for the port towards the ISP."
+msgstr "Włącz z powrotem autonegocjację na porcie do operatora."
+
+msgid "Several ports of the router lost their connection at the same moment, without a restart: the router itself, its power supply or its switch."
+msgstr "Kilka portów routera straciło połączenie w tej samej chwili, bez restartu: sam router, jego zasilacz albo przełącznik."
+
+msgid "Check the router's power supply, then restart the router. If it happens again, look at the kernel log."
+msgstr "Sprawdź zasilacz routera, potem zrestartuj router. Jeśli to się powtórzy, zajrzyj do logu jądra."
+
+msgid "The cable is fine, but nothing arrives from the ISP, neither Internet nor TV. Single frames did come in, so the router's port was receiving: it breaks beyond the router's port."
+msgstr "Kabel jest w porządku, ale od operatora nic nie przychodzi: ani Internet, ani TV. Dotarły pojedyncze ramki, więc port routera odbierał: urywa się za portem routera."
+
+msgid "Report it to the ISP with the times. If TV comes back and the Internet does not, restart the WAN interface."
+msgstr "Zgłoś to operatorowi z godzinami. Jeśli TV wróci, a Internet nie, zrestartuj interfejs WAN."
+
+msgid "The cable is fine, but nothing at all arrives from the ISP. Whether the ISP stopped sending or the router's port stopped receiving cannot be told yet."
+msgstr "Kabel jest w porządku, ale od operatora nie przychodzi zupełnie nic. Nie da się jeszcze powiedzieć, czy operator przestał nadawać, czy port routera przestał odbierać."
+
+msgid "Find out which: a loop test of the router's port (once this page offers it), or plug the ISP's cable into a computer and see whether it gets a connection."
+msgstr "Ustal, które z nich: test pętli portu routera (gdy ta strona będzie go miała) albo podłącz kabel operatora do komputera i sprawdź, czy dostaje połączenie."
+
+msgid "Nothing arrives from the ISP, and the test shows that the router's port works: it breaks beyond the router's port."
+msgstr "Od operatora nic nie przychodzi, a test pokazuje, że port routera działa: urywa się za portem routera."
+
+msgid "Report it to the ISP together with the result of the test."
+msgstr "Zgłoś to operatorowi razem z wynikiem testu."
+
+msgid "The router's port towards the ISP does not work: it failed a test that it passed when the line was fine."
+msgstr "Port routera do operatora nie działa: nie przeszedł testu, który przechodził przy sprawnej linii."
+
+msgid "Switch the port off and on, then restart the router. If it comes back again and again, try an older version of OpenWrt."
+msgstr "Wyłącz i włącz port, potem zrestartuj router. Jeśli to wraca, spróbuj starszej wersji OpenWrt."
+
+msgid "Nothing arrives from the ISP, and a computer on the same cable got no connection either: most likely the ISP's side."
+msgstr "Od operatora nic nie przychodzi, a komputer na tym samym kablu też nie dostał połączenia: najpewniej strona operatora."
+
+msgid "Report it to the ISP. (Some ISPs do not let a new device in, so this alone is no proof.)"
+msgstr "Zgłoś to operatorowi. (Niektórzy operatorzy nie wpuszczają nowego urządzenia, więc samo to nie jest dowodem.)"
+
+msgid "Nothing arrives at the router, but a computer on the same cable works: most likely the router."
+msgstr "Do routera nic nie przychodzi, ale komputer na tym samym kablu działa: najpewniej router."
+
+msgid "Switch the port off and on, restart the router, and report it to OpenWrt with the snapshot."
+msgstr "Wyłącz i włącz port, zrestartuj router i zgłoś to do OpenWrt ze zrzutem."
+
+msgid "The router stopped receiving on all its ports: its network driver most likely hangs."
+msgstr "Router przestał odbierać na wszystkich portach: najpewniej zawiesił się sterownik sieci."
+
+msgid "Restart the router. Switching the port off and on may not be enough."
+msgstr "Zrestartuj router. Samo wyłączenie i włączenie portu może nie wystarczyć."
+
+msgid "The router's network chip stopped sending; the system log says so."
+msgstr "Układ sieciowy routera przestał nadawać; mówi o tym log systemowy."
+
+msgid "Restart the router, and report it to OpenWrt with the snapshot."
+msgstr "Zrestartuj router i zgłoś to do OpenWrt ze zrzutem."
+
+msgid "The ISP's gateway answers from outside, but nothing reaches the router: it breaks between that gateway and your home."
+msgstr "Brama operatora odpowiada z zewnątrz, ale do routera nic nie dociera: urywa się między tą bramą a Twoim domem."
+
+msgid "Report it to the ISP and name this segment: between their gateway and your home."
+msgstr "Zgłoś to operatorowi i wskaż ten odcinek: między ich bramą a Twoim domem."
+
+msgid "The ISP's gateway does not answer from outside either, although it usually does: it breaks at the gateway or close to it."
+msgstr "Brama operatora nie odpowiada także z zewnątrz, choć zwykle odpowiada: urywa się na bramie lub tuż przy niej."
+
+msgid "Report it to the ISP. Nothing you repair at home will help."
+msgstr "Zgłoś to operatorowi. Żadna naprawa w domu nie pomoże."
+
+msgid "After the outage a different device answers on the ISP's side: something was replaced or switched over there."
+msgstr "Po zaniku po stronie operatora odpowiada inne urządzenie: coś tam wymieniono lub przełączono."
+
+msgid "Nothing to do. It is in the report for the ISP."
+msgstr "Nic nie trzeba robić. Jest to w raporcie dla operatora."
+
+msgid "TV works, but the ISP's gateway does not answer the router although its address is still valid: the ISP has most likely lost your Internet session."
+msgstr "TV działa, ale brama operatora nie odpowiada routerowi, choć jego adres jest nadal ważny: operator najpewniej zgubił Twoją sesję Internetu."
+
+msgid "Ask for the address again (DHCP renewal); if that does not help, restart the WAN interface."
+msgstr "Poproś o adres jeszcze raz (odnowienie DHCP); jeśli to nie pomoże, zrestartuj interfejs WAN."
+
+msgid "TV worked, the Internet did not, and only a restart of the WAN interface brought it back: the ISP no longer recognised the old session."
+msgstr "TV działała, Internet nie, i pomógł dopiero restart interfejsu WAN: operator nie rozpoznawał już starej sesji."
+
+msgid "Next time restart the WAN interface at once, and report it to the ISP."
+msgstr "Następnym razem od razu zrestartuj interfejs WAN i zgłoś to operatorowi."
+
+msgid "After a silence on the whole line TV came back, but not the Internet: the ISP most likely lost your Internet session in its own fault."
+msgstr "Po ciszy na całej linii wróciła TV, ale nie Internet: operator najpewniej zgubił Twoją sesję Internetu podczas własnej awarii."
+
+msgid "The Internet works, but nothing arrives for TV: most likely the ISP's TV service."
+msgstr "Internet działa, ale nic nie przychodzi dla TV: najpewniej usługa TV operatora."
+
+msgid "Report it to the ISP as a TV fault."
+msgstr "Zgłoś to operatorowi jako awarię TV."
+
+msgid "The TV channel reaches the router, but the router does not pass it to the decoder."
+msgstr "Kanał TV dociera do routera, ale router nie przekazuje go do dekodera."
+
+msgid "Check the IGMP settings: which port is a multicast router port, and who asks for the channels (Settings → IPTV)."
+msgstr "Sprawdź ustawienia IGMP: który port jest portem routera multicast i kto pyta o kanały (Ustawienia → IPTV)."
+
+msgid "TV freezes only during a big download: the line or a port is full."
+msgstr "TV zacina się tylko podczas dużego pobierania: linia lub port jest pełny."
+
+msgid "Set up SQM on the router, limit the download, or use a 1 Gbit/s port."
+msgstr "Ustaw SQM na routerze, ogranicz pobieranie albo użyj portu 1 Gbit/s."
+
+msgid "TV and Internet pause in the same second: something both of them pass, the router's port towards the ISP or the line before it."
+msgstr "TV i Internet stają w tej samej sekundzie: coś, przez co oba przechodzą, czyli port routera do operatora albo linia przed nim."
+
+msgid "Replace the cable to the ISP's device; if it goes on, report it to the ISP with the times."
+msgstr "Wymień kabel do urządzenia operatora; jeśli to się powtarza, zgłoś operatorowi z godzinami."
+
+msgid "A VLAN that is set in the router's configuration is missing on the port towards the ISP: the router."
+msgstr "Na porcie do operatora brakuje VLAN-u, który jest w konfiguracji routera: router."
+
+msgid "Restart the network service (/etc/init.d/network restart)."
+msgstr "Zrestartuj usługę sieci (/etc/init.d/network restart)."
+
+msgid "The ISP ignores the router when it asks to keep its address, but gives one when asked anew."
+msgstr "Operator ignoruje router, gdy ten prosi o przedłużenie adresu, ale daje adres na nową prośbę."
+
+msgid "Restart the WAN interface before the address runs out; report it to the ISP."
+msgstr "Zrestartuj interfejs WAN, zanim adres wygaśnie; zgłoś to operatorowi."
+
+msgid "The router did not ask in time to keep its address: most likely its own DHCP client."
+msgstr "Router nie poprosił na czas o przedłużenie adresu: najpewniej jego własny klient DHCP."
+
+msgid "Restart the WAN interface. If it happens again, report it to OpenWrt."
+msgstr "Zrestartuj interfejs WAN. Jeśli to się powtórzy, zgłoś to do OpenWrt."
+
+msgid "The line works, but the ISP gives the router no address: its DHCP server, or your device is blocked."
+msgstr "Linia działa, ale operator nie daje routerowi adresu: jego serwer DHCP albo Twoje urządzenie jest zablokowane."
+
+msgid "Report it to the ISP, and ask whether the device has to be registered."
+msgstr "Zgłoś to operatorowi i zapytaj, czy urządzenie trzeba zarejestrować."
+
+msgid "The ISP keeps giving the router a different address."
+msgstr "Operator ciągle daje routerowi inny adres."
+
+msgid "Usually nothing to do. If you use a DynDNS name, make sure that it is updated."
+msgstr "Zwykle nic nie trzeba robić. Jeśli używasz nazwy DynDNS, upewnij się, że jest aktualizowana."
+
+msgid "The router got a new address, but an old route stayed: the router."
+msgstr "Router dostał nowy adres, ale została stara trasa: router."
+
+msgid "Restart the WAN interface."
+msgstr "Zrestartuj interfejs WAN."
+
+msgid "The router got a different kind of address than usual and pages do not open: most likely the ISP's login page or a substitute network."
+msgstr "Router dostał inny rodzaj adresu niż zwykle, a strony się nie otwierają: najpewniej strona logowania operatora lub sieć zastępcza."
+
+msgid "Open the ISP's page in a browser and sign the device in, or call the ISP."
+msgstr "Otwórz w przeglądarce stronę operatora i zaloguj urządzenie albo zadzwoń do operatora."
+
+msgid "The ISP refused the PPPoE user name or password, or the account is blocked."
+msgstr "Operator odrzucił login lub hasło PPPoE albo konto jest zablokowane."
+
+msgid "Check the login data on the WAN interface, then call the ISP."
+msgstr "Sprawdź dane logowania na interfejsie WAN, potem zadzwoń do operatora."
+
+msgid "The line works, but the ISP's PPPoE server does not answer."
+msgstr "Linia działa, ale serwer PPPoE operatora nie odpowiada."
+
+msgid "Report it to the ISP."
+msgstr "Zgłoś to operatorowi."
+
+msgid "The ISP's gateway shows up on a home port: a loop, or a cable in the wrong socket."
+msgstr "Bramę operatora widać na porcie domowym: pętla albo kabel w złym gnieździe."
+
+msgid "Unplug the cable that was connected last."
+msgstr "Odłącz kabel, który był podłączony ostatnio."
+
+msgid "Two devices use the same hardware address as the router's WAN port."
+msgstr "Dwa urządzenia używają tego samego adresu sprzętowego co port WAN routera."
+
+msgid "Disconnect the old router or device, or set another MAC address on the WAN interface."
+msgstr "Odłącz stary router lub urządzenie albo ustaw inny adres MAC na interfejsie WAN."
+
+msgid "The ISP's gateway answers, but nothing beyond it, and the path ends inside the ISP's network."
+msgstr "Brama operatora odpowiada, ale nic za nią, a trasa kończy się w sieci operatora."
+
+msgid "Report it to the ISP with the path from the timeline."
+msgstr "Zgłoś to operatorowi z trasą z osi czasu."
+
+msgid "Only one of the servers used for the test does not answer; the Internet works."
+msgstr "Nie odpowiada tylko jeden z serwerów użytych do testu; Internet działa."
+
+msgid "Nothing to do."
+msgstr "Nic nie trzeba robić."
+
+msgid "The path ends beyond the ISP's network: another operator or the service itself."
+msgstr "Trasa kończy się poza siecią operatora: inny operator albo sama usługa."
+
+msgid "Wait; nothing can be repaired at home."
+msgstr "Poczekaj; w domu nie da się nic naprawić."
+
+msgid "Data is lost only at certain hours while your line is almost idle: most likely the ISP's network is overloaded then."
+msgstr "Dane giną tylko o określonych godzinach, gdy Twoja linia jest prawie pusta: najpewniej sieć operatora jest wtedy przeciążona."
+
+msgid "Report it to the ISP with the chart of those hours."
+msgstr "Zgłoś to operatorowi z wykresem z tych godzin."
+
+msgid "Data is lost only while your line is full: your own traffic waits in a queue."
+msgstr "Dane giną tylko wtedy, gdy Twoja linia jest pełna: Twój własny ruch czeka w kolejce."
+
+msgid "Set up SQM on the router, a bit below the speed of the line."
+msgstr "Ustaw SQM na routerze, trochę poniżej prędkości linii."
+
+msgid "Small packets get through, large ones do not: the packet size (MTU) is set too high for this line."
+msgstr "Małe pakiety przechodzą, duże nie: rozmiar pakietu (MTU) jest za duży dla tej linii."
+
+msgid "Set the MTU of the WAN interface to the value found by the test (it is in the timeline)."
+msgstr "Ustaw MTU interfejsu WAN na wartość znalezioną przez test (jest na osi czasu)."
+
+msgid "IPv4 works, IPv6 does not: some pages may open slowly or not at all."
+msgstr "IPv4 działa, IPv6 nie: część stron może otwierać się wolno albo wcale."
+
+msgid "Restart the wan6 interface. If it happens again, switch IPv6 off until it is repaired."
+msgstr "Zrestartuj interfejs wan6. Jeśli to się powtórzy, wyłącz IPv6 do czasu naprawy."
+
+msgid "The router has Internet, but the firewall rule that lets the home network out is missing."
+msgstr "Router ma Internet, ale brakuje reguły zapory, która wypuszcza sieć domową."
+
+msgid "Restart the firewall (/etc/init.d/firewall restart) and look for its error in the system log."
+msgstr "Zrestartuj zaporę (/etc/init.d/firewall restart) i poszukaj jej błędu w logu systemowym."
+
+msgid "New connections work, long ones stop once the router speeds them up (offloading): most likely offloading."
+msgstr "Nowe połączenia działają, długie stają, gdy router zaczyna je przyspieszać (offloading): najpewniej offloading."
+
+msgid "Switch offloading off for a while (Network → Firewall) and see whether it helps."
+msgstr "Wyłącz na jakiś czas offloading (Sieć → Zapora sieciowa) i zobacz, czy to pomaga."
+
+msgid "Connections work without offloading and stop with it, tested twice: offloading on this router."
+msgstr "Bez offloadingu połączenia działają, z nim stają, sprawdzone dwa razy: offloading na tym routerze."
+
+msgid "Leave offloading off, and report it to OpenWrt."
+msgstr "Zostaw offloading wyłączony i zgłoś to do OpenWrt."
+
+msgid "The router's table of connections is full, so no new connection gets through."
+msgstr "Tablica połączeń routera jest pełna, więc żadne nowe połączenie nie przechodzi."
+
+msgid "Find the device with the most connections (Status → Realtime Graphs → Connections), and raise the limit."
+msgstr "Znajdź urządzenie z największą liczbą połączeń (Status → Wykresy → Połączenia) i zwiększ limit."
+
+msgid "Addresses work, names do not: the router's DNS service (dnsmasq) is not running."
+msgstr "Adresy działają, nazwy nie: usługa DNS routera (dnsmasq) nie działa."
+
+msgid "Start it again: /etc/init.d/dnsmasq restart."
+msgstr "Uruchom ją ponownie: /etc/init.d/dnsmasq restart."
+
+msgid "Addresses work, names do not: the DNS servers the router asks do not answer."
+msgstr "Adresy działają, nazwy nie: serwery DNS, które pyta router, nie odpowiadają."
+
+msgid "Set other DNS servers on the WAN interface."
+msgstr "Ustaw inne serwery DNS na interfejsie WAN."
+
+msgid "The router's clock is wrong, so names and secure pages fail."
+msgstr "Zegar routera jest zły, dlatego nie działają nazwy i bezpieczne strony."
+
+msgid "Repair the time synchronisation (System → System → Time Synchronization)."
+msgstr "Napraw synchronizację czasu (System → System → Synchronizacja czasu)."
+
+msgid "Only one device has no Internet, the others do: most likely that device."
+msgstr "Tylko jedno urządzenie nie ma Internetu, reszta ma: najpewniej to urządzenie."
+
+msgid "Connect it again, then check its address and its DNS settings."
+msgstr "Połącz je ponownie, potem sprawdź jego adres i ustawienia DNS."
+
+msgid "Only devices on Wi-Fi have no Internet, those on a cable do: most likely the Wi-Fi."
+msgstr "Tylko urządzenia na Wi-Fi nie mają Internetu, te na kablu mają: najpewniej Wi-Fi."
+
+msgid "Check the signal and the channel, then restart the Wi-Fi."
+msgstr "Sprawdź sygnał i kanał, potem zrestartuj Wi-Fi."
+
+msgid "Only what is behind the second router has no Internet: most likely the connection between the routers."
+msgstr "Internetu nie ma tylko to, co jest za drugim routerem: najpewniej połączenie między routerami."
+
+msgid "Check the cable between them, the port and its VLANs."
+msgstr "Sprawdź kabel między nimi, port i jego VLAN-y."
+
+msgid "Another device at home gives out addresses too: a second router or server."
+msgstr "Inne urządzenie w domu też rozdaje adresy: drugi router lub serwer."
+
+msgid "Switch the DHCP server off in that device."
+msgstr "Wyłącz w tym urządzeniu serwer DHCP."
+
+msgid "The router has no free addresses left for the devices at home."
+msgstr "Router nie ma już wolnych adresów dla urządzeń w domu."
+
+msgid "Make the DHCP range of the LAN larger (Network → Interfaces → LAN → DHCP Server)."
+msgstr "Powiększ zakres DHCP sieci LAN (Sieć → Interfejsy → LAN → Serwer DHCP)."
+
+msgid "The router has Internet, but many devices at home get no answer. Why cannot be told yet."
+msgstr "Router ma Internet, ale wiele urządzeń w domu nie dostaje odpowiedzi. Nie da się jeszcze powiedzieć dlaczego."
+
+msgid "Switch offloading off for a while (Network → Firewall), then restart the firewall, and see which of them helps."
+msgstr "Wyłącz na jakiś czas offloading (Sieć → Zapora sieciowa), potem zrestartuj zaporę i zobacz, co z tego pomaga."
+
+msgid "Something is wrong, but the signs do not fit any known cause."
+msgstr "Coś jest nie tak, ale objawy nie pasują do żadnej znanej przyczyny."
+
+msgid "Look at the first red layer below. Save the snapshot: with it the cause can be found later."
+msgstr "Spójrz na pierwszą czerwoną warstwę poniżej. Zachowaj zrzut: z nim da się później znaleźć przyczynę."
+
+msgid "This did not help the last times: %s"
+msgstr "Ostatnio to nie pomogło: %s"
+
+msgid "Next step: call the ISP with the report from this page."
+msgstr "Następny krok: zadzwoń do operatora z raportem z tej strony."
+
+msgid "Next step: restart the router, and save the snapshot. If nothing helps, call the ISP with the report from this page."
+msgstr "Następny krok: zrestartuj router i zachowaj zrzut. Jeśli nic nie pomoże, zadzwoń do operatora z raportem z tej strony."
+
+msgid "It began after an OpenWrt upgrade. A hint, no proof: try the previous version and compare (mind its known security holes)."
+msgstr "Zaczęło się po aktualizacji OpenWrt. To poszlaka, nie dowód: spróbuj poprzedniej wersji i porównaj (pamiętaj o jej znanych lukach bezpieczeństwa)."
+
+msgid "It began after a change: %s. A hint, no proof: put it back and compare."
+msgstr "Zaczęło się po zmianie: %s. To poszlaka, nie dowód: przywróć ją i porównaj."
+
+msgid "It began after a change of a setting or a package. A hint, no proof: put it back and compare."
+msgstr "Zaczęło się po zmianie ustawienia lub pakietu. To poszlaka, nie dowód: przywróć je i porównaj."
+
+msgid "It was gone with the old version and came back with the new one: that change is the cause. Stay with the old one, and report it with this evidence."
+msgstr "Na starej wersji problem zniknął, a na nowej wrócił: ta zmiana jest przyczyną. Zostań przy starej i zgłoś to z tymi dowodami."
+
+msgid "It repeats in step with the DHCP lease: look at how the address is renewed."
+msgstr "Powtarza się w rytmie dzierżawy DHCP: sprawdź, jak odnawia się adres."
+
+msgid "It repeats at the same time of day: look at scheduled tasks on the router, and ask the ISP about its works."
+msgstr "Powtarza się o tej samej porze dnia: sprawdź zadania z harmonogramu na routerze i zapytaj operatora o jego prace."
+
+msgid "The router restarted by itself just before: check its power supply, temperature and memory."
+msgstr "Tuż przed tym router sam się zrestartował: sprawdź jego zasilacz, temperaturę i pamięć."
+
+msgid "a restart of the WAN interface"
+msgstr "restart interfejsu WAN"
+
+msgid "a renewed address (DHCP)"
+msgstr "odnowiony adres (DHCP)"
+
+msgid "asking for the gateway again (ARP)"
+msgstr "ponowne pytanie o bramę (ARP)"
+
+msgid "putting the router's settings back"
+msgstr "przywrócenie ustawień routera"
+
+msgid "switching the port off and on"
+msgstr "wyłączenie i włączenie portu"
+
+msgid "it came back by itself"
+msgstr "wrócił sam"
+
+msgid "Cable"
+msgstr "Kabel"
+
+msgid "Gateway"
+msgstr "Brama"
+
+msgid "Route"
+msgstr "Trasa"
+
+msgid "ISP network"
+msgstr "Sieć operatora"
+
+msgid "Firewall"
+msgstr "Zapora"
+
+msgid "Passing on"
+msgstr "Przekazywanie"
+
+msgid "Names (DNS)"
+msgstr "Nazwy (DNS)"
+
+msgid "Home network"
+msgstr "Sieć domowa"
+
+msgid "the cable between the router and the ISP's device"
+msgstr "kabel między routerem a urządzeniem operatora"
+
+msgid "does the router's port towards the ISP receive anything"
+msgstr "czy port routera do operatora cokolwiek odbiera"
+
+msgid "do Internet and TV arrive, each in its own part of the line"
+msgstr "czy Internet i TV przychodzą, każde w swojej części linii"
+
+msgid "does the ISP's first router answer"
+msgstr "czy odpowiada pierwszy router operatora"
+
+msgid "the address and the login the ISP gives the router"
+msgstr "adres i logowanie, które operator daje routerowi"
+
+msgid "does the router know the way into the Internet"
+msgstr "czy router zna drogę do Internetu"
+
+msgid "what lies behind the ISP's first router"
+msgstr "co leży za pierwszym routerem operatora"
+
+msgid "the rules that let the home network out"
+msgstr "reguły, które wypuszczają sieć domową"
+
+msgid "does the router pass the traffic of the devices on"
+msgstr "czy router przekazuje ruch urządzeń dalej"
+
+msgid "are names turned into addresses"
+msgstr "czy nazwy zamieniają się w adresy"
+
+msgid "Wi-Fi, cables and addresses at home"
+msgstr "Wi-Fi, kable i adresy w domu"
+
+msgid "a single device at home"
+msgstr "pojedyncze urządzenie w domu"
+
+msgid "works"
+msgstr "działa"
+
+msgid "does not work"
+msgstr "nie działa"
+
+msgid "no link on the port towards the ISP"
+msgstr "brak łącza na porcie do operatora"
+
+msgid "the link to the ISP's device is up"
+msgstr "łącze z urządzeniem operatora jest"
+
+msgid "no other port has a link either"
+msgstr "żaden inny port też nie ma łącza"
+
+msgid "other ports of the router have a link"
+msgstr "inne porty routera mają łącze"
+
+msgid "only this port lost its link"
+msgstr "łącze stracił tylko ten port"
+
+msgid "several ports lost their link at once"
+msgstr "kilka portów straciło łącze naraz"
+
+msgid "the router did not restart"
+msgstr "router się nie restartował"
+
+msgid "the router had just restarted"
+msgstr "router właśnie się zrestartował"
+
+msgid "the link dropped %d× in the last hour"
+msgstr "łącze zanikło %d× w ostatniej godzinie"
+
+msgid "no damaged frames"
+msgstr "brak uszkodzonych ramek"
+
+msgid "damaged frames (CRC errors) are being counted"
+msgstr "przybywa uszkodzonych ramek (błędy CRC)"
+
+msgid "the link fell from %d to %d Mbit/s"
+msgstr "prędkość łącza spadła z %d do %d Mbit/s"
+
+msgid "the link runs at %d Mbit/s"
+msgstr "łącze działa z prędkością %d Mbit/s"
+
+msgid "the link runs in full duplex"
+msgstr "łącze działa w full duplex"
+
+msgid "the link runs in half duplex"
+msgstr "łącze działa w half duplex"
+
+msgid "no collisions"
+msgstr "brak kolizji"
+
+msgid "collisions are being counted"
+msgstr "przybywa kolizji"
+
+msgid "nothing arrives from the ISP on any part of the line"
+msgstr "od operatora nic nie przychodzi w żadnej części linii"
+
+msgid "nothing arrives on the Internet part of the line"
+msgstr "nic nie przychodzi w części internetowej linii"
+
+msgid "nothing arrives on the TV part of the line"
+msgstr "nic nie przychodzi w części telewizyjnej linii"
+
+msgid "data arrives from the ISP"
+msgstr "dane od operatora przychodzą"
+
+msgid "the home ports receive nothing either"
+msgstr "porty domowe też nic nie odbierają"
+
+msgid "the home ports do receive"
+msgstr "porty domowe odbierają"
+
+msgid "%d single frames came in during the silence: the port was receiving"
+msgstr "pojedyncze ramki podczas ciszy: %d, więc port odbierał"
+
+msgid "not a single frame came in"
+msgstr "nie przyszła ani jedna ramka"
+
+msgid "loop test: the frame came back"
+msgstr "test pętli: ramka wróciła"
+
+msgid "loop test: the frame did not come back"
+msgstr "test pętli: ramka nie wróciła"
+
+msgid "the loop test was never passed on this port"
+msgstr "test pętli nigdy nie udał się na tym porcie"
+
+msgid "the loop test was passed when the line was fine"
+msgstr "test pętli udawał się przy sprawnej linii"
+
+msgid "a computer on the ISP's cable got no connection"
+msgstr "komputer na kablu operatora nie dostał połączenia"
+
+msgid "a computer on the ISP's cable works"
+msgstr "komputer na kablu operatora działa"
+
+msgid "the router's processor gets no data from any port"
+msgstr "procesor routera nie dostaje danych z żadnego portu"
+
+msgid "no message about a hanging network chip"
+msgstr "brak komunikatu o zawieszonym układzie sieciowym"
+
+msgid "the kernel reports “transmit queue timed out”"
+msgstr "jądro zgłasza „transmit queue timed out”"
+
+msgid "from outside: the router answers"
+msgstr "z zewnątrz: router odpowiada"
+
+msgid "from outside: only the ISP's gateway answers"
+msgstr "z zewnątrz: odpowiada tylko brama operatora"
+
+msgid "from outside: the ISP's gateway is silent, the hop before it answers"
+msgstr "z zewnątrz: brama operatora milczy, wcześniejszy przeskok odpowiada"
+
+msgid "from outside: not even the way into the ISP's network answers"
+msgstr "z zewnątrz: milczy już wejście do sieci operatora"
+
+msgid "the gateway never answered from outside, so that proves nothing"
+msgstr "brama nigdy nie odpowiadała z zewnątrz, więc to niczego nie dowodzi"
+
+msgid "the gateway usually answers from outside"
+msgstr "brama zwykle odpowiada z zewnątrz"
+
+msgid "changed at the ISP: %s"
+msgstr "zmiana u operatora: %s"
+
+msgid "nothing arrives for TV"
+msgstr "nic nie przychodzi dla TV"
+
+msgid "TV data arrives"
+msgstr "dane TV przychodzą"
+
+msgid "data arrives on the Internet part of the line"
+msgstr "w części internetowej linii dane przychodzą"
+
+msgid "the address from the ISP has run out"
+msgstr "adres od operatora wygasł"
+
+msgid "the address from the ISP is still valid"
+msgstr "adres od operatora jest nadal ważny"
+
+msgid "the ISP's gateway does not answer on the line (ARP)"
+msgstr "brama operatora nie odpowiada na linii (ARP)"
+
+msgid "the ISP's gateway answers on the line (ARP)"
+msgstr "brama operatora odpowiada na linii (ARP)"
+
+msgid "what brought it back: %s"
+msgstr "co przywróciło: %s"
+
+msgid "just before, the whole line was silent"
+msgstr "tuż przed tym milczała cała linia"
+
+msgid "the ISP does not ask about TV channels"
+msgstr "operator nie pyta o kanały TV"
+
+msgid "the ISP asks about TV channels"
+msgstr "operator pyta o kanały TV"
+
+msgid "the TV channel does not reach the router"
+msgstr "kanał TV nie dociera do routera"
+
+msgid "the TV channel reaches the router"
+msgstr "kanał TV dociera do routera"
+
+msgid "the TV channel does not reach the decoder's port"
+msgstr "kanał TV nie dociera do portu dekodera"
+
+msgid "the TV channel reaches the decoder's port"
+msgstr "kanał TV dociera do portu dekodera"
+
+msgid "TV freezes"
+msgstr "TV się zacina"
+
+msgid "TV freezes only during a big download"
+msgstr "TV zacina się tylko podczas dużego pobierania"
+
+msgid "TV and Internet pause in the same second"
+msgstr "TV i Internet stają w tej samej sekundzie"
+
+msgid "the VLAN is missing on the port towards the ISP"
+msgstr "na porcie do operatora brakuje VLAN-u"
+
+msgid "the VLAN is on the port towards the ISP"
+msgstr "VLAN jest na porcie do operatora"
+
+msgid "the address was renewed"
+msgstr "adres został odnowiony"
+
+msgid "the ISP does not answer the request to keep the address"
+msgstr "operator nie odpowiada na prośbę o przedłużenie adresu"
+
+msgid "the router did not ask in time to keep the address"
+msgstr "router nie poprosił na czas o przedłużenie adresu"
+
+msgid "the ISP refused to renew the address"
+msgstr "operator odmówił odnowienia adresu"
+
+msgid "the ISP gives an address when asked anew"
+msgstr "operator daje adres na nową prośbę"
+
+msgid "the ISP gives no address when asked anew either"
+msgstr "operator nie daje adresu także na nową prośbę"
+
+msgid "a different address with every renewal"
+msgstr "inny adres przy każdym odnowieniu"
+
+msgid "a route of the old address is still there"
+msgstr "została trasa starego adresu"
+
+msgid "a different kind of address than usual"
+msgstr "inny rodzaj adresu niż zwykle"
+
+msgid "pages do not open from the router"
+msgstr "strony nie otwierają się z routera"
+
+msgid "pages open from the router"
+msgstr "strony otwierają się z routera"
+
+msgid "PPPoE: login refused"
+msgstr "PPPoE: logowanie odrzucone"
+
+msgid "PPPoE: no answer from the server"
+msgstr "PPPoE: brak odpowiedzi serwera"
+
+msgid "the ISP's gateway is seen on a home port"
+msgstr "bramę operatora widać na porcie domowym"
+
+msgid "two devices with the hardware address of the WAN port"
+msgstr "dwa urządzenia z adresem sprzętowym portu WAN"
+
+msgid "the ISP's gateway does not answer"
+msgstr "brama operatora nie odpowiada"
+
+msgid "the ISP's gateway answers"
+msgstr "brama operatora odpowiada"
+
+msgid "no server on the Internet answers"
+msgstr "nie odpowiada żaden serwer w Internecie"
+
+msgid "one server does not answer, the others do"
+msgstr "nie odpowiada jeden serwer, pozostałe tak"
+
+msgid "some servers do not answer"
+msgstr "nie odpowiada część serwerów"
+
+msgid "all servers used for the test answer"
+msgstr "odpowiadają wszystkie serwery użyte do testu"
+
+msgid "the path ends inside the ISP's network"
+msgstr "trasa kończy się w sieci operatora"
+
+msgid "the path ends beyond the ISP's network"
+msgstr "trasa kończy się poza siecią operatora"
+
+msgid "no data is lost"
+msgstr "dane nie giną"
+
+msgid "data is lost on the way"
+msgstr "dane giną po drodze"
+
+msgid "it is lost at the same hours"
+msgstr "giną o tych samych godzinach"
+
+msgid "your line is full"
+msgstr "Twoja linia jest pełna"
+
+msgid "your line is almost idle"
+msgstr "Twoja linia jest prawie pusta"
+
+msgid "your line is partly used"
+msgstr "Twoja linia jest częściowo zajęta"
+
+msgid "large packets get through"
+msgstr "duże pakiety przechodzą"
+
+msgid "large packets do not get through, small ones do"
+msgstr "duże pakiety nie przechodzą, małe tak"
+
+msgid "IPv4 does not work"
+msgstr "IPv4 nie działa"
+
+msgid "IPv4 works"
+msgstr "IPv4 działa"
+
+msgid "IPv6 does not work"
+msgstr "IPv6 nie działa"
+
+msgid "IPv6 works"
+msgstr "IPv6 działa"
+
+msgid "the router itself has Internet"
+msgstr "sam router ma Internet"
+
+msgid "the router itself has no Internet"
+msgstr "sam router nie ma Internetu"
+
+msgid "the devices at home have Internet"
+msgstr "urządzenia w domu mają Internet"
+
+msgid "one device has no Internet"
+msgstr "jedno urządzenie nie ma Internetu"
+
+msgid "devices on Wi-Fi have no Internet"
+msgstr "urządzenia na Wi-Fi nie mają Internetu"
+
+msgid "devices behind the second router have no Internet"
+msgstr "urządzenia za drugim routerem nie mają Internetu"
+
+msgid "many devices at home have no Internet"
+msgstr "wiele urządzeń w domu nie ma Internetu"
+
+msgid "the rule that lets the home network out is missing"
+msgstr "brakuje reguły, która wypuszcza sieć domową"
+
+msgid "the rule that lets the home network out is there"
+msgstr "reguła, która wypuszcza sieć domową, jest"
+
+msgid "the firewall's table is missing"
+msgstr "brakuje tablicy zapory"
+
+msgid "the firewall is loaded"
+msgstr "zapora jest załadowana"
+
+msgid "the firewall reported an error"
+msgstr "zapora zgłosiła błąd"
+
+msgid "long connections go on"
+msgstr "długie połączenia trwają"
+
+msgid "long connections stop after a while"
+msgstr "długie połączenia po chwili stają"
+
+msgid "works without offloading, not with it (%d×)"
+msgstr "bez offloadingu działa, z nim nie (%d×)"
+
+msgid "there is room in the table of connections"
+msgstr "w tablicy połączeń jest miejsce"
+
+msgid "the table of connections is full"
+msgstr "tablica połączeń jest pełna"
+
+msgid "new connections fail"
+msgstr "nowe połączenia się nie udają"
+
+msgid "new connections work"
+msgstr "nowe połączenia działają"
+
+msgid "a server cannot be reached by its address"
+msgstr "nie da się dotrzeć do serwera po adresie"
+
+msgid "a server can be reached by its address"
+msgstr "da się dotrzeć do serwera po adresie"
+
+msgid "names are not found"
+msgstr "nazwy nie są znajdowane"
+
+msgid "names are found"
+msgstr "nazwy są znajdowane"
+
+msgid "the router's DNS service (dnsmasq) is not running"
+msgstr "usługa DNS routera (dnsmasq) nie działa"
+
+msgid "the router's DNS service (dnsmasq) runs"
+msgstr "usługa DNS routera (dnsmasq) działa"
+
+msgid "the DNS servers do not answer"
+msgstr "serwery DNS nie odpowiadają"
+
+msgid "the DNS servers answer"
+msgstr "serwery DNS odpowiadają"
+
+msgid "the clock is right"
+msgstr "zegar jest dobry"
+
+msgid "the router's clock is wrong"
+msgstr "zegar routera jest zły"
+
+msgid "no other device gives out addresses"
+msgstr "żadne inne urządzenie nie rozdaje adresów"
+
+msgid "another device at home gives out addresses"
+msgstr "inne urządzenie w domu rozdaje adresy"
+
+msgid "there are free addresses for the devices"
+msgstr "są wolne adresy dla urządzeń"
+
+msgid "there are no free addresses for the devices"
+msgstr "brak wolnych adresów dla urządzeń"
+
+msgid "the port is blocked by the bridge (STP)"
+msgstr "port jest zablokowany przez most (STP)"
+
+msgid "the port is not set as in the configuration"
+msgstr "port nie jest ustawiony tak jak w konfiguracji"
+
+msgid "the port is set as in the configuration"
+msgstr "port jest ustawiony tak jak w konfiguracji"
+
+msgid "a filter blocks the traffic on this port"
+msgstr "filtr blokuje ruch na tym porcie"
+
+msgid "A loop test of the router's port: does a frame sent out come back? It tells the port from the line (it stops Internet and TV for about 15 s)."
+msgstr "Test pętli portu routera: czy wysłana ramka wraca? Odróżnia port od linii (przerywa Internet i TV na ok. 15 s)."
+
+msgid "A test with a computer: plug the ISP's cable into it and see whether it gets an address. The ISP may want a new device to be registered, and a VLAN has to be set on the computer."
+msgstr "Test z komputerem: podłącz do niego kabel operatora i sprawdź, czy dostaje adres. Operator może wymagać rejestracji nowego urządzenia, a na komputerze trzeba ustawić VLAN."
+
+msgid "A look from outside: does the ISP's gateway answer from the Internet? Use “Check from your phone over LTE”."
+msgstr "Widok z zewnątrz: czy brama operatora odpowiada z Internetu? Użyj „Sprawdź z telefonu przez LTE”."
+
+msgid "Whether single frames came in during the silence. This needs the isp-tester-tsmon package."
+msgstr "Czy podczas ciszy przychodziły pojedyncze ramki. Potrzebny jest pakiet isp-tester-tsmon."
+
+msgid "Whether the ISP answers the router's request for an address. This needs the system log to be read (Settings)."
+msgstr "Czy operator odpowiada na prośbę routera o adres. Potrzebne jest czytanie logu systemowego (Ustawienia)."
+
+msgid "A comparison with and without offloading: switch it off, watch for 10 minutes, switch it on again, twice."
+msgstr "Porównanie z offloadingiem i bez: wyłącz go, obserwuj 10 minut, włącz z powrotem, dwa razy."
+
+msgid "Whether addresses and names work: use the button “I have no Internet”."
+msgstr "Czy działają adresy i nazwy: użyj przycisku „Nie mam Internetu”."
+
+msgid "The counter of damaged frames. This port or its driver does not give it."
+msgstr "Licznik uszkodzonych ramek. Ten port lub jego sterownik go nie podaje."
+
+msgid "Where the path ends. This needs mtr or traceroute on the router."
+msgstr "Gdzie kończy się trasa. Potrzebny jest mtr lub traceroute na routerze."
+
+msgid "the device that answers as the gateway"
+msgstr "urządzenie, które odpowiada jako brama"
+
+msgid "the server that gives the address"
+msgstr "serwer, który daje adres"
+
+msgid "the device that asks about TV channels"
+msgstr "urządzenie, które pyta o kanały TV"
+
+msgid "the name the ISP's device gives itself"
+msgstr "nazwa, którą podaje urządzenie operatora"
+
+msgid "what the port on the other side can do"
+msgstr "możliwości portu po drugiej stronie"
+
+msgid "the distance to the TV source"
+msgstr "odległość do źródła TV"
+
+msgid "the path into the Internet"
+msgstr "trasa do Internetu"
+
+msgid "the kind of address"
+msgstr "rodzaj adresu"
+
+msgid "neither Internet nor TV"
+msgstr "ani Internet, ani TV"
+
+msgid "no TV, the Internet does arrive"
+msgstr "brak TV, Internet przychodzi"
+
+msgid "no Internet, TV does arrive"
+msgstr "brak Internetu, TV przychodzi"
+
+msgid "no Internet"
+msgstr "brak Internetu"
+
+msgid "kernel"
+msgstr "jądro"
+
+msgid "package"
+msgstr "pakiet"
+
+msgid "offloading"
+msgstr "offloading"
+
+msgid "file"
+msgstr "plik"
+
+msgid "NOTHING ARRIVES FROM THE ISP on %s although the link is up: %s"
+msgstr "OD OPERATORA NIC NIE PRZYCHODZI na %s, choć łącze jest: %s"
+
+msgid "Data arrives from the ISP on %s again after %s"
+msgstr "Dane od operatora znów przychodzą na %s, po %s"
+
+msgid "TV only, the Internet is still missing"
+msgstr "tylko TV, Internetu nadal brak"
+
+msgid "Internet only, TV is still missing"
+msgstr "tylko Internet, TV nadal brak"
+
+msgid "%d single frames came in during the silence"
+msgstr "pojedyncze ramki podczas ciszy: %d"
+
+msgid "not a single frame came in during the silence"
+msgstr "podczas ciszy nie przyszła ani jedna ramka"
+
+msgid "Nothing arrived from the ISP on %s for %s, in the middle of steady traffic"
+msgstr "Na %s nic nie przyszło od operatora przez %s, w środku równego ruchu"
+
+msgid "The ISP gave the router a different address"
+msgstr "Operator dał routerowi inny adres"
+
+msgid "The ISP REFUSED to renew the router's address (DHCP)"
+msgstr "Operator ODMÓWIŁ odnowienia adresu routera (DHCP)"
+
+msgid "The time to renew the router's address passed and the router did not ask (DHCP)"
+msgstr "Minął czas odnowienia adresu routera, a router nie poprosił (DHCP)"
+
+msgid "The router's address ran out without a renewal (DHCP)"
+msgstr "Adres routera wygasł bez odnowienia (DHCP)"
+
+msgid "The ISP does not answer the request to renew the router's address (DHCP)"
+msgstr "Operator nie odpowiada na prośbę o odnowienie adresu routera (DHCP)"
+
+msgid "last renewed %s"
+msgstr "ostatnio odnowiony %s"
+
+msgid "The WAN interface was restarted by hand"
+msgstr "Interfejs WAN zrestartowano ręcznie"
+
+msgid "The WAN interface was restarted by a scheduled task (cron)"
+msgstr "Interfejs WAN zrestartowało zadanie z harmonogramu (cron)"
+
+msgid "The WAN interface was restarted by a script"
+msgstr "Interfejs WAN zrestartował skrypt"
+
+msgid "The WAN interface was restarted by ISP Tester"
+msgstr "Interfejs WAN zrestartował ISP Tester"
+
+msgid "The router restarted the WAN interface by itself"
+msgstr "Router sam zrestartował interfejs WAN"
+
+msgid "The WAN interface was restarted"
+msgstr "Interfejs WAN został zrestartowany"
+
+msgid "Cause of the outage: %s"
+msgstr "Przyczyna zaniku: %s"
+
+msgid "What the router found: %s"
+msgstr "Co ustalił router: %s"
+
+msgid "also: %s"
+msgstr "także: %s"
+
+msgid "THE ROUTER HAS INTERNET, DEVICES ON WI-FI DO NOT"
+msgstr "ROUTER MA INTERNET, URZĄDZENIA NA WI-FI NIE"
+
+msgid "THE ROUTER HAS INTERNET, DEVICES BEHIND THE SECOND ROUTER DO NOT"
+msgstr "ROUTER MA INTERNET, URZĄDZENIA ZA DRUGIM ROUTEREM NIE"
+
+msgid "THE ROUTER HAS INTERNET, DEVICES AT HOME DO NOT"
+msgstr "ROUTER MA INTERNET, URZĄDZENIA W DOMU NIE"
+
+msgid "%d attempts to %d servers without an answer"
+msgstr "prób bez odpowiedzi: %d, serwerów: %d"
+
+msgid "names do not work either"
+msgstr "nazwy też nie działają"
+
+msgid "Now the router has no Internet either (after %s): see the Internet outage"
+msgstr "Teraz Internetu nie ma już także router (po %s): patrz zanik Internetu"
+
+msgid "The devices at home have Internet again after %s"
+msgstr "Urządzenia w domu znów mają Internet, po %s"
+
+msgid "Something changed on the ISP's side: %s"
+msgstr "Coś się zmieniło po stronie operatora: %s"
+
+msgid "Changed on the router: %s"
+msgstr "Zmiana na routerze: %s"
+
+msgid "Large packets do not get through; the largest that does has %s bytes – some pages may hang"
+msgstr "Duże pakiety nie przechodzą; największy, który przechodzi, ma %s bajtów – część stron może się zawieszać"
+
+msgid "set MTU %s, MSS %s"
+msgstr "ustaw MTU %s, MSS %s"
+
+msgid "Large packets get through again"
+msgstr "Duże pakiety znów przechodzą"
+
+msgid "Long connections stop after the router speeds them up (offloading): %d"
+msgstr "Długie połączenia stają, gdy router zaczyna je przyspieszać (offloading): %d"
+
+msgid "Another device on port %s gives out addresses too – devices at home may lose the Internet"
+msgstr "Inne urządzenie na porcie %s też rozdaje adresy – urządzenia w domu mogą tracić Internet"
+
+msgid "No free addresses left for the devices at home"
+msgstr "Brak wolnych adresów dla urządzeń w domu"
+
+msgid "Automatic repair: %s"
+msgstr "Automatyczna naprawa: %s"
+
+msgid "result not known"
+msgstr "wynik nieznany"
+
+msgid "it helped"
+msgstr "pomogło"
+
+msgid "it did not help"
+msgstr "nie pomogło"
+
+msgid "Loop test of %s: %s"
+msgstr "Test pętli %s: %s"
+
+msgid "the frame came back, the port works"
+msgstr "ramka wróciła, port działa"
+
+msgid "the frame did not come back"
+msgstr "ramka nie wróciła"
+
+msgid "this port cannot do it"
+msgstr "ten port tego nie potrafi"
+
+msgid "it could not be done"
+msgstr "nie udało się wykonać"
+
+msgid "Offloading test: %s"
+msgstr "Test offloadingu: %s"
+
+msgid "works without it, not with it"
+msgstr "bez niego działa, z nim nie"
+
+msgid "no difference"
+msgstr "bez różnicy"
+
+msgid "asked for the gateway again"
+msgstr "ponowne pytanie o bramę"
+
+msgid "asked for the address again"
+msgstr "ponowna prośba o adres"
+
+msgid "put the router's settings back"
+msgstr "przywrócenie ustawień routera"
+
+msgid "restarted the WAN interface"
+msgstr "restart interfejsu WAN"
+
+msgid "switched the port towards the ISP off and on"
+msgstr "wyłączenie i włączenie portu do operatora"
+
+msgid "The router has Internet, the devices at home do not"
+msgstr "Router ma Internet, urządzenia w domu nie"
+
+msgid "The Internet works only in part"
+msgstr "Internet działa tylko częściowo"
+
+msgid "No TV from the ISP"
+msgstr "Brak TV od operatora"
+
+msgid "No Internet"
+msgstr "Brak Internetu"
+
+msgid "Evidence: %s."
+msgstr "Dowody: %s."
+
+msgid "Nothing is known about it."
+msgstr "Nic o tym nie wiadomo."
+
+msgid "✓ works · ✕ does not work · – no data. Touch a field to see the evidence."
+msgstr "✓ działa · ✕ nie działa · – brak danych. Dotknij pola, aby zobaczyć dowód."
+
+msgid "now"
+msgstr "teraz"
+
+msgid "What speaks for it"
+msgstr "Co za tym przemawia"
+
+msgid "What speaks against it"
+msgstr "Co temu przeczy"
+
+msgid "What is missing to be certain, and how to get it"
+msgstr "Czego brakuje do pewności i jak to zdobyć"
+
+msgid "Single frames came in at: %s"
+msgstr "Pojedyncze ramki przyszły o: %s"
+
+msgid "Changed at the ISP: %s"
+msgstr "Zmiana u operatora: %s"
+
+msgid "Phases"
+msgstr "Fazy"
+
+msgid "at the same time of day, about %s (%d×)"
+msgstr "o tej samej porze dnia, około %s (%d×)"
+
+msgid "at a steady distance of about %s h (%d×)"
+msgstr "w stałym odstępie około %s h (%d×)"
+
+msgid "just after the address was renewed (%d×)"
+msgstr "tuż po odnowieniu adresu (%d×)"
+
+msgid "within a day after something was changed on the router (%d×)"
+msgstr "w ciągu doby po zmianie na routerze (%d×)"
+
+msgid "while the line was full (%d×)"
+msgstr "przy pełnej linii (%d×)"
+
+msgid "together with a TV freeze (%d×)"
+msgstr "razem z zacięciem TV (%d×)"
+
+msgid "Before and after the change: %s"
+msgstr "Przed i po zmianie: %s"
+
+msgid "Too little data: at least 3 days are needed on both sides (now %s before, %s after)."
+msgstr "Za mało danych: potrzeba co najmniej 3 dni po obu stronach (teraz %s przed, %s po)."
+
+msgid "Outages a day: %s before, %s after. TV freezes a day: %s before, %s after. The same time is a hint, no proof."
+msgstr "Zaniki na dobę: %s przed, %s po. Zacięcia TV na dobę: %s przed, %s po. Zbieżność w czasie to poszlaka, nie dowód."
+
+msgid "Snapshot of the router, %s"
+msgstr "Zrzut stanu routera, %s"
+
+msgid "Addresses, MACs and VLAN numbers are masked. It can be attached to a report."
+msgstr "Adresy, MAC-i i numery VLAN są zamaskowane. Zrzut można dołączyć do zgłoszenia."
+
+msgid "This snapshot is no longer there."
+msgstr "Tego zrzutu już nie ma."
+
+msgid "History: %d outages, %d changes on the router"
+msgstr "Historia: zaniki – %d, zmiany na routerze – %d"
+
+msgid "When"
+msgstr "Kiedy"
+
+msgid "How long"
+msgstr "Jak długo"
+
+msgid "Cause"
+msgstr "Przyczyna"
+
+msgid "What brought it back"
+msgstr "Co przywróciło"
+
+msgid "still going on"
+msgstr "nadal trwa"
+
+msgid "%d phases"
+msgstr "fazy: %d"
+
+msgid "No outage so far."
+msgstr "Dotąd nie było zaniku."
+
+msgid "What the outages have in common (a hint, no proof)"
+msgstr "Co łączy zaniki (poszlaka, nie dowód)"
+
+msgid "Changes on the router"
+msgstr "Zmiany na routerze"
+
+msgid "Snapshots"
+msgstr "Zrzuty"
+
+msgid "Check from your phone over LTE"
+msgstr "Sprawdź z telefonu przez LTE"
+
+msgid "Since %s (%s)."
+msgstr "Od %s (%s)."
+
+msgid "It breaks at: %s."
+msgstr "Urywa się tutaj: %s."
+
+msgid "The router is still checking what is wrong."
+msgstr "Router jeszcze sprawdza, co jest nie tak."
+
+msgid "Also: %s"
+msgstr "Także: %s"
+
+msgid "What to do:"
+msgstr "Co zrobić:"
+
+msgid "Evidence and details"
+msgstr "Dowody i szczegóły"
+
+msgid "Internet: no data yet"
+msgstr "Internet: brak danych"
+
+msgid "Internet works, but one layer reports a problem: %s"
+msgstr "Internet działa, ale jedna warstwa zgłasza problem: %s"
+
+msgid "Internet works"
+msgstr "Internet działa"
+
+msgid "Last outage: %s – %s, %s."
+msgstr "Ostatni zanik: %s – %s, %s."
+
+msgid "What brought it back: %s."
+msgstr "Co przywróciło: %s."
+
+msgid "TV came back first."
+msgstr "Najpierw wróciła TV."
+
+msgid "The Internet came back first."
+msgstr "Najpierw wrócił Internet."
+
+msgid "If it happens again:"
+msgstr "Jeśli to się powtórzy:"
+
+msgid "This page is not allowed to try it from your browser. Please try it by hand:"
+msgstr "Tej stronie nie wolno sprawdzić tego z przeglądarki. Sprawdź ręcznie:"
+
+msgid "From this device both addresses and names work. If only one page or program fails, the fault is there."
+msgstr "Z tego urządzenia działają i adresy, i nazwy. Jeśli nie działa tylko jedna strona lub program, usterka jest tam."
+
+msgid "From this device addresses work, but names do not: DNS."
+msgstr "Z tego urządzenia adresy działają, ale nazwy nie: DNS."
+
+msgid "From this device names work. The test address did not answer, but the Internet does."
+msgstr "Z tego urządzenia nazwy działają. Adres testowy nie odpowiedział, ale Internet tak."
+
+msgid "From this device nothing on the Internet answers."
+msgstr "Z tego urządzenia nic w Internecie nie odpowiada."
+
+msgid "Checking…"
+msgstr "Sprawdzanie…"
+
+msgid "It answers"
+msgstr "Odpowiada"
+
+msgid "It does not"
+msgstr "Nie odpowiada"
+
+msgid "On a computer open a command line, type these two commands, and choose what you saw:"
+msgstr "Na komputerze otwórz wiersz poleceń, wpisz te dwa polecenia i wybierz, co widać:"
+
+msgid "The router takes a snapshot and checks its own connection. This page meanwhile tries from your device to reach 1.1.1.1, 8.8.8.8 and openwrt.org."
+msgstr "Router robi zrzut stanu i sprawdza własne połączenie. Ta strona w tym czasie próbuje z Twojego urządzenia dotrzeć do 1.1.1.1, 8.8.8.8 i openwrt.org."
+
+msgid "The router now looks for the reason. The result appears at the top of this page within about a minute."
+msgstr "Router szuka teraz przyczyny. Wynik pojawi się u góry tej strony w ciągu około minuty."
+
+msgid "The router could not start its check: monitoring is not running."
+msgstr "Router nie mógł zacząć sprawdzania: monitorowanie nie działa."
+
+msgid "The router did not answer: %s"
+msgstr "Router nie odpowiedział: %s"
+
+msgid "Noted. The card shows what follows from it in a moment."
+msgstr "Zapisano. Za chwilę karta pokaże, co z tego wynika."
+
+msgid "Could not save it: monitoring is not running."
+msgstr "Nie udało się zapisać: monitorowanie nie działa."
+
+msgid "From inside, a silent line always looks the same. From outside you can see how far the way to your home still works."
+msgstr "Od środka milcząca linia zawsze wygląda tak samo. Z zewnątrz widać, dokąd droga do Twojego domu jeszcze działa."
+
+msgid "Write these addresses down:"
+msgstr "Zapisz te adresy:"
+
+msgid "your router"
+msgstr "Twój router"
+
+msgid "the ISP's gateway"
+msgstr "brama operatora"
+
+msgid "Switch Wi-Fi off on the phone, so that it uses mobile data."
+msgstr "Wyłącz Wi-Fi w telefonie, żeby używał danych komórkowych."
+
+msgid "Open this page and ping both addresses, then run a traceroute to the gateway:"
+msgstr "Otwórz tę stronę i wyślij ping na oba adresy, potem zrób traceroute do bramy:"
+
+msgid "Switch Wi-Fi on again, come back here and choose what answered."
+msgstr "Włącz Wi-Fi z powrotem, wróć tutaj i wybierz, co odpowiedziało."
+
+msgid "Your router has no public address of its own (CGNAT), so it cannot be reached from outside: only the gateway counts."
+msgstr "Twój router nie ma własnego publicznego adresu (CGNAT), więc nie da się do niego dotrzeć z zewnątrz: liczy się tylko brama."
+
+msgid "That service learns the addresses you type in. Many routers do not answer pings from outside: a silent router alone means nothing, and neither does a gateway that never answers."
+msgstr "Ta usługa pozna adresy, które wpiszesz. Wiele routerów nie odpowiada na pingi z zewnątrz: sam milczący router nic nie znaczy, tak samo brama, która nigdy nie odpowiada."
+
+msgid "The router answers"
+msgstr "Router odpowiada"
+
+msgid "Only the gateway answers"
+msgstr "Odpowiada tylko brama"
+
+msgid "The gateway is silent, the hop before it answers"
+msgstr "Brama milczy, wcześniejszy przeskok odpowiada"
+
+msgid "Not even the way into the ISP's network answers"
+msgstr "Milczy już wejście do sieci operatora"
+
+msgid "The link was up. Nothing but single frames arrived from the ISP in any VLAN, while the home ports of the router worked."
+msgstr "Łącze było. Od operatora w żadnym VLAN-ie nie przychodziło nic poza pojedynczymi ramkami, a porty domowe routera działały."
+
+msgid "The link was up. Nothing arrived from the ISP in any VLAN, while the home ports of the router worked."
+msgstr "Łącze było. Od operatora w żadnym VLAN-ie nic nie przychodziło, a porty domowe routera działały."
+
+msgid "The link was up. Nothing arrived from the ISP in any VLAN. A loop test of the router's port was passed at that time."
+msgstr "Łącze było. Od operatora w żadnym VLAN-ie nic nie przychodziło. Port routera przeszedł w tym czasie test pętli."
+
+msgid "TV data arrived, nothing arrived in the Internet VLAN. The DHCP lease was valid, the gateway did not answer ARP."
+msgstr "Dane TV przychodziły, w VLAN-ie Internetu nic nie przychodziło. Dzierżawa DHCP była ważna, brama nie odpowiadała na ARP."
+
+msgid "Internet data arrived, nothing arrived in the TV VLAN, and there were no IGMP queries."
+msgstr "Dane Internetu przychodziły, w VLAN-ie TV nic nie przychodziło i nie było zapytań IGMP."
+
+msgid "DHCP renewals got no answer, a new request got an address."
+msgstr "Odnowienia DHCP zostawały bez odpowiedzi, nowe zgłoszenie dostało adres."
+
+msgid "Data arrived in the VLAN, but neither a renewal nor a new DHCP request got an answer."
+msgstr "Dane w VLAN-ie przychodziły, ale ani odnowienie, ani nowe zgłoszenie DHCP nie dostało odpowiedzi."
+
+msgid "Data arrived in the VLAN, but no PPPoE server answered."
+msgstr "Dane w VLAN-ie przychodziły, ale nie odpowiedział żaden serwer PPPoE."
+
+msgid "The gateway answered, no address beyond it did, and the traceroute ended inside the ISP's network."
+msgstr "Brama odpowiadała, żaden adres za nią nie, a traceroute kończył się w sieci operatora."
+
+msgid "Internet outages, one by one"
+msgstr "Zaniki Internetu, jeden po drugim"
+
+msgid "end not known"
+msgstr "koniec nieznany"
+
+msgid "Assessment (%s): %s"
+msgstr "Ocena (%s): %s"
+
+msgid "Single frames received during the silence"
+msgstr "Pojedyncze ramki odebrane podczas ciszy"
+
+msgid "Different after the outage"
+msgstr "Inne niż przed zanikiem"
+
+msgid "What cannot be told from the router: whether it was a loss of power, a configuration or a device on the ISP's side. From inside, all of them look like silence."
+msgstr "Czego nie da się stwierdzić z routera: czy po stronie operatora był to brak zasilania, konfiguracja czy urządzenie. Od środka wszystko to wygląda jak cisza."
+
+msgid "Question to the ISP: what does your log show for the segment between your gateway and this customer's port at these times: %s?"
+msgstr "Pytanie do operatora: co pokazuje Państwa dziennik dla odcinka między bramą a portem tego klienta w tych godzinach: %s?"
+
+msgid "Internet completely down %d× while the WAN link stayed up. What caused it is undetermined: the ISP or the router."
+msgstr "Internet całkiem nie działał %d×, choć łącze WAN było. Przyczyna nieustalona: operator albo router."
+
+msgid "Internet completely down %d×. %s (%s)"
+msgstr "Internet całkiem nie działał %d×. %s (%s)"
+
+msgid "%d of %d IPTV freezes came during an Internet outage – see its cause."
+msgstr "%d z %d zacięć IPTV wypadło podczas zaniku Internetu – patrz jego przyczyna."
+
+msgid "WAN session dropped/restarted %d× during an Internet outage – see its cause."
+msgstr "Sesja WAN zerwana/zestawiona od nowa %d× podczas zaniku Internetu – patrz jego przyczyna."
+
+msgid "pppd/udhcpc: no answer or a refused login during an Internet outage (%d×) – see its cause."
+msgstr "pppd/udhcpc: brak odpowiedzi lub odrzucone logowanie podczas zaniku Internetu (%d×) – patrz jego przyczyna."

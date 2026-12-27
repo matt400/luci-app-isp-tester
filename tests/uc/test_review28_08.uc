@@ -38,6 +38,8 @@ else {
 	f = getenv('ISP_TESTER_DNSMASQ');
 	stats(100, 0); sample_dns();
 	stats(120, 12);
+	/* (a ping answered since then: the line works, it is the DNS) */
+	for (let h, x in targets) if (x.res) { x.active = true; x.res.ts = time() + 1; x.res.loss = 0; }
 	let r = sample_dns();
 	eq('DNS failing', [ r.bad, r.bad_pct ], [ true, 60 ]);
 	/* the minute is over, the household asleep */

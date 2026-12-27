@@ -5,6 +5,8 @@
  *   isp-tester-tsmon -i DEV [-v VID [-u]] [-d in|out] -o STATE.json [-g GAP_MS] [-D] [-Q] [-M] [-I] [-B FILE]
  *   isp-tester-tsmon -r CAPTURE.pcap [-g GAP_MS] [-D] [-Q] [-M]
  *   isp-tester-tsmon -i DEV -S SECS   (VLANs arriving on DEV, see run_vscan)
+ *   isp-tester-tsmon -i DEV -K FILE [-k]   (single frames in a silence, see run_stray)
+ *   isp-tester-tsmon -X FILE [-a IP,IP]    (another DHCP server at home, see run_lanw)
  *
  * Live mode listens on DEV with a packet socket. The kernel filter (classic
  * BPF) passes only IPv4 UDP multicast (not 224.0.0.x), in VLAN VID when -v is
@@ -2249,6 +2251,309 @@ static int run_vscan(const char *dev, int secs)
 	return 0;
 }
 
+static void read_port_mac(const char *dev)
+{
+	char path[80];
+	snprintf(path, sizeof(path), "/sys/class/net/%s/address", dev);
+	FILE *af = fopen(path, "re");
+	if (af) {
+		if (fscanf(af, "%2hhx:%2hhx:%2hhx:%2hhx:%2hhx:%2hhx", &port_mac[0], &port_mac[1], &port_mac[2], &port_mac[3], &port_mac[4], &port_mac[5]) != 6)
+			memset(port_mac, 0, sizeof(port_mac));
+		fclose(af);
+	}
+}
+
+/* ------------------------------------------ single frames in a silence (-K) */
+
+/*
+ * -K FILE: what still arrives on DEV while next to nothing does. Every frame
+ * from outside is counted by VLAN and kind (the counters of the VLAN scan)
+ * and the seconds in which one came are noted: one whole frame proves that
+ * the cable, the port and the driver received at that moment. No content and
+ * no address is kept. Frames of the port's own MAC that come back (a loop
+ * behind the port) are no proof of anybody else and are counted apart.
+ * The one address that matters - who sends LLDP / STP, i.e. which device the
+ * cable ends in - goes out as a hash with the salt from TSMON_SALT, so it can
+ * be compared before and after an outage and tells nothing else. With -k only
+ * those link control frames (01:80:c2:00:00:0x) pass the filter: listening
+ * for them costs nothing beside full traffic.
+ * Started for a silence only. When the traffic is back (STRAY_BUSY frames in
+ * a second) there is nothing left to count one by one: it says so and ends.
+ */
+#define STRAY_TIMES 48
+#define STRAY_BUSY  3000
+static long long stray_t[STRAY_TIMES];
+static unsigned stray_tn;
+static uint64_t stray_frames, stray_own, stray_ctl_hash;
+static long long stray_last;
+
+/* FNV-1a over salt, address, salt */
+static uint64_t salted(const uint8_t *mac)
+{
+	const char *salt = getenv("TSMON_SALT");
+	if (!salt || !*salt) return 0;
+	uint64_t h = 0xcbf29ce484222325ULL;
+	for (int r = 0; r < 2; r++) {
+		for (const char *c = salt; *c; c++) { h ^= (uint8_t)*c; h *= 0x100000001b3ULL; }
+		if (r) break;
+		for (int i = 0; i < 6; i++) { h ^= mac[i]; h *= 0x100000001b3ULL; }
+	}
+	return h ? h : 1;
+}
+
+static void stray_frame(const uint8_t *f, int len, int wire, int tag, long long wall)
+{
+	static const uint8_t none[6], ctl[5] = { 0x01, 0x80, 0xc2, 0x00, 0x00 };
+	if (len < 14) return;
+	if (memcmp(port_mac, none, 6) && !memcmp(f + 6, port_mac, 6)) { stray_own++; return; }
+	stray_frames++;
+	stray_last = wall;
+	if (!stray_tn || stray_t[(stray_tn - 1) % STRAY_TIMES] != wall) stray_t[stray_tn++ % STRAY_TIMES] = wall;
+	unsigned et = be16(f + 12), id;
+	if (!memcmp(f, ctl, 5)) {
+		int k = vs_ctl(et, f + 14, len - 14, &id);
+		if (k == CTL_STP || k == CTL_LLDP) stray_ctl_hash = salted(f + 6);
+	}
+	vscan_frame(f, len, wire, tag);
+}
+
+static int stray_write(const char *path, const char *dev, double up, int only_ctl, int busy)
+{
+	char tmp[4096];
+	if (snprintf(tmp, sizeof(tmp), "%s.tmp", path) >= (int)sizeof(tmp)) return -1;
+	FILE *o = fopen(tmp, "w");
+	if (!o) return -1;
+	fputs("{\"dev\":", o);
+	json_str(o, dev);
+	fprintf(o, ",\"pid\":%d,\"ts\":%lld,\"up\":%.1f,\"ctl_only\":%s,\"busy\":%s,\"frames\":%llu,\"own\":%llu,\"last\":", (int)getpid(),
+		(long long)time(NULL), up, only_ctl ? "true" : "false", busy ? "true" : "false",
+		(unsigned long long)stray_frames, (unsigned long long)stray_own);
+	if (stray_frames) fprintf(o, "%lld", stray_last); else fputs("null", o);
+	if (stray_ctl_hash) fprintf(o, ",\"ctl\":\"%016llx\"", (unsigned long long)stray_ctl_hash);
+	fputs(",\"times\":[", o);
+	unsigned n = stray_tn < STRAY_TIMES ? stray_tn : STRAY_TIMES;
+	for (unsigned i = 0; i < n; i++) fprintf(o, "%s%lld", i ? "," : "", stray_t[(stray_tn - n + i) % STRAY_TIMES]);
+	fputs("],\"vlans\":[", o);
+	for (int i = 0; i < vs_n; i++) {
+		struct vscan *v = &vs[i];
+		uint64_t link = 0;
+		for (int c = 0; c < CTL_N; c++) link += v->ctl[c];
+		uint64_t mc = v->bcast + v->mcast, known = v->arp + v->dhcp + v->igmp + link;
+		fprintf(o, "%s{\"vid\":", i ? "," : "");
+		if (v->vid < 0) fputs("null", o); else fprintf(o, "%d", v->vid);
+		fprintf(o, ",\"frames\":%llu,\"arp\":%llu,\"dhcp\":%llu,\"igmp\":%llu,\"ctl\":%llu,\"mcast\":%llu}",
+			(unsigned long long)v->frames, (unsigned long long)v->arp, (unsigned long long)v->dhcp,
+			(unsigned long long)v->igmp, (unsigned long long)link, (unsigned long long)(mc > known ? mc - known : 0));
+	}
+	fputs("]}\n", o);
+	if (fclose(o) != 0) { unlink(tmp); return -1; }
+	return rename(tmp, path);
+}
+
+static int run_stray(const char *dev, const char *path, int only_ctl)
+{
+	unsigned ifindex = if_nametoindex(dev);
+	if (!ifindex) die(3, "no such device: %s", dev);
+	read_port_mac(dev);
+	int fd = socket(AF_PACKET, SOCK_RAW, 0);
+	if (fd < 0) die(4, "packet socket: %s", strerror(errno));
+	int one = 1;
+	if (setsockopt(fd, SOL_PACKET, PACKET_AUXDATA, &one, sizeof(one)) < 0) die(4, "auxdata: %s", strerror(errno));
+#ifdef PACKET_IGNORE_OUTGOING
+	setsockopt(fd, SOL_PACKET, PACKET_IGNORE_OUTGOING, &one, sizeof(one));
+#endif
+	if (only_ctl) {
+		struct sock_filter ins[] = {
+			{ BPF_LD | BPF_W | BPF_ABS, 0, 0, 0 },
+			{ BPF_JMP | BPF_JEQ | BPF_K, 0, 3, 0x0180c200 },
+			{ BPF_LD | BPF_B | BPF_ABS, 0, 0, 4 },
+			{ BPF_JMP | BPF_JEQ | BPF_K, 0, 1, 0 },
+			{ BPF_RET | BPF_K, 0, 0, 128 },
+			{ BPF_RET | BPF_K, 0, 0, 0 },
+		};
+		struct sock_fprog fp = { .len = sizeof(ins) / sizeof(ins[0]), .filter = ins };
+		if (setsockopt(fd, SOL_SOCKET, SO_ATTACH_FILTER, &fp, sizeof(fp)) < 0) die(4, "attach filter: %s", strerror(errno));
+	}
+	struct sockaddr_ll sll = { .sll_family = AF_PACKET, .sll_protocol = htons(ETH_P_ALL), .sll_ifindex = ifindex };
+	if (bind(fd, (struct sockaddr *)&sll, sizeof(sll)) < 0) die(4, "bind %s: %s", dev, strerror(errno));
+	/* the link control addresses are taken by the port only when asked for */
+	struct packet_mreq mr = { .mr_ifindex = ifindex, .mr_type = PACKET_MR_ALLMULTI };
+	setsockopt(fd, SOL_PACKET, PACKET_ADD_MEMBERSHIP, &mr, sizeof(mr));
+
+	double t0 = mono_now(), next = t0;
+	uint64_t sec_n = 0;
+	int busy = 0;
+	while (!stop && !busy) {
+		double t = mono_now();
+		if (t >= next) {
+			if (if_nametoindex(dev) != ifindex) die(6, "%s: device went away", dev);
+			if (stray_write(path, dev, t - t0, only_ctl, 0) < 0) die(7, "cannot write %s: %s", path, strerror(errno));
+			if (getppid() == 1) break;
+			next = t + 1.0;
+			sec_n = 0;
+		}
+		struct pollfd pfd = { .fd = fd, .events = POLLIN };
+		int r = poll(&pfd, 1, (int)((next - t) * 1000) + 1);
+		if (r < 0) { if (errno == EINTR) continue; die(5, "poll: %s", strerror(errno)); }
+		if (r == 0) continue;
+		if (pfd.revents & (POLLHUP | POLLNVAL)) die(6, "%s: device went away", dev);
+		for (;;) {
+			uint8_t buf[128];
+			union { struct cmsghdr h; char b[CMSG_SPACE(sizeof(struct tpacket_auxdata))]; } cb;
+			struct sockaddr_ll from;
+			struct iovec iov = { buf, sizeof(buf) };
+			struct msghdr mh = { .msg_name = &from, .msg_namelen = sizeof(from), .msg_iov = &iov, .msg_iovlen = 1,
+				.msg_control = &cb, .msg_controllen = sizeof(cb) };
+			ssize_t n = recvmsg(fd, &mh, MSG_DONTWAIT | MSG_TRUNC);
+			if (n < 0) {
+				if (errno == EINTR) continue;
+				/* the link went down: it may come back within the silence */
+				if (errno == ENETDOWN) { usleep(200000); break; }
+				if (errno == EAGAIN || errno == EWOULDBLOCK) break;
+				die(6, "recv: %s", strerror(errno));
+			}
+			if (from.sll_pkttype == PACKET_OUTGOING || from.sll_ifindex != (int)ifindex) continue;
+			int tag = -1, wire = (int)n;
+			for (struct cmsghdr *c = CMSG_FIRSTHDR(&mh); c; c = CMSG_NXTHDR(&mh, c)) {
+				if (c->cmsg_level != SOL_PACKET || c->cmsg_type != PACKET_AUXDATA) continue;
+				struct tpacket_auxdata aux;
+				memcpy(&aux, CMSG_DATA(c), sizeof(aux));
+				if (aux.tp_vlan_tci || (aux.tp_status & TP_STATUS_VLAN_VALID)) { tag = aux.tp_vlan_tci & 0xfff; wire += 4; }
+			}
+			stray_frame(buf, n > (ssize_t)sizeof(buf) ? (int)sizeof(buf) : (int)n, wire, tag, (long long)time(NULL));
+			if (++sec_n >= STRAY_BUSY) { busy = 1; break; }
+		}
+	}
+	close(fd);
+	/* the file stays: the last count is read after this process has ended */
+	stray_write(path, dev, mono_now() - t0, only_ctl, busy);
+	return 0;
+}
+
+/* ------------------------------------------------- strangers at home (-X) */
+
+/*
+ * -X FILE [-a IP,IP]: on every interface, answers of a DHCP server that is not
+ * this router (its own ones go out, these come in) and ARP frames in which
+ * somebody else uses one of this router's addresses (-a). Counted per port,
+ * with the time of the last one; whose they are is not kept. The filter drops
+ * everything else in the kernel.
+ */
+#define LANW_IFS 24
+#define LANW_IPS 8
+#define LANW_MACS 48
+static struct { int ifindex; uint64_t dhcp, arp; long long last; } lanw[LANW_IFS];
+static int lanw_n, lanw_nip, lanw_nmac;
+static uint32_t lanw_ip[LANW_IPS];
+static uint8_t lanw_mac[LANW_MACS][6];
+
+static void lanw_macs(void)
+{
+	struct if_nameindex *l = if_nameindex();
+	lanw_nmac = 0;
+	for (struct if_nameindex *i = l; i && i->if_index && lanw_nmac < LANW_MACS; i++) {
+		read_port_mac(i->if_name);
+		memcpy(lanw_mac[lanw_nmac++], port_mac, 6);
+	}
+	if (l) if_freenameindex(l);
+}
+
+static void lanw_frame(const uint8_t *f, int n, int ifindex, long long wall)
+{
+	unsigned et = n >= 14 ? be16(f + 12) : 0;
+	int arp = 0;
+	if (et == 0x0806 && n >= 42) {
+		uint32_t spa;
+		memcpy(&spa, f + 28, 4);
+		int ours = 0;
+		for (int i = 0; i < lanw_nip; i++) if (lanw_ip[i] == spa) ours = 1;
+		for (int i = 0; i < lanw_nmac; i++) if (!memcmp(lanw_mac[i], f + 22, 6)) ours = 0;
+		if (!ours) return;
+		arp = 1;
+	}
+	else if (et == 0x0800 && n >= 42) {
+		const uint8_t *p = f + 14;
+		int ihl = (p[0] & 15) * 4;
+		if (p[9] != 17 || (be16(p + 6) & 0x1fff) || n < 14 + ihl + 9) return;
+		/* a server's answer: port 67 -> 68, BOOTREPLY */
+		if (be16(p + ihl) != 67 || be16(p + ihl + 2) != 68 || p[ihl + 8] != 2) return;
+	}
+	else return;
+	int i = 0;
+	while (i < lanw_n && lanw[i].ifindex != ifindex) i++;
+	if (i == lanw_n) {
+		if (lanw_n == LANW_IFS) return;
+		lanw[lanw_n++].ifindex = ifindex;
+	}
+	if (arp) lanw[i].arp++; else lanw[i].dhcp++;
+	lanw[i].last = wall;
+}
+
+static int run_lanw(const char *path, char *ips)
+{
+	for (char *t = ips ? strtok(ips, ",") : NULL; t && lanw_nip < LANW_IPS; t = strtok(NULL, ","))
+		if (inet_pton(AF_INET, t, &lanw_ip[lanw_nip]) == 1) lanw_nip++;
+	int fd = socket(AF_PACKET, SOCK_RAW, 0);
+	if (fd < 0) die(4, "packet socket: %s", strerror(errno));
+	struct sock_filter ins[] = {
+		{ BPF_LD | BPF_B | BPF_ABS, 0, 0, (uint32_t)(SKF_AD_OFF + SKF_AD_PKTTYPE) },
+		{ BPF_JMP | BPF_JEQ | BPF_K, 10, 0, PACKET_OUTGOING },
+		{ BPF_LD | BPF_H | BPF_ABS, 0, 0, 12 },
+		{ BPF_JMP | BPF_JEQ | BPF_K, 7, 0, 0x0806 },
+		{ BPF_JMP | BPF_JEQ | BPF_K, 0, 7, 0x0800 },
+		{ BPF_LD | BPF_B | BPF_ABS, 0, 0, 23 },
+		{ BPF_JMP | BPF_JEQ | BPF_K, 0, 5, 17 },
+		{ BPF_LDX | BPF_B | BPF_MSH, 0, 0, 14 },
+		{ BPF_LD | BPF_W | BPF_IND, 0, 0, 14 },
+		{ BPF_JMP | BPF_JEQ | BPF_K, 1, 2, (67u << 16) | 68 },
+		{ BPF_RET | BPF_K, 0, 0, 0 },
+		{ BPF_RET | BPF_K, 0, 0, 128 },
+		{ BPF_RET | BPF_K, 0, 0, 0 },
+	};
+	struct sock_fprog fp = { .len = sizeof(ins) / sizeof(ins[0]), .filter = ins };
+	if (setsockopt(fd, SOL_SOCKET, SO_ATTACH_FILTER, &fp, sizeof(fp)) < 0) die(4, "attach filter: %s", strerror(errno));
+	struct sockaddr_ll sll = { .sll_family = AF_PACKET, .sll_protocol = htons(ETH_P_ALL) };
+	if (bind(fd, (struct sockaddr *)&sll, sizeof(sll)) < 0) die(4, "bind: %s", strerror(errno));
+	double next = 0, macs = 0;
+	while (!stop) {
+		double t = mono_now();
+		if (t >= macs) { lanw_macs(); macs = t + 60; }
+		if (t >= next) {
+			char tmp[4096];
+			if (snprintf(tmp, sizeof(tmp), "%s.tmp", path) >= (int)sizeof(tmp)) die(7, "path too long");
+			FILE *o = fopen(tmp, "w");
+			if (!o) die(7, "cannot write %s: %s", path, strerror(errno));
+			fprintf(o, "{\"pid\":%d,\"ts\":%lld,\"ports\":[", (int)getpid(), (long long)time(NULL));
+			int k = 0;
+			for (int i = 0; i < lanw_n; i++) {
+				char dev[IF_NAMESIZE];
+				if (!if_indextoname(lanw[i].ifindex, dev)) continue;
+				fputs(k++ ? ",{\"dev\":" : "{\"dev\":", o);
+				json_str(o, dev);
+				fprintf(o, ",\"dhcp\":%llu,\"arp\":%llu,\"last\":%lld}", (unsigned long long)lanw[i].dhcp, (unsigned long long)lanw[i].arp, lanw[i].last);
+			}
+			fputs("]}\n", o);
+			if (fclose(o) != 0 || rename(tmp, path) < 0) die(7, "cannot write %s: %s", path, strerror(errno));
+			if (getppid() == 1) break;
+			next = t + 10;
+		}
+		struct pollfd pfd = { .fd = fd, .events = POLLIN };
+		int r = poll(&pfd, 1, (int)((next - t) * 1000) + 1);
+		if (r < 0) { if (errno == EINTR) continue; die(5, "poll: %s", strerror(errno)); }
+		if (r == 0) continue;
+		uint8_t buf[128];
+		struct sockaddr_ll from;
+		socklen_t fl = sizeof(from);
+		ssize_t n = recvfrom(fd, buf, sizeof(buf), MSG_DONTWAIT, (struct sockaddr *)&from, &fl);
+		/* (one interface that goes down flags the socket; the others go on) */
+		if (n < 0) { if (errno == ENETDOWN) usleep(200000); continue; }
+		if (from.sll_pkttype != PACKET_OUTGOING) lanw_frame(buf, (int)n, from.sll_ifindex, (long long)time(NULL));
+	}
+	close(fd);
+	unlink(path);
+	return 0;
+}
+
 static int run_pcap(const char *file)
 {
 	FILE *f = fopen(file, "rb");
@@ -2567,14 +2872,7 @@ static int run_live(const char *dev, int vid, int dir_out, const char *state)
 	struct prog prog;
 	unsigned ifindex = if_nametoindex(dev);
 	if (!ifindex) die(3, "no such device: %s", dev);
-	char path[80];
-	snprintf(path, sizeof(path), "/sys/class/net/%s/address", dev);
-	FILE *af = fopen(path, "re");
-	if (af) {
-		if (fscanf(af, "%2hhx:%2hhx:%2hhx:%2hhx:%2hhx:%2hhx", &port_mac[0], &port_mac[1], &port_mac[2], &port_mac[3], &port_mac[4], &port_mac[5]) != 6)
-			memset(port_mac, 0, sizeof(port_mac));
-		fclose(af);
-	}
+	read_port_mac(dev);
 
 	/* protocol 0: the socket receives nothing until bind() below, so no
 	 * unfiltered packet is queued while the filter is being attached */
@@ -2717,22 +3015,28 @@ static void usage(void)
 		"usage: isp-tester-tsmon -i DEV [-v VID [-u]] [-d in|out] -o STATE.json [-g GAP_MS] [-D] [-Q] [-M] [-I] [-B FILE]\n"
 		"       isp-tester-tsmon -r CAPTURE.pcap [-g GAP_MS] [-D] [-Q] [-M]\n"
 		"       isp-tester-tsmon -i DEV -S SECS     (or -r CAPTURE.pcap -S 0)\n"
+		"       isp-tester-tsmon -i DEV -K FILE [-k]\n"
+		"       isp-tester-tsmon -X FILE [-a IP,IP]\n"
 		"  -D  also note the DHCP server's replies (lease of the decoders)\n"
 		"  -Q  also note the IGMP queries of the operator (time since the last general query)\n"
 		"  -M  also note the decoders' own IGMP reports and leaves, per MAC address\n"
 		"  -I  with -Q / -M: only IGMP, do not look at the IPTV streams\n"
 		"  -u  with -v: VID is the port's PVID, also take its untagged frames\n"
 		"  -B  with -v: write the bridge's counters of VLAN VID per device to FILE once a second\n"
-		"  -S  only list the VLANs arriving on DEV for SECS seconds (1-60), print JSON and end\n");
+		"  -S  only list the VLANs arriving on DEV for SECS seconds (1-60), print JSON and end\n"
+		"  -K  count the frames that still arrive on DEV while it is silent, by VLAN and kind, to FILE\n"
+		"  -k  with -K: only link control frames (LLDP, STP)\n"
+		"  -X  count answers of other DHCP servers (and use of the addresses -a by others) per port, to FILE\n");
 	exit(2);
 }
 
 int main(int argc, char **argv)
 {
-	const char *dev = NULL, *state = NULL, *pcap = NULL;
-	int vid = 0, dir_out = 0, scan_secs = 0, c;
+	const char *dev = NULL, *state = NULL, *pcap = NULL, *stray = NULL, *lan = NULL;
+	char *ips = NULL;
+	int vid = 0, dir_out = 0, scan_secs = 0, only_ctl = 0, c;
 
-	while ((c = getopt(argc, argv, "i:v:d:o:g:r:S:B:hDQMIu")) != -1) {
+	while ((c = getopt(argc, argv, "i:v:d:o:g:r:S:B:K:X:a:khDQMIu")) != -1) {
 		switch (c) {
 		case 'D': want_dhcp = 1; break;
 		case 'Q': want_igmp = 1; break;
@@ -2740,6 +3044,10 @@ int main(int argc, char **argv)
 		case 'I': want_stream = 0; break;
 		case 'u': untagged = 1; break;
 		case 'B': vs_path = optarg; break;
+		case 'K': stray = optarg; break;
+		case 'k': only_ctl = 1; break;
+		case 'X': lan = optarg; break;
+		case 'a': ips = optarg; break;
 		case 'i': dev = optarg; break;
 		case 'v': vid = atoi(optarg); if (vid < 1 || vid > 4094) usage(); break;
 		case 'd':
@@ -2766,6 +3074,14 @@ int main(int argc, char **argv)
 		signal(SIGTERM, on_signal);
 		signal(SIGINT, on_signal);
 		return run_vscan(dev, scan_secs);
+	}
+	if (stray || lan) {
+		if (!lan && (!dev || strlen(dev) >= IFNAMSIZ)) usage();
+		prctl(PR_SET_PDEATHSIG, SIGTERM);
+		if (getppid() == 1) return 0;
+		signal(SIGTERM, on_signal);
+		signal(SIGINT, on_signal);
+		return lan ? run_lanw(lan, ips) : run_stray(dev, stray, only_ctl);
 	}
 	if (vs_path && !vid) usage();
 	vs_vid = vid;

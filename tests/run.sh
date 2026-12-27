@@ -43,7 +43,7 @@ if [ "$WHAT" = all ] || [ "$WHAT" = lint ]; then
 		root/etc/init.d/isp_tester \
 		root/etc/uci-defaults/80_luci-isp-tester \
 		root/etc/hotplug.d/ntp/90-isp-tester \
-		root/usr/share/isp-tester/push.sh \
+		root/usr/share/isp-tester/push.sh docs/witness/witness.sh \
 		tests/run.sh tests/init/test_data_dir.sh tests/querier/test_querier_gen.sh tests/tvport/test_tvport_gen.sh || bad shellcheck
 
 	step "eslint"
@@ -81,9 +81,20 @@ if [ "$WHAT" = all ] || [ "$WHAT" = test ]; then
 
 	step "ucode unit tests"
 	# (a folder of their own: some modules write to VARDIR)
+	mkdir -p "$STUB/ot/sys" "$STUB/ot/etc" "$STUB/ot/proc/net"
 	for f in tests/uc/test_*.uc; do
+		case "$f" in */test_outage.uc)
+			# (a router of its own made of files: the outage goes through all of it)
+			TZ=UTC ISP_TESTER_CONFIG=/dev/null ISP_TESTER_VARDIR="$STUB/ot" ISP_TESTER_ETC="$STUB/ot/etc" ISP_TESTER_SYSNET="$STUB/ot/sys" \
+				ISP_TESTER_PROC="$STUB/ot/proc" ISP_TESTER_DNSMASQ="$STUB/ot/dns" ISP_TESTER_ROOT="$STUB/ot/none" ISP_TESTER_SYSUPGRADE="$STUB/ot/su" \
+				ISP_TESTER_TRACEROUTE=/bin/false $UCODE -L "$PWD/tests/uc/stub/*.uc" "$f" || bad "$f"
+			continue ;;
+		esac
 		TZ=UTC ISP_TESTER_VARDIR="$STUB" ISP_TESTER_ETC="$STUB/etc" $UCODE -L "$PWD/tests/uc/stub/*.uc" "$f" || bad "$f"
 	done
+
+	step "is the router in order, the picture of an outage (needs root, bridge, nft)"
+	UCODE="$UCODE" python3 tests/outage/test_netstate.py || bad "netstate"
 
 	step "init script: the data folder"
 	sh tests/init/test_data_dir.sh || bad "init data folder"

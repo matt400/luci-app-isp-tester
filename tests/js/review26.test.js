@@ -50,7 +50,7 @@ const tz = new Function('baseclass', read('isp_tester/tz.js'))(ext);
 function load(file, mods) {
 	const src = read(file), names = [], vals = [];
 	src.replace(/^'require (\S+?)(?: as (\w+))?';$/gm, (m, mod, as) => { names.push(as || mod.split('.').pop()); });
-	const dflt = { view: ext, baseclass: ext, diagnose, tz, rpc: { declare: (o) => (mods.rpc && mods.rpc[o.method]) || (() => Promise.resolve({})) },
+	const dflt = { view: ext, baseclass: ext, diagnose, tz, outage: require('./outage-mod.js'), rpc: { declare: (o) => (mods.rpc && mods.rpc[o.method]) || (() => Promise.resolve({})) },
 		dom: { content: (n, k) => { n.kids = [].concat(k).filter((x) => x != null && x !== ''); } },
 		ui: { createHandlerFn: (t, f, ...a) => () => (typeof f === 'string' ? t[f] : f).apply(t, a) }, poll: {}, fs: {}, uci: {}, network: {}, form: {}, widgets: {}, wizard: {} };
 	names.forEach((n) => vals.push(mods[n] && n !== 'rpc' ? Object.assign({}, dflt[n], mods[n]) : dflt[n]));

@@ -1,0 +1,173 @@
+// The cause of an outage: its words (outage.js), the card, the browser's own
+// check, the report, and what the analysis makes of it (diagnose.js).
+// Run: node --test tests/js/
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT = path.join(__dirname, '../..');
+const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+
+String.prototype.format = function() {
+	let i = 0; const a = arguments;
+	return this.replace(/%(0?\d*)(\.\d+)?([dsf%])/g, (m, w, p, c) => c === '%' ? '%' : String(a[i++]).padStart(+w || 0, '0'));
+};
+class N {
+	/* (LuCI writes a list among the children, or null, out as text) */
+	constructor(tag, attr, kids) { if (Array.isArray(kids)) kids.forEach((k) => assert.ok(k instanceof N || typeof k === 'string', 'child: ' + k)); this.tag = tag; this.attr = attr || {}; this.kids = [].concat(kids == null ? [] : kids).filter((k) => k != null && k !== ''); }
+	get text() { return this.kids.map((k) => k instanceof N ? k.text : String(k)).join(' '); }
+	all(f, out = []) { if (f(this)) out.push(this); this.kids.forEach((k) => k instanceof N && k.all(f, out)); return out; }
+}
+global.Node = N;
+global.window = { E: (t, a, k) => (k === undefined && (a instanceof N || Array.isArray(a) || typeof a !== 'object')) ? new N(t, {}, a) : new N(t, a, k) };
+global.document = { documentElement: { getAttribute: () => 'en' }, addEventListener() {}, removeEventListener() {} };
+
+const outage = global.outage = require('./outage-mod.js');
+const diagnose = new Function('baseclass', '_', read('htdocs/luci-static/resources/isp_tester/diagnose.js'))({ extend: (o) => o }, (s) => s);
+
+const table = read('root/usr/share/isp-tester/lib/wancause.uc');
+const IDS = [ ...table.matchAll(/\{ id: '([KMTLSR]\d+)'/g) ].map((m) => m[1]);
+const LAYERS = [ ...table.matchAll(/^\t\{ id: '([a-z]+)', bad:/gm) ].map((m) => m[1]);
+
+const T = 1798341720, H = 3600;
+const F = { time: (t) => 'T' + (t - T), dur: (s) => s + 's', num: String, save() {}, now: () => T + 100, side: (id) => id ? diagnose.causeSide(id, 'P') : 'info' };
+const card = (o, data, keep) => outage.renderCard(o, data || null, keep || {}, F, () => {});
+const layers = (st) => LAYERS.map((id) => ({ id, st: st[id] || null, ev: [] }));
+
+test('every rule, layer, note and signal of the table has its words', () => {
+	assert.ok(IDS.length > 50 && LAYERS.length === 12, IDS.length + ' ' + LAYERS.length);
+	const none = outage.rule('no such rule');
+	for (const id of IDS) {
+		assert.notDeepEqual(outage.rule(id), none, id);
+		assert.ok(outage.rule(id).every((t) => t.length > 10), id);
+	}
+	for (const l of LAYERS) assert.ok(outage.layerName(l) !== l && outage.layerHelp(l), l);
+	for (const z of [ 'Z1', 'Z2', 'Z3', 'Z4', 'Z5', 'Z6' ]) assert.notEqual(outage.noteText(z, {}), z);
+	const sigs = new Set([ ...table.slice(table.indexOf('const LAYERS'), table.indexOf('const NOTES')).matchAll(/\[ '([a-z0-9_]+)', /g) ].map((m) => m[1]));
+	for (const s of [ 'back', 'in', 'wan' ]) sigs.delete(s);
+	const bare = [ ...sigs ].filter((s) => outage.sigText(s, {}) === s && !/^[A-Z]/.test(s));
+	/* (words that are a value in a list, not a signal) */
+	assert.deepEqual(bare.filter((s) => ![ 'none', 'noreply', 'many', 'no', 'isp', 'some', 'wifi', 'auth', 'gw_mac', 'before', 'all' ].includes(s)), []);
+});
+
+test('the same rules in the notifications, in both languages', () => {
+	const msg = read('root/usr/share/isp-tester/lib/messages.uc');
+	for (const id of IDS) assert.match(msg, new RegExp('\\t' + id + ': \\[ \'.+\', \'.+\' \\]'), id);
+});
+
+test('whose side a cause is on: a guess is on nobody\'s', () => {
+	for (const id of IDS) assert.equal(diagnose.causeSide(id, 'N'), 'info', id);
+	assert.deepEqual([ 'M1', 'T2', 'K1', 'M4', 'M2', 'M11', 'S2', 'nothing' ].map((i) => diagnose.causeSide(i, 'P')), [ 'isp', 'isp', 'edge', 'home', 'info', 'info', 'info', 'info' ]);
+});
+
+/* ---- the analysis */
+const ev = (dt, type, d, x) => Object.assign({ ts: T + dt, lvl: 'err', area: 'wan', src: 'wan', type, d: d || {} }, x);
+const down = [ ev(100, 'wan_down'), ev(110, 'target_fail', { loss: 100 }, { src: 'gateway' }), ev(400, 'target_fail', { loss: 100 }, { src: 'gateway' }),
+	ev(420, 'trace', { first_bad: 1, bad_ip: null, hops: [] }), ev(900, 'wan_up', { dur: 800 }) ];
+const why = (dt, id, g, x) => ev(dt, 'outage_cause', Object.assign({ id, g, kind: 'down', phase: 1 }, x), { lvl: 'info', src: 'cause' });
+const run = (list) => diagnose.analyze(list.slice().sort((a, b) => a.ts - b.ts), T, T + H, {});
+const of = (r, code) => r.findings.filter((f) => f.code === code)[0];
+
+test('an outage without a cause is held against nobody', () => {
+	const r = run(down);
+	assert.deepEqual([ r.isp, r.home, r.verdict ], [ 0, 0, 'minor' ]);
+	assert.match(diagnose.findingText(of(r, 'wan_down')), /undetermined/);
+});
+
+test('an outage follows its cause, the last word counts', () => {
+	assert.equal(run(down.concat(why(130, 'M1', 'PR'))).verdict, 'isp');
+	let r = run(down.concat(why(130, 'M1', 'PR'), why(960, 'M4', 'P', { end: 1 })));
+	assert.deepEqual([ r.verdict, r.isp ], [ 'home', 0 ]);
+	r = run(down.concat(why(130, 'M2', 'N')));
+	assert.deepEqual([ r.isp, r.home ], [ 0, 0 ], 'undetermined');
+	r = run(down.concat(ev(130, 'outage_cause', { unknown: 1, kind: 'down' })));
+	assert.deepEqual([ r.isp, r.home ], [ 0, 0 ], 'unknown');
+	assert.match(diagnose.findingText(of(run(down.concat(why(130, 'T1', 'PR'))), 'outage')), /lost your Internet session.*\(probable\)/);
+});
+
+test('the cause of a later outage is not taken for this one', () => {
+	const r = run(down.concat(ev(1000, 'wan_down'), why(1040, 'M1', 'PR'), ev(1300, 'wan_up', { dur: 300 })));
+	assert.deepEqual([ of(r, 'wan_down').n, of(r, 'outage').n ], [ 1, 1 ]);
+});
+
+test('a restart of the WAN by hand is no drop of the session by the ISP', () => {
+	const r = run([ ev(10, 'wan_restarted', { who: 'user' }, { lvl: 'info' }), ev(12, 'wan_reconnect', { prev: 900 }, { lvl: 'warn' }) ]);
+	assert.ok(!of(r, 'wan_session'));
+	assert.ok(of(run([ ev(12, 'wan_reconnect', { prev: 900 }, { lvl: 'warn' }) ]), 'wan_session'));
+});
+
+/* ---- the card */
+const now = { kind: 'down', since: T, main: { id: 'M1', g: 'PR', layer: 'port' }, also: [], notes: [], unknown: false, pro: [ 'stray' ], con: [], miss: [ 'loop' ], phases: [], sig: { stray: 20 } };
+
+test('the card: an outage, after it, no data, nothing to watch', () => {
+	let t = card({ layers: layers({ link: 'ok', port: 'bad' }), now }).text;
+	for (const x of [ /No Internet/, /Since T0/, /beyond the router's port/, /What to do:/, /probable/, /20 single frames/, /loop test/i ]) assert.match(t, x);
+	const last = Object.assign({}, now, { to: T + 50, dur: 50, fixed_by: 'wan_restart', back_first: 'tv' });
+	t = card({ layers: layers({ link: 'ok' }), now: null, last }).text;
+	for (const x of [ /Internet works/, /Last outage: T0 – T50, 50s/, /a restart of the WAN interface/, /TV came back first/ ]) assert.match(t, x);
+	t = card({ layers: layers({}), now: null, last: null }).text;
+	assert.match(t, /no data yet/);
+	assert.doesNotMatch(t, /Internet works/);
+	assert.equal(card(null), '');
+});
+
+test('a second cause and the notes are on the card too', () => {
+	const t = card({ layers: layers({ port: 'bad' }), now: Object.assign({}, now, { also: [ { id: 'R11', g: 'P', layer: 'lan' } ], notes: [ 'Z5', 'Z6' ] }) }).text;
+	for (const x of [ /Also: Another device at home gives out addresses/, /same time of day/, /restarted by itself/ ]) assert.match(t, x);
+	assert.doesNotMatch(t, /\[object/);
+});
+
+test('an unknown combination and a check that still runs are said so', () => {
+	const c = (x) => card({ layers: layers({ port: 'bad' }), now: Object.assign({}, now, { main: null }, x) }).text;
+	assert.match(c({ unknown: true }), /It breaks at: Port\..*do not fit any known cause/);
+	assert.match(c({ unknown: false }), /still checking/);
+	assert.doesNotMatch(c({ unknown: false }), /What to do/);
+});
+
+test('a step that did not help twice gives way to the next one', () => {
+	const c = (id, low) => outage.advice({ id, g: 'N', low }, diagnose.causeSide(id, 'P'));
+	assert.doesNotMatch(c('T1'), /Next step/);
+	assert.match(c('T1', 1), /did not help.*call the ISP/);
+	assert.match(c('M4', 1), /did not help.*restart the router/);
+});
+
+test('a value that is gone is not made up', () => {
+	const t = card({ layers: layers({ port: 'bad' }), now: Object.assign({}, now, { pro: [ 'gw_arp' ], sig: {} }) }).text;
+	assert.doesNotMatch(t, /answers on the line/);
+});
+
+test('the history: too little data is said, not compared', () => {
+	const side = (days) => ({ days, outages: 1, freezes: 0 });
+	const data = (enough) => ({ list: [], changes: [ { ts: T, k: 'file', n: '/etc/config/network' } ], compare: { ts: T, k: 'openwrt', n: '25.12.7', before: side(1), after: side(4), enough }, patterns: [], snaps: [] });
+	assert.match(card({ layers: [] }, data(false)).text, /Too little data/);
+	assert.match(card({ layers: [] }, data(true)).text, /Outages a day/);
+});
+
+/* ---- the browser's own check */
+test('what the browser reached, did not reach, or may not try', async () => {
+	const listeners = [];
+	document.addEventListener = (n, f) => listeners.push(f);
+	const with_ = (f) => { global.fetch = f; return outage.reach([ 'https://192.0.2.1/', 'https://192.0.2.2/' ], 200); };
+	assert.equal(await with_((u) => u.includes('.2/') ? Promise.resolve({}) : Promise.reject(new TypeError())), 1);
+	assert.equal(await with_(() => Promise.reject(new TypeError())), 0);
+	assert.equal(await with_(() => new Promise(() => {})), 0, 'no answer in time');
+	assert.equal(await with_(() => { setTimeout(() => listeners.forEach((f) => f()), 5); return Promise.reject(new TypeError()); }), -1);
+	assert.match(outage.browserText(-1, 0), /not allowed/);
+	assert.match(outage.browserText(1, 0), /DNS/);
+});
+
+/* ---- the report */
+test('the report: facts, what cannot be told, the question to the ISP', () => {
+	const x = String, row = (k, v) => k + '=' + v + '\n';
+	const o = { from: T, to: T + 900, dur: 900, kind: 'down', main: { id: 'T2', g: 'PR' }, fixed_by: 'wan_restart', stray: 2, stray_ts: [ T + 5 ],
+		phases: [ { from: T, to: T + 600, main: { id: 'M1', g: 'PR' } }, { from: T + 600, to: T + 900, main: { id: 'T2', g: 'PR' } } ] };
+	const r = (l) => outage.report({ list: l }, T - 10, T + 5000, x, row, F);
+	const h = r([ o ]);
+	for (const w of [ /Nothing but single frames arrived/, /did not answer ARP/, /cannot be told from the router/, /Question to the ISP.*T0 – T900/ ]) assert.match(h, w);
+	assert.doesNotMatch(r([ Object.assign({}, o, { main: { id: 'M4', g: 'P' } }) ]), /Question to the ISP/, 'the router\'s own fault');
+	assert.equal(r([]), '');
+	assert.equal(r([ Object.assign({}, o, { from: T - 9000, to: T - 8000 }) ]), '', 'before the period');
+});

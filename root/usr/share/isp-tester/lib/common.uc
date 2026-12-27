@@ -65,11 +65,12 @@ const STAT_KEYS = [
 
 const LEVEL = { ok: 0, info: 0, warn: 1, err: 2, fail: 2 };
 
-function now() { return time(); }
+/* (ISPT_SKIP: s the unit tests have let pass, an outage of hours in a second) */
+function now() { return time() + (global.ISPT_SKIP ?? 0); }
 
 function mono() {
 	let c = clock(true);
-	return c ? c[0] + c[1] / 1e9 : time();
+	return (c ? c[0] + c[1] / 1e9 : time()) + (global.ISPT_SKIP ?? 0);
 }
 
 function num(v, dflt) {

@@ -465,4 +465,4 @@ function fault_boot() {
 
 function fault_init(ctx) { C = ctx; res_load(); }
 
-export { fault_init, fault_boot, fault_exit, fault_shift, fault_start, fault_stop, fault_tick, fault_out, fault_info, fault_answer, fault_at, fault_on };
+export { peer_ports, fault_init, fault_boot, fault_exit, fault_shift, fault_start, fault_stop, fault_tick, fault_out, fault_info, fault_answer, fault_at, fault_on };

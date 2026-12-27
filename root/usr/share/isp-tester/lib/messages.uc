@@ -66,7 +66,7 @@ const MSG = {
 		v6_gone: 'IPv6: not measured any more - how the outage ended is not known', stream_start: 'IPTV stream is running again',
 		still: ' - still down after the router\'s start or the maintenance',
 		v6_all_down: 'IPv6: after %s nothing answers at all, IPv4 neither - see the Internet outage', v6_down_goes_on: 'IPv6: the fault (%s) went on as a lost IPv6 session',
-		dns_quiet: 'DNS: no queries for 10 min, the failure is no longer watched', sfp_other: 'SFP module on %s: another module is watched now',
+		dns_all_down: 'DNS: not judged any more, the whole Internet is down', dns_quiet: 'DNS: no queries for 10 min, the failure is no longer watched', sfp_other: 'SFP module on %s: another module is watched now',
 		v6_no_route: 'No IPv6 default route (no router advertisement) on %s', v6_route_back: 'IPv6 default route back after %s',
 		dns_fail: 'DNS: %d%% of the queries sent upstream unanswered (%d of %d in %ss)', dns_ok: 'DNS OK again after %s (at worst %d%% unanswered)',
 		dns_server_bad: 'DNS server %s: %d of %d queries retried or failed in %s', dns_server_ok: 'DNS server %s OK again',
@@ -75,6 +75,15 @@ const MSG = {
 		ntp_sync: 'Clock synchronized (NTP stratum %s)', ntp_unsync: 'Clock NOT synchronized - times in the log may be wrong',
 		ntp_off: 'No NTP client running - times in the log may be wrong', clock_step: 'Clock set by %ss',
 		maint_start: 'Maintenance until %s: not counted, no notifications (%s)', maint_end: 'Maintenance over after %s',
+		uplink_silent: '%s: the link is up, but nothing arrives from the ISP - %s', uplink_silent_ok: '%s: data from the ISP again after %s', uplink_gap: '%s: nothing arrived from the ISP for %s in the middle of steady traffic',
+		wan_dhcp: 'Address from the ISP (DHCP): %s', wan_restarted: 'Internet connection restarted - %s',
+		outage_cause: 'Internet outage, what the router found: %s',
+		lan_noinet: 'The router has Internet, but the devices at home get no answer (%d attempts, %d hosts)', lan_noinet_ok: 'The devices at home have Internet again after %s', lan_noinet_all: 'After %s the router has no Internet either - see the Internet outage',
+		isp_changed: 'Something changed on the ISP\'s side: %s', cfg_changed: 'Changed on the router: %s',
+		path_mtu: 'Large packets do not get through (the largest that does: %s bytes) - some pages may hang', path_mtu_ok: 'Large packets get through again',
+		offload_stall: 'Long connections stop after the router hands them to hardware or fast-path forwarding (%d connections)',
+		rogue_dhcp: 'A second device gives out addresses at home (port %s) - devices may lose the Internet', dhcp_pool: 'The router has no free addresses left for the devices at home',
+		wan_fix: 'Automatic repair of the Internet connection - %s: %s', loop_test: '%s: line test - %s', offload_test: 'Offloading test: %s',
 		dhcp_lease: 'Decoder %s: address %s from the operator (lease %s)', dhcp_new: 'Decoder %s took an address anew (switched on or restarted): %s',
 		dhcp_ip_change: 'Decoder %s: address CHANGED %s -> %s', dhcp_nak: 'Decoder %s: operator REFUSED the lease (DHCPNAK)',
 		dhcp_expired: 'Decoder %s: lease of %s expired without renewal while switched on', dhcp_expired_unk: 'Decoder %s: lease of %s expired - probably switched off', dhcp_late: 'Decoder %s renewed its lease %s too late'
@@ -135,7 +144,7 @@ const MSG = {
 		v6_gone: 'IPv6: nie jest już mierzone - nie wiadomo, jak awaria się skończyła', stream_start: 'Strumień IPTV znów działa',
 		still: ' - nadal nie działa po starcie routera lub pracach serwisowych',
 		v6_all_down: 'IPv6: po %s nie odpowiada już nic, IPv4 też - patrz awaria Internetu', v6_down_goes_on: 'IPv6: usterka (%s) przeszła w rozłączenie sesji IPv6',
-		dns_quiet: 'DNS: brak zapytań od 10 min, awaria nie jest już śledzona', sfp_other: 'Moduł SFP na %s: obserwowany jest teraz inny moduł',
+		dns_all_down: 'DNS: nie jest już oceniany, nie działa cały Internet', dns_quiet: 'DNS: brak zapytań od 10 min, awaria nie jest już śledzona', sfp_other: 'Moduł SFP na %s: obserwowany jest teraz inny moduł',
 		v6_no_route: 'Brak domyślnej trasy IPv6 (brak RA) na %s', v6_route_back: 'Domyślna trasa IPv6 wróciła po %s',
 		dns_fail: 'DNS: %d%% zapytań wysłanych dalej bez odpowiedzi (%d z %d w %ss)', dns_ok: 'DNS znów OK po %s (najgorzej %d%% bez odpowiedzi)',
 		dns_server_bad: 'Serwer DNS %s: %d z %d zapytań ponowionych lub nieudanych w %s', dns_server_ok: 'Serwer DNS %s znów OK',
@@ -144,6 +153,15 @@ const MSG = {
 		ntp_sync: 'Zegar zsynchronizowany (NTP stratum %s)', ntp_unsync: 'Zegar NIE jest zsynchronizowany - czasy w logu mogą być błędne',
 		ntp_off: 'Brak klienta NTP - czasy w logu mogą być błędne', clock_step: 'Zegar przestawiony o %ss',
 		maint_start: 'Prace serwisowe do %s: bez liczenia i powiadomień (%s)', maint_end: 'Prace serwisowe zakończone po %s',
+		uplink_silent: '%s: łącze jest, ale od operatora nic nie przychodzi - %s', uplink_silent_ok: '%s: dane od operatora znów przychodzą, po %s', uplink_gap: '%s: przez %s nic nie przyszło od operatora, w środku równego ruchu',
+		wan_dhcp: 'Adres od operatora (DHCP): %s', wan_restarted: 'Połączenie z Internetem uruchomione ponownie - %s',
+		outage_cause: 'Awaria Internetu, co ustalił router: %s',
+		lan_noinet: 'Router ma Internet, ale urządzenia w domu nie dostają odpowiedzi (prób: %d, adresów: %d)', lan_noinet_ok: 'Urządzenia w domu znów mają Internet, po %s', lan_noinet_all: 'Po %s Internetu nie ma już także router - patrz awaria Internetu',
+		isp_changed: 'Coś się zmieniło po stronie operatora: %s', cfg_changed: 'Zmiana na routerze: %s',
+		path_mtu: 'Duże pakiety nie przechodzą (największy, który przechodzi: %s bajtów) - część stron może się zawieszać', path_mtu_ok: 'Duże pakiety znów przechodzą',
+		offload_stall: 'Długie połączenia stają po przejęciu ich przez przyspieszanie ruchu (offloading) w routerze (połączeń: %d)',
+		rogue_dhcp: 'Drugie urządzenie w domu rozdaje adresy (port %s) - urządzenia mogą tracić Internet', dhcp_pool: 'Router nie ma już wolnych adresów dla urządzeń w domu',
+		wan_fix: 'Automatyczna naprawa połączenia z Internetem - %s: %s', loop_test: '%s: test linii - %s', offload_test: 'Test offloadingu: %s',
 		dhcp_lease: 'Dekoder %s: adres %s od operatora (dzierżawa %s)', dhcp_new: 'Dekoder %s pobrał adres od nowa (włączenie lub restart): %s',
 		dhcp_ip_change: 'Dekoder %s: ZMIANA adresu %s -> %s', dhcp_nak: 'Dekoder %s: operator ODMÓWIŁ dzierżawy (DHCPNAK)',
 		dhcp_expired: 'Dekoder %s: dzierżawa %s wygasła bez odnowienia, choć dekoder jest włączony', dhcp_expired_unk: 'Dekoder %s: dzierżawa %s wygasła - pewnie wyłączony', dhcp_late: 'Dekoder %s odnowił dzierżawę %s za późno'
@@ -254,6 +272,100 @@ function end_note(d, lang) {
 	return '';
 }
 
+/* the short codes in the events of an Internet outage: [ en, pl ] */
+const WORD = {
+	silent: { all: [ 'neither Internet nor TV', 'ani Internet, ani TV' ], wan: [ 'the Internet part (TV does arrive)', 'część internetowa (TV przychodzi)' ],
+		tv: [ 'the TV part (the Internet does arrive)', 'część telewizyjna (Internet przychodzi)' ], some: [ 'a part of it', 'jego część' ] },
+	dhcp: { noreply: [ 'the router asks to renew it, the ISP does not answer', 'router prosi o odnowienie, operator nie odpowiada' ],
+		notry: [ 'the time to renew it passed, the router did not ask', 'minął czas odnowienia, a router nie poprosił' ],
+		lost: [ 'lost - its time ran out', 'utracony - skończył się jego czas' ], ip: [ 'a different one than before', 'inny niż poprzednio' ],
+		nak: [ 'the ISP refused to renew it', 'operator odmówił odnowienia' ] },
+	who: { user: [ 'by hand', 'ręcznie' ], cron: [ 'by a scheduled task (cron)', 'przez zadanie z harmonogramu (cron)' ], script: [ 'by a script', 'przez skrypt' ],
+		tester: [ 'by this monitor', 'przez ten monitor' ], netifd: [ 'by the router itself', 'przez sam router' ] },
+	isp: { gw_mac: [ 'the device that answers as the gateway', 'urządzenie, które odpowiada jako brama' ], dhcp: [ 'the DHCP server', 'serwer DHCP' ],
+		igmp: [ 'the device that asks about TV channels', 'urządzenie, które pyta o kanały TV' ], lldp: [ 'the name the device gives', 'nazwa podawana przez urządzenie' ],
+		lp: [ 'the abilities of the port on the other side', 'możliwości portu po drugiej stronie' ], ttl: [ 'the distance to the TV source', 'odległość do źródła TV' ],
+		hops: [ 'the route into the Internet', 'trasa do Internetu' ], ip: [ 'the kind of address', 'rodzaj adresu' ] },
+	cfg: { openwrt: [ 'OpenWrt', 'OpenWrt' ], kernel: [ 'the kernel', 'jądro systemu' ], tester: [ 'ISP Tester', 'ISP Tester' ],
+		pkgs: [ 'packages', 'pakiety' ], offload: [ 'offloading', 'offloading' ], file: [ 'settings', 'ustawienia' ] },
+	fixed: { wan_restart: [ 'a restart of the WAN interface', 'restart interfejsu WAN' ], renew: [ 'a renewed address', 'odnowienie adresu' ],
+		arp: [ 'asking for the gateway again', 'ponowne pytanie o bramę' ], vlan: [ 'putting the settings back', 'przywrócenie ustawień' ],
+		state: [ 'putting the settings back', 'przywrócenie ustawień' ], port: [ 'switching the port off and on', 'wyłączenie i włączenie portu' ],
+		self: [ 'itself', 'samo z siebie' ] },
+	step: { arp: [ 'asked for the gateway again', 'ponowne pytanie o bramę' ], renew: [ 'asked for the address again', 'ponowna prośba o adres' ],
+		state: [ 'put the port back as set', 'przywrócenie ustawień portu' ], restart: [ 'restarted the connection', 'ponowne uruchomienie połączenia' ],
+		port: [ 'switched the port off and on', 'wyłączenie i włączenie portu' ] },
+	loop: { back: [ 'the test frame came back', 'ramka testowa wróciła' ], lost: [ 'the test frame did not come back', 'ramka testowa nie wróciła' ],
+		unsup: [ 'this port cannot do it', 'ten port tego nie potrafi' ], failed: [ 'could not be done', 'nie udało się wykonać' ] },
+	offl: { offload: [ 'works without it, not with it', 'bez niego działa, z nim nie' ], same: [ 'no difference', 'bez różnicy' ],
+		failed: [ 'could not be done', 'nie udało się wykonać' ] }
+};
+
+/* the causes of an outage (wancause.uc), short; the panel says what to do */
+const GRADE = { P: [ 'confirmed', 'potwierdzone' ], PR: [ 'probable', 'prawdopodobne' ], N: [ 'undetermined', 'nieustalone' ] };
+const CAUSE = {
+	'': [ 'the signs fit no known cause', 'objawy nie pasują do żadnej znanej przyczyny' ],
+	K1: [ 'no link to the ISP\'s device - cable or its power', 'brak łącza z urządzeniem operatora - kabel lub jego zasilanie' ],
+	K2: [ 'the link to the ISP\'s device keeps dropping - cable, plug or power supply', 'łącze z urządzeniem operatora ciągle zanika - kabel, wtyk lub zasilacz' ],
+	K3: [ 'damaged data on the cable to the ISP\'s device', 'uszkodzone dane na kablu do urządzenia operatora' ],
+	K4: [ 'a broken pair in the cable to the ISP\'s device', 'niesprawna para w kablu do urządzenia operatora' ],
+	K5: [ 'the port settings of the router and the ISP\'s device do not match', 'niezgodne ustawienia portu routera i urządzenia operatora' ],
+	K6: [ 'several ports of the router lost their link at once - the router', 'kilka portów routera straciło łącze naraz - router' ],
+	M1: [ 'nothing but single frames arrives - beyond the router\'s port', 'przychodzą tylko pojedyncze ramki - za portem routera' ],
+	M2: [ 'nothing arrives - the ISP or the router\'s port', 'nic nie przychodzi - operator albo port routera' ],
+	M3: [ 'nothing arrives, the router\'s port passed its test - beyond it', 'nic nie przychodzi, port routera przeszedł test - za portem routera' ],
+	M4: [ 'the router\'s port failed its test', 'port routera nie przeszedł testu' ],
+	M5: [ 'a computer on the ISP\'s cable got no connection either - the ISP', 'komputer na kablu operatora też nie ma łączności - operator' ],
+	M6: [ 'a computer on the ISP\'s cable works - the router', 'komputer na kablu operatora działa - router' ],
+	M7: [ 'the router stopped receiving on all ports', 'router przestał odbierać na wszystkich portach' ],
+	M8: [ 'the router\'s network chip stopped sending', 'układ sieciowy routera przestał nadawać' ],
+	M9: [ 'between the ISP\'s gateway and your home', 'między bramą operatora a domem' ],
+	M10: [ 'the ISP\'s gateway or close to it', 'brama operatora lub jej otoczenie' ],
+	M11: [ 'something was replaced or switched over at the ISP', 'u operatora coś wymieniono lub przełączono' ],
+	T1: [ 'TV works, the ISP has lost the Internet session', 'TV działa, operator stracił sesję Internetu' ],
+	T2: [ 'the ISP did not recognise the old session', 'operator nie rozpoznał starej sesji' ],
+	T3: [ 'the ISP lost the Internet session after a fault of the whole line', 'operator stracił sesję Internetu po awarii całej linii' ],
+	T4: [ 'the ISP\'s TV service', 'telewizja u operatora' ],
+	T5: [ 'the router does not pass the TV channel on', 'router nie przekazuje kanału TV' ],
+	T6: [ 'the line or a port is full during downloads', 'łącze lub port jest pełny podczas pobierania' ],
+	T7: [ 'TV and Internet pause together - the line or the port towards the ISP', 'TV i Internet stają razem - linia lub port do operatora' ],
+	T8: [ 'a VLAN is missing on the port towards the ISP - the router', 'na porcie operatora brakuje VLAN-u - router' ],
+	L1: [ 'the ISP ignores renewals of the address', 'operator ignoruje odnowienia adresu' ],
+	L2: [ 'the router did not renew its address in time', 'router nie odnowił adresu na czas' ],
+	L3: [ 'the ISP gives no address', 'operator nie daje adresu' ],
+	L4: [ 'the ISP keeps changing the address', 'operator ciągle zmienia adres' ],
+	L5: [ 'a route of the old address stayed - the router', 'została trasa starego adresu - router' ],
+	L6: [ 'the ISP\'s login page or a substitute network', 'strona logowania lub sieć zastępcza operatora' ],
+	L7: [ 'the PPPoE login was refused', 'logowanie PPPoE odrzucone' ],
+	L8: [ 'the ISP\'s PPPoE server does not answer', 'serwer PPPoE operatora nie odpowiada' ],
+	L9: [ 'the ISP\'s gateway is on a home port - a loop or a wrong cable', 'brama operatora na porcie domowym - pętla lub zły kabel' ],
+	L10: [ 'two devices with the MAC of the WAN port', 'dwa urządzenia z MAC-iem portu WAN' ],
+	S1: [ 'the path ends inside the ISP\'s network', 'trasa urywa się w sieci operatora' ],
+	S2: [ 'one test server only', 'tylko jeden serwer testowy' ],
+	S3: [ 'the path ends beyond the ISP\'s network', 'trasa urywa się poza siecią operatora' ],
+	S4: [ 'the ISP\'s network is overloaded at certain hours', 'sieć operatora przeciążona o stałych godzinach' ],
+	S5: [ 'the own traffic fills the line', 'własny ruch zapełnia łącze' ],
+	S6: [ 'large packets do not get through (MTU)', 'duże pakiety nie przechodzą (MTU)' ],
+	S7: [ 'IPv6 does not work, IPv4 does', 'IPv6 nie działa, IPv4 działa' ],
+	R1: [ 'the router\'s firewall rule for the home network is missing', 'brak reguły zapory routera dla sieci domowej' ],
+	R2: [ 'long connections stop - probably offloading', 'długie połączenia stają - pewnie offloading' ],
+	R3: [ 'offloading on this router', 'offloading na tym routerze' ],
+	R4: [ 'the table of connections is full', 'tablica połączeń jest pełna' ],
+	R5: [ 'the router\'s DNS service does not run', 'usługa DNS routera nie działa' ],
+	R6: [ 'the DNS servers do not answer', 'serwery DNS nie odpowiadają' ],
+	R7: [ 'the router\'s clock is wrong', 'zegar routera jest zły' ],
+	R8: [ 'one device only', 'tylko jedno urządzenie' ],
+	R9: [ 'the Wi-Fi', 'Wi-Fi' ],
+	R10: [ 'the connection to the second router', 'połączenie z drugim routerem' ],
+	R11: [ 'another device gives out addresses at home', 'inne urządzenie rozdaje adresy w domu' ],
+	R12: [ 'no free addresses left for the devices', 'brak wolnych adresów dla urządzeń' ],
+	R13: [ 'the router does not pass the devices\' traffic on, why is not known', 'router nie przekazuje ruchu urządzeń, nie wiadomo dlaczego' ]
+};
+
+function word(kind, code, lang) {
+	return WORD[kind][code]?.[(lang == 'pl') ? 1 : 0] ?? ((lang == 'pl') ? 'nie wiadomo' : 'not known');
+}
+
 function event_text(e, lang) {
 	let m = MSG[lang] ?? MSG.en, d = e.d ?? {}, f = m[e.type];
 	if (e.type == 'stream_off' && d.unwatched) f = m.stream_unwatched;
@@ -274,6 +386,8 @@ function event_text(e, lang) {
 	if (e.type == 'v6_up' && d.all_down) f = m.v6_all_down;
 	if (e.type == 'v6_up' && d.no_data) return m.v6_gone;
 	if ((e.type == 'v6_pd_back' || e.type == 'v6_route_back') && d.down) return sprintf(m.v6_down_goes_on, dur_txt(d.dur));
+	/* (it ended because nothing answers at all any more) */
+	if ((e.type == 'dns_ok' || e.type == 'dns_server_ok') && d.no_data && d.all_down) return m.dns_all_down;
 	if (e.type == 'dns_ok' && d.no_data) return m.dns_quiet;
 	if (match(e.type, /^sfp_.*_ok$/) && d.no_data) return sprintf(m.sfp_other, d.dev);
 	if (!f) return e.type;
@@ -349,6 +463,30 @@ function event_text(e, lang) {
 		return sprintf(f, d.note ? `${w} - ${d.note}` : w);
 	}
 	case 'iptv_test': return sprintf(f, TV_WHAT[d.what]?.[(lang == 'pl') ? 1 : 0] ?? '?', tv_text(d, lang));
+	case 'uplink_silent': return sprintf(f, d.dev ?? e.src, word('silent', (d.all || length(d.vl ?? []) > 1) ? 'all' : (d.vl?.[0] ?? 'some'), lang));
+	/* (still: one part is back, the other is not) */
+	case 'uplink_silent_ok': return sprintf(f, d.dev ?? e.src, dur_txt(d.dur)) + (length(d.still ?? [])
+		? ((lang == 'pl') ? ' - nadal brakuje: ' : ' - still missing: ') + word('silent', length(d.still) > 1 ? 'all' : d.still[0], lang) : '');
+	case 'wan_dhcp': return sprintf(f, word('dhcp', d.why, lang));
+	case 'wan_restarted': return d.who ? sprintf(f, word('who', d.who, lang)) : replace(f, / - %s$/, '');
+	case 'uplink_gap': return sprintf(f, d.dev ?? e.src, dur_txt(d.secs));
+	case 'lan_noinet': return sprintf(f, d.tries ?? 0, d.hosts ?? 0) + ((d.who == 'wifi') ? ((lang == 'pl') ? ' - tylko przez Wi-Fi' : ' - on Wi-Fi only')
+		: (d.who == 'behind') ? ((lang == 'pl') ? ' - tylko za drugim routerem' : ' - behind the second router only') : '');
+	case 'lan_noinet_ok': return sprintf(d.all_down ? m.lan_noinet_all : f, dur_txt(d.dur));
+	case 'outage_cause': {
+		let i = (lang == 'pl') ? 1 : 0;
+		return sprintf(f, (CAUSE[d.unknown ? '' : d.id] ?? CAUSE[''])[i]) + (GRADE[d.unknown ? '' : d.g] ? ` (${GRADE[d.g][i]})` : '') +
+			((d.end && d.fixed_by) ? (i ? '; przywróciło: ' : '; brought back by: ') + word('fixed', d.fixed_by, lang) : '');
+	}
+	case 'isp_changed': return sprintf(f, join(', ', map(d.what ?? [], (x) => word('isp', x, lang))) || '?');
+	case 'cfg_changed': return sprintf(f, join(', ', map(d.list ?? [], (x) => word('cfg', x.k, lang) + (x.n ? ` ${x.n}` : '') + ((x.from != null && x.to != null) ? ` ${x.from} -> ${x.to}` : ''))) || '?');
+	case 'path_mtu': return sprintf(f, d.mtu ?? '?');
+	case 'offload_stall': return sprintf(f, d.n ?? 0);
+	case 'rogue_dhcp': return sprintf(f, d.port ?? '?');
+	case 'wan_fix': return sprintf(f, word('step', d.step, lang), (d.ok == null) ? word('step', null, lang) : d.ok
+		? ((lang == 'pl') ? 'pomogło' : 'it helped') : ((lang == 'pl') ? 'nie pomogło' : 'it did not help'));
+	case 'loop_test': return sprintf(f, d.dev ?? e.src, word('loop', d.res, lang));
+	case 'offload_test': return sprintf(f, word('offl', d.res, lang));
 	case 'peer_lost': return sprintf(f, e.src);
 	case 'peer_back': return sprintf(f, e.src, dur_txt(d.dur));
 	case 'trace': return sprintf(f, d.host, d.first_bad

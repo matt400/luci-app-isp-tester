@@ -350,6 +350,16 @@ function tv_request(o) {
 	return { result: true };
 }
 
+/* a request to the outage part of the collector (lib/outage.uc) */
+function out_request(o) {
+	mkdir(VARDIR);
+	let f = open(`${VARDIR}/outage.req`, 'a');
+	if (!f) return { result: false, error: 'write' };
+	f.write(sprintf('%J\n', { ...o, ts: time() }));
+	f.close();
+	return { result: true };
+}
+
 /* for the unit test */
 if (global.ISPT_TEST) {
 	global.ISPT_TEST.ct_command = ct_command;
@@ -776,6 +786,68 @@ return {
 				if (index([ 'obs', 'run' ], req.args.what) < 0) return { result: false, error: 'bad_test' };
 				if (!service_running()) return { result: false, error: 'not_running' };
 				return tv_request({ op: req.args.what == 'obs' ? 'obs_stop' : 'stop' });
+			}
+		},
+
+		/* the journal of outages, the changes, the pictures (lib/outage.uc) */
+		outage: {
+			call: function() {
+				let j = read_json('outages.json', null, TV_ETC), sn = read_json('list.json', [], `${VARDIR}/snaps`);
+				let x = read_json('outage.json', {}, VARDIR);
+				return { list: (type(j?.out) == 'array') ? j.out : [], changes: (type(j?.chg) == 'array') ? j.chg : [],
+					compare: x.compare ?? null, patterns: x.patterns ?? [], snaps: (type(sn) == 'array') ? sn : [],
+					tz: router_tz(), now: time(), running: service_running() };
+			}
+		},
+
+		/* one picture: masked when it was written */
+		outage_snap: {
+			args: { id: 0 },
+			call: function(req) {
+				let id = req.args.id;
+				if (type(id) != 'int' || id < 1) return { result: false, error: 'bad_id' };
+				let t = readfile(`${VARDIR}/snaps/${id}.txt`);
+				return t == null ? { result: false, error: 'gone' } : { text: t };
+			}
+		},
+
+		/* "I have no Internet": a picture and the checks start with the next tick */
+		net_problem: {
+			call: function() {
+				if (!service_running()) return { result: false, error: 'not_running' };
+				return { ...out_request({ op: 'problem' }), id: time() };
+			}
+		},
+
+		/* ... and what this page could reach: 1 yes, 0 no, -1 could not be tried */
+		net_problem_result: {
+			args: { ip: -1, name: -1, ms: 0 },
+			call: function(req) {
+				let a = req.args, ok = (v) => index([ -1, 0, 1 ], v) >= 0;
+				if (!ok(a.ip) || !ok(a.name)) return { result: false, error: 'bad_answer' };
+				if (!service_running()) return { result: false, error: 'not_running' };
+				return out_request({ op: 'browser', ip: a.ip, name: a.name });
+			}
+		},
+
+		/* seen from outside (a phone on mobile data), typed in by hand */
+		outside_result: {
+			args: { what: '' },
+			call: function(req) {
+				if (index([ 'router', 'gw', 'before', 'none' ], req.args.what) < 0) return { result: false, error: 'bad_answer' };
+				if (!service_running()) return { result: false, error: 'not_running' };
+				return out_request({ op: 'outside', what: req.args.what });
+			}
+		},
+
+		/* the two addresses to try from there: for this page only, in no export */
+		outside_info: {
+			call: function() {
+				let st = read_json('state.json', null, VARDIR), ip = st?.wan?.session?.ip, gw = st?.wan?.source?.gateway;
+				let p = match(`${ip ?? ''}`, /^([0-9]+)\.([0-9]+)\./), a = int(p?.[1] ?? 0), b = int(p?.[2] ?? 0);
+				/* an address nobody outside can reach */
+				let cgnat = !!p && (a == 10 || (a == 100 && b >= 64 && b <= 127) || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168));
+				return { ip: ip ?? null, gw: gw ?? null, cgnat };
 			}
 		},
 

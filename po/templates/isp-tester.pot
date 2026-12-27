@@ -209,9 +209,6 @@ msgstr ""
 msgid "Internet is slow"
 msgstr ""
 
-msgid "Internet does not work"
-msgstr ""
-
 msgid "Something else"
 msgstr ""
 
@@ -955,9 +952,6 @@ msgid "low confidence – little data"
 msgstr ""
 
 msgid "WAN port lost link %d× – cable to the ONT/modem, or the ONT itself (power, fault)."
-msgstr ""
-
-msgid "Internet completely down %d× while the WAN link stayed up – outage in the ISP network."
 msgstr ""
 
 msgid "Packet loss already at the ISP gateway (%d×) – problem on the line / ISP access network."
@@ -5823,4 +5817,1420 @@ msgid "Does the ISP ask who is watching"
 msgstr ""
 
 msgid "Which fault"
+msgstr ""
+
+msgid "Cause of an outage"
+msgstr ""
+
+msgid "When the Internet stops, the router checks layer by layer where it breaks: cable, port, VLAN, gateway, address, route, the ISP's network, firewall, DNS, home network. It only looks, and sends a few pings and one traceroute once something is wrong. The last 50 outages and changes are kept over a restart."
+msgstr ""
+
+msgid "Find the cause of an outage"
+msgstr ""
+
+msgid "Witness from outside"
+msgstr ""
+
+msgid "During a silence nothing can be seen from inside. A script on a machine of your own somewhere else (docs/witness in the source) checks your router and the ISP's gateway once a minute; its answers are fetched after the outage. <strong>That machine, and whoever runs it, learns the public address of your router.</strong> It makes no sense behind CGNAT, or when neither the router nor the gateway answers pings from the Internet."
+msgstr ""
+
+msgid "Address of its answers"
+msgstr ""
+
+msgid "Where the file written by the script can be fetched. Use a name that nobody can guess."
+msgstr ""
+
+msgid "Enter an address that begins with http:// or https://"
+msgstr ""
+
+msgid "DNS: not judged any more, the whole Internet is down"
+msgstr ""
+
+msgid "I have no Internet"
+msgstr ""
+
+msgid "The router has no connection to the ISP's device: the cable is out, or that device has no power."
+msgstr ""
+
+msgid "Check that the ISP's device has power, plug the cable in again at both ends, then try another cable."
+msgstr ""
+
+msgid "The connection to the ISP's device keeps dropping and coming back: the cable, a plug or the power supply of that device."
+msgstr ""
+
+msgid "Replace the cable. If it goes on, report it to the ISP with the times from this page."
+msgstr ""
+
+msgid "Data arrives damaged on the cable to the ISP's device: a bad cable or plug."
+msgstr ""
+
+msgid "Replace the cable. If that does not help, use another port of the ISP's device or of the router."
+msgstr ""
+
+msgid "The cable to the ISP's device now runs at a tenth of its speed: most likely one pair in it is broken."
+msgstr ""
+
+msgid "Replace the cable."
+msgstr ""
+
+msgid "The router's port and the ISP's device do not agree on how to talk (half duplex, collisions)."
+msgstr ""
+
+msgid "Switch autonegotiation back on for the port towards the ISP."
+msgstr ""
+
+msgid "Several ports of the router lost their connection at the same moment, without a restart: the router itself, its power supply or its switch."
+msgstr ""
+
+msgid "Check the router's power supply, then restart the router. If it happens again, look at the kernel log."
+msgstr ""
+
+msgid "The cable is fine, but nothing arrives from the ISP, neither Internet nor TV. Single frames did come in, so the router's port was receiving: it breaks beyond the router's port."
+msgstr ""
+
+msgid "Report it to the ISP with the times. If TV comes back and the Internet does not, restart the WAN interface."
+msgstr ""
+
+msgid "The cable is fine, but nothing at all arrives from the ISP. Whether the ISP stopped sending or the router's port stopped receiving cannot be told yet."
+msgstr ""
+
+msgid "Find out which: a loop test of the router's port (once this page offers it), or plug the ISP's cable into a computer and see whether it gets a connection."
+msgstr ""
+
+msgid "Nothing arrives from the ISP, and the test shows that the router's port works: it breaks beyond the router's port."
+msgstr ""
+
+msgid "Report it to the ISP together with the result of the test."
+msgstr ""
+
+msgid "The router's port towards the ISP does not work: it failed a test that it passed when the line was fine."
+msgstr ""
+
+msgid "Switch the port off and on, then restart the router. If it comes back again and again, try an older version of OpenWrt."
+msgstr ""
+
+msgid "Nothing arrives from the ISP, and a computer on the same cable got no connection either: most likely the ISP's side."
+msgstr ""
+
+msgid "Report it to the ISP. (Some ISPs do not let a new device in, so this alone is no proof.)"
+msgstr ""
+
+msgid "Nothing arrives at the router, but a computer on the same cable works: most likely the router."
+msgstr ""
+
+msgid "Switch the port off and on, restart the router, and report it to OpenWrt with the snapshot."
+msgstr ""
+
+msgid "The router stopped receiving on all its ports: its network driver most likely hangs."
+msgstr ""
+
+msgid "Restart the router. Switching the port off and on may not be enough."
+msgstr ""
+
+msgid "The router's network chip stopped sending; the system log says so."
+msgstr ""
+
+msgid "Restart the router, and report it to OpenWrt with the snapshot."
+msgstr ""
+
+msgid "The ISP's gateway answers from outside, but nothing reaches the router: it breaks between that gateway and your home."
+msgstr ""
+
+msgid "Report it to the ISP and name this segment: between their gateway and your home."
+msgstr ""
+
+msgid "The ISP's gateway does not answer from outside either, although it usually does: it breaks at the gateway or close to it."
+msgstr ""
+
+msgid "Report it to the ISP. Nothing you repair at home will help."
+msgstr ""
+
+msgid "After the outage a different device answers on the ISP's side: something was replaced or switched over there."
+msgstr ""
+
+msgid "Nothing to do. It is in the report for the ISP."
+msgstr ""
+
+msgid "TV works, but the ISP's gateway does not answer the router although its address is still valid: the ISP has most likely lost your Internet session."
+msgstr ""
+
+msgid "Ask for the address again (DHCP renewal); if that does not help, restart the WAN interface."
+msgstr ""
+
+msgid "TV worked, the Internet did not, and only a restart of the WAN interface brought it back: the ISP no longer recognised the old session."
+msgstr ""
+
+msgid "Next time restart the WAN interface at once, and report it to the ISP."
+msgstr ""
+
+msgid "After a silence on the whole line TV came back, but not the Internet: the ISP most likely lost your Internet session in its own fault."
+msgstr ""
+
+msgid "The Internet works, but nothing arrives for TV: most likely the ISP's TV service."
+msgstr ""
+
+msgid "Report it to the ISP as a TV fault."
+msgstr ""
+
+msgid "The TV channel reaches the router, but the router does not pass it to the decoder."
+msgstr ""
+
+msgid "Check the IGMP settings: which port is a multicast router port, and who asks for the channels (Settings → IPTV)."
+msgstr ""
+
+msgid "TV freezes only during a big download: the line or a port is full."
+msgstr ""
+
+msgid "Set up SQM on the router, limit the download, or use a 1 Gbit/s port."
+msgstr ""
+
+msgid "TV and Internet pause in the same second: something both of them pass, the router's port towards the ISP or the line before it."
+msgstr ""
+
+msgid "Replace the cable to the ISP's device; if it goes on, report it to the ISP with the times."
+msgstr ""
+
+msgid "A VLAN that is set in the router's configuration is missing on the port towards the ISP: the router."
+msgstr ""
+
+msgid "Restart the network service (/etc/init.d/network restart)."
+msgstr ""
+
+msgid "The ISP ignores the router when it asks to keep its address, but gives one when asked anew."
+msgstr ""
+
+msgid "Restart the WAN interface before the address runs out; report it to the ISP."
+msgstr ""
+
+msgid "The router did not ask in time to keep its address: most likely its own DHCP client."
+msgstr ""
+
+msgid "Restart the WAN interface. If it happens again, report it to OpenWrt."
+msgstr ""
+
+msgid "The line works, but the ISP gives the router no address: its DHCP server, or your device is blocked."
+msgstr ""
+
+msgid "Report it to the ISP, and ask whether the device has to be registered."
+msgstr ""
+
+msgid "The ISP keeps giving the router a different address."
+msgstr ""
+
+msgid "Usually nothing to do. If you use a DynDNS name, make sure that it is updated."
+msgstr ""
+
+msgid "The router got a new address, but an old route stayed: the router."
+msgstr ""
+
+msgid "Restart the WAN interface."
+msgstr ""
+
+msgid "The router got a different kind of address than usual and pages do not open: most likely the ISP's login page or a substitute network."
+msgstr ""
+
+msgid "Open the ISP's page in a browser and sign the device in, or call the ISP."
+msgstr ""
+
+msgid "The ISP refused the PPPoE user name or password, or the account is blocked."
+msgstr ""
+
+msgid "Check the login data on the WAN interface, then call the ISP."
+msgstr ""
+
+msgid "The line works, but the ISP's PPPoE server does not answer."
+msgstr ""
+
+msgid "Report it to the ISP."
+msgstr ""
+
+msgid "The ISP's gateway shows up on a home port: a loop, or a cable in the wrong socket."
+msgstr ""
+
+msgid "Unplug the cable that was connected last."
+msgstr ""
+
+msgid "Two devices use the same hardware address as the router's WAN port."
+msgstr ""
+
+msgid "Disconnect the old router or device, or set another MAC address on the WAN interface."
+msgstr ""
+
+msgid "The ISP's gateway answers, but nothing beyond it, and the path ends inside the ISP's network."
+msgstr ""
+
+msgid "Report it to the ISP with the path from the timeline."
+msgstr ""
+
+msgid "Only one of the servers used for the test does not answer; the Internet works."
+msgstr ""
+
+msgid "Nothing to do."
+msgstr ""
+
+msgid "The path ends beyond the ISP's network: another operator or the service itself."
+msgstr ""
+
+msgid "Wait; nothing can be repaired at home."
+msgstr ""
+
+msgid "Data is lost only at certain hours while your line is almost idle: most likely the ISP's network is overloaded then."
+msgstr ""
+
+msgid "Report it to the ISP with the chart of those hours."
+msgstr ""
+
+msgid "Data is lost only while your line is full: your own traffic waits in a queue."
+msgstr ""
+
+msgid "Set up SQM on the router, a bit below the speed of the line."
+msgstr ""
+
+msgid "Small packets get through, large ones do not: the packet size (MTU) is set too high for this line."
+msgstr ""
+
+msgid "Set the MTU of the WAN interface to the value found by the test (it is in the timeline)."
+msgstr ""
+
+msgid "IPv4 works, IPv6 does not: some pages may open slowly or not at all."
+msgstr ""
+
+msgid "Restart the wan6 interface. If it happens again, switch IPv6 off until it is repaired."
+msgstr ""
+
+msgid "The router has Internet, but the firewall rule that lets the home network out is missing."
+msgstr ""
+
+msgid "Restart the firewall (/etc/init.d/firewall restart) and look for its error in the system log."
+msgstr ""
+
+msgid "New connections work, long ones stop once the router speeds them up (offloading): most likely offloading."
+msgstr ""
+
+msgid "Switch offloading off for a while (Network → Firewall) and see whether it helps."
+msgstr ""
+
+msgid "Connections work without offloading and stop with it, tested twice: offloading on this router."
+msgstr ""
+
+msgid "Leave offloading off, and report it to OpenWrt."
+msgstr ""
+
+msgid "The router's table of connections is full, so no new connection gets through."
+msgstr ""
+
+msgid "Find the device with the most connections (Status → Realtime Graphs → Connections), and raise the limit."
+msgstr ""
+
+msgid "Addresses work, names do not: the router's DNS service (dnsmasq) is not running."
+msgstr ""
+
+msgid "Start it again: /etc/init.d/dnsmasq restart."
+msgstr ""
+
+msgid "Addresses work, names do not: the DNS servers the router asks do not answer."
+msgstr ""
+
+msgid "Set other DNS servers on the WAN interface."
+msgstr ""
+
+msgid "The router's clock is wrong, so names and secure pages fail."
+msgstr ""
+
+msgid "Repair the time synchronisation (System → System → Time Synchronization)."
+msgstr ""
+
+msgid "Only one device has no Internet, the others do: most likely that device."
+msgstr ""
+
+msgid "Connect it again, then check its address and its DNS settings."
+msgstr ""
+
+msgid "Only devices on Wi-Fi have no Internet, those on a cable do: most likely the Wi-Fi."
+msgstr ""
+
+msgid "Check the signal and the channel, then restart the Wi-Fi."
+msgstr ""
+
+msgid "Only what is behind the second router has no Internet: most likely the connection between the routers."
+msgstr ""
+
+msgid "Check the cable between them, the port and its VLANs."
+msgstr ""
+
+msgid "Another device at home gives out addresses too: a second router or server."
+msgstr ""
+
+msgid "Switch the DHCP server off in that device."
+msgstr ""
+
+msgid "The router has no free addresses left for the devices at home."
+msgstr ""
+
+msgid "Make the DHCP range of the LAN larger (Network → Interfaces → LAN → DHCP Server)."
+msgstr ""
+
+msgid "The router has Internet, but many devices at home get no answer. Why cannot be told yet."
+msgstr ""
+
+msgid "Switch offloading off for a while (Network → Firewall), then restart the firewall, and see which of them helps."
+msgstr ""
+
+msgid "Something is wrong, but the signs do not fit any known cause."
+msgstr ""
+
+msgid "Look at the first red layer below. Save the snapshot: with it the cause can be found later."
+msgstr ""
+
+msgid "This did not help the last times: %s"
+msgstr ""
+
+msgid "Next step: call the ISP with the report from this page."
+msgstr ""
+
+msgid "Next step: restart the router, and save the snapshot. If nothing helps, call the ISP with the report from this page."
+msgstr ""
+
+msgid "It began after an OpenWrt upgrade. A hint, no proof: try the previous version and compare (mind its known security holes)."
+msgstr ""
+
+msgid "It began after a change: %s. A hint, no proof: put it back and compare."
+msgstr ""
+
+msgid "It began after a change of a setting or a package. A hint, no proof: put it back and compare."
+msgstr ""
+
+msgid "It was gone with the old version and came back with the new one: that change is the cause. Stay with the old one, and report it with this evidence."
+msgstr ""
+
+msgid "It repeats in step with the DHCP lease: look at how the address is renewed."
+msgstr ""
+
+msgid "It repeats at the same time of day: look at scheduled tasks on the router, and ask the ISP about its works."
+msgstr ""
+
+msgid "The router restarted by itself just before: check its power supply, temperature and memory."
+msgstr ""
+
+msgid "a restart of the WAN interface"
+msgstr ""
+
+msgid "a renewed address (DHCP)"
+msgstr ""
+
+msgid "asking for the gateway again (ARP)"
+msgstr ""
+
+msgid "putting the router's settings back"
+msgstr ""
+
+msgid "switching the port off and on"
+msgstr ""
+
+msgid "it came back by itself"
+msgstr ""
+
+msgid "Cable"
+msgstr ""
+
+msgid "Gateway"
+msgstr ""
+
+msgid "Route"
+msgstr ""
+
+msgid "ISP network"
+msgstr ""
+
+msgid "Firewall"
+msgstr ""
+
+msgid "Passing on"
+msgstr ""
+
+msgid "Names (DNS)"
+msgstr ""
+
+msgid "Home network"
+msgstr ""
+
+msgid "the cable between the router and the ISP's device"
+msgstr ""
+
+msgid "does the router's port towards the ISP receive anything"
+msgstr ""
+
+msgid "do Internet and TV arrive, each in its own part of the line"
+msgstr ""
+
+msgid "does the ISP's first router answer"
+msgstr ""
+
+msgid "the address and the login the ISP gives the router"
+msgstr ""
+
+msgid "does the router know the way into the Internet"
+msgstr ""
+
+msgid "what lies behind the ISP's first router"
+msgstr ""
+
+msgid "the rules that let the home network out"
+msgstr ""
+
+msgid "does the router pass the traffic of the devices on"
+msgstr ""
+
+msgid "are names turned into addresses"
+msgstr ""
+
+msgid "Wi-Fi, cables and addresses at home"
+msgstr ""
+
+msgid "a single device at home"
+msgstr ""
+
+msgid "works"
+msgstr ""
+
+msgid "does not work"
+msgstr ""
+
+msgid "no link on the port towards the ISP"
+msgstr ""
+
+msgid "the link to the ISP's device is up"
+msgstr ""
+
+msgid "no other port has a link either"
+msgstr ""
+
+msgid "other ports of the router have a link"
+msgstr ""
+
+msgid "only this port lost its link"
+msgstr ""
+
+msgid "several ports lost their link at once"
+msgstr ""
+
+msgid "the router did not restart"
+msgstr ""
+
+msgid "the router had just restarted"
+msgstr ""
+
+msgid "the link dropped %d× in the last hour"
+msgstr ""
+
+msgid "no damaged frames"
+msgstr ""
+
+msgid "damaged frames (CRC errors) are being counted"
+msgstr ""
+
+msgid "the link fell from %d to %d Mbit/s"
+msgstr ""
+
+msgid "the link runs at %d Mbit/s"
+msgstr ""
+
+msgid "the link runs in full duplex"
+msgstr ""
+
+msgid "the link runs in half duplex"
+msgstr ""
+
+msgid "no collisions"
+msgstr ""
+
+msgid "collisions are being counted"
+msgstr ""
+
+msgid "nothing arrives from the ISP on any part of the line"
+msgstr ""
+
+msgid "nothing arrives on the Internet part of the line"
+msgstr ""
+
+msgid "nothing arrives on the TV part of the line"
+msgstr ""
+
+msgid "data arrives from the ISP"
+msgstr ""
+
+msgid "the home ports receive nothing either"
+msgstr ""
+
+msgid "the home ports do receive"
+msgstr ""
+
+msgid "%d single frames came in during the silence: the port was receiving"
+msgstr ""
+
+msgid "not a single frame came in"
+msgstr ""
+
+msgid "loop test: the frame came back"
+msgstr ""
+
+msgid "loop test: the frame did not come back"
+msgstr ""
+
+msgid "the loop test was never passed on this port"
+msgstr ""
+
+msgid "the loop test was passed when the line was fine"
+msgstr ""
+
+msgid "a computer on the ISP's cable got no connection"
+msgstr ""
+
+msgid "a computer on the ISP's cable works"
+msgstr ""
+
+msgid "the router's processor gets no data from any port"
+msgstr ""
+
+msgid "no message about a hanging network chip"
+msgstr ""
+
+msgid "the kernel reports “transmit queue timed out”"
+msgstr ""
+
+msgid "from outside: the router answers"
+msgstr ""
+
+msgid "from outside: only the ISP's gateway answers"
+msgstr ""
+
+msgid "from outside: the ISP's gateway is silent, the hop before it answers"
+msgstr ""
+
+msgid "from outside: not even the way into the ISP's network answers"
+msgstr ""
+
+msgid "the gateway never answered from outside, so that proves nothing"
+msgstr ""
+
+msgid "the gateway usually answers from outside"
+msgstr ""
+
+msgid "changed at the ISP: %s"
+msgstr ""
+
+msgid "nothing arrives for TV"
+msgstr ""
+
+msgid "TV data arrives"
+msgstr ""
+
+msgid "data arrives on the Internet part of the line"
+msgstr ""
+
+msgid "the address from the ISP has run out"
+msgstr ""
+
+msgid "the address from the ISP is still valid"
+msgstr ""
+
+msgid "the ISP's gateway does not answer on the line (ARP)"
+msgstr ""
+
+msgid "the ISP's gateway answers on the line (ARP)"
+msgstr ""
+
+msgid "what brought it back: %s"
+msgstr ""
+
+msgid "just before, the whole line was silent"
+msgstr ""
+
+msgid "the ISP does not ask about TV channels"
+msgstr ""
+
+msgid "the ISP asks about TV channels"
+msgstr ""
+
+msgid "the TV channel does not reach the router"
+msgstr ""
+
+msgid "the TV channel reaches the router"
+msgstr ""
+
+msgid "the TV channel does not reach the decoder's port"
+msgstr ""
+
+msgid "the TV channel reaches the decoder's port"
+msgstr ""
+
+msgid "TV freezes"
+msgstr ""
+
+msgid "TV freezes only during a big download"
+msgstr ""
+
+msgid "TV and Internet pause in the same second"
+msgstr ""
+
+msgid "the VLAN is missing on the port towards the ISP"
+msgstr ""
+
+msgid "the VLAN is on the port towards the ISP"
+msgstr ""
+
+msgid "the address was renewed"
+msgstr ""
+
+msgid "the ISP does not answer the request to keep the address"
+msgstr ""
+
+msgid "the router did not ask in time to keep the address"
+msgstr ""
+
+msgid "the ISP refused to renew the address"
+msgstr ""
+
+msgid "the ISP gives an address when asked anew"
+msgstr ""
+
+msgid "the ISP gives no address when asked anew either"
+msgstr ""
+
+msgid "a different address with every renewal"
+msgstr ""
+
+msgid "a route of the old address is still there"
+msgstr ""
+
+msgid "a different kind of address than usual"
+msgstr ""
+
+msgid "pages do not open from the router"
+msgstr ""
+
+msgid "pages open from the router"
+msgstr ""
+
+msgid "PPPoE: login refused"
+msgstr ""
+
+msgid "PPPoE: no answer from the server"
+msgstr ""
+
+msgid "the ISP's gateway is seen on a home port"
+msgstr ""
+
+msgid "two devices with the hardware address of the WAN port"
+msgstr ""
+
+msgid "the ISP's gateway does not answer"
+msgstr ""
+
+msgid "the ISP's gateway answers"
+msgstr ""
+
+msgid "no server on the Internet answers"
+msgstr ""
+
+msgid "one server does not answer, the others do"
+msgstr ""
+
+msgid "some servers do not answer"
+msgstr ""
+
+msgid "all servers used for the test answer"
+msgstr ""
+
+msgid "the path ends inside the ISP's network"
+msgstr ""
+
+msgid "the path ends beyond the ISP's network"
+msgstr ""
+
+msgid "no data is lost"
+msgstr ""
+
+msgid "data is lost on the way"
+msgstr ""
+
+msgid "it is lost at the same hours"
+msgstr ""
+
+msgid "your line is full"
+msgstr ""
+
+msgid "your line is almost idle"
+msgstr ""
+
+msgid "your line is partly used"
+msgstr ""
+
+msgid "large packets get through"
+msgstr ""
+
+msgid "large packets do not get through, small ones do"
+msgstr ""
+
+msgid "IPv4 does not work"
+msgstr ""
+
+msgid "IPv4 works"
+msgstr ""
+
+msgid "IPv6 does not work"
+msgstr ""
+
+msgid "IPv6 works"
+msgstr ""
+
+msgid "the router itself has Internet"
+msgstr ""
+
+msgid "the router itself has no Internet"
+msgstr ""
+
+msgid "the devices at home have Internet"
+msgstr ""
+
+msgid "one device has no Internet"
+msgstr ""
+
+msgid "devices on Wi-Fi have no Internet"
+msgstr ""
+
+msgid "devices behind the second router have no Internet"
+msgstr ""
+
+msgid "many devices at home have no Internet"
+msgstr ""
+
+msgid "the rule that lets the home network out is missing"
+msgstr ""
+
+msgid "the rule that lets the home network out is there"
+msgstr ""
+
+msgid "the firewall's table is missing"
+msgstr ""
+
+msgid "the firewall is loaded"
+msgstr ""
+
+msgid "the firewall reported an error"
+msgstr ""
+
+msgid "long connections go on"
+msgstr ""
+
+msgid "long connections stop after a while"
+msgstr ""
+
+msgid "works without offloading, not with it (%d×)"
+msgstr ""
+
+msgid "there is room in the table of connections"
+msgstr ""
+
+msgid "the table of connections is full"
+msgstr ""
+
+msgid "new connections fail"
+msgstr ""
+
+msgid "new connections work"
+msgstr ""
+
+msgid "a server cannot be reached by its address"
+msgstr ""
+
+msgid "a server can be reached by its address"
+msgstr ""
+
+msgid "names are not found"
+msgstr ""
+
+msgid "names are found"
+msgstr ""
+
+msgid "the router's DNS service (dnsmasq) is not running"
+msgstr ""
+
+msgid "the router's DNS service (dnsmasq) runs"
+msgstr ""
+
+msgid "the DNS servers do not answer"
+msgstr ""
+
+msgid "the DNS servers answer"
+msgstr ""
+
+msgid "the clock is right"
+msgstr ""
+
+msgid "the router's clock is wrong"
+msgstr ""
+
+msgid "no other device gives out addresses"
+msgstr ""
+
+msgid "another device at home gives out addresses"
+msgstr ""
+
+msgid "there are free addresses for the devices"
+msgstr ""
+
+msgid "there are no free addresses for the devices"
+msgstr ""
+
+msgid "the port is blocked by the bridge (STP)"
+msgstr ""
+
+msgid "the port is not set as in the configuration"
+msgstr ""
+
+msgid "the port is set as in the configuration"
+msgstr ""
+
+msgid "a filter blocks the traffic on this port"
+msgstr ""
+
+msgid "A loop test of the router's port: does a frame sent out come back? It tells the port from the line (it stops Internet and TV for about 15 s)."
+msgstr ""
+
+msgid "A test with a computer: plug the ISP's cable into it and see whether it gets an address. The ISP may want a new device to be registered, and a VLAN has to be set on the computer."
+msgstr ""
+
+msgid "A look from outside: does the ISP's gateway answer from the Internet? Use “Check from your phone over LTE”."
+msgstr ""
+
+msgid "Whether single frames came in during the silence. This needs the isp-tester-tsmon package."
+msgstr ""
+
+msgid "Whether the ISP answers the router's request for an address. This needs the system log to be read (Settings)."
+msgstr ""
+
+msgid "A comparison with and without offloading: switch it off, watch for 10 minutes, switch it on again, twice."
+msgstr ""
+
+msgid "Whether addresses and names work: use the button “I have no Internet”."
+msgstr ""
+
+msgid "The counter of damaged frames. This port or its driver does not give it."
+msgstr ""
+
+msgid "Where the path ends. This needs mtr or traceroute on the router."
+msgstr ""
+
+msgid "the device that answers as the gateway"
+msgstr ""
+
+msgid "the server that gives the address"
+msgstr ""
+
+msgid "the device that asks about TV channels"
+msgstr ""
+
+msgid "the name the ISP's device gives itself"
+msgstr ""
+
+msgid "what the port on the other side can do"
+msgstr ""
+
+msgid "the distance to the TV source"
+msgstr ""
+
+msgid "the path into the Internet"
+msgstr ""
+
+msgid "the kind of address"
+msgstr ""
+
+msgid "neither Internet nor TV"
+msgstr ""
+
+msgid "no TV, the Internet does arrive"
+msgstr ""
+
+msgid "no Internet, TV does arrive"
+msgstr ""
+
+msgid "no Internet"
+msgstr ""
+
+msgid "kernel"
+msgstr ""
+
+msgid "package"
+msgstr ""
+
+msgid "offloading"
+msgstr ""
+
+msgid "file"
+msgstr ""
+
+msgid "NOTHING ARRIVES FROM THE ISP on %s although the link is up: %s"
+msgstr ""
+
+msgid "Data arrives from the ISP on %s again after %s"
+msgstr ""
+
+msgid "TV only, the Internet is still missing"
+msgstr ""
+
+msgid "Internet only, TV is still missing"
+msgstr ""
+
+msgid "%d single frames came in during the silence"
+msgstr ""
+
+msgid "not a single frame came in during the silence"
+msgstr ""
+
+msgid "Nothing arrived from the ISP on %s for %s, in the middle of steady traffic"
+msgstr ""
+
+msgid "The ISP gave the router a different address"
+msgstr ""
+
+msgid "The ISP REFUSED to renew the router's address (DHCP)"
+msgstr ""
+
+msgid "The time to renew the router's address passed and the router did not ask (DHCP)"
+msgstr ""
+
+msgid "The router's address ran out without a renewal (DHCP)"
+msgstr ""
+
+msgid "The ISP does not answer the request to renew the router's address (DHCP)"
+msgstr ""
+
+msgid "last renewed %s"
+msgstr ""
+
+msgid "The WAN interface was restarted by hand"
+msgstr ""
+
+msgid "The WAN interface was restarted by a scheduled task (cron)"
+msgstr ""
+
+msgid "The WAN interface was restarted by a script"
+msgstr ""
+
+msgid "The WAN interface was restarted by ISP Tester"
+msgstr ""
+
+msgid "The router restarted the WAN interface by itself"
+msgstr ""
+
+msgid "The WAN interface was restarted"
+msgstr ""
+
+msgid "Cause of the outage: %s"
+msgstr ""
+
+msgid "What the router found: %s"
+msgstr ""
+
+msgid "also: %s"
+msgstr ""
+
+msgid "THE ROUTER HAS INTERNET, DEVICES ON WI-FI DO NOT"
+msgstr ""
+
+msgid "THE ROUTER HAS INTERNET, DEVICES BEHIND THE SECOND ROUTER DO NOT"
+msgstr ""
+
+msgid "THE ROUTER HAS INTERNET, DEVICES AT HOME DO NOT"
+msgstr ""
+
+msgid "%d attempts to %d servers without an answer"
+msgstr ""
+
+msgid "names do not work either"
+msgstr ""
+
+msgid "Now the router has no Internet either (after %s): see the Internet outage"
+msgstr ""
+
+msgid "The devices at home have Internet again after %s"
+msgstr ""
+
+msgid "Something changed on the ISP's side: %s"
+msgstr ""
+
+msgid "Changed on the router: %s"
+msgstr ""
+
+msgid "Large packets do not get through; the largest that does has %s bytes – some pages may hang"
+msgstr ""
+
+msgid "set MTU %s, MSS %s"
+msgstr ""
+
+msgid "Large packets get through again"
+msgstr ""
+
+msgid "Long connections stop after the router speeds them up (offloading): %d"
+msgstr ""
+
+msgid "Another device on port %s gives out addresses too – devices at home may lose the Internet"
+msgstr ""
+
+msgid "No free addresses left for the devices at home"
+msgstr ""
+
+msgid "Automatic repair: %s"
+msgstr ""
+
+msgid "result not known"
+msgstr ""
+
+msgid "it helped"
+msgstr ""
+
+msgid "it did not help"
+msgstr ""
+
+msgid "Loop test of %s: %s"
+msgstr ""
+
+msgid "the frame came back, the port works"
+msgstr ""
+
+msgid "the frame did not come back"
+msgstr ""
+
+msgid "this port cannot do it"
+msgstr ""
+
+msgid "it could not be done"
+msgstr ""
+
+msgid "Offloading test: %s"
+msgstr ""
+
+msgid "works without it, not with it"
+msgstr ""
+
+msgid "no difference"
+msgstr ""
+
+msgid "asked for the gateway again"
+msgstr ""
+
+msgid "asked for the address again"
+msgstr ""
+
+msgid "put the router's settings back"
+msgstr ""
+
+msgid "restarted the WAN interface"
+msgstr ""
+
+msgid "switched the port towards the ISP off and on"
+msgstr ""
+
+msgid "The router has Internet, the devices at home do not"
+msgstr ""
+
+msgid "The Internet works only in part"
+msgstr ""
+
+msgid "No TV from the ISP"
+msgstr ""
+
+msgid "No Internet"
+msgstr ""
+
+msgid "Evidence: %s."
+msgstr ""
+
+msgid "Nothing is known about it."
+msgstr ""
+
+msgid "✓ works · ✕ does not work · – no data. Touch a field to see the evidence."
+msgstr ""
+
+msgid "now"
+msgstr ""
+
+msgid "What speaks for it"
+msgstr ""
+
+msgid "What speaks against it"
+msgstr ""
+
+msgid "What is missing to be certain, and how to get it"
+msgstr ""
+
+msgid "Single frames came in at: %s"
+msgstr ""
+
+msgid "Changed at the ISP: %s"
+msgstr ""
+
+msgid "Phases"
+msgstr ""
+
+msgid "at the same time of day, about %s (%d×)"
+msgstr ""
+
+msgid "at a steady distance of about %s h (%d×)"
+msgstr ""
+
+msgid "just after the address was renewed (%d×)"
+msgstr ""
+
+msgid "within a day after something was changed on the router (%d×)"
+msgstr ""
+
+msgid "while the line was full (%d×)"
+msgstr ""
+
+msgid "together with a TV freeze (%d×)"
+msgstr ""
+
+msgid "Before and after the change: %s"
+msgstr ""
+
+msgid "Too little data: at least 3 days are needed on both sides (now %s before, %s after)."
+msgstr ""
+
+msgid "Outages a day: %s before, %s after. TV freezes a day: %s before, %s after. The same time is a hint, no proof."
+msgstr ""
+
+msgid "Snapshot of the router, %s"
+msgstr ""
+
+msgid "Addresses, MACs and VLAN numbers are masked. It can be attached to a report."
+msgstr ""
+
+msgid "This snapshot is no longer there."
+msgstr ""
+
+msgid "History: %d outages, %d changes on the router"
+msgstr ""
+
+msgid "When"
+msgstr ""
+
+msgid "How long"
+msgstr ""
+
+msgid "Cause"
+msgstr ""
+
+msgid "What brought it back"
+msgstr ""
+
+msgid "still going on"
+msgstr ""
+
+msgid "%d phases"
+msgstr ""
+
+msgid "No outage so far."
+msgstr ""
+
+msgid "What the outages have in common (a hint, no proof)"
+msgstr ""
+
+msgid "Changes on the router"
+msgstr ""
+
+msgid "Snapshots"
+msgstr ""
+
+msgid "Check from your phone over LTE"
+msgstr ""
+
+msgid "Since %s (%s)."
+msgstr ""
+
+msgid "It breaks at: %s."
+msgstr ""
+
+msgid "The router is still checking what is wrong."
+msgstr ""
+
+msgid "Also: %s"
+msgstr ""
+
+msgid "What to do:"
+msgstr ""
+
+msgid "Evidence and details"
+msgstr ""
+
+msgid "Internet: no data yet"
+msgstr ""
+
+msgid "Internet works, but one layer reports a problem: %s"
+msgstr ""
+
+msgid "Internet works"
+msgstr ""
+
+msgid "Last outage: %s – %s, %s."
+msgstr ""
+
+msgid "What brought it back: %s."
+msgstr ""
+
+msgid "TV came back first."
+msgstr ""
+
+msgid "The Internet came back first."
+msgstr ""
+
+msgid "If it happens again:"
+msgstr ""
+
+msgid "This page is not allowed to try it from your browser. Please try it by hand:"
+msgstr ""
+
+msgid "From this device both addresses and names work. If only one page or program fails, the fault is there."
+msgstr ""
+
+msgid "From this device addresses work, but names do not: DNS."
+msgstr ""
+
+msgid "From this device names work. The test address did not answer, but the Internet does."
+msgstr ""
+
+msgid "From this device nothing on the Internet answers."
+msgstr ""
+
+msgid "Checking…"
+msgstr ""
+
+msgid "It answers"
+msgstr ""
+
+msgid "It does not"
+msgstr ""
+
+msgid "On a computer open a command line, type these two commands, and choose what you saw:"
+msgstr ""
+
+msgid "The router takes a snapshot and checks its own connection. This page meanwhile tries from your device to reach 1.1.1.1, 8.8.8.8 and openwrt.org."
+msgstr ""
+
+msgid "The router now looks for the reason. The result appears at the top of this page within about a minute."
+msgstr ""
+
+msgid "The router could not start its check: monitoring is not running."
+msgstr ""
+
+msgid "The router did not answer: %s"
+msgstr ""
+
+msgid "Noted. The card shows what follows from it in a moment."
+msgstr ""
+
+msgid "Could not save it: monitoring is not running."
+msgstr ""
+
+msgid "From inside, a silent line always looks the same. From outside you can see how far the way to your home still works."
+msgstr ""
+
+msgid "Write these addresses down:"
+msgstr ""
+
+msgid "your router"
+msgstr ""
+
+msgid "the ISP's gateway"
+msgstr ""
+
+msgid "Switch Wi-Fi off on the phone, so that it uses mobile data."
+msgstr ""
+
+msgid "Open this page and ping both addresses, then run a traceroute to the gateway:"
+msgstr ""
+
+msgid "Switch Wi-Fi on again, come back here and choose what answered."
+msgstr ""
+
+msgid "Your router has no public address of its own (CGNAT), so it cannot be reached from outside: only the gateway counts."
+msgstr ""
+
+msgid "That service learns the addresses you type in. Many routers do not answer pings from outside: a silent router alone means nothing, and neither does a gateway that never answers."
+msgstr ""
+
+msgid "The router answers"
+msgstr ""
+
+msgid "Only the gateway answers"
+msgstr ""
+
+msgid "The gateway is silent, the hop before it answers"
+msgstr ""
+
+msgid "Not even the way into the ISP's network answers"
+msgstr ""
+
+msgid "The link was up. Nothing but single frames arrived from the ISP in any VLAN, while the home ports of the router worked."
+msgstr ""
+
+msgid "The link was up. Nothing arrived from the ISP in any VLAN, while the home ports of the router worked."
+msgstr ""
+
+msgid "The link was up. Nothing arrived from the ISP in any VLAN. A loop test of the router's port was passed at that time."
+msgstr ""
+
+msgid "TV data arrived, nothing arrived in the Internet VLAN. The DHCP lease was valid, the gateway did not answer ARP."
+msgstr ""
+
+msgid "Internet data arrived, nothing arrived in the TV VLAN, and there were no IGMP queries."
+msgstr ""
+
+msgid "DHCP renewals got no answer, a new request got an address."
+msgstr ""
+
+msgid "Data arrived in the VLAN, but neither a renewal nor a new DHCP request got an answer."
+msgstr ""
+
+msgid "Data arrived in the VLAN, but no PPPoE server answered."
+msgstr ""
+
+msgid "The gateway answered, no address beyond it did, and the traceroute ended inside the ISP's network."
+msgstr ""
+
+msgid "Internet outages, one by one"
+msgstr ""
+
+msgid "end not known"
+msgstr ""
+
+msgid "Assessment (%s): %s"
+msgstr ""
+
+msgid "Single frames received during the silence"
+msgstr ""
+
+msgid "Different after the outage"
+msgstr ""
+
+msgid "What cannot be told from the router: whether it was a loss of power, a configuration or a device on the ISP's side. From inside, all of them look like silence."
+msgstr ""
+
+msgid "Question to the ISP: what does your log show for the segment between your gateway and this customer's port at these times: %s?"
+msgstr ""
+
+msgid "Internet completely down %d× while the WAN link stayed up. What caused it is undetermined: the ISP or the router."
+msgstr ""
+
+msgid "Internet completely down %d×. %s (%s)"
+msgstr ""
+
+msgid "%d of %d IPTV freezes came during an Internet outage – see its cause."
+msgstr ""
+
+msgid "WAN session dropped/restarted %d× during an Internet outage – see its cause."
+msgstr ""
+
+msgid "pppd/udhcpc: no answer or a refused login during an Internet outage (%d×) – see its cause."
 msgstr ""

@@ -716,6 +716,111 @@ class TestVlanScan(unittest.TestCase):
 			ip('del', names[2])
 
 
+@unittest.skipUnless(os.geteuid() == 0 and hasattr(socket, 'AF_PACKET'), 'needs root')
+class TestSilence(unittest.TestCase):
+	"""-K: single frames while the ISP's port is silent; -X: strangers at home"""
+
+	def setUp(self):
+		self.a, self.b = ('ispk%d%s' % (os.getpid() % 10000, x) for x in 'ab')
+		try:
+			if subprocess.run(['ip', 'link', 'add', self.a, 'type', 'veth', 'peer', 'name', self.b], stderr=subprocess.DEVNULL).returncode:
+				self.skipTest('no veth here')
+		except FileNotFoundError:
+			self.skipTest('no ip here')
+		self.addCleanup(subprocess.run, ['ip', 'link', 'del', self.a])
+		for n in (self.a, self.b):
+			six = '/proc/sys/net/ipv6/conf/%s/disable_ipv6' % n
+			if os.path.exists(six):
+				with open(six, 'w') as f:
+					f.write('1')
+			subprocess.run(['ip', 'link', 'set', n, 'up'], check=True)
+		self.out = tempfile.mktemp()
+		self.addCleanup(lambda: os.path.exists(self.out) and os.unlink(self.out))
+		self.sk = socket.socket(socket.AF_PACKET, socket.SOCK_RAW)
+		self.sk.bind((self.b, 0))
+		self.addCleanup(self.sk.close)
+
+	def listen(self, *args, salt='x1'):
+		p = subprocess.Popen([TSMON, *args], env=dict(os.environ, TSMON_SALT=salt))
+		self.addCleanup(lambda: (p.poll() is None and p.kill(), p.wait()))
+		time.sleep(0.5)
+		return p
+
+	def result(self, p):
+		time.sleep(0.3)
+		p.terminate()
+		p.wait()
+		with open(self.out) as f:
+			return json.load(f)
+
+	def own_mac(self):
+		with open('/sys/class/net/%s/address' % self.a) as f:
+			return bytes.fromhex(f.read().strip().replace(':', ''))
+
+	def test_single_frames_by_vlan_and_kind(self):
+		p = self.listen('-i', self.a, '-K', self.out)
+		bc = b'\xff' * 6
+		self.sk.send(eth(bc, ISP_MAC, bytes(28), vid=10, et=0x0806))
+		self.sk.send(eth(mcast_mac('224.0.0.1'), ISP_MAC, ipv4(ISP_IP, '224.0.0.1', 2, bytes(8)), vid=20))
+		self.sk.send(eth(bc, ISP_MAC, ipv4(ISP_IP, '255.255.255.255', 17, udp(67, 68, bytes(240))), vid=10))
+		self.sk.send(bytes.fromhex('0180c200000e') + ISP_MAC + b'\x88\xcc' + bytes(46))
+		j = self.result(p)
+		self.assertEqual((j['frames'], j['own'], j['busy']), (4, 0, False))
+		v = {x['vid']: x for x in j['vlans']}
+		self.assertEqual((v[10]['arp'], v[10]['dhcp'], v[20]['igmp'], v[None]['ctl']), (1, 1, 1, 1))
+		self.assertTrue(j['times'] and abs(j['last'] - time.time()) < 5)
+		self.assertNotIn('02:00', json.dumps(j))
+		self.assertRegex(j['ctl'], '^[0-9a-f]{16}$')
+
+	def test_own_frame_that_comes_back_is_no_proof(self):
+		p = self.listen('-i', self.a, '-K', self.out)
+		self.sk.send(eth(b'\xff' * 6, self.own_mac(), bytes(28), et=0x0806))
+		j = self.result(p)
+		self.assertEqual((j['frames'], j['own'], j['last']), (0, 1, None))
+
+	def test_nothing_heard(self):
+		j = self.result(self.listen('-i', self.a, '-K', self.out))
+		self.assertEqual((j['frames'], j['times'], j['vlans']), (0, [], []))
+
+	def test_same_sender_same_hash_only_with_the_same_salt(self):
+		def one(mac, salt):
+			p = self.listen('-i', self.a, '-K', self.out, '-k', salt=salt)
+			self.sk.send(bytes.fromhex('0180c200000e') + mac + b'\x88\xcc' + bytes(46))
+			self.sk.send(eth(b'\xff' * 6, mac, bytes(28), et=0x0806))
+			j = self.result(p)
+			self.assertEqual(j['frames'], 1, '-k: only link control frames')
+			return j['ctl']
+		h = one(ISP_MAC, 's1')
+		self.assertEqual(one(ISP_MAC, 's1'), h)
+		self.assertNotEqual(one(DEC_MAC, 's1'), h)
+		self.assertNotEqual(one(ISP_MAC, 's2'), h)
+
+	def test_traffic_is_back(self):
+		"""too much to count one by one: said so, and ended"""
+		p = self.listen('-i', self.a, '-K', self.out)
+		for _ in range(6000):
+			self.sk.send(eth(b'\xff' * 6, ISP_MAC, bytes(46), et=0x0806))
+		self.assertEqual(p.wait(5), 0)
+		with open(self.out) as f:
+			self.assertTrue(json.load(f)['busy'])
+
+	def test_another_dhcp_server_and_our_address(self):
+		p = self.listen('-X', self.out, '-a', '192.0.2.1,192.0.2.9')
+		bc = b'\xff' * 6
+		arp = lambda ip, mac: eth(bc, mac, struct.pack('!HHBBH', 1, 0x0800, 6, 4, 2) + mac + ip4(ip) + bytes(6) + ip4(ip), et=0x0806)
+		self.sk.send(eth(bc, ISP_MAC, ipv4('192.0.2.7', '255.255.255.255', 17, udp(67, 68, b'\x02' + bytes(240)))))
+		self.sk.send(eth(bc, ISP_MAC, ipv4('0.0.0.0', '255.255.255.255', 17, udp(68, 67, b'\x01' + bytes(240)))))
+		self.sk.send(arp('192.0.2.1', DEC_MAC))
+		self.sk.send(arp('192.0.2.50', DEC_MAC))
+		self.sk.send(arp('192.0.2.1', self.own_mac()))
+		time.sleep(10)
+		with open(self.out) as f:
+			ports = {x['dev']: x for x in json.load(f)['ports']}
+		p.terminate()
+		self.assertEqual((ports[self.a]['dhcp'], ports[self.a]['arp']), (1, 1))
+		self.assertNotIn(self.b, ports)
+
+
 def pcr_ts(pid, cc, pcr, payload=True):
 	"""a TS packet with an adaptation field carrying a PCR (27 MHz)"""
 	base, ext = pcr // 300, pcr % 300

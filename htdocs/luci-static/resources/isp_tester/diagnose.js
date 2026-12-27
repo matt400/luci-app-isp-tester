@@ -1,5 +1,6 @@
 'use strict';
 'require baseclass';
+'require isp_tester.outage as outage';
 
 /*
  * Heuristic fault attribution: looks at the events of a time window and
@@ -19,6 +20,26 @@ var CAP = 5;            /* max occurrences counted per finding */
 /* the end of a problem (logged as a warning so the card stays yellow for a
  * while): counted as a problem of its own it doubled every outage */
 var RECOVERY = { stream_resume: 1, stream_lost: 1, wan_up: 1, link_up: 1, wan_if_up: 1, proxy_up: 1, v6_up: 1 };
+
+/* On whose side the cause of an outage is, by the number of its rule
+ * (lib/wancause.uc). The ones left out are nobody's fault, or not known: a
+ * note without weight. */
+var CAUSE_SIDE = {};
+[ [ 'isp', 'M1 M3 M5 M9 M10 T1 T2 T3 T4 L1 L3 L6 L8 S1 S3 S4' ],
+	[ 'edge', 'K1 K2 K3 K4 K5 T7 L7' ],
+	[ 'home', 'K6 M4 M6 M7 M8 T5 T6 T8 L2 L5 L9 L10 S5 S6 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R11 R12' ]
+].forEach(function(a) { a[1].split(' ').forEach(function(id) { CAUSE_SIDE[id] = a[0]; }); });
+
+/* a cause that is only a guess ("N") is on nobody's side */
+function causeSide(id, g) {
+	return (g === 'P' || g === 'PR') && CAUSE_SIDE[id] || 'info';
+}
+
+/* findings against the ISP that hold in any outage (no light in the fibre, the
+ * cause itself), and those told without blame when its cause is another's or
+ * not known; the rest is then left out */
+var EVIDENCE = { outage: 1, sfp_los: 1, sfp_drop: 1, sfp_with_wan: 1 };
+var NEUTRAL = { wan_session: 1, stall_with_wan: 1, log_isp_auth: 1 };
 
 /* logged while the router was starting (the collector marks it d.boot = 1;
  * router_reboot's d.boot is its boot time) */
@@ -245,6 +266,7 @@ function periodicity(list) {
 return baseclass.extend({
 	/* the view counts problems per hour with the same list */
 	recovery: RECOVERY,
+	causeSide: causeSide,
 	wanPorts: wanPorts,
 	iptvPort: iptvPort,
 	onePull: onePull,
@@ -350,11 +372,38 @@ return baseclass.extend({
 			if (e.type !== 'wan_down') return;
 			downPer.push({ from: e.ts, to: faultEnd(longAgo, i, function(x) { return x.type === 'wan_down'; }, function(x) { return x.type === 'wan_up'; }, to).ts });
 		});
+		/* An outage is held against somebody only with a cause the router found
+		 * (outage_cause; the one written after the end is the last word). The
+		 * link being up proves nothing: a port of the router that hangs looks the
+		 * same. Without one - an older version, the outage part switched off, no
+		 * rule that fits - it is undetermined. */
+		var causes = longAgo.filter(function(e) { return e.type === 'outage_cause'; });
+		var downBy = {}, outs = [];
+		wanDown.filter(function(e) { return !byWanLink(e.ts); }).forEach(function(e) {
+			var p = null, end = faultEnd(longAgo, longAgo.indexOf(e), function(x) { return x.type === 'wan_down'; }, function(x) { return x.type === 'wan_up'; }, to);
+			/* (the last word comes a minute after the end, but belongs to no later outage) */
+			var next = nextOf(longAgo, end.ts + 1, function(x) { return x.type === 'wan_down'; });
+			var till = Math.min(end.ts + 180, next ? next.ts : Infinity);
+			causes.forEach(function(c) {
+				if (c.ts < e.ts - 5 || c.ts > till || !c.d || (c.d.kind && c.d.kind !== 'down')) return;
+				if (!p || !p.d.end || c.d.end) p = c;
+			});
+			var id = p && !p.d.unknown && p.d.id, side = id ? causeSide(id, p.d.g) : 'info';
+			outs.push({ from: e.ts, to: end.ts, side: side });
+			var k = side + '|' + (id || '') + '|' + (id ? p.d.g : '');
+			(downBy[k] = downBy[k] || { side: side, id: id || null, g: id ? p.d.g : null, list: [] }).list.push(e);
+		});
+		/* what else happened in an outage that is not shown to be the ISP's: the
+		 * lost pings, the path that ends at the first hop. All of it looked the
+		 * same with a dead port of the router - so it proves nothing either */
+		var notIsp = function(ts) { return outs.some(function(o) { return o.side !== 'isp' && ts >= o.from - 60 && ts <= o.to + 90; }); };
 		var gwLoss      = by(function(e) { return isLoss(e) && e.src === 'gateway'; });
 		var farLoss     = by(function(e) { return isLoss(e) && e.src !== 'gateway'; });
 		/* the WAN L3 device vanishing (e.g. pppoe-wan when the PPP session drops) is a WAN problem */
 		var wanDevGone  = by(function(e) { return e.type === 'dev_missing' && (e.area === 'wan' || onWan(e)); });
-		var wanSess     = by(function(e) { return e.type === 'wan_reconnect' || e.type === 'wan_if_down'; });
+		/* (not the ones somebody here restarted) */
+		var byHand      = by(function(e) { return e.type === 'wan_restarted' && e.d && e.d.who && e.d.who !== 'netifd'; });
+		var wanSess     = by(function(e) { return (e.type === 'wan_reconnect' || e.type === 'wan_if_down') && !near(byHand, e.ts, 60); });
 		var logOf       = function(kinds) { return by(function(e) { return e.type === 'log' && e.d && kinds.indexOf(e.d.kind) >= 0; }); };
 		var pppEcho     = logOf([ 'ppp_echo' ]);
 		var pppIsp      = logOf([ 'ppp_auth', 'ppp_discovery', 'dhcp_fail' ]);
@@ -516,6 +565,11 @@ return baseclass.extend({
 
 		var findings = [];
 		var add = function(side, base, code, list, args) {
+			if (side === 'isp' && !EVIDENCE[code]) {
+				var open = list.filter(function(e) { return notIsp(e.ts); });
+				list = list.filter(function(e) { return open.indexOf(e) < 0; });
+				if (NEUTRAL[code]) add('info', 0, code, open, args);
+			}
 			if (!list.length) return;
 			findings.push({
 				side: side, code: code, n: list.length, last: lastTs(list), args: args || {},
@@ -544,7 +598,10 @@ return baseclass.extend({
 		var duringSfp = wanDown.concat(wanLinkDown, gwLoss, farLoss, wanSess, pppEcho).filter(function(e) { return inPeriods(sfpPer, e.ts, 30); });
 		add('isp', 3, 'sfp_with_wan', duringSfp);
 
-		add('isp', 3, 'wan_down', wanDown.filter(function(e) { return !byWanLink(e.ts); }));
+		Object.keys(downBy).forEach(function(k) {
+			var o = downBy[k];
+			add(o.side, 3, o.id ? 'outage' : 'wan_down', o.list, { id: o.id, g: o.g });
+		});
 
 		var gwOnly = gwLoss.filter(function(e) { return !near(wanDown, e.ts) && !byWanLink(e.ts); });
 		var gwLat  = gwOnly.filter(function(e) { return e.d && !(e.d.loss > 0); });
@@ -1026,7 +1083,8 @@ return baseclass.extend({
 		var a = f.args || {};
 		switch (f.code) {
 		case 'wan_link':        return _('WAN port lost link %d× – cable to the ONT/modem, or the ONT itself (power, fault).').format(f.n);
-		case 'wan_down':        return _('Internet completely down %d× while the WAN link stayed up – outage in the ISP network.').format(f.n);
+		case 'wan_down':        return _('Internet completely down %d× while the WAN link stayed up. What caused it is undetermined: the ISP or the router.').format(f.n);
+		case 'outage':          return _('Internet completely down %d×. %s (%s)').format(f.n, outage.answer(a), outage.gradeText(a.g));
 		case 'gw_loss':         return _('Packet loss already at the ISP gateway (%d×) – problem on the line / ISP access network.').format(f.n);
 		case 'gw_latency':      return _('High latency to the ISP gateway (%d×) – congestion at the ISP (or a busy router).').format(f.n);
 		case 'gw_jitter':       return _('High jitter to the ISP gateway (%d×) – unstable line or congestion at the ISP (or a busy router).').format(f.n);
@@ -1042,7 +1100,8 @@ return baseclass.extend({
 		case 'dns_fail':        return _('DNS failed %d× while ping worked – pages do not open although the line is fine. The upstream DNS server (the ISP\'s, or the one set in the router) does not answer: try another one.').format(f.n);
 		case 'dns_server':      return _('DNS server %s retried or failed many queries (%d×) – slow or overloaded; consider another server.').format(a.servers, f.n);
 
-		case 'stall_with_wan':  return _('%d of %d IPTV freezes happened together with Internet problems – shared cause on the ISP line.').format(f.n, a.total);
+		case 'stall_with_wan':  if (f.side === 'info') return _('%d of %d IPTV freezes came during an Internet outage – see its cause.').format(f.n, a.total);
+			return _('%d of %d IPTV freezes happened together with Internet problems – shared cause on the ISP line.').format(f.n, a.total);
 		case 'stall_with_port': return _('%d of %d IPTV freezes coincided with port problems (%s) – cable or switch at home.').format(f.n, a.total, a.devs);
 		case 'stall_with_nic':  return _('%d of %d IPTV freezes came when the router\'s network driver or switch chip hung – the router, not the ISP.').format(f.n, a.total);
 		case 'stall_with_pause': return _('%d of %d IPTV freezes came with pause frames or drops for lack of room in the switch on a home port (%s) – that port, its cable or the home network (a device that cannot keep up, or a port flooded with traffic), not the ISP.').format(f.n, a.total, a.devs);
@@ -1079,9 +1138,11 @@ return baseclass.extend({
 		case 'stall_with_proxy': return _('%d of %d IPTV freezes happened when the multicast proxy stopped, restarted or logged an error.').format(f.n, a.total);
 		case 'proxy_down':      return _('Multicast proxy %s stopped or restarted (%d×) – router: check its configuration and the system log.').format(a.name || '', f.n);
 		case 'no_proxy':        return _('No multicast proxy (igmpproxy / mcproxy) is running – fine if the IPTV VLAN is bridged, otherwise IPTV cannot work reliably.');
-		case 'wan_session':     return _('WAN session dropped/restarted %d× (PPPoE/DHCP) while the cable link stayed up – ISP side (authentication, BRAS, DHCP server).').format(f.n);
+		case 'wan_session':     if (f.side === 'info') return _('WAN session dropped/restarted %d× during an Internet outage – see its cause.').format(f.n);
+			return _('WAN session dropped/restarted %d× (PPPoE/DHCP) while the cable link stayed up – ISP side (authentication, BRAS, DHCP server).').format(f.n);
 		case 'log_ppp_echo':    return _('pppd: the ISP stopped answering LCP echo requests (%d×) – line or ISP access network.').format(f.n);
-		case 'log_isp_auth':    return _('pppd/udhcpc: no PPPoE access server, failed authentication or no DHCP lease (%d×) – ISP side.').format(f.n);
+		case 'log_isp_auth':    if (f.side === 'info') return _('pppd/udhcpc: no answer or a refused login during an Internet outage (%d×) – see its cause.').format(f.n);
+			return _('pppd/udhcpc: no PPPoE access server, failed authentication or no DHCP lease (%d×) – ISP side.').format(f.n);
 		case 'log_ppp_down':    return _('pppd: connection terminated %d× (see the timeline for the reason).').format(f.n);
 		case 'log_proxy':       return _('The multicast proxy logged errors (%d×) – check its configuration (upstream / downstream interfaces).').format(f.n);
 		case 'log_nic':         return _('Network driver / switch chip hung (%d×, kernel "transmit timed out") – router hardware or driver.').format(f.n);

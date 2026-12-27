@@ -38,10 +38,10 @@
 
 import * as fs from 'fs';
 import * as uloop from 'uloop';
-import { RUNDIR, NO_UBUS, VARDIR, SYSNET, PROC, LOGREAD, MTR, TRACEROUTE, LEVEL, now, mono, num, write_atomic, round, absf, worst, kill_pids, is_collector, cut_text, csv_text, hyst_low, hyst_high, cmd_read } from './lib/common.uc';
+import { RUNDIR, NO_UBUS, VARDIR, SYSNET, PROC, LOGREAD, MTR, TRACEROUTE, LEVEL, now, mono, num, write_atomic, round, absf, worst, kill_pids, is_collector, cut_text, csv_text, hyst_low, hyst_high, cmd_read, TSMON } from './lib/common.uc';
 import { parse_log_line, cable_parse } from './lib/parsers.uc';
 import { log_rule, log_again, log_restep } from './lib/logrules.uc';
-import { read_dev, pid_usage, read_cpus, meminfo } from './lib/sysinfo.uc';
+import { read_dev, pid_usage, read_cpus, meminfo, local_addrs, versions } from './lib/sysinfo.uc';
 import { pq_init, pq_read, pq_delta, pq_sum, pq_forget, pq_link, link_news } from './lib/portq.uc';
 import { pu, peak_set, peak_tick, peak_take, peak_wanted, port_use } from './lib/portu.uc';
 import { TC, qdisc_devs, qdisc_tick } from './lib/qdisc.uc';
@@ -50,20 +50,27 @@ import { standby_init, sb_clear, sb_up, sb_down, sb_flap, sb_folds, sb_pause, sb
 import { ls, ls_start, ls_tick, ls_take, ls_stop } from './lib/logstream.uc';
 import { load_config } from './lib/config.uc';
 import { tstamp_off } from './lib/messages.uc';
-import { zap_back, dec_off_now, late_run, iptv, zap_stats, link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
+import { zap_back, dec_off_now, late_run, iptv, zap_stats, link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, igmp, igq, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
+import { up, uplink_second } from './lib/uplink.uc';
+import { lease_line } from './lib/wanlease.uc';
+import { outage_init, outage_load, outage_tick, outage_out, outage_log, outage_exit, outage_shift, outage_result, ostate } from './lib/outage.uc';
+import { day_add } from './lib/journal.uc';
 import { wl_tick, wan_init, wan_shift, targets, source, wansess, wanst, trace, bloat, sfp, target_why, target_level, bloat_load_peak, bloat_tick, bloat_out, sample_sfp, sfp_out, gateway_ip, sample_pings, ping_coarse, v6s, v6_out, dns_log_line, dns_judge_servers, sample_dns, refresh_wan6, refresh_wan_device } from './lib/wan.uc';
 import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, clk_shift_hist, clk_tail, ev_resort, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
-import { peer_rejudged, peer_update, peer_out_save, peer_out_load, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift, peer_zap, peer_tv, peer_list } from './lib/peer.uc';
+import { peer_rejudged, peer_update, peer_out_save, peer_out_load, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift, peer_zap, peer_tv, peer_list, peer_ask } from './lib/peer.uc';
 import { querier_init, querier_tick, querier_out, querier_shift, querier_none, querier_query, querier_router, querier_off } from './lib/querier.uc';
 import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, boot_resume, restated, restate_on, full_dur, left_open, boot_step, prev_step, start_event, boot_shift, STARTUP_MAX } from './lib/boot.uc';
 import { tvport_init, tvport_tick, tvport_out } from './lib/tvport.uc';
-import { fault_at, fault_on } from './lib/tvfault.uc';
-import { tvtest_init, tvtest_start, tvtest_poll, tvtest_entry, tvtest_exit, tvtest_shift, tvtest_out, tvtest_mark, test_chan, test_mac } from './lib/tvtest.uc';
+import { fault_at, fault_on, peer_ports } from './lib/tvfault.uc';
+import { tvtest_init, tvtest_start, tvtest_poll, tvtest_entry, tvtest_exit, tvtest_shift, tvtest_out, tvtest_mark, tvtest_busy, test_chan, test_mac } from './lib/tvtest.uc';
 import { RECOVERY, notify_init, notify_known, notify_queue, notify_flush, notify_test, notify_status, notify_save, notify_load } from './lib/notify.uc';
 
 /* ------------------------------------------------------------------ state */
 
 let cfg = load_config();
+/* the cause of an outage: the main router's, an access point has no Internet
+ * of its own */
+const outage_on = cfg.wan.enabled && cfg.role != 'ap' && !!cfg.outage?.enabled;
 let events = [];
 let history = { t: [], s: {} };
 let history_min = { t: [], s: {} };
@@ -189,6 +196,9 @@ function save_events() {
 	if (!loop_up) return flush_events();
 	events_timer ??= uloop.timer(500, () => { events_timer = null; flush_events(); });
 }
+
+/* when the log this run knows begins (the lease of the WAN, wanlease.uc) */
+let log_from = null;
 
 /* ------------------------------------------------------------- the clock */
 
@@ -318,6 +328,8 @@ function emit(lvl, area, src, typ, data, ts) {
 		}
 	store_event(e);
 	peer_local(e);
+	/* freezes a day, for "before and after the change" (journal.uc) */
+	if (outage_on && typ == 'stream_stall' && lvl == 'err' && !e.m) day_add(e.ts, 'z');
 	/* a CRC error or a dropped link on the port towards the ISP: the freezes
 	 * just before it were the cable, not the operator */
 	link_mark(e);
@@ -701,7 +713,9 @@ function agg_add(t, vals) {
 let wan_port = null;
 function wan_phys() {
 	let p = wansess.phys;
-	if (!p || (p != wansess.dev && !wansess.over)) return null;
+	/* (the WAN on a VLAN of the bridge: that device keeps its link as long as any
+	 * port has one, so nothing told of the ISP's cable) */
+	if (!p || (p != wansess.dev && !wansess.over && !wansess.bridged)) return null;
 	if (p != wan_port && p != cfg.wan.device && fs.stat(`${SYSNET}/${p}`) &&
 	    !fs.stat(`${SYSNET}/${p}/bridge`) && !fs.stat(`${SYSNET}/${p}/wireless`) && !fs.stat(`${SYSNET}/${p}/phy80211`))
 		wan_port = p;
@@ -1510,6 +1524,25 @@ function log_lines() {
 	return fresh;
 }
 
+/* what the log says before "Interface 'wan' is now down": who restarted the
+ * WAN. A command typed in, or the button in LuCI, writes nothing: then nobody
+ * is named (who: null), it is not put down to the user */
+let who = { cron: null, link: null };
+function wan_who(l) {
+	if (l.prog == 'crond') {
+		if (match(l.msg, /(cmd|CMD).*(ifup|ifdown|network|wan|ubus|watchdog)/)) who.cron = l.ts;
+		return;
+	}
+	let m = match(l.msg, /^(Network device|Interface) '([^']+)' (link is down|is now down|has link connectivity loss)/);
+	if (!m) return;
+	if (m[1] == 'Network device' || m[3] == 'has link connectivity loss') { if (m[2] == cfg.wan.interface || m[2] == up.for_dev || m[2] == up.dev) who.link = l.ts; return; }
+	if (m[2] != cfg.wan.interface) return;
+	let near = (t, s) => t != null && l.ts - t >= 0 && l.ts - t <= s;
+	let w = near(ostate.own_restart, 30) ? 'tester' : near(who.link, 5) ? 'netifd' : near(who.cron, 90) ? 'cron' : null;
+	/* the start of the router brings it up, that is no restart */
+	if (!su.on) emit('info', 'wan', 'netifd', 'wan_restarted', { who: w }, l.ts);
+}
+
 function read_log() {
 	if (!cfg.logread || !LOGREAD) return;
 	let min_ts = logst.min_ts, step = logst.step;
@@ -1526,7 +1559,11 @@ function read_log() {
 		if (step) l.ts = log_restep(l.ts, step, now());
 		if (min_ts != null && l.ts < min_ts - 1) continue;
 
+		if (!outage_on) {}
+		else if (l.prog == 'udhcpc' && l.iface == cfg.wan.interface) lease_line(l, false);
+		else if (l.prog == 'netifd' || l.prog == 'crond') wan_who(l);
 		if (l.prog == 'dnsmasq' && cfg.dns.enabled && dns_log_line(l)) continue;
+		if (outage_on && outage_log(l)) continue;
 		if (l.prog == 'dnsmasq-dhcp' && cfg.iptv.dhcp && dhcp_log_line(l)) continue;
 		let r = log_rule(l, { v4: cfg.wan.interface, v6: [ cfg.wan.interface6 || v6s.iface || 'wan6', `${cfg.wan.interface}_6` ] });
 		if (!r) continue;
@@ -1755,6 +1792,7 @@ function sec_need() {
 function sec_work() {
 	try { if (peak_on) peak_tick(); } catch (e) {}
 	try { if (cfg.wan.enabled) wl_tick(cfg.wan.device); } catch (e) {}
+	try { if (outage_on) uplink_second(); } catch (e) {}
 }
 
 /* the IPTV sampler already wakes the collector every second: the 1 s work
@@ -1843,6 +1881,42 @@ function still_down(devs, res) {
 	still_seen = cur;
 }
 
+/* ------------------------------------------------------------- outages */
+
+/* what the TV shows of the line (outage.uc) */
+function tv_view() {
+	let there = !!(cfg.iptv.enabled && (cfg.iptv.vlan ? !vl.error || vl.cnt : cfg.iptv.device && cfg.iptv.direction == 'rx'));
+	if (!there) return { there: false, bytes: null };
+	let bytes = cfg.iptv.vlan ? (vl.cnt && vl.cnt_up !== false ? vl.cnt.b : null)
+		: num(trim(fs.readfile(`${SYSNET}/${cfg.iptv.device}/statistics/rx_bytes`) ?? ''), null);
+	let stuck = false;
+	for (let i = length(events) - 1; i >= 0 && events[i].ts >= now() - 600; i--) {
+		let e = events[i];
+		if (e.host) continue;
+		if (e.type == 'port_resume') break;
+		if (e.type == 'port_stall') { stuck = true; break; }
+	}
+	return { there, bytes, wanted: length(keys(igmp.joined ?? {})) > 0 || iptv.state == 'stalled',
+		bad: iptv.state == 'stalled' ? true : iptv.state == 'playing' ? false : null,
+		ch_up: stuck ? true : null, ch_dec: stuck ? false : null,
+		igmp_q: (cfg.iptv.igmp_query && igq.on && igq.ever) ? !igq.silent : null, querier: igq.src };
+}
+
+/* did the router go down in order? The init script leaves a note at a
+ * shutdown; without one it lost its power or crashed. null = the tester did
+ * not run here before */
+let clean_stop = null;
+{
+	let f = `${getenv('ISP_TESTER_ETC') || '/etc/isp-tester'}/clean_stop`, there = fs.stat(f) != null;
+	if (there) fs.unlink(f);
+	if (fs.stat(`${VARDIR}/booted`) == null) {
+		fs.mkdir(VARDIR);
+		fs.writefile(`${VARDIR}/booted`, there ? '1' : fs.stat(replace(f, 'clean_stop', 'outages.json')) ? '0' : '');
+	}
+	let v = fs.readfile(`${VARDIR}/booted`);
+	clean_stop = v == '1' ? true : v == '0' ? false : null;
+}
+
 /* ------------------------------------------------------------------ tick */
 
 function handle_clear_request() {
@@ -1909,6 +1983,10 @@ function tick() {
 	for (let d in devs)
 		res[d.dev] = sample_device(d, dt);
 	still_down(devs, res);
+	/* (on its own: a mistake in it must not stop the measuring) */
+	if (outage_on)
+		try { outage_tick(); }
+		catch (e) { warn(`isp-tester: outage check failed: ${e}\n${e.stacktrace?.[0]?.context ?? ''}\n`); }
 
 	/* ---- WAN */
 	let wan = null;
@@ -2211,6 +2289,7 @@ function tick() {
 	}
 
 	let state = {
+		outage: outage_on ? outage_out() : null,
 		ts: t,
 		host: HOSTNAME,
 		started: started,
@@ -2283,6 +2362,8 @@ function shift_state(by) {
 	iptv_shift(by);
 	querier_shift(by);
 	tvtest_shift(by);
+	if (outage_on) outage_shift(by);
+	for (let k in [ 'cron', 'link' ]) if (who[k] != null) who[k] += by;
 	boot_shift(by);
 }
 
@@ -2388,12 +2469,22 @@ querier_init({ cfg, emit, left_open: open_before });
 tvport_init({ cfg });
 tvtest_init({ cfg, emit, events: () => events, peer_tv, peers: peer_list });
 wan_init({ cfg, emit, left_open: open_before, ubus: () => (ubus_conn ??= require('ubus').connect()), ubus_drop: () => { ubus_conn = null; }, ubus_objects });
+if (outage_on) {
+	let ver = versions(), tv_c = { m: null };
+	outage_init({ cfg, emit, events: () => events, boot: () => su.on, uptime: uptime_s, ver: () => ver,
+		/* (asked several times a tick) */
+		tv: () => { let m = mono(); if (tv_c.m == null || m - tv_c.m > 1) tv_c = { m, v: tv_view() }; return tv_c.v; },
+		sys: () => ({ ct: cfg.system.enabled ? !!sys.ct : null, mem: !!sys.mem, cpu: !!sys.cpu, clock_bad: ntp.state == 'unsynced' ? true : ntp.state == 'synced' ? false : null }),
+		own_addrs: local_addrs, log_since: () => log_from, busy: () => fault_on() || tvtest_busy(), helper: () => !!TSMON,
+		peer_ports, ask_peer: peer_ask, reboot_own: () => clean_stop == null ? null : !clean_stop });
+	try { outage_load(); } catch (e) { warn(`isp-tester: the outage journal was not loaded: ${e}\n`); }
+}
 clock_init({ events: () => events, history: () => history, history_min: () => history_min,
 	/* (a minute starts at :00 also after a step of 137 s: the next point
 	 * of the same minute found another start, and the minute was written in two) */
 	agg_shift: (by) => { if (agg) { agg.t += by; agg.t -= agg.t % 60; } }, shift_started: shift_run, shift_state: (by) => { shift_state(by); boot_step(by); },
 	step_alive: (by) => { moved += by; alive_save(now()); }, emit, save_events, uptime_s });
-peer_init({ cfg, hostname: HOSTNAME, started: () => started, maint_on, maint_until: () => maint.until,
+peer_init({ cfg, hostname: HOSTNAME, peer_result: (r) => { if (outage_on) outage_result('tcp', r); }, started: () => started, maint_on, maint_until: () => maint.until,
 	store_event, save_events, emit, clock_check: clk_check, events: () => events,
 	isp_side, own_restart, untrusted: () => clk.on, chan_changed: () => iptv.chan_t, dec_off: dec_off_now, zap_back, STARTUP_MAX });
 try { peer_out_load(); } catch (e) {}
@@ -2432,7 +2523,17 @@ if (cfg.logread) try { ls_start(); } catch (e) {}
 /* one of these failing at the router's start (an interface not up yet)
  * ended the whole run, and procd started it again: two runs and two
  * monitor_start in the first 20 s. Each one on its own, the run goes on */
-for (let f in [ peer_start, bloat_load_peak, refresh_wan_device, read_log, tvtest_start ]) {
+/* the lease got before this run: the log still has it, unless it is too short */
+function lease_history() {
+	if (!outage_on || !cfg.logread || !LOGREAD) return;
+	let first = parse_log_line(trim(cmd_read(`${LOGREAD} 2>/dev/null | head -n 1`) ?? ''));
+	log_from = first?.ts ?? now();
+	for (let l in split(cmd_read(`${LOGREAD} -e udhcpc 2>/dev/null`) ?? '', '\n')) {
+		let x = parse_log_line(l);
+		if (x?.prog == 'udhcpc' && x.iface == cfg.wan.interface) lease_line(x, true);
+	}
+}
+for (let f in [ peer_start, bloat_load_peak, refresh_wan_device, lease_history, read_log, tvtest_start ]) {
 	try { f(); }
 	catch (e) { warn(`isp-tester: start step failed: ${e}\n${e.stacktrace?.[0]?.context ?? ''}\n`); }
 }
@@ -2486,6 +2587,7 @@ function flush_waiting() {
 	for (let k, st in logst.kinds) if (st.n > 0) log_emit(k);
 }
 try { tvtest_exit(); } catch (e) {}
+if (outage_on) try { outage_exit(); } catch (e) {}
 try { flush_waiting(); } catch (e) {}
 try { notify_save(); } catch (e) {}
 try { peer_out_save(); } catch (e) {}
