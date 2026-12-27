@@ -1559,10 +1559,11 @@ function read_log() {
 		if (step) l.ts = log_restep(l.ts, step, now());
 		if (min_ts != null && l.ts < min_ts - 1) continue;
 
-		if (l.prog == 'udhcpc' && l.iface == cfg.wan.interface) lease_line(l, false);
+		if (!outage_on) {}
+		else if (l.prog == 'udhcpc' && l.iface == cfg.wan.interface) lease_line(l, false);
 		else if (l.prog == 'netifd' || l.prog == 'crond') wan_who(l);
 		if (l.prog == 'dnsmasq' && cfg.dns.enabled && dns_log_line(l)) continue;
-		if (cfg.outage?.enabled && outage_log(l)) continue;
+		if (outage_on && outage_log(l)) continue;
 		if (l.prog == 'dnsmasq-dhcp' && cfg.iptv.dhcp && dhcp_log_line(l)) continue;
 		let r = log_rule(l, { v4: cfg.wan.interface, v6: [ cfg.wan.interface6 || v6s.iface || 'wan6', `${cfg.wan.interface}_6` ] });
 		if (!r) continue;
@@ -1791,7 +1792,7 @@ function sec_need() {
 function sec_work() {
 	try { if (peak_on) peak_tick(); } catch (e) {}
 	try { if (cfg.wan.enabled) wl_tick(cfg.wan.device); } catch (e) {}
-	try { if (cfg.outage?.enabled) uplink_second(); } catch (e) {}
+	try { if (outage_on) uplink_second(); } catch (e) {}
 }
 
 /* the IPTV sampler already wakes the collector every second: the 1 s work

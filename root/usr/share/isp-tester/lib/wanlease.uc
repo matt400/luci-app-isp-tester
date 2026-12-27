@@ -67,7 +67,7 @@ function lease_line(l, history) {
 	else if (match(l.msg, /^(lease lost|no lease, failing)/)) {
 		ls.lost ??= l.ts;
 		if (ls.asks > 0) ls.st = 'noreply';
-		if (!history) say('lost', 'warn', l.ts);
+		/* (no entry of its own: the message itself is one, logrules.uc dhcp_fail) */
 	}
 	else return false;
 	ls.moves = slice(ls.moves, -10);
