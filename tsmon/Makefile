@@ -31,6 +31,8 @@ define Package/isp-tester-tsmon/description
   isp-tester-igmp, started only by hand from the IPTV test, joins and
   leaves a test channel and measures how the operator reacts; for a failure
   brought about by hand it makes the operator ask about the channel watched.
+  isp-tester-loop, started only by hand or in a complete silence, puts the
+  operator's port into loopback for a moment: the router or what is behind it?
   Used by luci-app-isp-tester.
 endef
 
@@ -44,12 +46,15 @@ define Build/Compile
 		-o $(PKG_BUILD_DIR)/isp-tester-tsmon $(PKG_BUILD_DIR)/tsmon.c $(TARGET_LDFLAGS)
 	$(TARGET_CC) $(TARGET_CPPFLAGS) $(TARGET_CFLAGS) -Wall -Wextra \
 		-o $(PKG_BUILD_DIR)/isp-tester-igmp $(PKG_BUILD_DIR)/igmp.c $(TARGET_LDFLAGS)
+	$(TARGET_CC) $(TARGET_CPPFLAGS) $(TARGET_CFLAGS) -Wall -Wextra \
+		-o $(PKG_BUILD_DIR)/isp-tester-loop $(PKG_BUILD_DIR)/loop.c $(TARGET_LDFLAGS)
 endef
 
 define Package/isp-tester-tsmon/install
 	$(INSTALL_DIR) $(1)/usr/sbin
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/isp-tester-tsmon $(1)/usr/sbin/
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/isp-tester-igmp $(1)/usr/sbin/
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/isp-tester-loop $(1)/usr/sbin/
 endef
 
 $(eval $(call BuildPackage,isp-tester-tsmon))

@@ -54,6 +54,7 @@ import { zap_back, dec_off_now, late_run, iptv, zap_stats, link_mark, iptv_init,
 import { up, uplink_second } from './lib/uplink.uc';
 import { lease_line } from './lib/wanlease.uc';
 import { outage_init, outage_load, outage_tick, outage_out, outage_log, outage_exit, outage_shift, outage_result, ostate } from './lib/outage.uc';
+import { repair_init, repair_tick, repair_request, repair_out, repair_exit } from './lib/repair.uc';
 import { day_add } from './lib/journal.uc';
 import { wl_tick, wan_init, wan_shift, targets, source, wansess, wanst, trace, bloat, sfp, target_why, target_level, bloat_load_peak, bloat_tick, bloat_out, sample_sfp, sfp_out, gateway_ip, sample_pings, ping_coarse, v6s, v6_out, dns_log_line, dns_judge_servers, sample_dns, refresh_wan6, refresh_wan_device } from './lib/wan.uc';
 import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, clk_shift_hist, clk_tail, ev_resort, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
@@ -1902,6 +1903,12 @@ function tv_view() {
 		igmp_q: (cfg.iptv.igmp_query && igq.on && igq.ever) ? !igq.silent : null, querier: igq.src };
 }
 
+function outage_state() {
+	let o = outage_out();
+	if (o) o.repair = repair_out();
+	return o;
+}
+
 /* did the router go down in order? The init script leaves a note at a
  * shutdown; without one it lost its power or crashed. null = the tester did
  * not run here before */
@@ -1985,7 +1992,7 @@ function tick() {
 	still_down(devs, res);
 	/* (on its own: a mistake in it must not stop the measuring) */
 	if (outage_on)
-		try { outage_tick(); }
+		try { outage_tick(); repair_tick(); }
 		catch (e) { warn(`isp-tester: outage check failed: ${e}\n${e.stacktrace?.[0]?.context ?? ''}\n`); }
 
 	/* ---- WAN */
@@ -2289,7 +2296,7 @@ function tick() {
 	}
 
 	let state = {
-		outage: outage_on ? outage_out() : null,
+		outage: outage_on ? outage_state() : null,
 		ts: t,
 		host: HOSTNAME,
 		started: started,
@@ -2476,7 +2483,8 @@ if (outage_on) {
 		tv: () => { let m = mono(); if (tv_c.m == null || m - tv_c.m > 1) tv_c = { m, v: tv_view() }; return tv_c.v; },
 		sys: () => ({ ct: cfg.system.enabled ? !!sys.ct : null, mem: !!sys.mem, cpu: !!sys.cpu, clock_bad: ntp.state == 'unsynced' ? true : ntp.state == 'synced' ? false : null }),
 		own_addrs: local_addrs, log_since: () => log_from, busy: () => fault_on() || tvtest_busy(), helper: () => !!TSMON,
-		peer_ports, ask_peer: peer_ask, reboot_own: () => clean_stop == null ? null : !clean_stop });
+		peer_ports, ask_peer: peer_ask, request: repair_request, reboot_own: () => clean_stop == null ? null : !clean_stop });
+	repair_init({ cfg, emit, busy: () => fault_on() || tvtest_busy(), maint: maint_on, peers: peer_list, ask_peer: peer_ask });
 	try { outage_load(); } catch (e) { warn(`isp-tester: the outage journal was not loaded: ${e}\n`); }
 }
 clock_init({ events: () => events, history: () => history, history_min: () => history_min,
@@ -2587,7 +2595,7 @@ function flush_waiting() {
 	for (let k, st in logst.kinds) if (st.n > 0) log_emit(k);
 }
 try { tvtest_exit(); } catch (e) {}
-if (outage_on) try { outage_exit(); } catch (e) {}
+if (outage_on) try { repair_exit(); outage_exit(); } catch (e) {}
 try { flush_waiting(); } catch (e) {}
 try { notify_save(); } catch (e) {}
 try { peer_out_save(); } catch (e) {}

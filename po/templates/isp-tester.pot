@@ -5822,9 +5822,6 @@ msgstr ""
 msgid "Cause of an outage"
 msgstr ""
 
-msgid "When the Internet stops, the router checks layer by layer where it breaks: cable, port, VLAN, gateway, address, route, the ISP's network, firewall, DNS, home network. It only looks, and sends a few pings and one traceroute once something is wrong. The last 50 outages and changes are kept over a restart."
-msgstr ""
-
 msgid "Find the cause of an outage"
 msgstr ""
 
@@ -5894,9 +5891,6 @@ msgstr ""
 msgid "The cable is fine, but nothing at all arrives from the ISP. Whether the ISP stopped sending or the router's port stopped receiving cannot be told yet."
 msgstr ""
 
-msgid "Find out which: a loop test of the router's port (once this page offers it), or plug the ISP's cable into a computer and see whether it gets a connection."
-msgstr ""
-
 msgid "Nothing arrives from the ISP, and the test shows that the router's port works: it breaks beyond the router's port."
 msgstr ""
 
@@ -5958,9 +5952,6 @@ msgid "Ask for the address again (DHCP renewal); if that does not help, restart 
 msgstr ""
 
 msgid "TV worked, the Internet did not, and only a restart of the WAN interface brought it back: the ISP no longer recognised the old session."
-msgstr ""
-
-msgid "Next time restart the WAN interface at once, and report it to the ISP."
 msgstr ""
 
 msgid "After a silence on the whole line TV came back, but not the Internet: the ISP most likely lost your Internet session in its own fault."
@@ -6695,12 +6686,6 @@ msgstr ""
 msgid "a filter blocks the traffic on this port"
 msgstr ""
 
-msgid "A loop test of the router's port: does a frame sent out come back? It tells the port from the line (it stops Internet and TV for about 15 s)."
-msgstr ""
-
-msgid "A test with a computer: plug the ISP's cable into it and see whether it gets an address. The ISP may want a new device to be registered, and a VLAN has to be set on the computer."
-msgstr ""
-
 msgid "A look from outside: does the ISP's gateway answer from the Internet? Use “Check from your phone over LTE”."
 msgstr ""
 
@@ -6708,9 +6693,6 @@ msgid "Whether single frames came in during the silence. This needs the isp-test
 msgstr ""
 
 msgid "Whether the ISP answers the router's request for an address. This needs the system log to be read (Settings)."
-msgstr ""
-
-msgid "A comparison with and without offloading: switch it off, watch for 10 minutes, switch it on again, twice."
 msgstr ""
 
 msgid "Whether addresses and names work: use the button “I have no Internet”."
@@ -7233,4 +7215,214 @@ msgid "WAN session dropped/restarted %d× during an Internet outage – see its 
 msgstr ""
 
 msgid "pppd/udhcpc: no answer or a refused login during an Internet outage (%d×) – see its cause."
+msgstr ""
+
+msgid "When the Internet stops, the router checks layer by layer where it breaks: cable, port, VLAN, gateway, address, route, the ISP's network, firewall, DNS, home network. Unless “Repair by itself” is on, it only looks, and sends a few pings and one traceroute once something is wrong. The last 50 outages and changes are kept over a restart."
+msgstr ""
+
+msgid "Repair by itself"
+msgstr ""
+
+msgid "After 2 minutes without Internet the router tries, from the mildest step on, and waits up to a minute each time to see whether it helped:"
+msgstr ""
+
+msgid "ask for the ISP's gateway again (ARP),"
+msgstr ""
+
+msgid "ask to keep the address (DHCP renewal),"
+msgstr ""
+
+msgid "put back a missing VLAN or route, or restart the firewall when its rules are gone,"
+msgstr ""
+
+msgid "restart the WAN interface (open connections break),"
+msgstr ""
+
+msgid "only when nothing at all arrives from the ISP: switch its port off and on. <strong>This also interrupts TV</strong>, at most 6 times a day."
+msgstr ""
+
+msgid "One round in 10 minutes at most. In a complete silence it first tests the port, if that test was tried before on a good line (Internet and TV off for about 15 s). Your settings are not changed. It does nothing during maintenance, or while a “wan-watchdog” script is in the scheduled tasks."
+msgstr ""
+
+msgid "Find out which, with a test below: of the router's port, or with a computer on the ISP's cable."
+msgstr ""
+
+msgid "Switch on the automatic repair (Settings → Internet (WAN)) or restart the WAN interface at once next time, and report it to the ISP."
+msgstr ""
+
+msgid "A test of the router's port: does a frame sent out come back? It tells the port from the line (it stops Internet and TV for about 15 s). It needs the isp-tester-tsmon package and a port that can do it."
+msgstr ""
+
+msgid "A test with a computer: plug the ISP's cable into it and see whether it gets a connection. The ISP may want a new device to be registered, and a VLAN may have to be set on the computer."
+msgstr ""
+
+msgid "A comparison with and without offloading. “Test the offloading” does it when a second router reports to this one; by hand: switch it off, watch for 10 minutes, switch it on again, twice."
+msgstr ""
+
+msgid "on a line that works, for comparison"
+msgstr ""
+
+msgid "Not on an access point."
+msgstr ""
+
+msgid "An IPTV test is running. Try again when it is over."
+msgstr ""
+
+msgid "Another test or repair is running."
+msgstr ""
+
+msgid "The isp-tester-tsmon package is missing."
+msgstr ""
+
+msgid "The port towards the ISP is not known."
+msgstr ""
+
+msgid "Data arrives from the ISP, so there is nothing to test on the port."
+msgstr ""
+
+msgid "No server on the Internet is set for the ping."
+msgstr ""
+
+msgid "Offloading is switched off already."
+msgstr ""
+
+msgid "No second router reports, or it gave no answer."
+msgstr ""
+
+msgid "It could not be done."
+msgstr ""
+
+msgid "Test the port"
+msgstr ""
+
+msgid "The router sends itself a few frames through its port towards the ISP. When they come back now, while the line works, the same test can later tell a fault of the port from a fault of the line."
+msgstr ""
+
+msgid "The router sends itself a few frames through its port towards the ISP. When they come back, the port works and the fault is beyond it."
+msgstr ""
+
+msgid "This interrupts the Internet AND TV for about 15 seconds. It ends by itself and cannot be stopped."
+msgstr ""
+
+msgid "Do not start it while somebody watches TV or is in a call."
+msgstr ""
+
+msgid "Start, interrupt Internet and TV"
+msgstr ""
+
+msgid "Test the offloading"
+msgstr ""
+
+msgid "The second router opens a long connection through this one, with offloading and without it, each twice. When it stops only with offloading, that is the cause."
+msgstr ""
+
+msgid "It takes up to 10 minutes. Meanwhile pages and downloads may be slower at times; Internet and TV go on. Your settings are not changed: offloading comes back by itself, also when the test is stopped or fails."
+msgstr ""
+
+msgid "Test with a computer"
+msgstr ""
+
+msgid "When a computer gets a connection on the same cable, the router is most likely at fault. While the cable is out of the router, Internet and TV do not work at all."
+msgstr ""
+
+msgid "Switch the firewall of the computer on and its Wi-Fi off."
+msgstr ""
+
+msgid "Unplug the ISP's cable from the router and plug it into the computer."
+msgstr ""
+
+msgid "If the Internet comes in a VLAN here (see the WAN interface), set the same VLAN on the computer's network card. Without it the computer gets nothing even on a good line."
+msgstr ""
+
+msgid "Wait a minute: does a web page open?"
+msgstr ""
+
+msgid "Plug the cable back into the router, and choose here what you saw."
+msgstr ""
+
+msgid "Some ISPs let only a registered device in. So “no connection” makes a fault at the ISP probable, but does not prove it."
+msgstr ""
+
+msgid "The computer got a connection"
+msgstr ""
+
+msgid "The computer got no connection"
+msgstr ""
+
+msgid "Test of the port: this port cannot do it. Nothing was changed."
+msgstr ""
+
+msgid "Test of the port: it could not be done."
+msgstr ""
+
+msgid "Test of the port: it works on this router. In a later silence its result will mean something."
+msgstr ""
+
+msgid "Test of the port: the frames do not come back even on a good line, so this test says nothing on this router and is not offered any more."
+msgstr ""
+
+msgid "Test of the port: the frames came back. The router's port works, the fault is beyond it."
+msgstr ""
+
+msgid "Test of the port: the frames did not come back, although they did on a good line. The router's port does not work."
+msgstr ""
+
+msgid "Test of the port: the frames did not come back. That proves nothing, because the test was never tried here on a good line."
+msgstr ""
+
+msgid "Test of the offloading: no result. %s"
+msgstr ""
+
+msgid "Test of the offloading: no result, the test connection could not be opened every time."
+msgstr ""
+
+msgid "Test of the offloading: the connection stopped with it and went on without it, twice. Offloading is the cause."
+msgstr ""
+
+msgid "Test of the offloading: it made a difference only once out of twice. That is not enough to blame it."
+msgstr ""
+
+msgid "Test of the offloading: no difference with and without it. It is not the cause."
+msgstr ""
+
+msgid "Automatic repair is waiting: another script already restarts the WAN"
+msgstr ""
+
+msgid "Two of them get in each other's way. Remove the line with “wan-watchdog” in System → Scheduled Tasks (/etc/crontabs/root). Until then automatic repair does nothing."
+msgstr ""
+
+msgid "The port is being tested. Internet and TV are interrupted for about 15 seconds."
+msgstr ""
+
+msgid "The offloading is being tested: %d of 4 connections done."
+msgstr ""
+
+msgid "Automatic repair is running."
+msgstr ""
+
+msgid "Now: %s."
+msgstr ""
+
+msgid "Before: %s."
+msgstr ""
+
+msgid "Automatic repair: %s."
+msgstr ""
+
+msgid "Switching the port off and on also resets the ISP's side of the cable. That it helped does not prove whose fault it was."
+msgstr ""
+
+msgid "It can be done %d more times today."
+msgstr ""
+
+msgid "After the test the link did not come back. Unplug the ISP's cable and plug it in again; if that does not help, restart the router."
+msgstr ""
+
+msgid "Not started: %s"
+msgstr ""
+
+msgid "Prepare for an outage: test the port once"
+msgstr ""
+
+msgid "When nothing arrives from the ISP one day, a test of the router's port can tell whether the port or the line is at fault. But not every port gives its frames back. Tried once now, while all is well, the test shows whether its result can be trusted later."
 msgstr ""

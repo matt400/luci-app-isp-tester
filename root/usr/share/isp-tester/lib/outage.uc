@@ -417,7 +417,9 @@ function silence_step(t, sig) {
 
 /* what brought it back: what the router did last before the end */
 function fixed_by(t) {
-	if (O.fix && t - O.fix.t <= 180) return O.fix.step;
+	/* (also while its effect is still being measured, repair.uc) */
+	let f = O.fix ?? S.fixing;
+	if (f && t - f.t <= 180 && f.t >= O.since) return f.step;
 	/* the session is younger than the outage: WAN was started again */
 	if (wansess.up && wansess.uptime != null && wansess.uptime < t - O.since && wansess.uptime <= 300 && !O.if_down) return 'wan_restart';
 	if (lease.renewed != null && t - lease.renewed <= 180) return 'renew';
@@ -435,7 +437,7 @@ function close_outage(t, sig) {
 		if (!O.main && p.main) { O.main = p.main; O.unknown = false; }
 	}
 	if (O.sil) silence_step(t, { ...sig, silent: 'none' });
-	O.fixed_by = O.kind == 'down' ? fixed_by(t) : (O.fix && t - O.fix.t <= 180) ? O.fix.step : 'self';
+	O.fixed_by = O.kind == 'down' ? fixed_by(t) : 'self';
 	O.close_m = mono();
 	O.end_sig = O.sig;
 	snap('end');

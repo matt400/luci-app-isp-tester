@@ -283,6 +283,12 @@ config outage 'outage'
 	# witness_url after an outage. Off by default
 	option witness '0'
 	option witness_url ''
+	# 1 = the router repairs by itself after 2 min without Internet, from the
+	# mildest step on: the gateway's ARP entry, a DHCP renewal, a wrong state of
+	# the router, a new WAN session, and - only when every VLAN of the ISP's port
+	# is silent - that port (at most 6 times a day; it interrupts the TV). One
+	# round in 10 min. Not while a script named wan-watchdog is in the crontab
+	option repair '0'
 
 config portq 'portq'
 	# the switch / network chip's own counters of every watched port

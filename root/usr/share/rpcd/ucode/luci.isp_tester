@@ -830,6 +830,22 @@ return {
 			}
 		},
 
+		/* the tests that interrupt something, and Stop: loop (Internet and TV
+		 * gone for about 15 s), offload (no flow offload for some minutes), pc
+		 * (what the computer on the ISP's cable got). Checked again, and limited,
+		 * by the collector (lib/repair.uc) */
+		outage_act: {
+			args: { op: '', confirm: false, res: false },
+			call: function(req) {
+				let a = req.args;
+				if (index([ 'loop', 'offload', 'pc', 'stop' ], a.op) < 0) return { result: false, error: 'bad_test' };
+				if (!service_running()) return { result: false, error: 'not_running' };
+				if (cursor().get('isp_tester', 'general', 'role') == 'ap') return { result: false, error: 'ap' };
+				if ((a.op == 'loop' || a.op == 'offload') && a.confirm !== true) return { result: false, error: 'confirm' };
+				return out_request({ op: a.op, ...(a.op == 'pc' ? { res: a.res === true } : {}) });
+			}
+		},
+
 		/* seen from outside (a phone on mobile data), typed in by hand */
 		outside_result: {
 			args: { what: '' },

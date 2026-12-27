@@ -485,7 +485,7 @@ function event_text(e, lang) {
 	case 'rogue_dhcp': return sprintf(f, d.port ?? '?');
 	case 'wan_fix': return sprintf(f, word('step', d.step, lang), (d.ok == null) ? word('step', null, lang) : d.ok
 		? ((lang == 'pl') ? 'pomogło' : 'it helped') : ((lang == 'pl') ? 'nie pomogło' : 'it did not help'));
-	case 'loop_test': return sprintf(f, d.dev ?? e.src, word('loop', d.res, lang));
+	case 'loop_test': return sprintf(f, d.dev ?? e.src, word('loop', d.res, lang)) + (d.healthy ? ((lang == 'pl') ? ' (na sprawnej linii, do porównania)' : ' (on a line that works, for comparison)') : '');
 	case 'offload_test': return sprintf(f, word('offl', d.res, lang));
 	case 'peer_lost': return sprintf(f, e.src);
 	case 'peer_back': return sprintf(f, e.src, dur_txt(d.dur));

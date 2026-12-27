@@ -104,7 +104,7 @@ const now = { kind: 'down', since: T, main: { id: 'M1', g: 'PR', layer: 'port' }
 
 test('the card: an outage, after it, no data, nothing to watch', () => {
 	let t = card({ layers: layers({ link: 'ok', port: 'bad' }), now }).text;
-	for (const x of [ /No Internet/, /Since T0/, /beyond the router's port/, /What to do:/, /probable/, /20 single frames/, /loop test/i ]) assert.match(t, x);
+	for (const x of [ /No Internet/, /Since T0/, /beyond the router's port/, /What to do:/, /probable/, /20 single frames/ ]) assert.match(t, x);
 	const last = Object.assign({}, now, { to: T + 50, dur: 50, fixed_by: 'wan_restart', back_first: 'tv' });
 	t = card({ layers: layers({ link: 'ok' }), now: null, last }).text;
 	for (const x of [ /Internet works/, /Last outage: T0 – T50, 50s/, /a restart of the WAN interface/, /TV came back first/ ]) assert.match(t, x);
@@ -170,4 +170,89 @@ test('the report: facts, what cannot be told, the question to the ISP', () => {
 	assert.doesNotMatch(r([ Object.assign({}, o, { main: { id: 'M4', g: 'P' } }) ]), /Question to the ISP/, 'the router\'s own fault');
 	assert.equal(r([]), '');
 	assert.equal(r([ Object.assign({}, o, { from: T - 9000, to: T - 8000 }) ]), '', 'before the period');
+});
+
+/* ---- part D: the tests and the repair */
+const R = (x) => Object.assign({ on: false, watchdog: false, run: null, step: null, done: [], done_ts: null, port_left: 6, loop: null, loop_ref: null, loop_tool: true, ab: null, ab_n: null, said: null }, x);
+const quiet = (x, sig) => ({ layers: layers({ port: 'bad' }), offload: 'sw', repair: R(x), now: Object.assign({}, now, { stray: 0, sig: Object.assign({ silent: 'all' }, sig) }) });
+const fine = (x, sig) => ({ layers: layers({ link: 'ok' }), offload: 'sw', repair: R(x), now: null, last: null, sig: Object.assign({ wan_down: false, link: true }, sig) });
+const FP = Object.assign({}, F, { peer: true });
+const can = (o, f) => Object.entries(outage.offers(o, f || FP)).filter((x) => x[1]).map((x) => x[0]).join();
+
+test('a test is offered only where it can tell something', () => {
+	assert.equal(can(quiet()), 'loop,pc');
+	assert.equal(can(quiet({ loop_ref: 1 })), 'loop,pc');
+	assert.equal(can(quiet({ loop_ref: 0 })), 'pc', 'says nothing on this port');
+	assert.equal(can(quiet({ loop_tool: false })), 'pc');
+	assert.equal(can(quiet({}, { stray: 3 })), '', 'single frames came: the port receives');
+	assert.equal(can(quiet({}, { silent: 'wan' })), '');
+	assert.equal(can(quiet({ run: 'repair' })), '', 'one thing at a time');
+	assert.equal(can(fine()), 'ref');
+	for (const o of [ fine({ loop_ref: 1 }), fine({ loop_ref: 0 }), fine({ loop_tool: false }), fine({}, { wan_down: true }), fine({}, { wan_down: undefined }) ]) assert.equal(can(o), '');
+	const lan = { layers: [], offload: 'sw', repair: R(), now: Object.assign({}, now, { kind: 'lan', main: { id: 'R13', g: 'N' }, sig: {} }) };
+	assert.equal(can(lan), 'offload');
+	assert.equal(can(lan, F), '', 'no second router');
+	assert.equal(can(Object.assign({}, lan, { offload: 'off' })), '');
+	assert.equal(can({ now, repair: undefined }), '', 'an older collector');
+});
+
+test('what is missing names no test that is not offered', () => {
+	const t = (o) => outage.renderCard(o, null, { ev: true }, FP, () => {}).text;
+	const o = (x, stray) => { const q = quiet(x, { stray }); q.now.miss = [ 'loop', 'pc', 'outside' ]; return q; };
+	assert.match(t(o({}, 0)), /A test of the router's port.*A test with a computer.*A look from outside/s);
+	assert.doesNotMatch(t(o({ loop_ref: 0 }, 0)), /A test of the router's port/);
+	const m1 = t(o({}, 5));
+	assert.doesNotMatch(m1, /A test of the router's port|A test with a computer/);
+	assert.match(m1, /A look from outside/);
+});
+
+test('the result of the port test, with and without a try on a good line', () => {
+	const t = (res, healthy, ref) => outage.loopText({ res, healthy }, ref);
+	assert.match(t('back', true), /will mean something/);
+	assert.match(t('lost', true, 0), /not offered any more/);
+	assert.match(t('back', false), /beyond it/);
+	assert.match(t('lost', false, 1), /port does not work/);
+	assert.match(t('lost', false, null), /proves nothing/);
+	assert.match(t('unsup', false), /Nothing was changed/);
+});
+
+test('the offloading is blamed only after two rounds', () => {
+	assert.match(outage.abText({ res: [ 'stall', 'ok', 'stall', 'ok' ], n: 2 }), /is the cause/);
+	assert.match(outage.abText({ res: [ 'stall', 'ok', 'ok', 'ok' ], n: 1 }), /not enough/);
+	assert.match(outage.abText({ res: [ 'ok', 'ok', 'ok', 'ok' ], n: 0 }), /not the cause/);
+	assert.match(outage.abText({ res: [ 'noconn', 'ok', 'ok', 'ok' ], n: 0 }), /no result/);
+	assert.match(outage.abText({ why: 'no_peer' }), /no result.*second router/i);
+});
+
+test('the repair on the card: what runs, what helped, what is in its way', () => {
+	const T1 = T + 50, txt = (o) => outage.renderCard(o, null, {}, FP, () => {}).text;
+	assert.match(txt(quiet({ on: true, run: 'repair', step: 'renew', done: [ { step: 'arp', ok: 0 } ] })), /repair is running.*Now: asked for the address again.*Before: asked for the gateway again – it did not help/s);
+	let t = txt(quiet({ on: true, done: [ { step: 'port', ok: 1 } ], done_ts: T1, port_left: 5 }));
+	assert.match(t, /off and on – it helped/);
+	assert.match(t, /does not prove whose fault.*5 more times/s);
+	t = txt(quiet({ on: true, done: [ { step: 'restart', ok: 1 } ], done_ts: T - 9000 }));
+	assert.doesNotMatch(t, /it helped/, 'a round of an outage before');
+	assert.match(txt(quiet({ on: true, watchdog: true })), /wan-watchdog.*does nothing/s);
+	assert.doesNotMatch(txt(quiet({ on: false, watchdog: true })), /wan-watchdog/);
+	assert.match(txt(quiet({ said: { op: 'loop', err: 'tv_test', ts: T1 } })), /Not started: An IPTV test/);
+	assert.match(txt(fine({ loop: { ts: T1, res: 'back', healthy: true, link: -1 }, loop_ref: 1 })), /link did not come back/);
+});
+
+test('nothing starts before it was said what is interrupted', async () => {
+	const calls = []; let modal = null;
+	const el = global.window.E;
+	const mod = require('./outage-mod.js').loadWith({ declare: (o) => (...a) => { calls.push([ o.method, ...a ]); return Promise.resolve({ result: true }); } },
+		{ showModal: (h, k) => { modal = new N('div', {}, k); }, hideModal() {} }, el);
+	mod.loopDialog(false);
+	assert.match(modal.text, /Internet AND TV for about 15 seconds/);
+	assert.deepEqual(calls, []);
+	const go = modal.all((n) => n.tag === 'button').pop();
+	await go.attr.click();
+	assert.deepEqual(calls, [ [ 'outage_act', 'loop', true, false ] ]);
+	mod.offloadDialog();
+	assert.match(modal.text, /up to 10 minutes.*slower.*comes back by itself/s);
+	mod.pcDialog();
+	assert.match(modal.text, /VLAN/);
+	await modal.all((n) => n.tag === 'button' && /got no connection/.test(n.text))[0].attr.click();
+	assert.deepEqual(calls[1], [ 'outage_act', 'pc', false, false ]);
 });
