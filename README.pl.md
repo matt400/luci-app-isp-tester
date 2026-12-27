@@ -184,7 +184,7 @@ Zakładka **VLAN-y od operatora** pokazuje tagi VLAN, które operator faktycznie
 
 ## Test IPTV
 
-Zakładka **Test IPTV** (na routerze głównym) sprawdza, która z możliwych przyczyn zacięć TV zachodzi. Wymaga `isp-tester-tsmon` i ustawionego VLAN-u IPTV; testy aktywne także `kmod-nft-bridge`. Nic nie uruchamia się samo, a zamknięcie strony niczego nie przerywa.
+Część **TV** zakładki **Testy** (na routerze głównym) sprawdza, która z możliwych przyczyn zacięć TV zachodzi. Wymaga `isp-tester-tsmon` i ustawionego VLAN-u IPTV; testy aktywne także `kmod-nft-bridge`. Nic nie uruchamia się samo, a zamknięcie strony niczego nie przerywa.
 
 **Sprawdź TV** robi szybkie sprawdzenie i dalej obserwuje przez 24 godziny; nic nie wysyła. Pod przyciskiem jest jedna odpowiedź: kto jest prawdopodobnie winny, najważniejsza liczba i co zrobić. Dopóki wiadomo za mało, widać *Jeszcze nie wiadomo*, nigdy *OK*. Problem, który pokazało tylko szybkie sprawdzenie, też jest nazwany, z dopiskiem, że zacięcia nie muszą być przez niego. Wiersze *Operator*, *Router i kable* i *Dekodery* mówią, ile przyczyn już wykluczono, i rozwijają się w przyczyny i sprawdzenia, z których to wynika. **Jak reaguje operator** uruchamia pełny zestaw testów aktywnych na kanale, który sam proponuje. Pojedyncze testy, tabela obserwacji i porównanie są w części *Zaawansowane*.
 
@@ -231,7 +231,7 @@ Pokazuje, jak dana usterka wygląda na telewizorze i czy tester ją rozpozna. Do
 
 ![Przyczyna zaniku](docs/screenshots/outage-cause.png)
 
-Karta pod banerem sprawdza połączenie warstwa po warstwie: kabel, port, VLAN, brama, adres (DHCP / PPPoE), trasa, sieć operatora, zapora, przekazywanie (offloading), DNS, sieć domowa, urządzenie. Każda *działa*, *nie działa* albo nie ma o niej *danych*; dotknij jej, aby zobaczyć dowód. Tabela reguł (`lib/wancause.uc`) zamienia to na jedną przyczynę:
+Karta jest u góry **Testy → Internet**, a gdy coś nie działa, także pod banerem w Przeglądzie. Sprawdza połączenie warstwa po warstwie: kabel, port, VLAN, brama, adres (DHCP / PPPoE), trasa, sieć operatora, zapora, przekazywanie (offloading), DNS, sieć domowa, urządzenie. Każda *działa*, *nie działa* albo nie ma o niej *danych*; dotknij jej, aby zobaczyć dowód. Tabela reguł (`lib/wancause.uc`) zamienia to na jedną przyczynę:
 
 - **potwierdzone** – dowód bezpośredni albo to samo trzy razy; **prawdopodobne**; **nieustalone** – karta mówi wtedy, czego brakuje i jak to zdobyć. Objawy, które nie pasują do żadnej reguły, są nieznaną kombinacją i nie są dopasowywane na siłę.
 - Zanik może mieć **fazy**, każdą z własną przyczyną, np. najpierw milczy cała linia, potem wraca TV i brakuje już tylko sesji Internetu.
@@ -259,15 +259,20 @@ Brama, która nigdy nie odpowiada z zewnątrz, niczego nie dowodzi, a za CGNAT d
 
 ### Testy, które rozstrzygają
 
-Karta proponuje je tylko wtedy, gdy ich wynik coś powie, i przed startem mówi, co zostanie przerwane.
+**Testy → Internet** pokazuje przy każdym, co przerywa, dlaczego teraz nie można go uruchomić i co wyszło ostatnio. Test z komputerem pojawia się tylko przy zupełnej ciszy.
+
+![Testy, Internet](docs/screenshots/tests-internet.png)
 
 | Test | Co mówi | Co przerywa |
 |---|---|---|
+| **Zasymuluj zanik** | czy tester zauważy zanik i poda właściwą przyczynę? Albo nic nie jest wpuszczane z Internetu, albo port operatora jest wyłączony | Internet albo Internet **i TV**; kończy się po podaniu przyczyny, najpóźniej po 3 min |
 | **Przetestuj port** | router wysyła ramki do siebie przez port operatora: wróciły = port działa, usterka jest za nim | Internet **i TV** na ok. 15 s |
 | **Test z komputerem** | kabel operatora w komputerze: tam działa = najpewniej router. Instrukcja krok po kroku; operator może nie wpuścić nieznanego urządzenia | wszystko, dopóki kabel jest wyjęty |
 | **Przetestuj offloading** | długie połączenie z drugiego routera z offloadingiem i bez, dwa razy | nic; do 10 min część ruchu może być wolniejsza. Potrzebny [drugi router](#3-opcjonalnie), który się zgłasza |
 
-> **Testu portu nie sprawdzono jeszcze na prawdziwym sprzęcie.** Jest w pakiecie `isp-tester-tsmon` i rusza tylko porty z układem MaxLinear GPY21x; każdy inny zostawia w spokoju i zgłasza, że *tego nie potrafi*. Nie każdy port oddaje swoje ramki, dlatego wypróbuj test raz, gdy linia działa (karta to proponuje): dopiero wtedy późniejsze „nie wróciły” coś znaczy. Jeśli ramki nie wracają także na sprawnej linii, test nie jest już proponowany.
+Symulowany zanik jest oznaczony na osi czasu i nigdzie się nie liczy: ani w statystykach, ani w historii, powiadomieniach i raporcie; nic nie jest też wtedy naprawiane. Cofa się tak samo jak symulowana usterka TV, a reguła zapory dodatkowo sama wygasa. Przy offloadingu sprzętowym już otwarte połączenia mogą działać dalej. Drugi router zapisuje na własnej osi czasu to, co zobaczył.
+
+> **Testu portu nie sprawdzono jeszcze na prawdziwym sprzęcie.** Jest w pakiecie `isp-tester-tsmon` i rusza tylko porty z układem MaxLinear GPY21x; każdy inny zostawia w spokoju i zgłasza, że *tego nie potrafi*. Nie każdy port oddaje swoje ramki, dlatego wypróbuj test raz, gdy linia działa: dopiero wtedy późniejsze „nie wróciły” coś znaczy. Gdy port nie przejdzie w tryb testu, strona o tym mówi i nic nie zostaje przerwane.
 
 ### Naprawiaj samodzielnie
 

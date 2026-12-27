@@ -12,7 +12,7 @@ import { wansess, wanst, targets, wan_init } from '../../root/usr/share/isp-test
 import { lease, lease_line } from '../../root/usr/share/isp-tester/lib/wanlease.uc';
 import { journal } from '../../root/usr/share/isp-tester/lib/journal.uc';
 import { outage_init, outage_tick, outage_out, outage_now, ostate } from '../../root/usr/share/isp-tester/lib/outage.uc';
-import { repair_init, repair_tick, repair_request, repair_out, repair, STAMP } from '../../root/usr/share/isp-tester/lib/repair.uc';
+import { repair_init, repair_tick, repair_request, repair_out, sim_on, sim_at, repair, STAMP } from '../../root/usr/share/isp-tester/lib/repair.uc';
 
 if (index(SYSNET, '/tmp/') != 0) { print('repair: skipped (tests/run.sh sets the folders)\n'); exit(0); }
 
@@ -26,7 +26,7 @@ let tv = { there: true, bytes: 0, wanted: true, bad: false }, busy = false, main
 /* what is started: { kind, cmd, cb }; helps = the step after which pings are answered */
 let cmds = [], helps = null, fixed = false, pending = [];
 const KIND = [ [ /neigh del/, 'arp' ], [ /kill -USR1/, 'renew' ], [ /vlan add/, 'state' ], [ /firewall restart/, 'state' ], [ /ifup/, 'restart' ], [ /outage-run.uc port/, 'port' ],
-	[ /outage-run.uc offload/, 'offload' ], [ /LOOP/, 'loop' ], [ /exec ping/, 'ping' ] ];
+	[ /outage-run.uc offload/, 'offload' ], [ /LOOP/, 'loop' ], [ /outage-run.uc sim/, 'sim' ], [ /exec ping/, 'ping' ] ];
 global.ULOOP_PROCESS = (sh, args, env, cb) => {
 	let k = filter(KIND, (x) => match(args[1], x[0]))[0]?.[1];
 	if (!k) return null;
@@ -39,6 +39,7 @@ let settle = () => {
 	while (length(pending)) {
 		let p = shift(pending);
 		if (p.k == helps) fixed = true;
+		if (p.k == 'sim') { global.SIM = p; continue; }
 		if (p.k == 'offload') { fs.writefile(`${VARDIR}/outage.undo.on`, '1'); global.OFF = p; continue; }
 		if (answers[p.k]) fs.writefile(`${VARDIR}/repair.out`, sprintf('%J', answers[p.k]));
 		p.cb(p.k == 'ping' ? (fixed ? 0 : 1) : 0);
@@ -58,7 +59,7 @@ fs.writefile(`${getenv('ISP_TESTER_RUN')}/udhcpc-eth1.10.pid`, `${me}\n`);
 
 wan_init({ cfg, emit });
 outage_init({ cfg, emit, events: () => evs, boot: () => false, uptime: () => 900000, ver: () => ({}), tv: () => tv, sys: () => ({}), own_addrs: () => ({}),
-	log_since: () => 0, busy: () => busy, helper: () => true, peer_ports: () => [], ask_peer: (o) => push(asked, o), reboot_own: () => null, request: repair_request });
+	log_since: () => 0, busy: () => busy, helper: () => true, peer_ports: () => [], ask_peer: (o) => push(asked, o), reboot_own: () => null, request: repair_request, sim: sim_on });
 repair_init({ cfg, emit, busy: () => busy, maint: () => maint, peers: () => peers, ask_peer: (o) => push(asked, o) });
 wansess.dev = 'eth1.10'; wansess.up = true; wansess.uptime = 90000; wansess.since = t() - 90000; wansess.ip = '198.51.100.7'; wansess.proto = 'dhcp';
 
@@ -168,7 +169,7 @@ ok('a line commented out is none', !repair_out().watchdog);
 fresh(); cfg.outage.repair = false;
 answers.loop = { res: 'back', sent: 20, got: 20 };
 repair_request({ op: 'loop' }); settle();
-eq('on a healthy line: remembered', [ repair.said.err, journal.now?.loop_ref ], [ null, 1 ]);
+eq('on a healthy line: remembered', [ repair.said.err, journal.now?.loop_ok ], [ null, 1 ]);
 run(20, 0, 1200000, false);
 repair_request({ op: 'loop' });
 eq('half the line works: not interrupted', repair.said.err, 'not_silent');
@@ -186,6 +187,48 @@ run(20, 0, 0, false);
 repair_request({ op: 'pc', res: true }); run(1, 0, 0, false);
 eq('D2, the computer works: the router', outage_out().now.main.id, 'M6');
 healthy(12);
+
+/* ---- a simulated outage: seen, named, kept nowhere, not repaired */
+fresh(); cfg.outage.repair = true;
+let kept = length(journal.out), days = () => map(values(journal.day), (d) => d.n), day = days(), real = outage_out().last?.since;
+{
+	repair_request({ op: 'sim', kind: 'net' }); settle();
+	eq('it began', [ repair.said.err, repair_out().run, repair_out().sim.on ], [ null, 'sim', true ]);
+	let t0 = t();
+	repair_request({ op: 'sim', kind: 'net' });
+	eq('one at a time', repair.said.err, 'busy');
+	for (let i = 0; i < 18 && !fs.stat(`${VARDIR}/outage.stop`); i++) run(1, 0, 1200000, false);
+	ok('told to end once it has said the same for a while', fs.stat(`${VARDIR}/outage.stop`));
+	eq('shown as a simulated one', outage_out().now?.sim, 1);
+	eq('nothing is repaired', cmds, [ 'sim' ]);
+	fs.unlink(`${VARDIR}/outage.stop`);
+	fs.writefile(`${VARDIR}/repair.out`, '{"ok":true}');
+	global.SIM.cb(0);
+	healthy(2);
+	ok('its end belongs to it', sim_on());
+	healthy(10);
+	let r = repair_out();
+	eq('over', [ r.run, r.sim ], [ null, null ]);
+	eq('what the monitor said', [ r.sim_last.kind, r.sim_last.seen != null, r.sim_last.main?.id, r.sim_last.why ], [ 'net', true, 'T1', null ]);
+	ok('the time of it is known', sim_at(t0 + 5) == 'net' && sim_at(t0 - 60) == null && sim_at(t() + 60) == null);
+	eq('kept nowhere', [ length(journal.out), days(), outage_out().last?.since ], [ kept, day, real ]);
+
+	/* the Internet stays away afterwards: a real one */
+	fresh();
+	repair_request({ op: 'sim', kind: 'port' }); settle();
+	fs.writefile(`${VARDIR}/repair.out`, '{"ok":true}');
+	run(6, 0, 0, false);
+	global.SIM.cb(0);
+	run(40, 0, 0, false);
+	eq('not back after five minutes: a real one', [ sim_on(), outage_out().now?.sim, length(journal.out) ], [ false, null, kept + 1 ]);
+	repair_request({ op: 'sim', kind: 'net' });
+	ok('none while there is no Internet', index([ 'no_net', 'busy' ], repair.said.err) >= 0);
+	repair.cyc = null;
+	healthy(45);
+	repair_request({ op: 'sim', kind: 'x' });
+	eq('an unknown one', repair.said.err, 'bad_test');
+	cfg.outage.repair = false;
+}
 
 /* ---- D3 */
 let ab = (list) => {

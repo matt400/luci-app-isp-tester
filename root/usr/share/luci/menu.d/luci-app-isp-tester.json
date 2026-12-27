@@ -27,7 +27,7 @@
 		}
 	},
 	"admin/services/isp_tester/iptvtest": {
-		"title": "IPTV test",
+		"title": "Tests",
 		"order": 17,
 		"action": {
 			"type": "view",

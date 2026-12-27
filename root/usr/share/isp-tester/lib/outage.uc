@@ -13,7 +13,8 @@
  *
  * outage_init(ctx): cfg, emit, events(), boot() (the router is starting),
  * tv() { there, bytes, wanted, bad, ch_up, ch_dec, igmp_q, querier }, sys()
- * { ct, mem, cpu, ntp }, own_addrs(), log_since(), busy(), peers(), ask_peer(o)
+ * { ct, mem, cpu, ntp }, own_addrs(), log_since(), busy(), peers(), ask_peer(o),
+ * sim() (a fault brought about by hand goes on: it is shown, but kept nowhere)
  */
 
 import * as fs from 'fs';
@@ -223,7 +224,7 @@ function collect(t) {
 		O.lease0 ??= sig.lease_ok;
 		if (O.lease0) sig.lease_ok = true;
 		for (let k in [ 'loop', 'loop_ref', 'pc', 'outside', 'gw_out_usual' ]) if (O[k] != null) sig[k] = O[k];
-		if (journal.now?.loop_ref) sig.loop_ref ??= true;
+		if (journal.now?.loop_ok) sig.loop_ref ??= true;
 		if (journal.now?.gw_out) sig.gw_out_usual ??= true;
 		sig.rebooted = O.rebooted; sig.rebooted_own = O.rebooted_own;
 		if (O.failed) sig.failed = O.failed;
@@ -237,7 +238,8 @@ function collect(t) {
 function snaps_save() { write_atomic(`${SNAPS}/list.json`, sprintf('%J', S.snaps)); }
 
 function snap(why) {
-	if (S.snap) return null;
+	/* (five are kept: a simulated one would push out a real one) */
+	if (S.snap || O?.sim) return null;
 	fs.mkdir(VARDIR);
 	if (fs.stat(SNAPS)?.type != 'directory') fs.mkdir(SNAPS);
 	let id = now(), out = `${SNAPS}/${id}.txt`, spec = `${SNAPS}/spec.json`;
@@ -316,6 +318,13 @@ function entry(fin) {
 		ver: O.ver, snaps: O.snaps, stray: O.stray, stray_ts: slice(O.stray_ts, -20), pro: O.pro, isp_changed: O.isp_changed ?? null, _run: 1 };
 }
 
+/* into the journal, and onto the flash */
+function note(save) {
+	if (O.sim) return;
+	journal_put(entry());
+	if (save) journal_save(true);
+}
+
 function phase_step(t, c, sig) {
 	let p = O.phases[length(O.phases) - 1], key = `${O.kind}|${sig.silent ?? ''}|${sig.link ?? ''}`;
 	if (!p) { push(O.phases, p = { from: O.since, to: null, main: null, key }); }
@@ -353,8 +362,7 @@ function phase_step(t, c, sig) {
 	if (id != O.said && mono() - O.cand_m >= PHASE_S) {
 		O.said = id;
 		say_cause(c);
-		journal_put(entry());
-		if (O.kind != 'partial') journal_save(true);
+		note(O.kind != 'partial');
 	}
 }
 
@@ -379,13 +387,14 @@ function open_outage(kind, sig, t) {
 		O.prev = was.main?.id;
 		O.stray = was.stray; O.stray_ts = was.stray_ts ?? [];
 	}
+	if (C.sim?.()) O.sim = 1;
 	O.rebooted_own = O.rebooted ? C.reboot_own() : null;
 	/* what was found out for the outage before says nothing about this one */
 	S.res = {};
 	state_reset();
 	snap('start');
 	if (kind == 'lan' || kind == 'partial') check_lan();
-	if (kind != 'partial') { if (!was) day_add(since, 'n'); journal_put(entry()); journal_save(true); }
+	if (kind != 'partial') { if (!was && !O.sim) day_add(since, 'n'); note(true); }
 	if (sig.silent == 'all' || sig.silent == 'wan') {
 		let u = uplink_out();
 		C.emit(sig.silent == 'all' ? 'err' : 'warn', 'wan', up.dev, 'uplink_silent', { dev: up.dev, vl: (sig.silent == 'all' && sig.tv != null) ? [ 'wan', 'tv' ] : [ 'wan' ],
@@ -441,9 +450,9 @@ function close_outage(t, sig) {
 	O.close_m = mono();
 	O.end_sig = O.sig;
 	snap('end');
-	journal_put(entry());
-	L = O;
-	S.closing = O;
+	note(false);
+	/* (the last one on the page is the last real one) */
+	if (!O.sim) S.closing = L = O;
 	O = null;
 	S.res = {};
 	S.user_m = null;
@@ -570,8 +579,9 @@ function outage_tick() {
 		/* (one look without data is no end of it) */
 		/* (without a ping of its own the session is all there is to go by) */
 		if (O.kind == 'down' ? sig.wan_down === false || (sig.wan_down == null && wanst.down == null && wansess.up === true) : O.kind == 'lan' ? !lan.on : O.kind == 'silent' ? sig.silent == 'none' : true) {
+			let real = !O.sim;
 			close_outage(t, sig);
-			witness(L);
+			if (real) witness(L);
 		}
 	}
 	else if (kind != null && !O) {
@@ -640,7 +650,7 @@ function outage_log(l) {
 }
 
 function view(o, sig) {
-	return { kind: o.kind, since: o.since, main: o.main ?? null, also: o.also ?? [], notes: o.notes ?? [], unknown: !!o.unknown, pro: o.pro ?? [], con: o.con ?? [], miss: o.miss ?? [],
+	return { kind: o.kind, since: o.since, sim: o.sim ?? null, main: o.main ?? null, also: o.also ?? [], notes: o.notes ?? [], unknown: !!o.unknown, pro: o.pro ?? [], con: o.con ?? [], miss: o.miss ?? [],
 		phases: map(o.phases, (p) => ({ from: p.from, to: p.to, main: p.main })), sig, snaps: length(o.snaps),
 		stray: (o.stray ?? 0) + (o === O && up.stray?.heard ? up.stray.n : 0), stray_ts: slice([ ...o.stray_ts, ...(o === O ? up.stray?.ts ?? [] : []) ], -20) };
 }
@@ -686,7 +696,7 @@ function outage_exit() {
 	uplink_stop();
 	write_atomic(`${VARDIR}/outage.good`, sprintf('%J', { good: S.good, fp: S.fp, r: up.r, ts: now() }));
 	if (S.closing) finish(true);
-	if (O) { journal_put(entry()); }
+	if (O) note(false);
 	journal_exit();
 }
 
@@ -697,6 +707,16 @@ function outage_failed(id) { if (O) { O.failed ??= {}; O.failed[id] = (O.failed[
 function outage_result(k, v) { S.res[k] = (type(v) == 'object') ? { ...v, m: mono() } : v; }
 function outage_now() { return O; }
 function outage_sig() { return S.sig; }
+/* a simulation begins: what works only in part goes on beside it, and would
+ * become its outage */
+function outage_clear() { if (O?.kind == 'partial') O = null; }
+/* it is over and the Internet stays away: a real one from now on */
+function outage_real() {
+	if (!O?.sim) return;
+	delete O.sim;
+	day_add(O.since, 'n');
+	note(true);
+}
 
 function outage_shift(by) {
 	uplink_shift(by); lease_shift(by); lan_shift(by); journal_shift(by);
@@ -714,4 +734,4 @@ function outage_shift(by) {
 	if (S.blink != null) S.blink += by;
 }
 
-export { outage_init, outage_load, outage_ring, outage_tick, outage_out, outage_log, outage_exit, outage_shift, outage_note, outage_fix, outage_failed, outage_result, outage_now, outage_sig, snap, probe, far_host, S as ostate };
+export { outage_init, outage_load, outage_ring, outage_tick, outage_out, outage_log, outage_exit, outage_shift, outage_note, outage_fix, outage_failed, outage_result, outage_now, outage_sig, outage_clear, outage_real, snap, probe, far_host, S as ostate };

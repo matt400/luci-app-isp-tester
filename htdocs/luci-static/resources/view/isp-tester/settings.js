@@ -1394,7 +1394,7 @@ return view.extend({
 		o.value('warn', _('Faults and warnings'));
 		o.default = 'err';
 
-		o = s.option(form.Flag, 'tests', _('Ended IPTV tests'), _('Also send a message when a test started on the “IPTV test” tab has ended.'));
+		o = s.option(form.Flag, 'tests', _('Ended IPTV tests'), _('Also send a message when a test started on the “Tests” tab has ended.'));
 		o.default = '0';
 		adv(o);
 

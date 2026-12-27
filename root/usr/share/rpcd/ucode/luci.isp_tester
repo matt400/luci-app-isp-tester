@@ -738,7 +738,8 @@ return {
 					if (index([ 0, 1, 24 ], h) < 0) return no('bad_hours');
 					return tv_request({ op: 'obs', hours: h });
 				}
-				if (s.run) return no('busy');
+				/* (a test that has taken the Internet away, outage-run.uc) */
+				if (s.run || stat(`${VARDIR}/outage.undo`)) return no('busy');
 				if (a.what == 'quick') return tv_request({ op: 'quick' });
 				let bad = tv_setup();
 				if (bad) return no(bad);
@@ -793,8 +794,9 @@ return {
 		outage: {
 			call: function() {
 				let j = read_json('outages.json', null, TV_ETC), sn = read_json('list.json', [], `${VARDIR}/snaps`);
-				let x = read_json('outage.json', {}, VARDIR);
-				return { list: (type(j?.out) == 'array') ? j.out : [], changes: (type(j?.chg) == 'array') ? j.chg : [],
+				let x = read_json('outage.json', {}, VARDIR), st = read_json('state.json', null, VARDIR);
+				return { state: st?.outage ?? null, upd: st?.ts ?? null, role: cursor().get('isp_tester', 'general', 'role') ?? null,
+					peer: length(filter((type(st?.peers?.list) == 'array') ? st.peers.list : [], (p) => p?.online)) > 0, list: (type(j?.out) == 'array') ? j.out : [], changes: (type(j?.chg) == 'array') ? j.chg : [],
 					compare: x.compare ?? null, patterns: x.patterns ?? [], snaps: (type(sn) == 'array') ? sn : [],
 					tz: router_tz(), now: time(), running: service_running() };
 			}
@@ -832,17 +834,19 @@ return {
 
 		/* the tests that interrupt something, and Stop: loop (Internet and TV
 		 * gone for about 15 s), offload (no flow offload for some minutes), pc
-		 * (what the computer on the ISP's cable got). Checked again, and limited,
+		 * (what the computer on the ISP's cable got), sim (no Internet for up to 3
+		 * minutes; kind port: no TV either). Checked again, and limited,
 		 * by the collector (lib/repair.uc) */
 		outage_act: {
-			args: { op: '', confirm: false, res: false },
+			args: { op: '', confirm: false, res: false, kind: '' },
 			call: function(req) {
 				let a = req.args;
-				if (index([ 'loop', 'offload', 'pc', 'stop' ], a.op) < 0) return { result: false, error: 'bad_test' };
+				if (index([ 'loop', 'offload', 'pc', 'sim', 'stop' ], a.op) < 0) return { result: false, error: 'bad_test' };
+				if (a.op == 'sim' && index([ 'net', 'port' ], a.kind) < 0) return { result: false, error: 'bad_test' };
 				if (!service_running()) return { result: false, error: 'not_running' };
 				if (cursor().get('isp_tester', 'general', 'role') == 'ap') return { result: false, error: 'ap' };
-				if ((a.op == 'loop' || a.op == 'offload') && a.confirm !== true) return { result: false, error: 'confirm' };
-				return out_request({ op: a.op, ...(a.op == 'pc' ? { res: a.res === true } : {}) });
+				if ((a.op == 'loop' || a.op == 'offload' || a.op == 'sim') && a.confirm !== true) return { result: false, error: 'confirm' };
+				return out_request({ op: a.op, ...(a.op == 'pc' ? { res: a.res === true } : {}), ...(a.op == 'sim' ? { kind: a.kind } : {}) });
 			}
 		},
 
