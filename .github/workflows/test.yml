@@ -18,16 +18,27 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # ucode as in OpenWrt; pinned so a change upstream does not break CI
   UCODE_REPO: https://github.com/jow-/ucode
-  UCODE_REF: a2c42eac6369a0bba0315007c7dc7b7130275340
   # libubox for ucode's uloop module (the collector test runs the collector)
   UBOX_REPO: https://github.com/openwrt/libubox
   UBOX_REF: 859f7dc923ed3bc9c4f33f8acbd4487fcf1d0bf7
 
 jobs:
   test:
-    name: Lint and tests
+    name: Lint and tests (ucode of OpenWrt ${{ matrix.openwrt }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # exactly what the routers have (PKG_SOURCE_VERSION in OpenWrt's
+        # package/utils/ucode/Makefile), never newer: v0.2.37 used syntax only
+        # the newest ucode knows, passed here and did not start on any router
+        include:
+          - openwrt: '24.10'
+            ucode: 3f64c8089bf3ea4847c96b91df09fbfcaec19e1d
+          - openwrt: '25.12'
+            ucode: b885dd0fe1e974551fb1233ca5f3aa74d80b74d9
+    env:
+      UCODE_REF: ${{ matrix.ucode }}
     runs-on: ubuntu-latest
     # the collector suite alone takes 9 min, nearly all of it waiting in real time
     timeout-minutes: 45

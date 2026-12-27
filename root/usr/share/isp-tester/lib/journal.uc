@@ -249,7 +249,7 @@ function hints(id, t) {
 	/* gone with the old version, back with the new one */
 	let up = filter(J.chg, (x) => x.k == 'openwrt');
 	if (length(up) >= 3) {
-		let [ a, b, d ] = slice(up, -3);
+		let l = slice(up, -3), a = l[0], b = l[1], d = l[2];
 		let q = (f, to) => { let h = 0, n = 0; for (let day, x in J.day) if (day > date_of(f) && day < date_of(to)) { h += x.h; n += x.n; } return h >= 24 * MIN_DAYS ? n : null; };
 		if (a.to == d.to && q(a.ts, b.ts) > 0 && q(b.ts, d.ts) === 0 && q(d.ts, t) > 0) o.z_back = true;
 	}
