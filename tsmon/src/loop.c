@@ -44,7 +44,13 @@
 #include <linux/if_ether.h>
 #include <linux/if_packet.h>
 #include <linux/mii.h>
-#include <linux/sockios.h>
+
+/* (linux/sockios.h defines some of what musl's sys/ioctl.h has already) */
+#ifndef SIOCGMIIPHY
+#define SIOCGMIIPHY 0x8947
+#define SIOCGMIIREG 0x8948
+#define SIOCSMIIREG 0x8949
+#endif
 
 #define N_FRAMES  20
 #define SETTLE_MS 1500        /* until the PHY loops (it wants 100 ms) */
