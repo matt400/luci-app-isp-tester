@@ -1836,6 +1836,13 @@ function csvCell(v) {
 	return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 }
 
+/* a row of the timeline export; the last column says why an entry does not
+ * count (a test, maintenance), as the tag in the timeline does */
+var EVENT_COLS = 'time,level,router,area,source,event,message,not_counted';
+function eventRow(e, me) {
+	return [ isoTime(e.ts), e.lvl, e.host || me, e.area, e.src, e.type, eventText(e) + journalText(e.d), uncounted(e) ].map(csvCell).join(',');
+}
+
 /* ------------------------------------------------------------------ view */
 
 var RANGES = [ [ 3600, _('1 h') ], [ 6 * 3600, _('6 h') ], [ 24 * 3600, _('24 h') ] ];
@@ -3266,9 +3273,9 @@ return view.extend({
 	/* the timeline of any period and hours, from what is loaded */
 	exportRange: function(w, hr) {
 		var list = this.events().filter(function(e) { return e.ts >= w.from && e.ts <= w.to && inHours(e.ts, hr); }).reverse();
-		var lines = [ 'time,level,router,area,source,event,message' ], me = this.hostName();
+		var lines = [ EVENT_COLS ], me = this.hostName();
 		list.forEach(function(e) {
-			lines.push([ isoTime(e.ts), e.lvl, e.host || me, e.area, e.src, e.type, eventText(e) + journalText(e.d) ].map(csvCell).join(','));
+			lines.push(eventRow(e, me));
 		});
 		download('isp-tester-events-' + dayStr(w.from) + '_' + dayStr(w.to) + (hr ? '_%02d-%02d'.format(hr.from, hr.to) : '') + '.csv', lines.join('\n') + '\n');
 	},
@@ -3633,9 +3640,9 @@ return view.extend({
 		/* the newest ones read again too: they win over the file (mergeEvents) */
 		return Promise.all([ this.refreshSlow(), callEvents(200, '') ]).then(function(d) {
 			self.last = [ self.last[0], d[1] ];
-			var lines = [ 'time,level,router,area,source,event,message' ], me = self.hostName();
+			var lines = [ EVENT_COLS ], me = self.hostName();
 			self.events().slice().reverse().forEach(function(e) {
-				lines.push([ isoTime(e.ts), e.lvl, e.host || me, e.area, e.src, e.type, eventText(e) + journalText(e.d) ].map(csvCell).join(','));
+				lines.push(eventRow(e, me));
 			});
 			download('isp-tester-events-' + stamp() + '.csv', lines.join('\n') + '\n');
 		}).catch(function(e) {

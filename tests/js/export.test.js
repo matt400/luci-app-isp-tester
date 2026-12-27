@@ -96,3 +96,12 @@ test('only the new file, or the new file still empty', () => {
 	assert.equal(joinSamples('', 'time\n', 86400, 0).csv, 'time\n');
 	assert.equal(joinSamples('time\nx\n', '', 86400, 0).csv, 'time\nx\n');
 });
+
+test('the timeline export says what was only a test', () => {
+	const row = new Function('_', 'isoTime', 'eventText', 'journalText', fn('csvCell') + fn('uncounted') + fn('eventRow') + 'return eventRow;')((s) => s, () => 'T', () => 'a, b', () => '');
+	const e = (x) => Object.assign({ ts: 1, lvl: 'err', area: 'wan', src: 'eth1', type: 'link_down', d: {} }, x);
+	assert.equal(row(e({}), 'R'), 'T,err,R,wan,eth1,link_down,"a, b",');
+	assert.equal(row(e({ m: 1, d: { fault: 'port' } }), 'R'), 'T,err,R,wan,eth1,link_down,"a, b",simulated');
+	assert.equal(row(e({ m: 1, d: { fault: 'loop' } }), 'R'), 'T,err,R,wan,eth1,link_down,"a, b",port test');
+	assert.equal(row(e({ m: 1, host: 'R2' }), 'R'), 'T,err,R2,wan,eth1,link_down,"a, b",maintenance');
+});
