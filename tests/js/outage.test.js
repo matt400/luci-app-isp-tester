@@ -16,7 +16,8 @@ String.prototype.format = function() {
 	return this.replace(/%(0?\d*)(\.\d+)?([dsf%])/g, (m, w, p, c) => c === '%' ? '%' : String(a[i++]).padStart(+w || 0, '0'));
 };
 class N {
-	constructor(tag, attr, kids) { this.tag = tag; this.attr = attr || {}; this.kids = [].concat(kids == null ? [] : kids).filter((k) => k != null && k !== ''); }
+	/* (LuCI writes a list among the children, or null, out as text) */
+	constructor(tag, attr, kids) { if (Array.isArray(kids)) kids.forEach((k) => assert.ok(k instanceof N || typeof k === 'string', 'child: ' + k)); this.tag = tag; this.attr = attr || {}; this.kids = [].concat(kids == null ? [] : kids).filter((k) => k != null && k !== ''); }
 	get text() { return this.kids.map((k) => k instanceof N ? k.text : String(k)).join(' '); }
 	all(f, out = []) { if (f(this)) out.push(this); this.kids.forEach((k) => k instanceof N && k.all(f, out)); return out; }
 }
@@ -111,6 +112,12 @@ test('the card: an outage, after it, no data, nothing to watch', () => {
 	assert.match(t, /no data yet/);
 	assert.doesNotMatch(t, /Internet works/);
 	assert.equal(card(null), '');
+});
+
+test('a second cause and the notes are on the card too', () => {
+	const t = card({ layers: layers({ port: 'bad' }), now: Object.assign({}, now, { also: [ { id: 'R11', g: 'P', layer: 'lan' } ], notes: [ 'Z5', 'Z6' ] }) }).text;
+	for (const x of [ /Also: Another device at home gives out addresses/, /same time of day/, /restarted by itself/ ]) assert.match(t, x);
+	assert.doesNotMatch(t, /\[object/);
 });
 
 test('an unknown combination and a check that still runs are said so', () => {

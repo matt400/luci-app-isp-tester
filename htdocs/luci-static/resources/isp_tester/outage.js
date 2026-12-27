@@ -9,9 +9,12 @@
  * number of the rule, grade, layers, signals) - never an address or a MAC.
  */
 
-/* (no child is markup: names of changed files and packages come from outside) */
+/* (no child is markup: names of changed files and packages come from outside.
+ * A list in the list of children is laid flat: LuCI writes it out as the text
+ * "[object HTMLElement]") */
 var E = (function(E0) {
-	var txt = function(c) { return (typeof c === 'string' || typeof c === 'number') ? [ '' + c ] : c; };
+	var flat = function(l) { return l.reduce(function(a, c) { return a.concat(Array.isArray(c) ? flat(c) : c == null || c === '' ? [] : [ c ]); }, []); };
+	var txt = function(c) { return (typeof c === 'string' || typeof c === 'number') ? [ '' + c ] : Array.isArray(c) ? flat(c) : c; };
 	return function(type, attr, data) {
 		if (arguments.length < 3 && (attr == null || typeof attr !== 'object' || Array.isArray(attr) || attr instanceof Node))
 			return E0(type, txt(attr));

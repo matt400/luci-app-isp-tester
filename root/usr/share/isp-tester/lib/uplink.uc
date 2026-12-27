@@ -189,6 +189,18 @@ function uplink_put(d) {
 	}
 }
 
+/* little traffic, and yet the pings sent since then are answered: a quiet
+ * night. It is what is usual now, and a real silence that follows begins anew
+ * (it was dated back to the evening) */
+function uplink_fine() {
+	for (let k in [ 'port', 'wan' ]) {
+		if (up.quiet[k] == null) continue;
+		up.quiet[k] = null;
+		up.low[k] = 0;
+		if (up.last?.[k] != null) push(up.r[k], up.last[k]);
+	}
+}
+
 function uplink_sample() {
 	let m = mono();
 	if (up.m != null && m - up.m < SAMPLE_S - 0.5) return false;
@@ -373,5 +385,5 @@ function uplink_shift(by) {
 	if (up.stray) up.stray.ts = map(up.stray.ts, (t) => t + by);
 }
 
-export { uplink_init, up, uplink_second, gp, vlan_dev, vlan_ports, pick_uplink, uplink_find, uplink_port, uplink_sample, uplink_put, uplink_quiet, uplink_out,
+export { uplink_init, up, uplink_second, gp, vlan_dev, vlan_ports, pick_uplink, uplink_find, uplink_port, uplink_sample, uplink_put, uplink_fine, uplink_quiet, uplink_out,
 	uplink_stop, uplink_shift, stray_tick, stray_take, ctl_tick, lanw_tick, hashed, salt, SAMPLE_S, RING_MIN };

@@ -70,9 +70,19 @@ lease_line({ ts: t() - 40000, msg: 'lease of 198.51.100.7 obtained from 192.0.2.
 
 /* ---- a quiet night: next to nothing on the line, the pings are answered */
 run(40, 20000, 14000, true);
+tv.wanted = false;
 run(12, 300, 100, true);
 eq('a quiet night is no outage', [ outage_now(), types(/silent|outage/) ], [ null, [] ]);
 eq('the strip: nothing is wrong', length(filter(outage_out().layers, (l) => l.st == 'bad')), 0);
+run(4, 250, 100, true);
+tv.wanted = false;
+{
+	let b = t();
+	run(8, 0, 0, false);
+	ok('an outage out of a quiet night begins when it begins', absf(outage_out().now.since - b) <= 20);
+}
+run(40, 20000, 14000, true);
+journal.out = []; evs = []; tv.wanted = true;
 run(40, 20000, 14000, true);
 
 /* ---- 27 December */

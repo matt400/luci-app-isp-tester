@@ -21,7 +21,7 @@ import * as uloop from 'uloop';
 import { VARDIR, SYSNET, PROC, now, mono, num, round, valid_dev, valid_ip, write_atomic, absf, FETCH, cmd_read } from './common.uc';
 import { rd, versions, dnsmasq_pids, is_switch_port } from './sysinfo.uc';
 import { pq_read } from './portq.uc';
-import { up, gp, uplink_init, uplink_port, uplink_sample, uplink_quiet, uplink_out, uplink_stop, uplink_shift, stray_tick, stray_take, ctl_tick, lanw_tick } from './uplink.uc';
+import { up, gp, uplink_init, uplink_port, uplink_sample, uplink_fine, uplink_quiet, uplink_out, uplink_stop, uplink_shift, stray_tick, stray_take, ctl_tick, lanw_tick } from './uplink.uc';
 import { lease, lease_init, lease_tick, lease_netifd, lease_sig, lease_out, lease_shift } from './wanlease.uc';
 import { lan, lan_init, lan_tick, is_private, lan_shift } from './lanview.uc';
 import { state_look, state_reset, fingerprint, changed } from './netstate.uc';
@@ -142,7 +142,12 @@ function collect(t) {
 	/* the port of the ISP: silent, with what? */
 	let q = uplink_quiet(tv.wanted === true);
 	/* a quiet night is no silence: somebody answers the router's pings */
-	if ((q.st == 'all' || q.st == 'wan') && sig.wan_down === false) q = { st: 'none' };
+	if ((q.st == 'all' || q.st == 'wan') && sig.wan_down === false) {
+		/* (a reading that began before the silence says nothing about it) */
+		for (let k, x in targets)
+			if (x.active && !x.own && x.res && x.res.loss < 100 && x.res.ts - (C.cfg.wan.ping_read_s ?? 30) > q.since) { uplink_fine(); break; }
+		q = { st: 'none' };
+	}
 	sig.silent = sig.link === false ? null : q.st;
 	S.quiet = q;
 	let d = up.last;
