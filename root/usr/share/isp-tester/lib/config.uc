@@ -129,6 +129,10 @@ function default_config() {
 		/* DNS of the router (dnsmasq): ubus metrics every tick, per-server
 		 * statistics from its SIGUSR1 dump in the system log every dump s */
 		dns: { enabled: true, warn_pct: 10, min_queries: 5, dump: 300, logqueries: false },
+		/* why the Internet is gone (outage.uc). witness: a script of the user's
+		 * own elsewhere looks at this line from outside; its answer is fetched
+		 * from witness_url after an outage */
+		outage: { enabled: true, witness: false, witness_url: '', repair: false },
 		notify: {
 			enabled: false, service: 'ntfy', url: '', token: '', chat_id: '',
 			min_level: 'err', cooldown: 300, lang: 'auto', tests: false
@@ -181,6 +185,12 @@ function load_config() {
 		c.portq.pause_warn = num(pqs.pause_warn, c.portq.pause_warn);
 
 		c.tvport.ports = words(tp.ports);
+
+		let og = cur.get_all('isp_tester', 'outage') || {};
+		c.outage.enabled     = bool(og.enabled, true);
+		c.outage.witness     = bool(og.witness, false);
+		c.outage.witness_url = og.witness_url ?? '';
+		c.outage.repair      = bool(og.repair, false);
 
 		c.querier.mode         = qr.mode ?? c.querier.mode;
 		c.querier.igmp_version = num(qr.igmp_version, c.querier.igmp_version);

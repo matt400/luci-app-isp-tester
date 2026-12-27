@@ -131,6 +131,14 @@ stop_service() {
 	date +%s > /var/run/isp-tester/stopped
 }
 
+# the router goes down in order: noted on flash (once per shutdown), so an
+# outage right after the next start can tell a power cut or a crash from it
+shutdown() {
+	mkdir -p /etc/isp-tester
+	: > /etc/isp-tester/clean_stop
+	stop
+}
+
 service_triggers() {
 	# (luci_statistics: the ping hosts, their interval and the socket of collectd
 	# are read at the start. Changed in Statistics, the page went on with the old

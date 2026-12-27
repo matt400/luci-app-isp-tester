@@ -271,6 +271,19 @@ config dns 'dns'
 	option min_queries '5'
 	option dump '300'
 
+# why the Internet is gone: the outage is followed from its beginning to its
+# end, layer by layer, and kept in /etc/isp-tester/outages.json (at most 20
+# writes a day). Reads only; a few pings and a traceroute once something is
+# wrong. Not on an access point (role ap)
+config outage 'outage'
+	option enabled '1'
+	# a view from outside: a script of your own on a machine elsewhere (see
+	# docs/witness) pings this line and the ISP's gateway once a minute. That
+	# machine knows your public address then. Its answers are fetched from
+	# witness_url after an outage. Off by default
+	option witness '0'
+	option witness_url ''
+
 config portq 'portq'
 	# the switch / network chip's own counters of every watched port
 	# (ethtool -S: CRC, pause, drops in the switch, the chip's byte counters)
