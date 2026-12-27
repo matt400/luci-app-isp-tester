@@ -766,4 +766,7 @@ function tvtest_shift(by) {
 	if (T.run) { T.run.ts += by; for (let g in (T.run.gq ?? [])) g.ts += by; for (let u in (T.run.up ?? [])) u.ts += by; }
 }
 
-export { tvtest_init, tvtest_start, tvtest_poll, tvtest_entry, tvtest_exit, tvtest_shift, tvtest_out, tvtest_mark, test_chan, test_mac, T, work, record, filter_text };
+/* an active test or a simulated fault runs: its filter belongs there */
+function tvtest_busy() { return T.run != null || T.filt != null; }
+
+export { tvtest_busy, tvtest_init, tvtest_start, tvtest_poll, tvtest_entry, tvtest_exit, tvtest_shift, tvtest_out, tvtest_mark, test_chan, test_mac, T, work, record, filter_text };

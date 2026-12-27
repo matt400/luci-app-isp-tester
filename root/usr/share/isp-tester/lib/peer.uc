@@ -6,7 +6,7 @@
 
 import * as uloop from 'uloop';
 import * as fs from 'fs';
-import { VARDIR, LEVEL, now, write_atomic, worst, absf, cut_text } from './common.uc';
+import { VARDIR, LEVEL, now, write_atomic, worst, absf, cut_text, valid_ip } from './common.uc';
 import { versions } from './sysinfo.uc';
 import { clk_fields } from './clock.uc';
 import { sb_peer } from './standby.uc';
@@ -553,6 +553,30 @@ function peer_asks(e) {
 	return false;
 }
 
+/* the main router asks the routers behind it for a check only they can make
+ * (outage.uc): it goes along with the next answers, until the result is there */
+let ask = null;
+function peer_ask(o) { ask = { ...o, t: now() }; }
+
+/* the router behind: one TCP connection through the main router, for half a
+ * minute (net-probe.uc). Started once per question */
+let tcp = { id: null, proc: null, res: null };
+function peer_asked(o) {
+	let q = o.ask?.tcp;
+	if (type(q?.id) != 'int' || q.id == tcp.id || tcp.proc || !valid_ip(q.host)) return;
+	tcp.id = q.id;
+	tcp.res = null;
+	let f = `${VARDIR}/probe.peer`, p;
+	p = uloop.process('/bin/sh', [ '-c', `exec ucode /usr/share/isp-tester/net-probe.uc tcp ${q.host} 30 >${f} 2>/dev/null` ], null, () => {
+		tcp.proc = null;
+		let r;
+		try { r = json(fs.readfile(f) || 'null'); } catch (e) { r = null; }
+		fs.unlink(f);
+		if (type(r) == 'object') tcp.res = { id: tcp.id, res: cut_text(r.res, 12), n: int(r.n ?? 0), s: int(r.s ?? 0) };
+	});
+	tcp.proc = p;
+}
+
 function peer_ingest(o, addr) {
 	let name = `${o.h ?? ''}`;
 	if (!match(name, /^[A-Za-z0-9._-]{1,32}$/)) return;
@@ -580,6 +604,12 @@ function peer_ingest(o, addr) {
 	p.iv = (type(o.iv) == 'int' && o.iv > 0) ? o.iv : 10;
 	p.addr = addr?.address;
 	if (o.hb) p.hb = peer_hb_clean(o.hb);
+	if (ask?.tcp && p.hb?.tcp?.id == ask.tcp.id) {
+		ask = null;
+		if (C.peer_result) C.peer_result({ res: `${p.hb.tcp.res}`, n: int(+p.hb.tcp.n || 0), from: name });
+	}
+	/* (nobody answered: an older version there) */
+	else if (ask && (t - ask.t > 180 || t < ask.t)) ask = null;
 
 	let added = 0;
 	/* what the sender no longer has (dropped from a full outbox) is not waited for */
@@ -609,7 +639,7 @@ function peer_ingest(o, addr) {
 	if (added) C.save_events();
 
 	if (addr?.address && addr?.port)
-		peer.sk.send(peer_pack({ v: PEER_VER, ack: p.last, ep: p.ep, to: name, now: t }), 0,
+		peer.sk.send(peer_pack({ v: PEER_VER, ack: p.last, ep: p.ep, to: name, now: t, ...(ask ? { ask: { tcp: ask.tcp } } : {}) }), 0,
 			{ address: addr.address, port: addr.port });
 	peer_save();
 }
@@ -627,7 +657,7 @@ function peer_recv() {
 			peer.bad_ts = now();
 			continue;
 		}
-		if (C.cfg.peer.role == 'send') { if (o.ack != null) peer_acked(o); }
+		if (C.cfg.peer.role == 'send') { if (o.ack != null) { peer_acked(o); if (o.to == C.hostname) peer_asked(o); } }
 		else if (o.ack == null) peer_ingest(o, addr);
 	}
 }
@@ -675,6 +705,7 @@ function peer_hb(overall, iptv_res, ports) {
 	/* ver: what it runs (OpenWrt, kernel, this package), for the report */
 	peer.ver ??= versions();
 	let hb = { lvl: overall, up: C.started(), ver: { o: cut_text(peer.ver.o, 24), k: cut_text(peer.ver.k, 24), p: cut_text(peer.ver.p, 24) } };
+	if (tcp.res) hb.tcp = tcp.res;
 	if (C.maint_on()) hb.maint = C.maint_until();
 	if (iptv_res) hb.iptv = { state: iptv_res.state, kbps: iptv_res.kbps, lvl: iptv_res.level,
 		dec: map(slice(iptv_res.decoders ?? [], 0, 4), (x) => ({ label: cut_text(x.label || x.mac, 24), port: x.port, up: x.present, ...(x.off ? { off: 1 } : {}) })) };
@@ -765,4 +796,4 @@ function peer_shift(by) {
 	peer_saved.ts = 0;
 }
 
-export { peer_tv, peer_list, peer_rejudged, peer_update, peer_acked, peer_out_save, peer_out_load, peer_event, peer_fit, peer_zap, peer_ingest, peer_reboot_mark, reboot_explain, peer_explain, peer, peer_shift, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_save, peer_load };
+export { peer_tv, peer_list, peer_ask, peer_asked, peer_rejudged, peer_update, peer_acked, peer_out_save, peer_out_load, peer_event, peer_fit, peer_zap, peer_ingest, peer_reboot_mark, reboot_explain, peer_explain, peer, peer_shift, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_save, peer_load };
