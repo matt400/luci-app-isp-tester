@@ -239,7 +239,7 @@ Karta pod banerem sprawdza połączenie warstwa po warstwie: kabel, port, VLAN, 
 - Po powrocie widać, ile to trwało i co przywróciło Internet. Zapisywane jest 50 ostatnich zaników i 50 zmian na routerze, z wzorcami (ta sama godzina, stały odstęp, po odnowieniu DHCP…) i porównaniem *przed i po* zmianie. To poszlaki, nie dowody.
 - **Nie mam Internetu** – router robi zrzut stanu (adresy, MAC-i i VLAN-y zamaskowane) i sprawdza sam siebie, a strona próbuje z Twojego urządzenia dotrzeć do 1.1.1.1, 8.8.8.8 i openwrt.org. Gdy przeglądarce nie wolno, pokazuje dwa polecenia do wpisania.
 
-Router tylko patrzy; gdy coś jest nie tak, wysyła kilka pingów i jeden traceroute. Wyłączysz to w Ustawienia → Internet (WAN) → *Ustalaj przyczynę zaniku*. Na punkcie dostępowym nie działa.
+Jeśli *Naprawiaj samodzielnie* jest wyłączone, router tylko patrzy; gdy coś jest nie tak, wysyła kilka pingów i jeden traceroute. Wyłączysz to w Ustawienia → Internet (WAN) → *Ustalaj przyczynę zaniku*. Na punkcie dostępowym nie działa.
 
 ### Widok z zewnątrz
 
@@ -256,6 +256,25 @@ Brama, która nigdy nie odpowiada z zewnątrz, niczego nie dowodzi, a za CGNAT d
 
 - **Sprawdź z telefonu przez LTE** – przycisk podczas zaniku, z adresami do sprawdzenia i polem na wynik. Korzysta z [globalping.io](https://globalping.io); ta usługa pozna adresy, które wpiszesz. Nie ma pomiarów według harmonogramu, więc sama nie może pilnować linii.
 - **Świadek z zewnątrz** (domyślnie wyłączony) – Twój skrypt na komputerze w innym miejscu, raz na minutę ([docs/witness](docs/witness/)). **Ten komputer i każdy, kto nim zarządza, pozna Twój publiczny adres.** Wyniki są pobierane po zaniku.
+
+### Testy, które rozstrzygają
+
+Karta proponuje je tylko wtedy, gdy ich wynik coś powie, i przed startem mówi, co zostanie przerwane.
+
+| Test | Co mówi | Co przerywa |
+|---|---|---|
+| **Przetestuj port** | router wysyła ramki do siebie przez port operatora: wróciły = port działa, usterka jest za nim | Internet **i TV** na ok. 15 s |
+| **Test z komputerem** | kabel operatora w komputerze: tam działa = najpewniej router. Instrukcja krok po kroku; operator może nie wpuścić nieznanego urządzenia | wszystko, dopóki kabel jest wyjęty |
+| **Przetestuj offloading** | długie połączenie z drugiego routera z offloadingiem i bez, dwa razy | nic; do 10 min część ruchu może być wolniejsza. Potrzebny [drugi router](#3-opcjonalnie), który się zgłasza |
+
+> **Testu portu nie sprawdzono jeszcze na prawdziwym sprzęcie.** Jest w pakiecie `isp-tester-tsmon` i rusza tylko porty z układem MaxLinear GPY21x; każdy inny zostawia w spokoju i zgłasza, że *tego nie potrafi*. Nie każdy port oddaje swoje ramki, dlatego wypróbuj test raz, gdy linia działa (karta to proponuje): dopiero wtedy późniejsze „nie wróciły” coś znaczy. Jeśli ramki nie wracają także na sprawnej linii, test nie jest już proponowany.
+
+### Naprawiaj samodzielnie
+
+Domyślnie wyłączone: Ustawienia → Internet (WAN) → *Naprawiaj samodzielnie*. Po 2 min bez Internetu router próbuje krok po kroku i za każdym razem czeka do minuty, czy pomogło: 1. ponowne pytanie o bramę (ARP), 2. odnowienie adresu, 3. przywrócenie brakującego VLAN-u, trasy lub zapory, 4. restart interfejsu WAN, 5. tylko przy zupełnej ciszy: wyłączenie i włączenie portu operatora (**przerywa TV**, najwyżej 6 razy na dobę). Przy zupełnej ciszy najpierw testuje port, jeśli wiadomo, że ten test tu działa. Jedna runda na 10 min, żadnej podczas prac serwisowych; ustawienia routera się nie zmieniają.
+
+- To, co pomogło, jest na karcie i w historii. Reset portu resetuje też stronę operatora na kablu, więc nie dowodzi, czyja była wina.
+- Własny skrypt z `wan-watchdog` w nazwie w `/etc/crontabs/root` też restartuje WAN. Dwa naraz przeszkadzałyby sobie, więc naprawa nic nie robi, dopóki ta linia nie zostanie usunięta; karta o tym mówi.
 
 ## Jak ustalana jest prawdopodobna przyczyna
 

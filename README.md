@@ -239,7 +239,7 @@ The card under the banner follows the connection layer by layer: cable, port, VL
 - Afterwards it says how long it took and what brought the Internet back. The last 50 outages and 50 changes on the router are kept, with patterns (same hour, steady distance, after a DHCP renewal…) and a comparison *before and after* a change. Those are hints, not proof.
 - **I have no Internet** – the router takes a snapshot (addresses, MACs and VLANs masked) and checks itself, while the page tries from your device to reach 1.1.1.1, 8.8.8.8 and openwrt.org. When the browser may not do that, it shows two commands to type.
 
-The router only looks; it sends a few pings and one traceroute once something is wrong. Switch it off in Settings → Internet (WAN) → *Find the cause of an outage*. It does not run on an access point.
+Unless *Repair by itself* is on, the router only looks; it sends a few pings and one traceroute once something is wrong. Switch it off in Settings → Internet (WAN) → *Find the cause of an outage*. It does not run on an access point.
 
 ### Seen from outside
 
@@ -256,6 +256,25 @@ A gateway that never answers from outside proves nothing, and behind CGNAT the r
 
 - **Check from your phone over LTE** – a button during an outage, with the addresses to try and a field for the result. It uses [globalping.io](https://globalping.io); that service learns the addresses you type in. It has no scheduled measurements, so it cannot watch the line by itself.
 - **Witness from outside** (off by default) – a script of your own on a machine somewhere else, once a minute ([docs/witness](docs/witness/)). **That machine, and whoever runs it, learns your public address.** Its answers are fetched after the outage.
+
+### Tests that decide
+
+The card offers them only when their result would tell something, and says before the start what is interrupted.
+
+| Test | What it tells | What it interrupts |
+|---|---|---|
+| **Test the port** | the router sends frames to itself through the ISP's port: back = the port works, the fault is beyond it | Internet **and TV** for about 15 s |
+| **Test with a computer** | the ISP's cable in a computer: it works there = most likely the router. A step-by-step guide; the ISP may refuse an unknown device | all, while the cable is out |
+| **Test the offloading** | a long connection from the second router with and without offloading, twice | nothing; up to 10 min some traffic may be slower. Needs a [second router](#3-optional) that reports |
+
+> **The port test has not been tried on real hardware yet.** It is in the `isp-tester-tsmon` package and touches only ports with a MaxLinear GPY21x chip; every other one is left alone and reported as *cannot do it*. Not every port gives its frames back, so try it once while the line works (the card offers it): only then does a later "did not come back" mean anything. If they do not come back on a good line either, the test is not offered any more.
+
+### Repair by itself
+
+Off by default: Settings → Internet (WAN) → *Repair by itself*. After 2 min without Internet the router tries one step after another and waits up to a minute each time to see whether it helped: 1. ask for the gateway again (ARP), 2. renew the address, 3. put back a missing VLAN, route or firewall, 4. restart the WAN interface, 5. only in a complete silence: switch the ISP's port off and on (**interrupts TV**, at most 6 times a day). In a complete silence the port is tested first, if that test is known to work here. One round in 10 min, none during maintenance; the settings of the router are not changed.
+
+- What helped is on the card and in the history. A reset of the port also resets the ISP's side of the cable, so it does not prove whose fault it was.
+- A script of your own with `wan-watchdog` in its name in `/etc/crontabs/root` restarts the WAN too. The two would get in each other's way, so the repair does nothing until that line is removed; the card says so.
 
 ## How the probable cause is decided
 
