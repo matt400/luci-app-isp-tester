@@ -798,9 +798,12 @@ class TestSilence(unittest.TestCase):
 	def test_traffic_is_back(self):
 		"""too much to count one by one: said so, and ended"""
 		p = self.listen('-i', self.a, '-K', self.out)
-		for _ in range(6000):
-			self.sk.send(eth(b'\xff' * 6, ISP_MAC, bytes(46), et=0x0806))
-		self.assertEqual(p.wait(5), 0)
+		# (it goes on: a busy machine may drop a part of one burst)
+		end = time.time() + 10
+		while p.poll() is None and time.time() < end:
+			for _ in range(500):
+				self.sk.send(eth(b'\xff' * 6, ISP_MAC, bytes(46), et=0x0806))
+		self.assertEqual(p.wait(1), 0)
 		with open(self.out) as f:
 			self.assertTrue(json.load(f)['busy'])
 

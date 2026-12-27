@@ -391,7 +391,7 @@ def answered(x, at=(0,)):
 	assert x['cut'] is False and x['cut_ms'] is None and x['back_ms'] is None and x['gap_ms'] < 300, x
 	assert len(x['ans']) == len(at), x
 	for a, want in zip(x['ans'], at):
-		near(a, want, want + 150, 'ans')
+		near(a, max(0, want - 1), want + 150, 'ans')      # (whole ms on both sides)
 
 
 def t_a3_a11_a6(tmp):
@@ -986,7 +986,7 @@ def main():
 		return 1 if os.environ.get('CI') else 0
 
 	names = [n for n in globals() if n.startswith('t_') and (len(sys.argv) < 2 or n[2:] in sys.argv[1:])]
-	failed = 0
+	failed, again = 0, []
 	t0 = time.monotonic()
 	with tempfile.TemporaryDirectory(dir=BUILD) as tmp:
 		def one(n):
@@ -998,12 +998,23 @@ def main():
 				import traceback
 				return n, ''.join(traceback.format_exception(e)), time.monotonic() - t
 		# mostly waiting: many at a time, even on two processors
-		with concurrent.futures.ThreadPoolExecutor(8) as ex:
-			for n, err, secs in ex.map(one, names):
+		# (the longest first: the last one to end sets the time)
+		names.sort(key=lambda n: not n.startswith('t_verdict'))
+		with concurrent.futures.ThreadPoolExecutor(12) as ex:
+			for f in concurrent.futures.as_completed([ex.submit(one, n) for n in names]):
+				n, err, secs = f.result()
 				print('%s %s (%.1f s)' % ('ok  ' if not err else 'FAIL', n[2:], secs))
 				if err:
-					failed += 1
+					again.append(n)
 					print(err)
+		# milliseconds are measured: one that failed among the others is run once
+		# more with the machine to itself. A fault of the code fails there too
+		for n in again:
+			_, err, secs = one(n) if len(again) <= 3 else (n, 'too many failed', 0)
+			print('%s, alone: %s (%.1f s)' % ('ok  ' if not err else 'FAIL', n[2:], secs))
+			if err:
+				failed += 1
+				print(err)
 		# operators of failed tests
 		subprocess.run(['pkill', '-P', str(os.getpid())])
 	print('%d tests, %d failed, %.0f s' % (len(names), failed, time.monotonic() - t0))

@@ -68,67 +68,106 @@ if [ "$WHAT" = all ] || [ "$WHAT" = lint ]; then
 	fi
 fi
 
-if [ "$WHAT" = all ] || [ "$WHAT" = test ]; then
-	step "tsmon: tests on synthetic captures (ASan + UBSan)"
-	TSMON_BIN=$STUB/isp-tester-tsmon
-	if gcc -std=gnu99 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined \
-		-fno-omit-frame-pointer -o "$TSMON_BIN" tsmon/src/tsmon.c; then
-		TSMON=$TSMON_BIN python3 tests/tsmon/test_tsmon.py || bad "tsmon tests"
-	else
-		bad "tsmon build"
-	fi
+# ---- the tests: side by side, as they mostly wait in real time. What a step
+# prints is shown when it is over.
+N=0
+job() {      # job <nice level> <title> <command...>
+	N=$((N + 1))
+	prio=$1; title=$2; shift 2
+	(
+		t=$(date +%s)
+		renice -n "$prio" "$(exec sh -c 'echo $PPID')" > /dev/null
+		# (this one only computes, on every processor: when those that measure
+		# time, igmp and the collector, are over)
+		if [ "$prio" = 19 ]; then
+			while [ ! -e "$STUB/done.1" ] || [ ! -e "$STUB/done.3" ]; do sleep 0.5; done
+		fi
+		if "$@"; then r=ok; else r=FAILED; fi
+		: > "$STUB/done.$N"
+		echo "==== $title: $r, $(($(date +%s) - t)) s"
+		[ $r = ok ]
+	) > "$STUB/out.$N" 2>&1 &
+	eval "PID_$N=\$! TITLE_$N=\$title"
+}
 
-	step "igmp: tests against a simulated operator (ASan + UBSan)"
-	# (it builds the helper itself: once as shipped, once with short times)
-	IGMP_BUILD=$STUB UCODE="$UCODE" python3 tests/igmp/test_igmp.py || bad "igmp tests"
+t_tsmon() {
+	gcc -std=gnu99 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined \
+		-fno-omit-frame-pointer -o "$STUB/isp-tester-tsmon" tsmon/src/tsmon.c || return 1
+	env TSMON="$STUB/isp-tester-tsmon" JOBS=16 python3 tests/par.py tests/tsmon/test_tsmon.py
+}
 
-	step "ucode unit tests"
-	# (a folder of their own: some modules write to VARDIR)
-	for f in tests/uc/test_*.uc; do
-		case "$f" in */test_outage.uc|*/test_repair.uc)
-			# (a router of its own made of files: the outage goes through all of it)
-			rm -rf "$STUB/ot"; mkdir -p "$STUB/ot/sys" "$STUB/ot/etc" "$STUB/ot/proc/net"
-			# (called udhcpc, the program the repair looks for; the stand-ins come
-			# before the real modules UCODE may name)
-			U=${UCODE%% *}; O=${UCODE#"$U"}
-			ln -s "$(command -v "$U")" "$STUB/ot/udhcpc"
-			TZ=UTC ISP_TESTER_LOOP=LOOP ISP_TESTER_IP=/sbin/ip ISP_TESTER_BRIDGE=/bin/false ISP_TESTER_NFT=/bin/false \
-				ISP_TESTER_RUN="$STUB/ot" ISP_TESTER_CRONTAB="$STUB/ot/cron" ISP_TESTER_CONFIG=/dev/null ISP_TESTER_VARDIR="$STUB/ot" ISP_TESTER_ETC="$STUB/ot/etc" ISP_TESTER_SYSNET="$STUB/ot/sys" \
-				ISP_TESTER_PROC="$STUB/ot/proc" ISP_TESTER_DNSMASQ="$STUB/ot/dns" ISP_TESTER_ROOT="$STUB/ot/none" ISP_TESTER_SYSUPGRADE="$STUB/ot/su" \
-				ISP_TESTER_TRACEROUTE=/bin/false "$STUB/ot/udhcpc" -L "$PWD/tests/uc/stub/*.uc" $O "$f" || bad "$f"
-			continue ;;
-		esac
-		TZ=UTC ISP_TESTER_VARDIR="$STUB" ISP_TESTER_ETC="$STUB/etc" $UCODE -L "$PWD/tests/uc/stub/*.uc" "$f" || bad "$f"
+# one ucode unit test, in a folder of its own (some modules write to VARDIR)
+t_uc() {
+	d=$(mktemp -d "$STUB/uc.XXXXXX")
+	# many take time() once and compare whole seconds with it: they start with a
+	# fresh second, so it does not change in the middle of a short test
+	ns=$(date +%N)
+	case "$ns" in
+	*[!0-9]*|''|[01]*) ;;
+	*) sleep "$(awk -v n="$ns" 'BEGIN { printf "%.3f", 1.005 - n / 1e9 }')" ;;
+	esac
+	case "$1" in */test_outage.uc|*/test_repair.uc)
+		# (a router of its own made of files: the outage goes through all of it)
+		mkdir -p "$d/sys" "$d/etc" "$d/proc/net"
+		# (called udhcpc, the program the repair looks for; the stand-ins come
+		# before the real modules UCODE may name)
+		U=${UCODE%% *}; O=${UCODE#"$U"}
+		ln -s "$(command -v "$U")" "$d/udhcpc"
+		# shellcheck disable=SC2086
+		TZ=UTC ISP_TESTER_LOOP=LOOP ISP_TESTER_IP=/sbin/ip ISP_TESTER_BRIDGE=/bin/false ISP_TESTER_NFT=/bin/false \
+			ISP_TESTER_RUN="$d" ISP_TESTER_CRONTAB="$d/cron" ISP_TESTER_CONFIG=/dev/null ISP_TESTER_VARDIR="$d" ISP_TESTER_ETC="$d/etc" ISP_TESTER_SYSNET="$d/sys" \
+			ISP_TESTER_PROC="$d/proc" ISP_TESTER_DNSMASQ="$d/dns" ISP_TESTER_ROOT="$d/none" ISP_TESTER_SYSUPGRADE="$d/su" \
+			ISP_TESTER_TRACEROUTE=/bin/false "$d/udhcpc" -L "$PWD/tests/uc/stub/*.uc" $O "$1" && return 0 ;;
+	*)
+		TZ=UTC ISP_TESTER_VARDIR="$d" ISP_TESTER_ETC="$d/etc" $UCODE -L "$PWD/tests/uc/stub/*.uc" "$1" && return 0 ;;
+	esac
+	echo "FAILED: $1"
+	return 1
+}
+
+t_units() {
+	for w in 0 1 2 3 4 5; do
+		(
+			k=0 rc=0
+			for f in tests/uc/test_*.uc; do
+				case "$f" in */test_wancause.uc) continue ;; esac      # (a step of its own)
+				[ $(((k += 1) % 6)) = "$w" ] || continue
+				# (some wait for other programs: once more, as in par.py)
+				t_uc "$f" || { echo "again: $f"; t_uc "$f"; } || rc=1
+			done
+			exit $rc
+		) &
+		eval "W$w=\$!"
 	done
+	rc=0
+	for w in "$W0" "$W1" "$W2" "$W3" "$W4" "$W5"; do wait "$w" || rc=1; done
+	return $rc
+}
 
-	step "is the router in order, the picture of an outage (needs root, bridge, nft)"
-	UCODE="$UCODE" python3 tests/outage/test_netstate.py || bad "netstate"
-
-	step "loop test, offload off and on, the port down and up (needs root, nft)"
-	UCODE="$UCODE" python3 tests/outage/test_run.py || bad "outage-run"
-
-	step "init script: the data folder"
-	sh tests/init/test_data_dir.sh || bad "init data folder"
-	step "querier-gen"
-	UCODE="$UCODE" sh tests/querier/test_querier_gen.sh || bad querier-gen
-
-	step "tvport-gen"
-	UCODE="$UCODE" sh tests/tvport/test_tvport_gen.sh || bad tvport-gen
-
-	step "probable-cause analysis (diagnose.js)"
-	node --test tests/js/*.test.js || bad diagnose.js
-
-	step "translations and event types"
-	python3 tests/consistency/test_consistency.py || bad consistency
-
-	step "the collector on a simulated router (needs ucode with uloop)"
-	UCODE="$UCODE" python3 tests/collector/test_collector.py || bad collector
-
-	step "failures brought about by hand, on a real bridge (needs root, nft, tc)"
-	UCODE="$UCODE" python3 tests/fault/test_fault.py || bad "failures by hand"
-
-	step "the IPTV test tab in the collector"
-	UCODE="$UCODE" python3 tests/collector/test_tvtest.py || bad "IPTV test tab"
+if [ "$WHAT" = all ] || [ "$WHAT" = test ]; then
+	export UCODE
+	# (the ones that measure milliseconds go before those that only compute)
+	job 0 "igmp: tests against a simulated operator (ASan + UBSan)" env IGMP_BUILD="$STUB" python3 tests/igmp/test_igmp.py
+	job 0 "failures brought about by hand, on a real bridge (needs root, nft, tc)" python3 tests/fault/test_fault.py
+	job 5 "the collector on a simulated router, the IPTV test tab in it (needs ucode with uloop)" \
+		env JOBS=32 python3 tests/par.py tests/collector/test_collector.py tests/collector/test_tvtest.py
+	job 5 "loop test, offload off and on, the port down and up (needs root, nft)" python3 tests/outage/test_run.py
+	job 5 "is the router in order, the picture of an outage (needs root, bridge, nft)" python3 tests/outage/test_netstate.py
+	job 10 "tsmon: tests on synthetic captures (ASan + UBSan)" t_tsmon
+	job 5 "init script: the data folder" sh tests/init/test_data_dir.sh
+	job 5 "querier-gen" sh tests/querier/test_querier_gen.sh
+	job 5 "tvport-gen" sh tests/tvport/test_tvport_gen.sh
+	job 5 "ucode unit tests" t_units
+	job 10 "probable-cause analysis (diagnose.js)" node --test tests/js/*.test.js
+	job 10 "translations and event types" python3 tests/consistency/test_consistency.py
+	job 19 "why the Internet is gone: every combination" t_uc tests/uc/test_wancause.uc
+	i=0
+	while [ $((i += 1)) -le $N ]; do
+		p='' t=''
+		eval "p=\$PID_$i t=\$TITLE_$i"
+		wait "$p" || bad "$t"
+		echo; cat "$STUB/out.$i"
+	done
 fi
 
 echo

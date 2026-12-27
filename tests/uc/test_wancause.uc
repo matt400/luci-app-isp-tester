@@ -191,15 +191,17 @@ function walk(i, sig, bad) {
 	if ((sig.link === false || sig.silent == 'all') && LAYER_NO[m.layer] > 1) miss('a later layer than the dead line', sig);
 	if (sig.wan_down && RULE[m.id].wan_ok) miss('blames the home while the router has no Internet', sig);
 }
-/* one state of the cable each, side by side: two minutes one after the other */
+/* one state of the cable and of the port each, side by side: two minutes one
+ * after the other */
 const PART = getenv('WANCAUSE_PART');
 if (PART != null) {
-	walk(1, PART == '0' ? {} : PART == '1' ? { ...GOOD.link } : { ...BAD.link }, PART == '2');
+	let a = int(PART / 3), b = PART % 3, of = (i, x) => x == 0 ? {} : x == 1 ? GOOD[ids[i]] : BAD[ids[i]];
+	walk(2, { ...of(0, a), ...of(1, b) }, a == 2 || b == 2);
 	print(sprintf('%J', { n, wrong, seen }));
 	exit(0);
 }
 let me = join(' ', map(filter(split(fs.readfile('/proc/self/cmdline'), '\0'), (x) => length(x)), (x) => `'${x}'`));
-let parts = map([ 0, 1, 2 ], (i) => fs.popen(`WANCAUSE_PART=${i} ${me}`, 'r'));
+let parts = map([ 0, 1, 2, 3, 4, 5, 6, 7, 8 ], (i) => fs.popen(`WANCAUSE_PART=${i} ${me}`, 'r'));
 for (let p in parts) {
 	let j = json(p.read('all') || '{}');
 	p.close();
