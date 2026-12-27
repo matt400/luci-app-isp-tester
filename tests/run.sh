@@ -52,6 +52,7 @@ if [ "$WHAT" = all ] || [ "$WHAT" = lint ]; then
 	step "tsmon, igmp: gcc -Werror"
 	gcc -std=gnu99 -O2 -Wall -Wextra -Wformat=2 -Wshadow -Werror -fsyntax-only tsmon/src/tsmon.c || bad "tsmon warnings"
 	gcc -std=gnu99 -O2 -Wall -Wextra -Wformat=2 -Wshadow -Werror -fsyntax-only tsmon/src/igmp.c || bad "igmp warnings"
+	gcc -std=gnu99 -O2 -Wall -Wextra -Wformat=2 -Wshadow -Werror -fsyntax-only tsmon/src/loop.c || bad "loop warnings"
 	# OpenWrt builds against musl, which does not pull in what glibc does
 	# (struct timeval without <sys/time.h>); the kernel headers come from the host
 	if command -v musl-gcc >/dev/null 2>&1; then
@@ -61,6 +62,7 @@ if [ "$WHAT" = all ] || [ "$WHAT" = lint ]; then
 		ln -s "/usr/include/$(gcc -print-multiarch)/asm" "$MH/asm"
 		musl-gcc -std=gnu99 -Os -I"$MH" -Wall -Wextra -Werror -D_FORTIFY_SOURCE=1 -fsyntax-only tsmon/src/tsmon.c || bad "tsmon on musl"
 		musl-gcc -std=gnu99 -Os -I"$MH" -Wall -Wextra -Werror -D_FORTIFY_SOURCE=1 -fsyntax-only tsmon/src/igmp.c || bad "igmp on musl"
+		musl-gcc -std=gnu99 -Os -I"$MH" -Wall -Wextra -Werror -D_FORTIFY_SOURCE=1 -fsyntax-only tsmon/src/loop.c || bad "loop on musl"
 		rm -rf "$MH"
 	fi
 fi
@@ -81,11 +83,13 @@ if [ "$WHAT" = all ] || [ "$WHAT" = test ]; then
 
 	step "ucode unit tests"
 	# (a folder of their own: some modules write to VARDIR)
-	mkdir -p "$STUB/ot/sys" "$STUB/ot/etc" "$STUB/ot/proc/net"
 	for f in tests/uc/test_*.uc; do
-		case "$f" in */test_outage.uc)
+		case "$f" in */test_outage.uc|*/test_repair.uc)
 			# (a router of its own made of files: the outage goes through all of it)
-			TZ=UTC ISP_TESTER_CONFIG=/dev/null ISP_TESTER_VARDIR="$STUB/ot" ISP_TESTER_ETC="$STUB/ot/etc" ISP_TESTER_SYSNET="$STUB/ot/sys" \
+			rm -rf "$STUB/ot"; mkdir -p "$STUB/ot/sys" "$STUB/ot/etc" "$STUB/ot/proc/net"
+			ln -s "$(command -v ucode)" "$STUB/ot/udhcpc" 2>/dev/null
+			TZ=UTC ISP_TESTER_LOOP=LOOP ISP_TESTER_IP=/sbin/ip ISP_TESTER_BRIDGE=/bin/false ISP_TESTER_NFT=/bin/false \
+				ISP_TESTER_RUN="$STUB/ot" ISP_TESTER_CRONTAB="$STUB/ot/cron" ISP_TESTER_CONFIG=/dev/null ISP_TESTER_VARDIR="$STUB/ot" ISP_TESTER_ETC="$STUB/ot/etc" ISP_TESTER_SYSNET="$STUB/ot/sys" \
 				ISP_TESTER_PROC="$STUB/ot/proc" ISP_TESTER_DNSMASQ="$STUB/ot/dns" ISP_TESTER_ROOT="$STUB/ot/none" ISP_TESTER_SYSUPGRADE="$STUB/ot/su" \
 				ISP_TESTER_TRACEROUTE=/bin/false $UCODE -L "$PWD/tests/uc/stub/*.uc" "$f" || bad "$f"
 			continue ;;
@@ -95,6 +99,9 @@ if [ "$WHAT" = all ] || [ "$WHAT" = test ]; then
 
 	step "is the router in order, the picture of an outage (needs root, bridge, nft)"
 	UCODE="$UCODE" python3 tests/outage/test_netstate.py || bad "netstate"
+
+	step "loop test, offload off and on, the port down and up (needs root, nft)"
+	UCODE="$UCODE" python3 tests/outage/test_run.py || bad "outage-run"
 
 	step "init script: the data folder"
 	sh tests/init/test_data_dir.sh || bad "init data folder"
