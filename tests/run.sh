@@ -87,11 +87,14 @@ if [ "$WHAT" = all ] || [ "$WHAT" = test ]; then
 		case "$f" in */test_outage.uc|*/test_repair.uc)
 			# (a router of its own made of files: the outage goes through all of it)
 			rm -rf "$STUB/ot"; mkdir -p "$STUB/ot/sys" "$STUB/ot/etc" "$STUB/ot/proc/net"
-			ln -s "$(command -v ucode)" "$STUB/ot/udhcpc" 2>/dev/null
+			# (called udhcpc, the program the repair looks for; the stand-ins come
+			# before the real modules UCODE may name)
+			U=${UCODE%% *}; O=${UCODE#"$U"}
+			ln -s "$(command -v "$U")" "$STUB/ot/udhcpc"
 			TZ=UTC ISP_TESTER_LOOP=LOOP ISP_TESTER_IP=/sbin/ip ISP_TESTER_BRIDGE=/bin/false ISP_TESTER_NFT=/bin/false \
 				ISP_TESTER_RUN="$STUB/ot" ISP_TESTER_CRONTAB="$STUB/ot/cron" ISP_TESTER_CONFIG=/dev/null ISP_TESTER_VARDIR="$STUB/ot" ISP_TESTER_ETC="$STUB/ot/etc" ISP_TESTER_SYSNET="$STUB/ot/sys" \
 				ISP_TESTER_PROC="$STUB/ot/proc" ISP_TESTER_DNSMASQ="$STUB/ot/dns" ISP_TESTER_ROOT="$STUB/ot/none" ISP_TESTER_SYSUPGRADE="$STUB/ot/su" \
-				ISP_TESTER_TRACEROUTE=/bin/false $UCODE -L "$PWD/tests/uc/stub/*.uc" "$f" || bad "$f"
+				ISP_TESTER_TRACEROUTE=/bin/false "$STUB/ot/udhcpc" -L "$PWD/tests/uc/stub/*.uc" $O "$f" || bad "$f"
 			continue ;;
 		esac
 		TZ=UTC ISP_TESTER_VARDIR="$STUB" ISP_TESTER_ETC="$STUB/etc" $UCODE -L "$PWD/tests/uc/stub/*.uc" "$f" || bad "$f"
