@@ -823,6 +823,11 @@ function startEv(e) {
 	return !!(e && e.d && e.d.boot === 1 && e.type !== 'router_reboot');
 }
 
+/* why an entry is not counted (e.m) */
+function uncounted(e) {
+	return !e.m ? '' : e.d && e.d.fault === 'loop' ? _('port test') : e.d && e.d.fault ? _('simulated') : _('maintenance');
+}
+
 /* the text of an event, with what is known about its cause */
 function eventText(e) {
 	var d = e.d || {}, t = eventText0(e);
@@ -957,6 +962,7 @@ function eventText0(e) {
 	case 'stream_resume':   return _('IPTV stream resumed after %s').format(fmtDur(d.dur)) +
 		(d.link ? ' · ' + (d.link_why === 'overflow' || d.link_why === 'pause'
 			? _('the router\'s port towards the ISP (%s) could not keep up – the router, not the ISP').format(d.link)
+			: d.link_why === 'test' ? _('a test had taken the port towards the ISP (%s) down – not a fault').format(d.link)
 			: _('the port towards the ISP (%s) had errors or dropped its link – cable or plug').format(d.link)) : igmpNote(d.igmp)) + chNote(d.ch) +
 		(d.to_ch ? ' · ' + _('then switched to %s').format(d.to_ch) : '') + byNote(d);
 	case 'stream_off':      return d.svc
@@ -1427,6 +1433,7 @@ function whoNote(who, main, why, miss) {
 	case 'zap_q':   t = _('one decoder left the channel, another one here answered the ISP in time that it still watched, and the ISP cut the channel anyway – ISP side'); break;
 	case 'q_unsure': t = _('the ISP asked about this channel; whether it got an answer in time is undetermined') + (missNote(miss) ? ' (' + missNote(miss) + ')' : ''); break;
 	case 'link':    t = why === 'overflow' ? _('the router\'s port towards the ISP could not take the data in at that moment (receive buffer overflow) – the router, not the ISP')
+			: why === 'test' ? _('a test of the port towards the ISP took its link down at that moment – not a fault')
 			: why === 'pause' ? _('the router asked the ISP\'s device to pause (its port\'s buffer was full) at that moment – the router, not the ISP')
 			: _('CRC errors or a dropped link on the port towards the ISP at that moment – cable or plug (crimp), not the ISP'); break;
 	case 'blind':   t = _('the decoders\' IGMP messages are not visible on the ISP port – cannot be told'); break;
@@ -3518,11 +3525,11 @@ return view.extend({
 					}
 				}, [ E('summary', {}, eventText(e)), jr ? journalTable(e.d) : traceTable(e.d) ])
 				: eventText(e);
-			return E('tr', { 'class': 'click lvl-' + e.lvl + (e.m ? ' maint' : ''), 'title': e.d && e.d.fault ? _('Simulated – not counted') : e.m ? _('During maintenance – not counted') : _('Show this moment in the charts'),
+			return E('tr', { 'class': 'click lvl-' + e.lvl + (e.m ? ' maint' : ''), 'title': e.d && e.d.fault === 'loop' ? _('Port test – not counted') : e.d && e.d.fault ? _('Simulated – not counted') : e.m ? _('During maintenance – not counted') : _('Show this moment in the charts'),
 				'click': function() { self.setWindow(self.range > 3600 ? 3600 : self.range, e.ts + Math.min(self.range, 3600) / 2); } }, [
 				E('td', { 'class': 'when' }, fmtTime(e.ts)),
 				E('td', { 'class': 'area' }, [ hostBadge(e), areaName(e.area) ]),
-				E('td', {}, [ text, e.m ? E('span', { 'class': 'ispt-mtag' }, e.d && e.d.fault ? _('simulated') : _('maintenance')) : '' ])
+				E('td', {}, [ text, e.m ? E('span', { 'class': 'ispt-mtag' }, uncounted(e)) : '' ])
 			]);
 		});
 

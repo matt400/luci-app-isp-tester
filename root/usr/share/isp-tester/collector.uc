@@ -287,7 +287,7 @@ function cut_events(list) {
 function store_event(e) {
 	if (e.type != 'maint_start' && e.type != 'maint_end' && maint_at(e.ts)) e.m = 1;
 	/* what the user brought about by hand (tvfault.uc) counts nowhere either */
-	let fc = (e.type != 'iptv_test' && e.type != 'maint_start' && e.type != 'maint_end' && e.type != 'user_mark') ? (fault_at(e.ts) ?? sim_at(e.ts)) : null;
+	let fc = (e.type != 'iptv_test' && e.type != 'loop_test' && e.type != 'maint_start' && e.type != 'maint_end' && e.type != 'user_mark') ? (fault_at(e.ts) ?? sim_at(e.ts, e)) : null;
 	if (fc != null) { e.m = 1; e.d ??= {}; e.d.fault = fc; }
 	let n = length(events), i = n;
 	while (i > 0 && events[i - 1].ts > e.ts) i--;

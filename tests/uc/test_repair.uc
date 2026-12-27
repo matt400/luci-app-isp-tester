@@ -230,6 +230,43 @@ let kept = length(journal.out), days = () => map(values(journal.day), (d) => d.n
 	cfg.outage.repair = false;
 }
 
+/* ---- the loop test on a healthy line: its flap, the freeze after it and the
+ * CRC error are the test, not a bad cable (28.12: "confirmed: the cable") */
+{
+	healthy(45); fresh();
+	/* (one real flap within the hour before stays known) */
+	let cc = 100, crc = 0, flap = (n, bad) => { cc += 2 * n; wr('eth1', 'carrier_changes', cc); crc += bad; wr('eth1', 'statistics/rx_crc_errors', crc); };
+	flap(1, 0); healthy(40);
+	let n = length(journal.out), was = days(), base = outage_out().sig.flaps_h, t0 = t();
+	answers.loop = { res: 'lost', sent: 20, got: 0 };
+	repair_request({ op: 'loop' }); settle();
+	let link = { type: 'link_flap', src: 'eth1', d: { dev: 'eth1' } };
+	eq('its time is known', [ sim_at(t0 + 2, link), sim_at(t0 + 2), sim_on() ], [ 'loop', 'loop', true ]);
+	flap(1, 1); tv.bad = true;
+	run(6, 3000, 0, true);
+	ok('it lasts until the TV is back', sim_on());
+	tv.bad = false;
+	healthy(8);
+	ok('and ends then', !sim_on());
+	eq('kept nowhere', [ length(journal.out), days() ], [ n, was ]);
+	eq('no sign of a bad cable afterwards', [ outage_out().sig.flaps_h, !!outage_out().sig.crc ], [ base, false ]);
+	ok('what comes later counts', sim_at(t(), link) == null);
+
+	/* refused: the port was not touched */
+	answers.loop = { res: 'failed', why: 'refused' };
+	repair_request({ op: 'loop' }); settle();
+	ok('not touched: nothing is excused', !sim_on() && sim_at(t() + 1, link) == null);
+
+	/* on a dead line only the port's own flap is the test */
+	run(20, 0, 0, false);
+	answers.loop = { res: 'lost', sent: 20, got: 0 };
+	repair_request({ op: 'loop' }); settle();
+	eq('a real outage stays one', [ sim_at(t(), link), sim_at(t(), { type: 'wan_down', src: 'wan', d: {} }), sim_on(), outage_now()?.sim ], [ 'loop', null, false, null ]);
+	run(4, 0, 0, false);
+	ok('over soon', sim_at(t(), link) == null);
+	healthy(12);
+}
+
 /* ---- D3 */
 let ab = (list) => {
 	evs = []; asked = []; peers = { ap: { online: true } };

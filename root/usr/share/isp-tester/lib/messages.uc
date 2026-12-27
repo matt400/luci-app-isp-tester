@@ -196,6 +196,7 @@ const WHO = {
 		'operator odciął kanał po zmianie kanału w domu, choć inny dekoder odpowiedział na czas, że go ogląda - operator' ],
 	q_unsure: [ 'the ISP asked about the channel - undetermined whether it got an answer in time', 'operator pytał o kanał - nieustalone, czy dostał odpowiedź na czas' ],
 	link: [ 'errors or a dropped link on the port towards the ISP at that moment - cable or plug', 'błędy lub zanik łącza na porcie do operatora w tej chwili - kabel lub wtyk' ],
+	ltest: [ 'a test took the port towards the ISP down at that moment - not a fault', 'test wyłączył w tej chwili port do operatora - nie awaria' ],
 	overflow: [ 'the router\'s port towards the ISP could not take the data in - the router, not the ISP', 'port routera do operatora nie przyjął danych - router, nie operator' ],
 	pause: [ 'the router asked the ISP\'s device to pause - the router, not the ISP', 'router prosił urządzenie operatora o wstrzymanie - router, nie operator' ],
 	blind: [ 'decoder IGMP not visible on the ISP port - undetermined', 'IGMP dekoderów niewidoczne na porcie operatora - nieustalone' ],
@@ -552,6 +553,7 @@ function event_msg(e, lang) {
 	/* (link: the router's port full or pausing is no cable - as the web UI says) */
 	let why = (who == 'link') ? (d.who == 'link' ? d.link_why : d.mlink_why) : null;
 	if (why == 'overflow' || why == 'pause') who = why;
+	else if (why == 'test') who = 'ltest';
 	let miss = (who == 'q_unsure') ? MISS[d.who ? d.miss : d.mmiss] : null;
 	if (who && WHO[who]) s += ` (${WHO[who][(lang == 'pl') ? 1 : 0]}${miss ? ': ' + miss[(lang == 'pl') ? 1 : 0] : ''})`;
 	/* received from the second router */

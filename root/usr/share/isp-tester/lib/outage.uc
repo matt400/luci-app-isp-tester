@@ -710,6 +710,15 @@ function outage_sig() { return S.sig; }
 /* a simulation begins: what works only in part goes on beside it, and would
  * become its outage */
 function outage_clear() { if (O?.kind == 'partial') O = null; }
+/* a test takes the link down itself: neither that flap nor a CRC error of it is
+ * a sign of a bad cable later on (K2, K3) */
+function wire_mark() { return length(S.cc) ? S.cc[length(S.cc) - 1][1] : null; }
+function wire_forget(cc) {
+	let last = length(S.cc) ? S.cc[length(S.cc) - 1] : null;
+	if (cc != null && last) S.cc = [ ...map(filter(S.cc, (x) => x[1] < cc), (x) => [ x[0], x[1] + last[1] - cc ]), last ];
+	S.crc = [];
+	S.blink = null;
+}
 /* it is over and the Internet stays away: a real one from now on */
 function outage_real() {
 	if (!O?.sim) return;
@@ -734,4 +743,4 @@ function outage_shift(by) {
 	if (S.blink != null) S.blink += by;
 }
 
-export { outage_init, outage_load, outage_ring, outage_tick, outage_out, outage_log, outage_exit, outage_shift, outage_note, outage_fix, outage_failed, outage_result, outage_now, outage_sig, outage_clear, outage_real, snap, probe, far_host, S as ostate };
+export { outage_init, outage_load, outage_ring, outage_tick, outage_out, outage_log, outage_exit, outage_shift, outage_note, outage_fix, outage_failed, outage_result, outage_now, outage_sig, outage_clear, outage_real, wire_mark, wire_forget, snap, probe, far_host, S as ostate };
