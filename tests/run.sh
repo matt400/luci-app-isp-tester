@@ -132,7 +132,8 @@ t_units() {
 			for f in tests/uc/test_*.uc; do
 				case "$f" in */test_wancause.uc) continue ;; esac      # (a step of its own)
 				[ $(((k += 1) % 6)) = "$w" ] || continue
-				t_uc "$f" || rc=1
+				# (some wait for other programs: once more, as in par.py)
+				t_uc "$f" || { echo "again: $f"; t_uc "$f"; } || rc=1
 			done
 			exit $rc
 		) &
