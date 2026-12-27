@@ -78,7 +78,7 @@ function ls_start() {
 	let port = sk.sockname()?.port;
 	if (!(port > 0)) { sk.close(); return false; }
 	try { sk.setopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 262144); } catch (e) {}
-	ls.proc = uloop.process(LOGREAD, [ '-f', '-l', `${REPLAY}`, '-t', '-u', '-r', '127.0.0.1', `${port}` ], null, (code) => {
+	ls.proc = uloop.process(LOGREAD, [ '-f', '-l', `${REPLAY}`, '-t', '-u', '-r', '127.0.0.1', `${port}` ], getenv(), (code) => {
 		ls.proc = null; ls.pid = null;
 		if (ls.on) ls_dead(`exit ${code}`);
 	});

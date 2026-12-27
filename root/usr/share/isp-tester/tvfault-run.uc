@@ -225,9 +225,11 @@ function igmp_run(c, x) {
 	fs.unlink(IGMP_OUT);
 	/* (o5 killed: the second channel is left, the leave does it by itself) */
 	undo_add({ k: 'chan', args: S.igmp });
-	x.h = uloop.process(IGMPT, [ ...args, '-F', what, '-o', IGMP_OUT, '-S', STAMP ], null, (code) => {
+	x.h = uloop.process(IGMPT, [ ...args, '-F', what, '-o', IGMP_OUT, '-S', STAMP ], getenv(), (code) => {
 		let j;
 		try { j = json(fs.readfile(IGMP_OUT) || 'null'); } catch (e) { j = null; }
+		/* (the ucode of OpenWrt 24.10 and 25.12 says 0 for a killed process, too) */
+		if (code == 0 && index([ 'done', 'aborted' ], j?.state) < 0) code = -1;
 		x.code = code;
 		x.igmp = j?.fault;
 		x.leaves = j?.leaves;
@@ -323,7 +325,7 @@ let start = {
 		x.kids = [];
 		for (let i = 0; i < max(1, n); i++) {
 			/* (each one ends by itself as well) */
-			let h = uloop.process('/usr/bin/awk', [ `BEGIN { e = systime() + ${int(c.p) + 1}; while (systime() < e) x++ }` ], null, () => null);
+			let h = uloop.process('/usr/bin/awk', [ `BEGIN { e = systime() + ${int(c.p) + 1}; while (systime() < e) x++ }` ], getenv(), () => null);
 			if (h) { push(x.kids, h); push(pids, h.pid()); }
 		}
 		undo_add({ k: 'kill', pids, word: 'systime' });

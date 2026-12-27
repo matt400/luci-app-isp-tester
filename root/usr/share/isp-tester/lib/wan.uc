@@ -76,7 +76,7 @@ function trace_request(host, label, trig, trig_ts) {
 	trace.last = t0;
 	trace.n++;
 	let p;
-	p = uloop.process('/bin/sh', [ '-c', `${cmd} > ${trace_file()} 2>&1` ], null, (code) => {
+	p = uloop.process('/bin/sh', [ '-c', `${cmd} > ${trace_file()} 2>&1` ], getenv(), (code) => {
 		if (trace.proc != p) return;
 		trace.proc = null;
 		trace.timer?.cancel();

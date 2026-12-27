@@ -62,7 +62,7 @@ function other_watchdog() {
 function run(what, cmd, cb) {
 	if (R.proc) return false;
 	let f = `${VARDIR}/repair.out`, p;
-	p = uloop.process('/bin/sh', [ '-c', `${cmd} >${f} 2>/dev/null` ], null, (code) => {
+	p = uloop.process('/bin/sh', [ '-c', `${cmd} >${f} 2>/dev/null` ], getenv(), (code) => {
 		if (R.proc != p) return;
 		R.proc = null; R.what = null;
 		let t = fs.readfile(f) ?? '', j;

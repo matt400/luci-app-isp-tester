@@ -43,7 +43,7 @@ function end_of(good, bad, isp) {
 function run(host, cb) {
 	if (pt.proc || !TRACEROUTE || !valid_ip(host)) return false;
 	let p;
-	p = uloop.process('/bin/sh', [ '-c', `exec ${TRACEROUTE} -n -q 1 -w 1 -m 15 ${host} >${FILE} 2>/dev/null` ], null, () => {
+	p = uloop.process('/bin/sh', [ '-c', `exec ${TRACEROUTE} -n -q 1 -w 1 -m 15 ${host} >${FILE} 2>/dev/null` ], getenv(), () => {
 		if (pt.proc != p) return;
 		pt.proc = null;
 		pt.timer?.cancel();

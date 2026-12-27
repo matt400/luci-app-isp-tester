@@ -567,7 +567,7 @@ function peer_asked(o) {
 	tcp.id = q.id;
 	tcp.res = null;
 	let f = `${VARDIR}/probe.peer`, p;
-	p = uloop.process('/bin/sh', [ '-c', `exec ucode /usr/share/isp-tester/net-probe.uc tcp ${q.host} 30 >${f} 2>/dev/null` ], null, () => {
+	p = uloop.process('/bin/sh', [ '-c', `exec ucode /usr/share/isp-tester/net-probe.uc tcp ${q.host} 30 >${f} 2>/dev/null` ], getenv(), () => {
 		tcp.proc = null;
 		let r;
 		try { r = json(fs.readfile(f) || 'null'); } catch (e) { r = null; }

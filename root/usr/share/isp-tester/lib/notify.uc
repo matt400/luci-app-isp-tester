@@ -242,7 +242,7 @@ function post_fetch(url, body, ctype, done) {
 	let args = [ '-q', '-T', '15', '-O', '/dev/null', `--post-file=${f}`, url ];
 	/* without it the receiver gets JSON as a form-encoded body */
 	if (ctype != 'application/x-www-form-urlencoded') splice(args, 5, 0, `--header=Content-Type: ${ctype}`);
-	let proc = uloop.process(FETCH, args, null, (code) => {
+	let proc = uloop.process(FETCH, args, getenv(), (code) => {
 		fs.unlink(f);
 		done(code == 0, code);
 	});

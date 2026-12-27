@@ -70,7 +70,7 @@ jobs:
           git init -q /tmp/ucode-src && cd /tmp/ucode-src
           git fetch -q --depth 1 "$UCODE_REPO" "$UCODE_REF" && git checkout -q FETCH_HEAD
           cmake -S . -B b -DCMAKE_INSTALL_PREFIX="$HOME/ucode" -DCMAKE_PREFIX_PATH="$HOME/ucode" \
-            -DCMAKE_C_FLAGS="-I$HOME/ucode/include" -DCMAKE_EXE_LINKER_FLAGS="-L$HOME/ucode/lib" \
+            -DCMAKE_C_FLAGS="-I$HOME/ucode/include -Wno-error" -DCMAKE_EXE_LINKER_FLAGS="-L$HOME/ucode/lib" \
             -DCMAKE_SHARED_LINKER_FLAGS="-L$HOME/ucode/lib" \
             -DUBUS_SUPPORT=OFF -DUCI_SUPPORT=OFF -DULOOP_SUPPORT=ON -DRTNL_SUPPORT=OFF \
             -DNL80211_SUPPORT=OFF -DDIGEST_SUPPORT=OFF -DZLIB_SUPPORT=OFF -DDEBUG_SUPPORT=OFF \
