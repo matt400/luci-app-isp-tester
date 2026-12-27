@@ -951,6 +951,9 @@ class TestPorts(unittest.TestCase):
 		noted is moved, not the rows and points of 2 h ago the stick holds"""
 		s = self.s
 		s.port('eth1')
+		# (what "this boot" noted 50 s ago needs a machine up that long: a CI
+		# runner gets here sooner)
+		time.sleep(max(0, 55 - time.monotonic()))
 		t = self.boot_before()
 		row = lambda x: time.strftime('%Y-%m-%d %H:%M:%S+00:00', time.gmtime(x))
 		run = os.path.join(s.dir, 'run')
@@ -1574,7 +1577,9 @@ class TestClock(unittest.TestCase):
 		s.start(env=self.env)
 		s.wait(3)
 		s.stop()
-		self.assertEqual([e['d']['by'] for e in s.events() if e['type'] == 'clock_step'], [40], s.log)
+		by = [e['d']['by'] for e in s.events() if e['type'] == 'clock_step']
+		self.assertEqual(len(by), 1, s.log)
+		self.assertAlmostEqual(by[0], 40, delta=1)      # (measured in whole seconds)
 
 	def test_log_line_of_before_the_step(self):
 		"""a message logged seconds before the first NTP sync, read after it:
@@ -1632,7 +1637,9 @@ class TestClock(unittest.TestCase):
 		s.wait(3)
 		s.stop()
 		ev, now = s.events(), time.time()
-		self.assertEqual([e['d']['by'] for e in ev if e['type'] == 'clock_step'], [86400], s.log)
+		by = [e['d']['by'] for e in ev if e['type'] == 'clock_step']
+		self.assertEqual(len(by), 1, s.log)
+		self.assertAlmostEqual(by[0], 86400, delta=1)      # (measured in whole seconds)
 		self.assertLess(s.state()['maint']['until'] - now, 1900)
 		# the last hour's chart of the run before is in the new clock too
 		t = s.state()['history']['t']
