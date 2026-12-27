@@ -77,7 +77,13 @@ job() {      # job <nice level> <title> <command...>
 	(
 		t=$(date +%s)
 		renice -n "$prio" "$(exec sh -c 'echo $PPID')" > /dev/null
+		# (this one only computes, on every processor: when those that measure
+		# time, igmp and the collector, are over)
+		if [ "$prio" = 19 ]; then
+			while [ ! -e "$STUB/done.1" ] || [ ! -e "$STUB/done.3" ]; do sleep 0.5; done
+		fi
 		if "$@"; then r=ok; else r=FAILED; fi
+		: > "$STUB/done.$N"
 		echo "==== $title: $r, $(($(date +%s) - t)) s"
 		[ $r = ok ]
 	) > "$STUB/out.$N" 2>&1 &

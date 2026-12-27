@@ -391,7 +391,7 @@ def answered(x, at=(0,)):
 	assert x['cut'] is False and x['cut_ms'] is None and x['back_ms'] is None and x['gap_ms'] < 300, x
 	assert len(x['ans']) == len(at), x
 	for a, want in zip(x['ans'], at):
-		near(a, want, want + 150, 'ans')
+		near(a, max(0, want - 1), want + 150, 'ans')      # (whole ms on both sides)
 
 
 def t_a3_a11_a6(tmp):

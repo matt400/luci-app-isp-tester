@@ -24,7 +24,7 @@ UCODE = shlex.split(os.environ.get('UCODE', 'ucode'))
 STAT_KEYS = ['rx_bytes', 'tx_bytes', 'rx_packets', 'tx_packets', 'rx_errors', 'tx_errors', 'rx_dropped',
 	'tx_dropped', 'rx_crc_errors', 'rx_frame_errors', 'rx_fifo_errors', 'rx_missed_errors', 'multicast', 'collisions']
 
-BOOT = 0.15        # s the collector takes to load on an idle machine
+BOOT = 0.25        # s, see Sim.booted()
 
 ETHTOOL = r'''#!/bin/sh
 # answers from files: <dir>/<args with spaces as _>
@@ -106,9 +106,15 @@ class Sim:
 			os.symlink(os.path.join(self.dir, 'dev', dev), os.path.join(p, 'device'))
 		self.cfg['ports'].append({'device': dev, 'label': label, 'expect_up': expect_up})
 
+	def put_file(self, path, text):
+		"""at once: the collector never reads a file half written"""
+		tmp = os.path.join(self.dir, 'new')
+		with open(tmp, 'w') as f:
+			f.write(text)
+		os.rename(tmp, path)
+
 	def write(self, rel, v):
-		with open(os.path.join(self.sys, rel), 'w') as f:
-			f.write(f'{v}\n')
+		self.put_file(os.path.join(self.sys, rel), f'{v}\n')
 
 	def link(self, dev, up):
 		self.write(f'{dev}/carrier', 1 if up else 0)
@@ -118,8 +124,7 @@ class Sim:
 		if fixture:
 			with open(os.path.join(FX, fixture)) as f:
 				text = f.read()
-		with open(os.path.join(self.dir, 'bin/answers', args.replace(' ', '_')), 'w') as f:
-			f.write(text)
+		self.put_file(os.path.join(self.dir, 'bin/answers', args.replace(' ', '_')), text)
 
 	def calls(self):
 		try:
@@ -165,8 +170,8 @@ class Sim:
 			if w in ('', '0') and time.time() > end - 19:     # (this kernel does not tell)
 				break
 			time.sleep(0.01)
-		# (as if it had started BOOT ago: a wait of whole seconds ends just
-		# before a tick, never together with it)
+		# (as if it had started BOOT ago: a wait of whole or half seconds ends
+		# as far as possible from a tick, never together with it)
 		self.due = time.time() - BOOT
 
 	def wait(self, secs):
