@@ -38,7 +38,7 @@
 
 import * as fs from 'fs';
 import * as uloop from 'uloop';
-import { RUNDIR, NO_UBUS, VARDIR, SYSNET, PROC, LOGREAD, MTR, TRACEROUTE, LEVEL, now, mono, num, write_atomic, round, absf, worst, kill_pids, is_collector, cut_text, csv_text, hyst_low, hyst_high } from './lib/common.uc';
+import { RUNDIR, NO_UBUS, VARDIR, SYSNET, PROC, LOGREAD, MTR, TRACEROUTE, LEVEL, now, mono, num, write_atomic, round, absf, worst, kill_pids, is_collector, cut_text, csv_text, hyst_low, hyst_high, cmd_read } from './lib/common.uc';
 import { parse_log_line, cable_parse } from './lib/parsers.uc';
 import { log_rule, log_again, log_restep } from './lib/logrules.uc';
 import { read_dev, pid_usage, read_cpus, meminfo } from './lib/sysinfo.uc';
@@ -1498,10 +1498,7 @@ function log_lines() {
 		else if (length(fresh)) logst.min_ts = null;
 		return fresh;
 	}
-	let f = fs.popen(`${LOGREAD} -l 300 2>/dev/null`, 'r');
-	if (!f) return [];
-	let data = f.read('all') ?? '';
-	f.close();
+	let data = cmd_read(`${LOGREAD} -l 300 2>/dev/null`) ?? '';
 
 	let lines = filter(split(data, '\n'), (l) => l != '');
 	let first = (logst.tail == null);

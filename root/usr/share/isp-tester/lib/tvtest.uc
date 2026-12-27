@@ -29,7 +29,7 @@
 
 import * as fs from 'fs';
 import * as uloop from 'uloop';
-import { VARDIR, SYSNET, PROC, NFT, TSMON, find_bin, now, mono, num, round, valid_dev, valid_group, valid_ip, mc_ignored, write_atomic, kill_pids, absf } from './common.uc';
+import { VARDIR, SYSNET, PROC, NFT, TSMON, find_bin, now, mono, num, round, valid_dev, valid_group, valid_ip, mc_ignored, write_atomic, kill_pids, absf, cmd_read } from './common.uc';
 import { rd, read_cpus, is_switch_port, versions } from './sysinfo.uc';
 import { pq_read } from './portq.uc';
 import { tsq, vl, igmp, dec, hwp, port_tx, tsm_peek, PEEK_S, is_data, is_av, chn_name, igmpq_limit, resume_by, jrn_out_seen, jrn_whole, uplink_trouble, tsq_target, igmpq_expected } from './iptv.uc';
@@ -85,12 +85,11 @@ function nft(text) {
 }
 
 function filter_tables() {
-	let out = [], p = NFT ? fs.popen(`${NFT} list tables bridge 2>/dev/null`, 'r') : null;
-	for (let l in split(p?.read('all') ?? '', '\n')) {
+	let out = [];
+	for (let l in split((NFT ? cmd_read(`${NFT} list tables bridge 2>/dev/null`) : null) ?? '', '\n')) {
 		let m = match(l, /^table bridge (isp_tester_t[0-9]+)$/);
 		if (m) push(out, m[1]);
 	}
-	p?.close();
 	return out;
 }
 

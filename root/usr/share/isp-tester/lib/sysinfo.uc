@@ -3,7 +3,7 @@
 /* luci-app-isp-tester: part of the collector (see ../collector.uc) */
 
 import * as fs from 'fs';
-import { SYSNET, ROUTE, PROC, RRDTOOL, BRIDGE, TIMEOUT, ETHTOOL, STAT_KEYS, mono, num, valid_host, valid_group, mc_ignored, round } from './common.uc';
+import { SYSNET, ROUTE, PROC, RRDTOOL, BRIDGE, TIMEOUT, ETHTOOL, STAT_KEYS, mono, num, valid_host, valid_group, mc_ignored, round, cmd_read } from './common.uc';
 import { sfp_parse, cd_parse_val } from './parsers.uc';
 
 function rd(dev, f) {
@@ -84,10 +84,8 @@ function local_addrs() {
 }
 
 function sfp_read(dev) {
-	let f = fs.popen(`${TIMEOUT ? TIMEOUT + ' 5 ' : ''}${ETHTOOL} -m ${dev} 2>&1`, 'r');
-	if (!f) return { err: 'run' };
-	let out = f.read('all') ?? '';
-	f.close();
+	let out = cmd_read(`${TIMEOUT ? TIMEOUT + ' 5 ' : ''}${ETHTOOL} -m ${dev} 2>&1`);
+	if (out == null) return { err: 'run' };
 	let r = sfp_parse(out);
 	if (!r.has_rx) {
 		/* "Cannot get module EEPROM information: Operation not supported" - no module, or none with diagnostics */
@@ -186,10 +184,7 @@ function cd_unixsock(path) {
 }
 
 function rrd_last(file) {
-	let f = fs.popen(`${RRDTOOL} lastupdate '${file}' 2>/dev/null`, 'r');
-	if (!f) return null;
-	let out = f.read('all');
-	f.close();
+	let out = cmd_read(`${RRDTOOL} lastupdate '${file}' 2>/dev/null`);
 	let m = match(out ?? '', /([0-9]+): *([^ \n]+)[ \n]*$/);
 	return m ? { ts: +m[1], v: cd_parse_val(m[2]) } : null;
 }
@@ -250,10 +245,7 @@ function pid_usage(pid, children) {
 function bridge_mdb(br) {
 	if (!BRIDGE) return null;
 	/* -s: with each entry's timer (s until it expires unless a report comes) */
-	let f = fs.popen(`${BRIDGE} -j -s mdb show dev ${br} 2>/dev/null`, 'r');
-	if (!f) return null;
-	let out = f.read('all');
-	f.close();
+	let out = cmd_read(`${BRIDGE} -j -s mdb show dev ${br} 2>/dev/null`);
 	let j;
 	/* (nothing at all: bridge failed. An empty table is "[]" - "no channel
 	 * joined" was taken for a decoder switched off) */
@@ -319,10 +311,7 @@ function is_uplink(p) {
 }
 
 function bridge_json(args) {
-	let f = fs.popen(`${BRIDGE} -j ${args} 2>/dev/null`, 'r');
-	if (!f) return null;
-	let out = f.read('all');
-	f.close();
+	let out = cmd_read(`${BRIDGE} -j ${args} 2>/dev/null`);
 	let j;
 	try { j = json(out || 'null'); } catch (e) { return null; }
 	return (type(j) == 'array') ? j : null;

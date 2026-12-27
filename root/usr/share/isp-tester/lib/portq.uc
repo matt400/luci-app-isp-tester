@@ -18,7 +18,7 @@
  */
 
 import * as fs from 'fs';
-import { SYSNET, PROC, ETHTOOL, TIMEOUT, mono, num, valid_dev } from './common.uc';
+import { SYSNET, PROC, ETHTOOL, TIMEOUT, mono, num, valid_dev, cmd_read } from './common.uc';
 import { KEYS, DRIVERS, parse_stats, std_counters, driver_id, kver, sysfs_hw, raw_interesting, counters, missing } from './portdrv.uc';
 
 /* s between two standard-statistics reads when they only fill gaps */
@@ -36,11 +36,7 @@ function sysrd(dev, f) {
 
 function ethtool(args) {
 	if (!ETHTOOL) return null;
-	let f = fs.popen(`${TIMEOUT ? TIMEOUT + ' 5 ' : ''}${ETHTOOL} ${args} 2>/dev/null`, 'r');
-	if (!f) return null;
-	let out = f.read('all');
-	f.close();
-	return out;
+	return cmd_read(`${TIMEOUT ? TIMEOUT + ' 5 ' : ''}${ETHTOOL} ${args} 2>/dev/null`);
 }
 
 /* the switch's driver of a DSA port: the port's parent device is the switch

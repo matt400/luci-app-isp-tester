@@ -131,6 +131,28 @@ function write_atomic(path, data) {
 	return fs.rename(tmp, path);
 }
 
+/* what a shell command prints, null = it could not be read to its end.
+ * uloop's SIGCHLD handler has no SA_RESTART: any child that ends while the
+ * pipe is waited for interrupts the read, and ucode's read('all') takes that
+ * for the end - `bridge` "said nothing" although it had not answered yet. So
+ * the end is marked, and read on until the mark. (The status is that of the
+ * mark: nobody here needs the command's.) */
+const CMD_END = '::isp-tester-end::\n';
+function cmd_read(cmd) {
+	let p = fs.popen(`${cmd}\necho ${rtrim(CMD_END)}`, 'r');
+	if (!p) return null;
+	let out = '', n = length(CMD_END);
+	/* (a shell that was killed leaves no mark: at a real end every read is
+	 * empty at once) */
+	for (let empty = 0; empty < 50 && substr(out, -n) != CMD_END;) {
+		let s = p.read('all') ?? '';
+		empty = length(s) ? 0 : empty + 1;
+		out += s;
+	}
+	p.close();
+	return (substr(out, -n) == CMD_END) ? substr(out, 0, length(out) - n) : null;
+}
+
 function round(v, digits) {
 	if (v == null) return null;
 	let m = 10 ** (digits ?? 0);
@@ -189,4 +211,4 @@ function worst(a, b) {
 	return (LEVEL[b] > LEVEL[a]) ? b : a;
 }
 
-export { RUNDIR, NO_UBUS, VARDIR, SYSNET, ROUTE, PROC, find_bin, FETCH, LOGREAD, RRDTOOL, BRIDGE, PROXIES, TSMON, MTR, TRACEROUTE, TRACEROUTE6, TIMEOUT, STAT_KEYS, LEVEL, now, mono, num, bool, aslist, valid_host, valid_dev, valid_group, valid_ip, mc_ignored, write_atomic, round, absf, kill_pids, is_collector, worst, cut_text, csv_text, hyst_low, hyst_high, ETHTOOL, IPCMD, NFT };
+export { RUNDIR, NO_UBUS, VARDIR, SYSNET, ROUTE, PROC, find_bin, FETCH, LOGREAD, RRDTOOL, BRIDGE, PROXIES, TSMON, MTR, TRACEROUTE, TRACEROUTE6, TIMEOUT, STAT_KEYS, LEVEL, now, mono, num, bool, aslist, valid_host, valid_dev, valid_group, valid_ip, mc_ignored, write_atomic, cmd_read, round, absf, kill_pids, is_collector, worst, cut_text, csv_text, hyst_low, hyst_high, ETHTOOL, IPCMD, NFT };

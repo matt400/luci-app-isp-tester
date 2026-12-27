@@ -226,11 +226,18 @@ function deps() {
 const PUSH_SH = '/usr/share/isp-tester/push.sh';
 
 function run(cmd) {
-	let p = popen(`${cmd} 2>&1`, 'r');
+	/* read until the mark: in rpcd too a child that ends interrupts the read,
+	 * and that looked like the end (see cmd_read in lib/common.uc) */
+	let end = '::isp-tester-end::\n', n = length(end), out = '';
+	let p = popen(`{ ${cmd}\n} 2>&1\necho ${rtrim(end)}`, 'r');
 	if (!p) return null;
-	let out = p.read('all');
+	for (let empty = 0; empty < 50 && substr(out, -n) != end;) {
+		let s = p.read('all') ?? '';
+		empty = length(s) ? 0 : empty + 1;
+		out += s;
+	}
 	p.close();
-	return out;
+	return (substr(out, -n) == end) ? substr(out, 0, length(out) - n) : out;
 }
 
 /* push.sh prints one JSON object */
