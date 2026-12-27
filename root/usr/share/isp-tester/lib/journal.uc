@@ -156,6 +156,9 @@ function changes_tick() {
 	let f = facts();
 	if (J.now == null) { J.now = f; journal_save(false); return; }
 	let d = diff(J.now, f);
+	/* another OpenWrt or kernel has another driver: a port that gave no frame back
+	 * in the loop test may be tried again */
+	if (J.now.loop_ok === 0 && length(filter(d, (x) => x.k == 'openwrt' || x.k == 'kernel'))) delete J.now.loop_ok;
 	/* what could not be read this time is no change */
 	for (let k, v in J.now) f[k] ??= v;
 	J.now = f;

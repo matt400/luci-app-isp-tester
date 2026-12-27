@@ -188,6 +188,22 @@ repair_request({ op: 'pc', res: true }); run(1, 0, 0, false);
 eq('D2, the computer works: the router', outage_out().now.main.id, 'M6');
 healthy(12);
 
+/* ---- a port that gives nothing back on a good line: remembered until the driver changes */
+fs.mkdir(`${PROC}/sys`); fs.mkdir(`${PROC}/sys/kernel`);
+let kernel = (v) => { fs.writefile(`${PROC}/sys/kernel/osrelease`, `${v}\n`); healthy(70); };
+kernel('6.12.1');
+answers.loop = { res: 'lost', sent: 20, got: 0 };
+repair_request({ op: 'loop' }); settle();
+eq('says nothing on this port', repair_out().loop_ref, 0);
+kernel('6.12.1');
+eq('still so', repair_out().loop_ref, 0);
+kernel('6.12.2');
+eq('another kernel: may be tried again', repair_out().loop_ref, null);
+answers.loop = { res: 'back', sent: 20, got: 20 };
+repair_request({ op: 'loop' }); settle();
+kernel('6.12.3');
+eq('one that works is not forgotten', repair_out().loop_ref, 1);
+
 /* ---- a simulated outage: seen, named, kept nowhere, not repaired */
 fresh(); cfg.outage.repair = true;
 let kept = length(journal.out), days = () => map(values(journal.day), (d) => d.n), day = days(), real = outage_out().last?.since;

@@ -54,7 +54,8 @@ function blocked(what, o, peer) {
 	switch (what) {
 	case 'loop':
 		if (!r.loop_tool) return r.loop && r.loop.res === 'unsup' ? _('This port cannot do it.') : _('The isp-tester-tsmon package is missing, or this port cannot do it.');
-		if (silent) return n.stray > 0 || s.stray > 0 ? _('Not needed: single frames came in, so the port receives.') : r.loop_ref === 0 ? _('It says nothing on this router: the frames do not come back on a good line either.') : '';
+		if (r.loop_ref === 0) return _('It says nothing on this router: the frames do not come back on a good line either.');
+		if (silent) return n.stray > 0 || s.stray > 0 ? _('Not needed: single frames came in, so the port receives.') : '';
 		return works ? '' : _('Only while the Internet works, or while nothing at all arrives from the ISP.');
 	case 'sim':     return works ? '' : _('Only while the Internet works.');
 	case 'offload': return o.offload !== 'sw' && o.offload !== 'hw' ? _('Offloading is switched off already.') : !peer ? _('It needs the second router, and that one does not report.') : '';
@@ -93,7 +94,8 @@ return baseclass.extend({
 		var draw = function() { P.key = null; show(); };
 		var asked = function(op) { return function() { P.ask = { op: op, ts: Math.floor(now()) - 1 }; draw(); P.soon(); }; };
 
-		/* one test: what it tells, what it costs, the button, what came out */
+		/* one test: what it tells, what it costs, the button, what came out.
+		 * useless = it can tell nothing here: only that, and nothing to start */
 		var card = function(t) {
 			var o = P.data.state, r = o.repair || {}, w = P.ask && P.ask.op === t.op ? waiting(P.ask, r, now()) : null, on = !!t.op && r.run === t.op;
 			var err = t.op && r.said && r.said.op === t.op && r.said.err && now() - r.said.ts < 600 ? outage.actErr(r.said.err) : null;
@@ -101,6 +103,7 @@ return baseclass.extend({
 			var out = on ? t.runs : w === 'wait' ? E('p', { 'class': 'ispt-sub', 'role': 'status' }, _('Asked for. The router starts within a few seconds…'))
 				: w === 'late' ? E('p', { 'class': 'ispt-warn-text' }, _('The router has not answered for %d s. Check on the Overview whether the monitoring is running, then try again.').format(WAIT_S))
 				: err ? E('p', { 'class': 'ispt-warn-text' }, _('Not started: %s').format(err)) : t.result;
+			if (t.useless && !on && w !== 'wait') return E('div', { 'class': 'ispt-test' }, [ E('h4', {}, t.name), E('div', { 'class': 'ispt-sub' }, t.useless), t.result ? E('div', { 'class': 'out' }, t.result) : '' ]);
 			return E('div', { 'class': 'ispt-test' }, [
 				E('h4', {}, t.name),
 				E('div', { 'class': 'ispt-sub' }, t.text),
@@ -114,7 +117,7 @@ return baseclass.extend({
 			]);
 		};
 		var result = function(ts, c, text, more) {
-			return [ E('div', {}, [ chip(c), ' ', E('span', { 'class': 'ispt-sub' }, time(ts)) ]), E('p', { 'style': 'margin:.35em 0 0' }, text) ].concat(more || []);
+			return [ E('div', {}, [ chip(c), ' ', E('span', { 'class': 'ispt-sub' }, time(ts)) ]), text ? E('p', { 'style': 'margin:.35em 0 0' }, text) : '' ].concat(more || []);
 		};
 
 		var tests = function() {
@@ -133,9 +136,10 @@ return baseclass.extend({
 					result: last ? result(last.ts, v, v[2]) : '' }),
 				card({ op: 'loop', name: _('Test the port'), text: healthy ? _('Is the router\'s own port towards the ISP working? It sends itself a few frames. Try it once while all is well: only then does its result mean something in an outage.')
 						: _('Is it the router\'s own port, or what is behind it? The router sends itself a few frames.'),
-					cuts: true, cost: _('Interrupts Internet and TV for about 15 s'), go: function() { outage.loopDialog(healthy, asked('loop')); },
+					cuts: true, cost: _('Interrupts Internet and TV for about 15 s'),
+					useless: r.loop_ref === 0 ? _('It says nothing on this router: the frames do not come back on a good line either. In an outage use the test with a computer, which appears here when nothing at all arrives from the ISP. After an update of OpenWrt this test can be tried again.') : '', go: function() { outage.loopDialog(healthy, asked('loop')); },
 					runs: E('p', { 'role': 'status', 'style': 'margin:0' }, _('The port is being tested. Internet and TV are interrupted for about 15 seconds.')),
-					result: l ? result(l.ts, loopChip(l), outage.loopText(l, r.loop_ref), l.link === -1 ? [ E('p', { 'class': 'ispt-warn-text' }, _('After the test the link did not come back. Unplug the ISP\'s cable and plug it in again; if that does not help, restart the router.')) ] : []) : '' }),
+					result: l ? result(l.ts, loopChip(l), r.loop_ref === 0 && l.healthy && l.res === 'lost' ? '' : outage.loopText(l, r.loop_ref), l.link === -1 ? [ E('p', { 'class': 'ispt-warn-text' }, _('After the test the link did not come back. Unplug the ISP\'s cable and plug it in again; if that does not help, restart the router.')) ] : []) : '' }),
 				card({ op: 'offload', name: _('Test the offloading'), text: _('Do long connections stop because of the router\'s offloading? The second router opens one with it and without it, each twice.'),
 					cost: _('Interrupts nothing, up to 10 min'), stop: true, go: function() { outage.offloadDialog(asked('offload')); },
 					runs: E('p', { 'role': 'status', 'style': 'margin:0' }, _('The offloading is being tested: %d of 4 connections done.').format(r.ab_n || 0)),
