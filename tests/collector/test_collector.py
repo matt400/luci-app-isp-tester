@@ -6,6 +6,8 @@ and the state it writes. Needs ucode with the uloop module (ULOOP_SUPPORT).
 
     UCODE="ucode -L <modules>" python3 tests/collector/test_collector.py
 """
+import contextlib
+import fcntl
 import json
 import os
 import shlex
@@ -21,6 +23,8 @@ FX = os.path.join(ROOT, 'tests/fixtures/ethtool')
 UCODE = shlex.split(os.environ.get('UCODE', 'ucode'))
 STAT_KEYS = ['rx_bytes', 'tx_bytes', 'rx_packets', 'tx_packets', 'rx_errors', 'tx_errors', 'rx_dropped',
 	'tx_dropped', 'rx_crc_errors', 'rx_frame_errors', 'rx_fifo_errors', 'rx_missed_errors', 'multicast', 'collisions']
+
+BOOT = 0.15        # s the collector takes to load on an idle machine
 
 ETHTOOL = r'''#!/bin/sh
 # answers from files: <dir>/<args with spaces as _>
@@ -38,6 +42,27 @@ def have_uloop():
 		return r.returncode == 0
 	except OSError:
 		return False
+
+
+@contextlib.contextmanager
+def loading():
+	"""as many collectors load at a time as there are processors: dozens at once
+	(tests/par.py) kept those already running from their ticks"""
+	n = os.cpu_count() or 1
+	files = [open(os.path.join(tempfile.gettempdir(), f'ispt-load-{os.getuid()}.{i}'), 'w') for i in range(n)]
+	try:
+		while True:
+			for f in files:
+				try:
+					fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+				except OSError:
+					continue
+				yield
+				return
+			time.sleep(0.02)
+	finally:
+		for f in files:      # (closing gives the lock back)
+			f.close()
 
 
 class Sim:
@@ -119,11 +144,39 @@ class Sim:
 			ISP_TESTER_ETHTOOL=self.eth, ISP_TESTER_BRIDGE='/bin/false', ISP_TESTER_LOGREAD='/bin/true',
 			ISP_TESTER_WATCHDOG='60', ISP_TESTER_ETC=os.path.join(self.dir, 'etc'), ISP_TESTER_OSRELEASE=osrelease, ISP_TESTER_PROC=self.proc_dir)
 		e.update(env or {})
-		self.proc = subprocess.Popen(UCODE + ['-L', os.path.join(self.dir, 'stub'), COLLECTOR],
-			cwd=os.path.dirname(COLLECTOR), env=e, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+		with loading():
+			self.proc = subprocess.Popen(UCODE + ['-L', os.path.join(self.dir, 'stub'), COLLECTOR],
+				cwd=os.path.dirname(COLLECTOR), env=e, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+			self.booted()
+
+	def booted(self):
+		"""until the collector is in its main loop, where its first tick is 1 s
+		away. Many tests run at once: loading it may take much longer than on an
+		idle machine, and the waits below count from here"""
+		end = time.time() + 20
+		while time.time() < end and self.proc.poll() is None:
+			try:
+				with open(f'/proc/{self.proc.pid}/wchan') as f:
+					w = f.read()
+			except OSError:
+				w = ''
+			if 'poll' in w:
+				break
+			if w in ('', '0') and time.time() > end - 19:     # (this kernel does not tell)
+				break
+			time.sleep(0.01)
+		# (as if it had started BOOT ago: a wait of whole seconds ends just
+		# before a tick, never together with it)
+		self.due = time.time() - BOOT
 
 	def wait(self, secs):
-		time.sleep(secs)
+		"""counted from the end of the last wait: the ticks do not shift against
+		what the test does, however busy the machine is"""
+		now = time.time()
+		if now - self.due > 0.5:
+			self.due = now
+		self.due += secs
+		time.sleep(max(0, self.due - now))
 
 	def stop(self):
 		self.proc.terminate()
@@ -863,31 +916,32 @@ class TestPorts(unittest.TestCase):
 				'off': t - time.clock_gettime(time.CLOCK_MONOTONIC) - step}, f)
 		return t
 
+	def blinks(self, expect_up):
+		"""a port that comes up four times for a moment: its link events"""
+		s = self.s
+		s.cfg['interval'] = 1
+		s.port('lan3', up=False, expect_up=expect_up)
+		s.start()
+		s.wait(3)
+		for i in range(4):
+			s.link('lan3', True)
+			s.write('lan3/carrier_changes', 2 + i * 2)
+			s.wait(2.6)
+			s.link('lan3', False)
+			s.write('lan3/carrier_changes', 3 + i * 2)
+			s.wait(5.2)
+		s.stop()
+		return [e for e in s.events() if e['type'].startswith('link_')]
+
 	def test_device_in_standby_is_one_entry(self):
-		"""a port that may be unplugged and blinks every few minutes: one entry;
-		a port that must be up: every drop"""
-		def cycles(expect_up):
-			s = self.s
-			s.cfg['interval'] = 1
-			s.cfg['ports'] = []
-			s.port('lan3', up=False, expect_up=expect_up)
-			s.start()
-			s.wait(3)
-			for i in range(4):
-				s.link('lan3', True)
-				s.write('lan3/carrier_changes', 2 + i * 2)
-				s.wait(2.6)
-				s.link('lan3', False)
-				s.write('lan3/carrier_changes', 3 + i * 2)
-				s.wait(5.2)
-			s.stop()
-			return s.events()
-		ev = [e for e in cycles(False) if e['type'].startswith('link_')]
+		"""a port that may be unplugged and blinks every few minutes: one entry"""
+		ev = self.blinks(False)
 		self.assertEqual([e['type'] for e in ev], ['link_standby'], self.s.log)
 		self.assertEqual(ev[0]['d']['n'], 4)
-		shutil.rmtree(os.path.join(self.s.dir, 'run'))
-		os.makedirs(os.path.join(self.s.dir, 'run'))
-		ev = [e for e in cycles(True) if e['type'].startswith('link_')]
+
+	def test_port_that_must_be_up_every_drop(self):
+		"""the same blinks of a port that must be up: every drop"""
+		ev = self.blinks(True)
 		# (a short one may fall between two readings: a link_flap)
 		self.assertEqual(len([e for e in ev if e['type'] in ('link_down', 'link_flap')]), 4, ev)
 		self.assertNotIn('link_standby', [e['type'] for e in ev])

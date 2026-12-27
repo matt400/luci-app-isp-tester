@@ -1,8 +1,9 @@
 name: Lint and tests
 
 on:
+  # (a push to the branch of a PR is tested by the PR, not twice)
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
   workflow_dispatch:
   # the release build runs this first
@@ -40,8 +41,7 @@ jobs:
     env:
       UCODE_REF: ${{ matrix.ucode }}
     runs-on: ubuntu-latest
-    # the collector suite alone takes 9 min, nearly all of it waiting in real time
-    timeout-minutes: 45
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 

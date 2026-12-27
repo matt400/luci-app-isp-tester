@@ -998,8 +998,11 @@ def main():
 				import traceback
 				return n, ''.join(traceback.format_exception(e)), time.monotonic() - t
 		# mostly waiting: many at a time, even on two processors
-		with concurrent.futures.ThreadPoolExecutor(8) as ex:
-			for n, err, secs in ex.map(one, names):
+		# (the longest first: the last one to end sets the time)
+		names.sort(key=lambda n: not n.startswith('t_verdict'))
+		with concurrent.futures.ThreadPoolExecutor(12) as ex:
+			for f in concurrent.futures.as_completed([ex.submit(one, n) for n in names]):
+				n, err, secs = f.result()
 				print('%s %s (%.1f s)' % ('ok  ' if not err else 'FAIL', n[2:], secs))
 				if err:
 					failed += 1

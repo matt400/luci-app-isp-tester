@@ -649,8 +649,11 @@ def main():
 			for r in rs:
 				r.close()
 	bad = 0
-	with concurrent.futures.ThreadPoolExecutor(int(os.environ.get('JOBS', '4'))) as ex:
-		for n, err, s in ex.map(one, names):
+	# (mostly waiting. The longest go first: the last one to end sets the time)
+	names.sort(key=lambda n: (not n.startswith('tester'), not n.startswith('runner')))
+	with concurrent.futures.ThreadPoolExecutor(int(os.environ.get('JOBS', '12'))) as ex:
+		for f in concurrent.futures.as_completed([ex.submit(one, n) for n in names]):
+			n, err, s = f.result()
 			print('%s %s (%.1f s)%s' % ('FAIL' if err else 'ok  ', n, s, '\n' + err if err else ''), flush=True)
 			bad += bool(err)
 	shutil.rmtree(tmp, ignore_errors=True)
