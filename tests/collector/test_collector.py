@@ -173,6 +173,7 @@ class Sim:
 		# (as if it had started BOOT ago: a wait of whole or half seconds ends
 		# as far as possible from a tick, never together with it)
 		self.due = time.time() - BOOT
+		self.first = time.time()
 
 	def wait(self, secs):
 		"""counted from the end of the last wait: the ticks do not shift against
@@ -182,6 +183,13 @@ class Sim:
 			self.due = now
 		self.due += secs
 		time.sleep(max(0, self.due - now))
+		# the first one includes the first tick, however long its commands took:
+		# what the test changes next is compared with what that tick read
+		if self.first and secs >= 2:
+			st, end = os.path.join(self.dir, 'var/state.json'), time.time() + 10
+			while time.time() < end and self.proc.poll() is None and not (os.path.exists(st) and os.path.getmtime(st) >= self.first):
+				time.sleep(0.02)
+			self.first = None
 
 	def stop(self):
 		self.proc.terminate()
@@ -388,6 +396,7 @@ class TestPorts(unittest.TestCase):
 		"""mvneta never fills rx_crc_errors, mt7530 (6.16+) not rx_errors: the
 		number of errors and the CRC ones agree in the log and the totals"""
 		s = self.s
+		s.cfg['interval'] = 3          # (room for a slow first reading of two ports)
 		s.port('eth1', speed=1000)
 		s.answer('-i eth1', 'driver: mvneta\n')
 		s.answer('-S eth1', 'NIC statistics:\n     bad_crc_event: 0\n     good_fc_received: 0\n')

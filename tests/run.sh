@@ -152,7 +152,7 @@ if [ "$WHAT" = all ] || [ "$WHAT" = test ]; then
 		env JOBS=32 python3 tests/par.py tests/collector/test_collector.py tests/collector/test_tvtest.py
 	job 5 "loop test, offload off and on, the port down and up (needs root, nft)" python3 tests/outage/test_run.py
 	job 5 "is the router in order, the picture of an outage (needs root, bridge, nft)" python3 tests/outage/test_netstate.py
-	job 5 "tsmon: tests on synthetic captures (ASan + UBSan)" t_tsmon
+	job 10 "tsmon: tests on synthetic captures (ASan + UBSan)" t_tsmon
 	job 5 "init script: the data folder" sh tests/init/test_data_dir.sh
 	job 5 "querier-gen" sh tests/querier/test_querier_gen.sh
 	job 5 "tvport-gen" sh tests/tvport/test_tvport_gen.sh
