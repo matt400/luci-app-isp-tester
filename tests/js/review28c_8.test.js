@@ -32,7 +32,7 @@ const codes = (r) => r.findings.map((f) => f.code);
 
 /* the report's rows, events oldest first as in the timeline file */
 function report(events, hours) {
-	const src = read('view/isp-tester/overview.js'), names = [], mods = { view: ext, diagnose, tz, rpc: { declare: () => () => Promise.resolve({}) } };
+	const src = read('view/isp-tester/overview.js'), names = [], mods = { view: ext, diagnose, tz, outage: require('./outage-mod.js'), rpc: { declare: () => () => Promise.resolve({}) } };
 	src.replace(/^'require (\S+?)(?: as (\w+))?';$/gm, (m, mod, as) => { names.push(as || mod.split('.').pop()); });
 	const o = Object.create(new Function(...names, '_', 'E', 'L', src)(...names.map((n) => mods[n] || {}), _, () => ({}), { toArray: (x) => [].concat(x || []) }));
 	o.last = [ { now: T0 + H, state: { host: 'r1', ts: T0 + H, started: T0, wan: { targets: [] }, ports: { list: [] },

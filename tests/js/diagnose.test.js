@@ -18,6 +18,8 @@ if (!String.prototype.format)
 	};
 
 /* the file is a LuCI module: 'require' lines and a top-level return */
+/* (its own 'require': the words for the cause of an outage) */
+global.outage = require('./outage-mod.js');
 const diagnose = new Function('baseclass', '_', src)({ extend: (o) => o }, (s) => s);
 
 const T0 = 1764000000;   /* any fixed time */
