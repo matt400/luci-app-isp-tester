@@ -228,7 +228,7 @@ function step_begin() {
 		if (m) me = `${m[1]}tvfault-run.uc`;
 		else push(args, cmd[i]);
 	}
-	let h = uloop.process(fs.readlink('/proc/self/exe') ?? '/usr/bin/ucode', [ ...args, me ?? '/usr/share/isp-tester/tvfault-run.uc', 'run', SPEC ], null, (code) => step_exit(code));
+	let h = uloop.process(fs.readlink('/proc/self/exe') ?? '/usr/bin/ucode', [ ...args, me ?? '/usr/share/isp-tester/tvfault-run.uc', 'run', SPEC ], getenv(), (code) => step_exit(code));
 	F.proc = h;
 	if (!h) step_exit(-1);
 }
@@ -242,6 +242,8 @@ function run_read() {
 step_exit = function(code) {
 	if (!F) return;
 	run_read();
+	/* (the ucode of OpenWrt 24.10 and 25.12 says 0 for a killed process, too) */
+	if (code == 0 && F.r?.phase != 'done') code = -1;
 	F.exited = code;
 	F.exit_m = mono();
 	F.exit_t = now();

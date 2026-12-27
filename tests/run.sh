@@ -31,7 +31,8 @@ if [ "$WHAT" = all ] || [ "$WHAT" = lint ]; then
 		$UCODE -L "$STUB" -c -o /dev/null "$f" || bad "ucode $f"
 	done
 	for f in root/usr/share/isp-tester/lib/*.uc; do
-		$UCODE -L "$STUB" -cmodule -o /dev/null "$f" || bad "ucode $f"
+		# (through an import: the ucode of OpenWrt 24.10 does not know -cmodule)
+		$UCODE -L "$STUB" -c -o /dev/null -e "import * as m from '$PWD/$f';" || bad "ucode $f"
 	done
 
 	step "ucode: names used before they are declared"

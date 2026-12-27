@@ -32,7 +32,7 @@
  * The outcome goes to VARDIR/querier-script.json for the settings page and
  * the collector.
  *
- * Usage: querier-gen.uc [--force]
+ * Usage: querier-gen.uc [force]
  */
 'use strict';
 
@@ -51,7 +51,8 @@ const STATUS = `${VARDIR}/querier-script.json`;
  * start - "no bridge" stayed, the setting was not in effect */
 const WAIT = +(getenv('ISP_TESTER_BRWAIT') ?? 5);
 
-let force = index(ARGV, '--force') >= 0;
+/* (plain words: the ucode of OpenWrt 24.10 takes --force for an option of its own) */
+let force = index(ARGV, 'force') >= 0;
 let cfg = load_config();
 let Q = cfg.querier;
 let st = { mode: Q.mode, path: SCRIPT, ts: time(), err: null, written: false, applied: false, backup: null,

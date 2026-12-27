@@ -305,7 +305,7 @@ function listen_start(r) {
 	if (!TSMON || !vid) return;
 	for (let p in slice(r.ports, 0, LISTEN_MAX)) {
 		fs.unlink(listen_state(p));
-		let h = uloop.process(TSMON, [ '-i', p, '-v', `${int(vid)}`, '-u', '-d', 'in', '-Q', '-I', '-o', listen_state(p) ], null, () => null);
+		let h = uloop.process(TSMON, [ '-i', p, '-v', `${int(vid)}`, '-u', '-d', 'in', '-Q', '-I', '-o', listen_state(p) ], getenv(), () => null);
 		if (h) r.ears[p] = h;
 	}
 }
@@ -491,7 +491,7 @@ function active_start(q) {
 	for (let g in grps) push(T.win, { grp: g, from: r.ts, to: null });
 	fs.unlink(OUT);
 	write_atomic(RUN, sprintf('%J', { ts: r.ts, grps, args, mac: T.mac }));
-	r.proc = uloop.process(IGMPT, [ ...args, '-t', join(',', tests), '-o', OUT, '-S', STAMP ], null, (code) => {
+	r.proc = uloop.process(IGMPT, [ ...args, '-t', join(',', tests), '-o', OUT, '-S', STAMP ], getenv(), (code) => {
 		if (T.run === r) active_end(code);
 	});
 	if (!r.proc) {
@@ -522,7 +522,7 @@ function clean_up(args, only) {
 			else push(l, args[i]);
 		args = [ ...l, '-g', only[0], ...(only[1] ? [ '-G', only[1] ] : []) ];
 	}
-	if (IGMPT) uloop.process(IGMPT, [ ...args, '-L', '-S', STAMP ], null, () => null);
+	if (IGMPT) uloop.process(IGMPT, [ ...args, '-L', '-S', STAMP ], getenv(), () => null);
 }
 
 /* (a function expression: active_start names it before this line runs) */
@@ -531,6 +531,8 @@ active_end = function(code) {
 	active_read(r);
 	T.run = null;
 	fs.unlink(RUN);
+	/* (the ucode of OpenWrt 24.10 and 25.12 says 0 for a killed process, too) */
+	if (code == 0 && index([ 'done', 'aborted' ], r.st?.state) < 0) code = -1;
 	let j = r.st ?? {}, bits = int(j.took ?? 0), took = filter(r.grps, (g, i) => r.took[g] || (bits & (1 << i)));
 	/* (an older helper does not say which one) */
 	if (code == 3 && !length(took)) took = r.grps;

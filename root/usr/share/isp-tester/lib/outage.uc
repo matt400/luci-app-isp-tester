@@ -245,7 +245,7 @@ function snap(why) {
 	for (let k, x in targets) if (x.active && !x.own && x.fam == 4 && x.label != 'gateway' && valid_ip(x.host)) push(hosts, x.host);
 	write_atomic(spec, sprintf('%J', { why, port: up.dev, dev: C.cfg.wan.device || up.for_dev, br: up.br, gw: C.cfg.wan.gw, iface: C.cfg.wan.interface, hosts: slice(hosts, 0, 2) }));
 	let p;
-	p = uloop.process('/bin/sh', [ '-c', `exec ucode ${HERE}/outage-snap.uc ${spec} ${out}` ], null, () => {
+	p = uloop.process('/bin/sh', [ '-c', `exec ucode ${HERE}/outage-snap.uc ${spec} ${out}` ], getenv(), () => {
 		if (S.snap != p) return;
 		S.snap = null;
 		let sz = fs.stat(out)?.size;
@@ -270,7 +270,7 @@ function far_host() {
 function probe(kind, args) {
 	if (S.probe[kind]) return false;
 	let f = `${VARDIR}/probe.${kind}`, p;
-	p = uloop.process('/bin/sh', [ '-c', `exec ucode ${HERE}/net-probe.uc ${kind} ${args} >${f} 2>/dev/null` ], null, () => {
+	p = uloop.process('/bin/sh', [ '-c', `exec ucode ${HERE}/net-probe.uc ${kind} ${args} >${f} 2>/dev/null` ], getenv(), () => {
 		if (S.probe[kind] != p) return;
 		S.probe[kind] = null;
 		let r;
@@ -517,7 +517,7 @@ function witness(o) {
 	let url = C.cfg.outage?.witness_url;
 	if (!C.cfg.outage?.witness || !FETCH || !match(url ?? '', /^https?:\/\/[A-Za-z0-9._~:\/?&=%-]+$/)) return;
 	let f = `${VARDIR}/witness.json`, p;
-	p = uloop.process('/bin/sh', [ '-c', `exec ${FETCH} -q -T 10 -O ${f} '${url}'` ], null, () => {
+	p = uloop.process('/bin/sh', [ '-c', `exec ${FETCH} -q -T 10 -O ${f} '${url}'` ], getenv(), () => {
 		let j;
 		try { j = json(fs.readfile(f) || 'null'); } catch (e) { j = null; }
 		fs.unlink(f);

@@ -3947,7 +3947,7 @@ function tsm_start(tg) {
 	 * ends by itself when the collector ends */
 	let cmd = `N=; command -v nice >/dev/null 2>&1 && N='nice -n 5'; exec $N ${TSMON} ${args}`;
 	let p;
-	p = uloop.process('/bin/sh', [ '-c', cmd ], null, (code) => {
+	p = uloop.process('/bin/sh', [ '-c', cmd ], getenv(), (code) => {
 		if (tsq.proc != p) return;
 		tsm_gone();
 		/* an older helper without -u / -M ends at once with its usage text

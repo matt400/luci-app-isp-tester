@@ -35,12 +35,12 @@
  *
  * Also removes what the former "do not forward IGMP reports between the
  * decoder ports" (igmpfix) left: its nft table, its hotplug script and its
- * line in sysupgrade.conf. --migrate (run once on an upgrade, from
+ * line in sysupgrade.conf. migrate (run once on an upgrade, from
  * uci-defaults) drops the nft table also when no script of it is there.
  *
  * The outcome goes to VARDIR/tvport.json (settings page, collector).
  *
- * Usage: tvport-gen.uc [--force] [--migrate]
+ * Usage: tvport-gen.uc [force] [migrate]
  */
 'use strict';
 
@@ -63,8 +63,9 @@ const FIX_TABLE = 'igmpfix';
  * start - "no bridge" stayed, the setting was not in effect */
 const WAIT = +(getenv('ISP_TESTER_BRWAIT') ?? 5);
 
-let force = index(ARGV, '--force') >= 0;
-let migrate = index(ARGV, '--migrate') >= 0;
+/* (plain words: the ucode of OpenWrt 24.10 takes --force for an option of its own) */
+let force = index(ARGV, 'force') >= 0;
+let migrate = index(ARGV, 'migrate') >= 0;
 let cfg = load_config();
 let st = { path: SCRIPT, ts: time(), err: null, written: false, applied: false, removed: false,
 	ports: [], skipped: [], restored: [], br: null, vlan: cfg.iptv.vlan || null, up: null, sysupgrade: false,
@@ -163,7 +164,7 @@ for (let n = 0; ; n++) {
 		}
 	ports = filter(ports, (p) => p != br);
 	up = cfg.iptv.upstream || filter(ports, is_uplink)[0] || filter(ports, (p) => match(p, /^wan/))[0] || null;
-	/* (--migrate runs before the network is started at all) */
+	/* (migrate runs before the network is started at all) */
 	if (migrate || !vid || !BRIDGE || !length(cfg.tvport.ports) || valid_dev(br) || n >= WAIT) break;
 	sleep(1000);
 }

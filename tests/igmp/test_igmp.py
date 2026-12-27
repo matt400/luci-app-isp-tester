@@ -175,7 +175,9 @@ def operator(dev, o):
 					st.expire = None
 					if not st.on and not st.start:
 						st.start = now + 0.04
-					elif not o.get('deaf'):
+					# (a report on its way when the leave came does not take back the
+					# question that is due: without one a test had nothing to see)
+					elif not o.get('deaf') and not (st.next_q and st.qs == n):
 						st.next_q = st.cut = None
 				elif g[0] == 0x17 and (st.on or st.start) and not o.get('nocut'):
 					st.qs, st.next_q, st.cut = n, now + 0.01, None
