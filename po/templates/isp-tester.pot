@@ -7648,3 +7648,15 @@ msgstr ""
 
 msgid "port test"
 msgstr ""
+
+msgid "Simulated Internet outage: %s"
+msgstr ""
+
+msgid "Simulated Internet outage, over: %s"
+msgstr ""
+
+msgid "the port towards the ISP is off"
+msgstr ""
+
+msgid "nothing gets in from the Internet"
+msgstr ""

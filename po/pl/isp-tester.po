@@ -7651,3 +7651,15 @@ msgstr "Test portu – nie liczy się"
 
 msgid "port test"
 msgstr "test portu"
+
+msgid "Simulated Internet outage: %s"
+msgstr "Symulacja zaniku Internetu: %s"
+
+msgid "Simulated Internet outage, over: %s"
+msgstr "Koniec symulacji zaniku Internetu: %s"
+
+msgid "the port towards the ISP is off"
+msgstr "port do operatora wyłączony"
+
+msgid "nothing gets in from the Internet"
+msgstr "nic nie wchodzi z Internetu"

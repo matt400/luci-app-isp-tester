@@ -256,6 +256,7 @@ function sim_start(kind) {
 	})) return 'failed';
 	R.sim = s;
 	s.w = win_open(kind);
+	C.emit('info', 'wan', 'test', 'net_sim', { op: 'start', kind });
 	return null;
 }
 
@@ -265,6 +266,8 @@ function sim_end(back) {
 	wire_forget(s.wire);
 	R.last_sim = { ts: s.ts, kind: s.kind, seen: s.seen, main: s.main, layer: s.layer, back, why: s.why ?? (s.stopped && s.seen == null ? 'stopped' : null) };
 	R.sim = null;
+	let l = R.last_sim;
+	C.emit('info', 'wan', 'test', 'net_sim', { op: 'end', kind: l.kind, seen: l.seen, main: l.main, layer: l.layer, back, why: l.why });
 }
 
 function sim_tick() {

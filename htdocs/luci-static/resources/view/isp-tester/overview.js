@@ -1027,7 +1027,7 @@ function eventText0(e) {
 	case 'iptv_test':       return tv.eventText(d);
 	case 'uplink_silent': case 'uplink_silent_ok': case 'uplink_gap': case 'wan_dhcp': case 'wan_restarted': case 'outage_cause':
 	case 'lan_noinet': case 'lan_noinet_ok': case 'isp_changed': case 'cfg_changed': case 'path_mtu': case 'path_mtu_ok':
-	case 'offload_stall': case 'rogue_dhcp': case 'dhcp_pool': case 'wan_fix': case 'loop_test': case 'offload_test':
+	case 'offload_stall': case 'rogue_dhcp': case 'dhcp_pool': case 'wan_fix': case 'loop_test': case 'offload_test': case 'net_sim':
 		return outage.eventText(e, { dur: fmtDur, time: fmtShort });
 	case 'user_mark':       return _('You reported: %s').format(markText(d.what)) + (d.note ? ' – „' + d.note + '”' : '');
 	case 'log':             return logText(d.kind) + ' – ' + d.prog + ': „' + d.msg + '”' + (d.n > 1 ? ' (%d×)'.format(d.n) : '');
@@ -1141,7 +1141,7 @@ function maintIn(events, from, to, nowTs) {
 	var out = [], open = null;
 	/* failures brought about by hand (IPTV test) are such a time as well */
 	var hand = null;
-	events.filter(function(e) { return !e.host && e.type === 'iptv_test' && e.d && e.d.what === 'fault'; })
+	events.filter(function(e) { return !e.host && (e.type === 'net_sim' || e.type === 'iptv_test' && e.d && e.d.what === 'fault'); })
 		.sort(function(a, b) { return a.ts - b.ts; }).forEach(function(e) {
 			if (hand != null) out.push({ from: hand, to: e.d.op === 'end' ? e.ts : Math.min(e.ts, hand + 1800), note: _('simulated') });
 			hand = e.d.op === 'start' ? e.ts : null;

@@ -53,6 +53,13 @@ test('every rule, layer, note and signal of the table has its words', () => {
 	assert.deepEqual(bare.filter((s) => ![ 'none', 'noreply', 'many', 'no', 'isp', 'some', 'wifi', 'auth', 'gw_mac', 'before', 'all' ].includes(s)), []);
 });
 
+test('a simulated outage has its start and its end in the timeline', () => {
+	const say = (d) => outage.eventText({ type: 'net_sim', src: 'test', d }, { dur: String, time: String });
+	assert.match(say({ op: 'start', kind: 'port' }), /Simulated Internet outage: the port towards the ISP is off/);
+	assert.match(say({ op: 'end', kind: 'port', seen: 40, main: { id: 'K1', g: 'P', layer: 'link' }, back: 20 }), /over: recognized · Noticed after 40 s\..*Back 20 s after the end\./);
+	assert.match(say({ op: 'end', kind: 'net', seen: null, why: 'stopped' }), /over: stopped/);
+});
+
 test('the same rules in the notifications, in both languages', () => {
 	const msg = read('root/usr/share/isp-tester/lib/messages.uc');
 	for (const id of IDS) assert.match(msg, new RegExp('\\t' + id + ': \\[ \'.+\', \'.+\' \\]'), id);

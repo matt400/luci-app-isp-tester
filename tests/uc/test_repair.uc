@@ -195,6 +195,7 @@ let kept = length(journal.out), days = () => map(values(journal.day), (d) => d.n
 	repair_request({ op: 'sim', kind: 'net' }); settle();
 	eq('it began', [ repair.said.err, repair_out().run, repair_out().sim.on ], [ null, 'sim', true ]);
 	let t0 = t();
+	eq('its start is in the log', map(filter(evs, (e) => e.type == 'net_sim'), (e) => e.d), [ { op: 'start', kind: 'net' } ]);
 	repair_request({ op: 'sim', kind: 'net' });
 	eq('one at a time', repair.said.err, 'busy');
 	for (let i = 0; i < 18 && !fs.stat(`${VARDIR}/outage.stop`); i++) run(1, 0, 1200000, false);
@@ -210,6 +211,7 @@ let kept = length(journal.out), days = () => map(values(journal.day), (d) => d.n
 	let r = repair_out();
 	eq('over', [ r.run, r.sim ], [ null, null ]);
 	eq('what the monitor said', [ r.sim_last.kind, r.sim_last.seen != null, r.sim_last.main?.id, r.sim_last.why ], [ 'net', true, 'T1', null ]);
+	eq('its end too, with what the monitor said', map(filter(evs, (e) => e.type == 'net_sim'), (e) => [ e.d.op, e.d.main?.id ]), [ [ 'start', null ], [ 'end', 'T1' ] ]);
 	ok('the time of it is known', sim_at(t0 + 5) == 'net' && sim_at(t0 - 60) == null && sim_at(t() + 60) == null);
 	eq('kept nowhere', [ length(journal.out), days(), outage_out().last?.since ], [ kept, day, real ]);
 
