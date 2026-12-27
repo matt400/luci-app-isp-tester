@@ -7660,3 +7660,12 @@ msgstr ""
 
 msgid "nothing gets in from the Internet"
 msgstr ""
+
+msgid "visible only on the TV: %d"
+msgstr ""
+
+msgid "undetermined: %d"
+msgstr ""
+
+msgid "not done: %d"
+msgstr ""

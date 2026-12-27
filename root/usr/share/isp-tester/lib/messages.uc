@@ -233,7 +233,8 @@ function tv_text(d, lang) {
 	let i = (lang == 'pl') ? 1 : 0, w = TV_WHY[d.why]?.[i];
 	if (d.op == 'start') return i ? 'start' : 'started';
 	if (d.stopped) return TV_WHY.stopped[i];
-	if (d.what == 'fault') return w ?? sprintf(i ? 'koniec, rozpoznane poprawnie: %d, błędnie: %d, niezauważone: %d' : 'finished, recognized: %d, wrongly: %d, missed: %d', d.right ?? 0, d.wrong ?? 0, d.missed ?? 0);
+	if (d.what == 'fault') return w ?? sprintf(i ? 'koniec, rozpoznane poprawnie: %d, błędnie: %d, niezauważone: %d' : 'finished, recognized: %d, wrongly: %d, missed: %d', d.right ?? 0, d.wrong ?? 0, d.missed ?? 0) +
+		(d.hidden ? sprintf(i ? ', widoczne tylko na TV: %d' : ', visible only on the TV: %d', d.hidden) : '') + (d.open ? sprintf(i ? ', nie da się ocenić: %d' : ', undetermined: %d', d.open) : '');
 	if (d.what == 'obs') return sprintf(i ? 'koniec, pytań operatora: %d, kanał stanął: %d' : 'finished, questions of the ISP: %d, the channel stopped: %d', d.n ?? 0, d.stop ?? 0);
 	if (d.ok == null) return w ?? (i ? 'przerwane' : 'broken off');
 	return sprintf(i ? 'koniec, OK: %d, problem: %d, nieustalone: %d' : 'finished, OK: %d, problem: %d, undetermined: %d', d.ok, d.problem, d.unknown) + (w ? ` (${w})` : '');

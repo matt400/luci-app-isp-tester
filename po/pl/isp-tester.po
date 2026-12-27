@@ -7663,3 +7663,12 @@ msgstr "port do operatora wyłączony"
 
 msgid "nothing gets in from the Internet"
 msgstr "nic nie wchodzi z Internetu"
+
+msgid "visible only on the TV: %d"
+msgstr "widoczne tylko na TV: %d"
+
+msgid "undetermined: %d"
+msgstr "nie da się ocenić: %d"
+
+msgid "not done: %d"
+msgstr "nie udało się wykonać: %d"
