@@ -203,7 +203,7 @@ const MAIN = {
 
 /* the TV test tab (tvtest.uc): which part, and why one ended early */
 const TV_WHAT = { obs: [ 'observation', 'obserwacja' ], quick: [ 'quick check', 'szybkie sprawdzenie' ], active: [ 'active tests', 'testy aktywne' ],
-	fault: [ 'failure brought about by hand', 'awaria wywołana ręcznie' ] };
+	fault: [ 'simulated fault', 'symulacja usterki' ] };
 const TV_WHY = {
 	stopped: [ 'stopped by the user', 'zatrzymane ręcznie' ], decoder: [ 'a decoder chose the test channel', 'dekoder włączył kanał testowy' ],
 	restart: [ 'the monitor was restarted', 'monitor został zrestartowany' ], no_stream: [ 'the ISP did not send the channel', 'operator nie przysłał kanału' ],

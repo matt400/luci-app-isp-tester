@@ -65,7 +65,7 @@ const full = { ts: 2, ver: V('25.12.7', '6.12'), quick: { ts: 4, res: [ { id: 'g
 test('test 9: two results side by side, one of them incomplete', () => {
 	const old = { ts: 1, ver: V('25.12.5', '6.12'), quick: { res: [ { id: 'general', res: 'ok', why: 'answered', n: 1, ms: 900 } ] } };
 	const r = compareRows(old, full);
-	assert.deepEqual(r[0], [ "Answers to the ISP's query", 'OK · 900 ms', 'problem' ]);
+	assert.deepEqual(r[0], [ "Do the decoders answer the ISP", 'OK · 900 ms', 'problem' ]);
 	assert.deepEqual(r.find((x) => /^A11/.test(x[0])).slice(1), [ '–', 'problem · 5 of 20 cut' ]);
 	assert.deepEqual(r.find((x) => /outside/.test(x[0])).slice(1), [ '–', '3 of 14 cut' ]);
 	assert.ok(r.findIndex((x) => /^A1 /.test(x[0])) < r.findIndex((x) => /^A11 /.test(x[0])));
@@ -140,6 +140,18 @@ test('one answer on top: who, the number, what to do', () => {
 	all('x').forEach((x) => { const r = tv.summary(set(x.c, 'likely', []), []); assert.ok(r.todo && r.text && r.head, x.c); });
 });
 
+test('a problem of the quick check is named on top, not hidden behind "not known yet"', () => {
+	const none = { list: [ { c: 'cable', v: 'unknown', ev: [] } ] };
+	Object.keys(tv.SIDES).forEach((s) => tv.SIDES[s].t.forEach((id) => {
+		const r = tv.summary(none, [ { id, res: 'problem' } ]);
+		assert.deepEqual([ r.who, r.found, r.sure ], [ s, true, undefined ], id);
+		assert.ok(r.head.includes(tv.sideText(s)) && r.text && r.todo, id);
+	}));
+	assert.equal(tv.summary(none, [ { id: 'links', res: 'problem' }, { id: 'load', res: 'problem' }, { id: 'ports', res: 'problem' } ]).head, 'Problem found: Router and cables, Decoders');
+	// a cause with evidence goes first
+	assert.equal(tv.summary({ list: [ { c: 'cut_out', v: 'likely', ev: [] } ] }, [ { id: 'links', res: 'problem' } ]).found, undefined);
+});
+
 test('three rows: every cause and check is in one, OK only when all is ruled out', () => {
 	const cs = Object.values(tv.SIDES).flatMap((s) => s.c), ts = Object.values(tv.SIDES).flatMap((s) => s.t);
 	assert.equal(new Set(cs).size, 9); assert.equal(cs.length, 9); assert.equal(new Set(ts).size, 8); assert.equal(ts.length, 8);
@@ -149,6 +161,11 @@ test('three rows: every cause and check is in one, OK only when all is ruled out
 	assert.equal(tv.side('home', c('excluded'), good).res, 'ok');
 	assert.equal(tv.side('home', c('excluded'), [ { id: 'ports', res: 'problem' } ]).res, 'problem');
 	assert.equal(tv.side('home', c('likely'), good).res, 'problem');
+	const some = { list: [ { c: 'router_block', v: 'excluded' }, { c: 'cable', v: 'excluded' }, { c: 'load', v: 'unknown' } ] };
+	assert.equal(tv.sideChip(tv.side('router', some, null)), '2 of 3 ruled out');
+	assert.equal(tv.sideChip(tv.side('home', c('unknown'), good)), 'not known yet');
+	assert.equal(tv.sideChip(tv.side('home', null, null)), 'not checked yet');
+	assert.equal(tv.sideChip(tv.side('home', c('excluded'), good)), 'OK');
 });
 
 test('failures: a text for every case, value, verdict and reason', () => {
@@ -158,6 +175,16 @@ test('failures: a text for every case, value, verdict and reason', () => {
 	assert.equal(ids.length, 21);
 	assert.deepEqual(tv.FAULTS.flatMap((g) => g[1]).sort(), ids.slice().sort());
 	ids.forEach((id) => { const c = tv.faultCase(id); assert.ok(c[0] !== id && c[1], id); });
+	// how long, told before the start: the same as the router does
+	const src = uc.match(/^function case_secs\([^]*?^\}/m)[0] + uc.match(/^function long_case.*$/m)[0] + uc.match(/^const LIMIT_S.*$/m)[0];
+	const secs = new Function('int', 'min', 'index', src + 'return case_secs;')(Math.floor, Math.min, (l, x) => l.indexOf(x));
+	[ ...table.matchAll(/\b([oksh]\d): \{(?: p: \[([^\]]*)\])?/g) ].forEach((m) => (m[2] ? m[2].split(',').map((p) => /'/.test(p) ? p.replace(/[' ]/g, '') : +p) : [ undefined ]).forEach((p) =>
+		assert.equal(tv.faultSecs({ id: m[1], p }), secs({ id: m[1], p }), m[1] + ' ' + p)));
+	ids.forEach((id) => assert.ok(tv.faultSee(id) && tv.faultNet([ { id } ]), id));
+	assert.match(tv.faultNet([ { id: 's1' }, { id: 'h2' } ]), /whole home/);
+	tv.GOALS.forEach((g) => { assert.ok(g.name && g.cases.length); g.cases.forEach((id) => assert.ok(ids.includes(id), id)); });
+	// the one that takes the Internet away is only under Advanced
+	assert.ok(!tv.GOALS.some((g) => g.cases.includes('h2')));
 	assert.equal(tv.faultParam('s6', 'd10'), 'doubled, 1%');
 	assert.equal(tv.faultParam('s3', 1), '0.1%');
 	// all v('verdict', 'why') of judge(); missed has one sentence for all
@@ -165,6 +192,8 @@ test('failures: a text for every case, value, verdict and reason', () => {
 	const vs = [ ...judge.matchAll(/v\('(\w+)', '(\w+)'\)/g) ].map((m) => [ m[1], m[2] ]);
 	assert.ok(vs.length > 20);
 	vs.forEach(([ v, vw ]) => assert.ok(tv.faultVerdict({ ok: true, v, vw })[2], v + ':' + vw));
+	assert.match(tv.faultWent({ v: 'right', vw: 'quiet' }), /went on/);
+	assert.match(tv.faultWent({ v: 'hidden', vw: 'behind' }), /saw no stop/, 'not known is not "went on"');
 	[ ...uc.matchAll(/return '(igmp|uplink_down|no_table|covers|port_down|queue)'/g) ].forEach((m) => assert.notEqual(tv.conflictText(m[1]), 'the same one twice'));
 	const whys = new Set([ ...run.matchAll(/why(?: \?\?)?= '(\w+)'/g), ...run.matchAll(/finish\('(\w+)'\)/g), ...col.matchAll(/return (?:finish\()?'(\w+)'/g), ...col.matchAll(/why: '(\w+)'/g) ].map((m) => m[1]));
 	[ 'failed', 'collector', 'restart', 'pkg', 'ap' ].forEach((w) => whys.delete(w));
@@ -190,7 +219,7 @@ test('failures by hand are left out like a maintenance', () => {
 	assert.deepEqual(maintIn([ e(100, 'start'), e(160, 'end') ], 0, 1e6, 1e6).map((p) => [ p.from, p.to ]), [ [ 100, 160 ] ]);
 	// one without its end (a crash) does not swallow the rest
 	assert.deepEqual(maintIn([ e(100, 'start'), e(90000, 'start'), e(90060, 'end') ], 0, 1e6, 1e6).map((p) => [ p.from, p.to ]), [ [ 100, 1900 ], [ 90000, 90060 ] ]);
-	assert.match(tv.eventText({ op: 'end', what: 'fault', cases: [ 'o1+s1' ], right: 1, wrong: 0, missed: 1 }), /The ISP asks about the channel \+ The channel does not reach a port · recognized 1, wrongly judged 0, missed 1/);
+	assert.match(tv.eventText({ op: 'end', what: 'fault', cases: [ 'o1+s1' ], right: 1, wrong: 0, missed: 1 }), /The ISP checks whether anybody watches \+ The channel does not reach a port · recognized 1, wrongly judged 0, missed 1/);
 });
 
 test('the texts of the timeline', () => {
