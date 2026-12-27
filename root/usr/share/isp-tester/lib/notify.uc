@@ -29,7 +29,8 @@ const RECOVERY = { wan_up: [ 'wan_down' ], stream_resume: [ 'stream_stall' ], po
 	igmp_noquery_ok: [ 'igmp_noquery' ], igmp_no_querier_ok: [ 'igmp_no_querier' ], sfp_los_ok: [ 'sfp_los' ], sfp_rx_drop_ok: [ 'sfp_rx_drop' ],
 	sfp_alarm_ok: [ 'sfp_alarm' ], sfp_gone_ok: [ 'sfp_gone' ], cpu_high_ok: [ 'cpu_high' ], mem_low_ok: [ 'mem_low' ],
 	conntrack_full_ok: [ 'conntrack_full' ], /* settings saved during a freeze: the next run sees the stream start */
-	stream_start: [ 'stream_stall' ], ntp_sync: [ 'ntp_unsync', 'ntp_off' ] };
+	stream_start: [ 'stream_stall' ], ntp_sync: [ 'ntp_unsync', 'ntp_off' ],
+	uplink_silent_ok: [ 'uplink_silent' ], lan_noinet_ok: [ 'lan_noinet' ], path_mtu_ok: [ 'path_mtu' ] };
 
 /* a fault the run before this one logged (and sent), found again after Save &
  * Apply: not sent again, but its end is - "back" never came after settings

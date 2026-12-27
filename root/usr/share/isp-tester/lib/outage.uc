@@ -643,7 +643,7 @@ function outage_out() {
 	if (!C.cfg.wan.enabled || C.cfg.role == 'ap' || !C.cfg.outage?.enabled) return null;
 	let u = uplink_out();
 	for (let k in [ 'wan', 'tv' ]) if (u.vlans[k]) u.vlans[k].silent = S.sig.silent == 'all' || S.sig.silent == k;
-	return { layers: S.c?.layers ?? [], now: O ? view(O, S.sig) : null,
+	return { layers: S.c?.layers ?? [], sig: S.sig, now: O ? view(O, S.sig) : null,
 		last: (!O && L) ? { ...view(L, L.sig ?? L.end_sig ?? {}), to: L.to, dur: L.dur, fixed_by: L.fixed_by, back_first: L.back_first ?? null, isp_changed: L.isp_changed ?? null } : null,
 		port: { ...u, silent: S.sig.silent ?? null }, lease: lease_out(), offload: S.offload ??= offload_mode(), helper: !up.k.off && up.k_there !== false,
 		outside: C.cfg.outage?.witness ? { on: true, st: S.wit?.st ?? null } : null, checks: filter(keys(S.probe), (k) => S.probe[k]) };
