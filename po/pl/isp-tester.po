@@ -5825,9 +5825,6 @@ msgstr "Która usterka"
 msgid "Cause of an outage"
 msgstr "Przyczyna zaniku"
 
-msgid "When the Internet stops, the router checks layer by layer where it breaks: cable, port, VLAN, gateway, address, route, the ISP's network, firewall, DNS, home network. It only looks, and sends a few pings and one traceroute once something is wrong. The last 50 outages and changes are kept over a restart."
-msgstr "Gdy Internet przestaje działać, router sprawdza warstwa po warstwie, gdzie się urywa: kabel, port, VLAN, brama, adres, trasa, sieć operatora, zapora, DNS, sieć domowa. Tylko patrzy, a gdy coś jest nie tak, wysyła kilka pingów i jeden traceroute. Ostatnie 50 zaników i zmian zostaje także po restarcie."
-
 msgid "Find the cause of an outage"
 msgstr "Ustalaj przyczynę zaniku"
 
@@ -5897,9 +5894,6 @@ msgstr "Zgłoś to operatorowi z godzinami. Jeśli TV wróci, a Internet nie, zr
 msgid "The cable is fine, but nothing at all arrives from the ISP. Whether the ISP stopped sending or the router's port stopped receiving cannot be told yet."
 msgstr "Kabel jest w porządku, ale od operatora nie przychodzi zupełnie nic. Nie da się jeszcze powiedzieć, czy operator przestał nadawać, czy port routera przestał odbierać."
 
-msgid "Find out which: a loop test of the router's port (once this page offers it), or plug the ISP's cable into a computer and see whether it gets a connection."
-msgstr "Ustal, które z nich: test pętli portu routera (gdy ta strona będzie go miała) albo podłącz kabel operatora do komputera i sprawdź, czy dostaje połączenie."
-
 msgid "Nothing arrives from the ISP, and the test shows that the router's port works: it breaks beyond the router's port."
 msgstr "Od operatora nic nie przychodzi, a test pokazuje, że port routera działa: urywa się za portem routera."
 
@@ -5962,9 +5956,6 @@ msgstr "Poproś o adres jeszcze raz (odnowienie DHCP); jeśli to nie pomoże, zr
 
 msgid "TV worked, the Internet did not, and only a restart of the WAN interface brought it back: the ISP no longer recognised the old session."
 msgstr "TV działała, Internet nie, i pomógł dopiero restart interfejsu WAN: operator nie rozpoznawał już starej sesji."
-
-msgid "Next time restart the WAN interface at once, and report it to the ISP."
-msgstr "Następnym razem od razu zrestartuj interfejs WAN i zgłoś to operatorowi."
 
 msgid "After a silence on the whole line TV came back, but not the Internet: the ISP most likely lost your Internet session in its own fault."
 msgstr "Po ciszy na całej linii wróciła TV, ale nie Internet: operator najpewniej zgubił Twoją sesję Internetu podczas własnej awarii."
@@ -6698,12 +6689,6 @@ msgstr "port jest ustawiony tak jak w konfiguracji"
 msgid "a filter blocks the traffic on this port"
 msgstr "filtr blokuje ruch na tym porcie"
 
-msgid "A loop test of the router's port: does a frame sent out come back? It tells the port from the line (it stops Internet and TV for about 15 s)."
-msgstr "Test pętli portu routera: czy wysłana ramka wraca? Odróżnia port od linii (przerywa Internet i TV na ok. 15 s)."
-
-msgid "A test with a computer: plug the ISP's cable into it and see whether it gets an address. The ISP may want a new device to be registered, and a VLAN has to be set on the computer."
-msgstr "Test z komputerem: podłącz do niego kabel operatora i sprawdź, czy dostaje adres. Operator może wymagać rejestracji nowego urządzenia, a na komputerze trzeba ustawić VLAN."
-
 msgid "A look from outside: does the ISP's gateway answer from the Internet? Use “Check from your phone over LTE”."
 msgstr "Widok z zewnątrz: czy brama operatora odpowiada z Internetu? Użyj „Sprawdź z telefonu przez LTE”."
 
@@ -6712,9 +6697,6 @@ msgstr "Czy podczas ciszy przychodziły pojedyncze ramki. Potrzebny jest pakiet 
 
 msgid "Whether the ISP answers the router's request for an address. This needs the system log to be read (Settings)."
 msgstr "Czy operator odpowiada na prośbę routera o adres. Potrzebne jest czytanie logu systemowego (Ustawienia)."
-
-msgid "A comparison with and without offloading: switch it off, watch for 10 minutes, switch it on again, twice."
-msgstr "Porównanie z offloadingiem i bez: wyłącz go, obserwuj 10 minut, włącz z powrotem, dwa razy."
 
 msgid "Whether addresses and names work: use the button “I have no Internet”."
 msgstr "Czy działają adresy i nazwy: użyj przycisku „Nie mam Internetu”."
@@ -7237,3 +7219,213 @@ msgstr "Sesja WAN zerwana/zestawiona od nowa %d× podczas zaniku Internetu – p
 
 msgid "pppd/udhcpc: no answer or a refused login during an Internet outage (%d×) – see its cause."
 msgstr "pppd/udhcpc: brak odpowiedzi lub odrzucone logowanie podczas zaniku Internetu (%d×) – patrz jego przyczyna."
+
+msgid "When the Internet stops, the router checks layer by layer where it breaks: cable, port, VLAN, gateway, address, route, the ISP's network, firewall, DNS, home network. Unless “Repair by itself” is on, it only looks, and sends a few pings and one traceroute once something is wrong. The last 50 outages and changes are kept over a restart."
+msgstr "Gdy Internet przestaje działać, router sprawdza warstwa po warstwie, gdzie się urywa: kabel, port, VLAN, brama, adres, trasa, sieć operatora, zapora, DNS, sieć domowa. Jeśli „Naprawiaj samodzielnie” jest wyłączone, tylko patrzy, a gdy coś jest nie tak, wysyła kilka pingów i jeden traceroute. Ostatnie 50 zaników i zmian zostaje także po restarcie."
+
+msgid "Repair by itself"
+msgstr "Naprawiaj samodzielnie"
+
+msgid "After 2 minutes without Internet the router tries, from the mildest step on, and waits up to a minute each time to see whether it helped:"
+msgstr "Po 2 minutach bez Internetu router próbuje kolejnych kroków, od najłagodniejszego, i po każdym czeka do minuty, czy pomógł:"
+
+msgid "ask for the ISP's gateway again (ARP),"
+msgstr "pyta ponownie o bramę operatora (ARP),"
+
+msgid "ask to keep the address (DHCP renewal),"
+msgstr "prosi o przedłużenie adresu (odnowienie DHCP),"
+
+msgid "put back a missing VLAN or route, or restart the firewall when its rules are gone,"
+msgstr "przywraca brakujący VLAN lub trasę albo restartuje zaporę, gdy zniknęły jej reguły,"
+
+msgid "restart the WAN interface (open connections break),"
+msgstr "restartuje interfejs WAN (otwarte połączenia się zrywają),"
+
+msgid "only when nothing at all arrives from the ISP: switch its port off and on. <strong>This also interrupts TV</strong>, at most 6 times a day."
+msgstr "tylko gdy od operatora nie przychodzi zupełnie nic: wyłącza i włącza jego port. <strong>To przerywa także TV</strong>, najwyżej 6 razy na dobę."
+
+msgid "One round in 10 minutes at most. In a complete silence it first tests the port, if that test was tried before on a good line (Internet and TV off for about 15 s). Your settings are not changed. It does nothing during maintenance, or while a “wan-watchdog” script is in the scheduled tasks."
+msgstr "Najwyżej jedna runda na 10 minut. Przy zupełnej ciszy najpierw testuje port, jeśli ten test był już sprawdzony na sprawnej linii (Internet i TV przerwane na ok. 15 s). Twoje ustawienia się nie zmieniają. Nic nie robi podczas prac serwisowych ani gdy w zaplanowanych zadaniach jest skrypt „wan-watchdog”."
+
+msgid "Find out which, with a test below: of the router's port, or with a computer on the ISP's cable."
+msgstr "Ustal, które z nich, testem poniżej: portu routera albo z komputerem na kablu operatora."
+
+msgid "Switch on the automatic repair (Settings → Internet (WAN)) or restart the WAN interface at once next time, and report it to the ISP."
+msgstr "Włącz automatyczną naprawę (Ustawienia → Internet (WAN)) albo następnym razem od razu zrestartuj interfejs WAN i zgłoś to operatorowi."
+
+msgid "A test of the router's port: does a frame sent out come back? It tells the port from the line (it stops Internet and TV for about 15 s). It needs the isp-tester-tsmon package and a port that can do it."
+msgstr "Test portu routera: czy wysłana ramka wraca? Odróżnia port od linii (przerywa Internet i TV na ok. 15 s). Potrzebny jest pakiet isp-tester-tsmon i port, który to potrafi."
+
+msgid "A test with a computer: plug the ISP's cable into it and see whether it gets a connection. The ISP may want a new device to be registered, and a VLAN may have to be set on the computer."
+msgstr "Test z komputerem: podłącz do niego kabel operatora i sprawdź, czy dostaje połączenie. Operator może wymagać rejestracji nowego urządzenia, a na komputerze może być trzeba ustawić VLAN."
+
+msgid "A comparison with and without offloading. “Test the offloading” does it when a second router reports to this one; by hand: switch it off, watch for 10 minutes, switch it on again, twice."
+msgstr "Porównanie z offloadingiem i bez. „Przetestuj offloading” robi to, gdy do tego routera zgłasza się drugi router; ręcznie: wyłącz go, obserwuj 10 minut, włącz z powrotem, dwa razy."
+
+msgid "on a line that works, for comparison"
+msgstr "na sprawnej linii, do porównania"
+
+msgid "Not on an access point."
+msgstr "Nie na punkcie dostępowym."
+
+msgid "An IPTV test is running. Try again when it is over."
+msgstr "Trwa test IPTV. Spróbuj ponownie, gdy się skończy."
+
+msgid "Another test or repair is running."
+msgstr "Trwa inny test lub naprawa."
+
+msgid "The isp-tester-tsmon package is missing."
+msgstr "Brakuje pakietu isp-tester-tsmon."
+
+msgid "The port towards the ISP is not known."
+msgstr "Port do operatora nie jest znany."
+
+msgid "Data arrives from the ISP, so there is nothing to test on the port."
+msgstr "Dane od operatora przychodzą, więc na porcie nie ma czego testować."
+
+msgid "No server on the Internet is set for the ping."
+msgstr "Nie ustawiono żadnego serwera w Internecie do pingowania."
+
+msgid "Offloading is switched off already."
+msgstr "Offloading jest już wyłączony."
+
+msgid "No second router reports, or it gave no answer."
+msgstr "Żaden drugi router się nie zgłasza albo nie odpowiedział."
+
+msgid "It could not be done."
+msgstr "Nie udało się wykonać."
+
+msgid "Test the port"
+msgstr "Przetestuj port"
+
+msgid "The router sends itself a few frames through its port towards the ISP. When they come back now, while the line works, the same test can later tell a fault of the port from a fault of the line."
+msgstr "Router wysyła do siebie kilka ramek przez port do operatora. Jeśli wrócą teraz, gdy linia działa, ten sam test będzie mógł później odróżnić usterkę portu od usterki linii."
+
+msgid "The router sends itself a few frames through its port towards the ISP. When they come back, the port works and the fault is beyond it."
+msgstr "Router wysyła do siebie kilka ramek przez port do operatora. Jeśli wrócą, port działa, a usterka jest za nim."
+
+msgid "This interrupts the Internet AND TV for about 15 seconds. It ends by itself and cannot be stopped."
+msgstr "To przerywa Internet ORAZ TV na około 15 sekund. Kończy się samo i nie da się tego zatrzymać."
+
+msgid "Do not start it while somebody watches TV or is in a call."
+msgstr "Nie zaczynaj, gdy ktoś ogląda TV albo prowadzi rozmowę przez Internet."
+
+msgid "Start, interrupt Internet and TV"
+msgstr "Zacznij, przerwij Internet i TV"
+
+msgid "Test the offloading"
+msgstr "Przetestuj offloading"
+
+msgid "The second router opens a long connection through this one, with offloading and without it, each twice. When it stops only with offloading, that is the cause."
+msgstr "Drugi router otwiera przez ten router długie połączenie, z offloadingiem i bez niego, każde dwa razy. Jeśli staje tylko z offloadingiem, to on jest przyczyną."
+
+msgid "It takes up to 10 minutes. Meanwhile pages and downloads may be slower at times; Internet and TV go on. Your settings are not changed: offloading comes back by itself, also when the test is stopped or fails."
+msgstr "Trwa to do 10 minut. Strony i pobieranie mogą w tym czasie chwilami działać wolniej; Internet i TV działają dalej. Twoje ustawienia się nie zmieniają: offloading wraca sam, także gdy test zostanie zatrzymany lub się nie uda."
+
+msgid "Test with a computer"
+msgstr "Test z komputerem"
+
+msgid "When a computer gets a connection on the same cable, the router is most likely at fault. While the cable is out of the router, Internet and TV do not work at all."
+msgstr "Jeśli komputer dostaje połączenie na tym samym kablu, najpewniej winny jest router. Dopóki kabel jest wyjęty z routera, Internet i TV nie działają wcale."
+
+msgid "Switch the firewall of the computer on and its Wi-Fi off."
+msgstr "Włącz zaporę w komputerze i wyłącz w nim Wi-Fi."
+
+msgid "Unplug the ISP's cable from the router and plug it into the computer."
+msgstr "Wyjmij kabel operatora z routera i podłącz go do komputera."
+
+msgid "If the Internet comes in a VLAN here (see the WAN interface), set the same VLAN on the computer's network card. Without it the computer gets nothing even on a good line."
+msgstr "Jeśli Internet przychodzi u Ciebie w VLAN-ie (zobacz interfejs WAN), ustaw ten sam VLAN na karcie sieciowej komputera. Bez tego komputer nic nie dostanie nawet na sprawnej linii."
+
+msgid "Wait a minute: does a web page open?"
+msgstr "Poczekaj minutę: czy otwiera się jakaś strona?"
+
+msgid "Plug the cable back into the router, and choose here what you saw."
+msgstr "Podłącz kabel z powrotem do routera i wybierz tutaj, co było widać."
+
+msgid "Some ISPs let only a registered device in. So “no connection” makes a fault at the ISP probable, but does not prove it."
+msgstr "Niektórzy operatorzy wpuszczają tylko zarejestrowane urządzenie. Dlatego „brak połączenia” czyni usterkę u operatora prawdopodobną, ale jej nie dowodzi."
+
+msgid "The computer got a connection"
+msgstr "Komputer dostał połączenie"
+
+msgid "The computer got no connection"
+msgstr "Komputer nie dostał połączenia"
+
+msgid "Test of the port: this port cannot do it. Nothing was changed."
+msgstr "Test portu: ten port tego nie potrafi. Nic nie zostało zmienione."
+
+msgid "Test of the port: it could not be done."
+msgstr "Test portu: nie udało się wykonać."
+
+msgid "Test of the port: it works on this router. In a later silence its result will mean something."
+msgstr "Test portu: działa na tym routerze. Podczas późniejszej ciszy jego wynik będzie coś znaczył."
+
+msgid "Test of the port: the frames do not come back even on a good line, so this test says nothing on this router and is not offered any more."
+msgstr "Test portu: ramki nie wracają nawet na sprawnej linii, więc na tym routerze ten test nic nie mówi i nie będzie już proponowany."
+
+msgid "Test of the port: the frames came back. The router's port works, the fault is beyond it."
+msgstr "Test portu: ramki wróciły. Port routera działa, usterka jest za nim."
+
+msgid "Test of the port: the frames did not come back, although they did on a good line. The router's port does not work."
+msgstr "Test portu: ramki nie wróciły, choć na sprawnej linii wracały. Port routera nie działa."
+
+msgid "Test of the port: the frames did not come back. That proves nothing, because the test was never tried here on a good line."
+msgstr "Test portu: ramki nie wróciły. To niczego nie dowodzi, bo tego testu nigdy nie sprawdzono tutaj na sprawnej linii."
+
+msgid "Test of the offloading: no result. %s"
+msgstr "Test offloadingu: brak wyniku. %s"
+
+msgid "Test of the offloading: no result, the test connection could not be opened every time."
+msgstr "Test offloadingu: brak wyniku, połączenia testowego nie za każdym razem udało się otworzyć."
+
+msgid "Test of the offloading: the connection stopped with it and went on without it, twice. Offloading is the cause."
+msgstr "Test offloadingu: połączenie z nim stawało, a bez niego trwało, dwa razy. Przyczyną jest offloading."
+
+msgid "Test of the offloading: it made a difference only once out of twice. That is not enough to blame it."
+msgstr "Test offloadingu: różnica była tylko raz na dwa razy. To za mało, by go obwiniać."
+
+msgid "Test of the offloading: no difference with and without it. It is not the cause."
+msgstr "Test offloadingu: bez różnicy z nim i bez niego. To nie on jest przyczyną."
+
+msgid "Automatic repair is waiting: another script already restarts the WAN"
+msgstr "Automatyczna naprawa czeka: inny skrypt już restartuje WAN"
+
+msgid "Two of them get in each other's way. Remove the line with “wan-watchdog” in System → Scheduled Tasks (/etc/crontabs/root). Until then automatic repair does nothing."
+msgstr "Dwa naraz przeszkadzają sobie. Usuń linię z „wan-watchdog” w System → Zaplanowane zadania (/etc/crontabs/root). Do tego czasu automatyczna naprawa nic nie robi."
+
+msgid "The port is being tested. Internet and TV are interrupted for about 15 seconds."
+msgstr "Trwa test portu. Internet i TV są przerwane na około 15 sekund."
+
+msgid "The offloading is being tested: %d of 4 connections done."
+msgstr "Trwa test offloadingu: wykonano połączeń %d z 4."
+
+msgid "Automatic repair is running."
+msgstr "Trwa automatyczna naprawa."
+
+msgid "Now: %s."
+msgstr "Teraz: %s."
+
+msgid "Before: %s."
+msgstr "Wcześniej: %s."
+
+msgid "Automatic repair: %s."
+msgstr "Automatyczna naprawa: %s."
+
+msgid "Switching the port off and on also resets the ISP's side of the cable. That it helped does not prove whose fault it was."
+msgstr "Wyłączenie i włączenie portu resetuje też stronę operatora na kablu. To, że pomogło, nie dowodzi, czyja była wina."
+
+msgid "It can be done %d more times today."
+msgstr "Dziś można to zrobić jeszcze %d razy."
+
+msgid "After the test the link did not come back. Unplug the ISP's cable and plug it in again; if that does not help, restart the router."
+msgstr "Po teście łącze nie wróciło. Wyjmij kabel operatora i wepnij go ponownie; jeśli to nie pomoże, zrestartuj router."
+
+msgid "Not started: %s"
+msgstr "Nie uruchomiono: %s"
+
+msgid "Prepare for an outage: test the port once"
+msgstr "Przygotuj się na zanik: przetestuj port raz"
+
+msgid "When nothing arrives from the ISP one day, a test of the router's port can tell whether the port or the line is at fault. But not every port gives its frames back. Tried once now, while all is well, the test shows whether its result can be trusted later."
+msgstr "Gdy pewnego dnia od operatora nic nie będzie przychodzić, test portu routera może pokazać, czy winny jest port, czy linia. Nie każdy port oddaje jednak swoje ramki. Wypróbowany raz teraz, gdy wszystko działa, pokaże, czy jego wynikowi będzie można później ufać."

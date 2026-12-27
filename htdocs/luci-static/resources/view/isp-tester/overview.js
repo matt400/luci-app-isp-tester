@@ -3714,7 +3714,8 @@ return view.extend({
 
 	/* ---- why the Internet is gone, directly under the banner */
 	outFmt: function() {
-		return { time: fmtShort, dur: fmtDur, num: num, now: rnow, side: function(id) { return id ? diagnose.causeSide(id, 'P') : 'info'; },
+		var st = this.last && this.last[0] && this.last[0].state;
+		return { time: fmtShort, dur: fmtDur, num: num, now: rnow, peer: ((st && st.peers && st.peers.list) || []).some(function(p) { return p.online; }), side: function(id) { return id ? diagnose.causeSide(id, 'P') : 'info'; },
 			save: function(name, text) { download(name, text, 'text/plain'); } };
 	},
 

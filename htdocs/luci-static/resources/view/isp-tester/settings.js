@@ -941,12 +941,22 @@ return view.extend({
 
 		/* ---- why the Internet is gone */
 		s = m.section(form.NamedSection, 'outage', 'outage', _('Cause of an outage'),
-			_('When the Internet stops, the router checks layer by layer where it breaks: cable, port, VLAN, gateway, address, route, the ISP\'s network, firewall, DNS, home network. It only looks, and sends a few pings and one traceroute once something is wrong. The last 50 outages and changes are kept over a restart.'));
+			_('When the Internet stops, the router checks layer by layer where it breaks: cable, port, VLAN, gateway, address, route, the ISP\'s network, firewall, DNS, home network. Unless “Repair by itself” is on, it only looks, and sends a few pings and one traceroute once something is wrong. The last 50 outages and changes are kept over a restart.'));
 		place(s, 'wan', true);
 
 		o = s.option(form.Flag, 'enabled', _('Find the cause of an outage'));
 		o.default = '1';
 		o.rmempty = false;
+
+		o = s.option(form.Flag, 'repair', _('Repair by itself'),
+			_('After 2 minutes without Internet the router tries, from the mildest step on, and waits up to a minute each time to see whether it helped:') +
+			'<ol><li>' + _('ask for the ISP\'s gateway again (ARP),') + '</li><li>' + _('ask to keep the address (DHCP renewal),') + '</li><li>' +
+			_('put back a missing VLAN or route, or restart the firewall when its rules are gone,') + '</li><li>' + _('restart the WAN interface (open connections break),') + '</li><li>' +
+			_('only when nothing at all arrives from the ISP: switch its port off and on. <strong>This also interrupts TV</strong>, at most 6 times a day.') + '</li></ol>' +
+			_('One round in 10 minutes at most. In a complete silence it first tests the port, if that test was tried before on a good line (Internet and TV off for about 15 s). Your settings are not changed. It does nothing during maintenance, or while a “wan-watchdog” script is in the scheduled tasks.'));
+		o.default = '0';
+		o.rmempty = false;
+		o.depends('enabled', '1');
 
 		o = s.option(form.Flag, 'witness', _('Witness from outside'),
 			_('During a silence nothing can be seen from inside. A script on a machine of your own somewhere else (docs/witness in the source) checks your router and the ISP\'s gateway once a minute; its answers are fetched after the outage. <strong>That machine, and whoever runs it, learns the public address of your router.</strong> It makes no sense behind CGNAT, or when neither the router nor the gateway answers pings from the Internet.'));

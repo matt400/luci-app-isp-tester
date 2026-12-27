@@ -61,6 +61,13 @@ var callOutsideResult = rpc.declare({
 	expect: { '': {} }
 });
 
+var callAct = rpc.declare({
+	object: 'luci.isp_tester',
+	method: 'outage_act',
+	params: [ 'op', 'confirm', 'res' ],
+	expect: { '': {} }
+});
+
 var CSS = [
 	'.ispt-out{border:1px solid rgba(128,128,128,.25);border-left:6px solid #999;border-radius:8px;padding:.8em 1em;margin-bottom:1em;line-height:1.45}',
 	'.ispt-out.l-ok{border-left-color:#2e9d4f}.ispt-out.l-warn{border-left-color:#e0a100}.ispt-out.l-fail{border-left-color:#d64541}',
@@ -105,7 +112,7 @@ function rule(id) {
 	case 'M1': return [ _('The cable is fine, but nothing arrives from the ISP, neither Internet nor TV. Single frames did come in, so the router\'s port was receiving: it breaks beyond the router\'s port.'),
 		_('Report it to the ISP with the times. If TV comes back and the Internet does not, restart the WAN interface.') ];
 	case 'M2': return [ _('The cable is fine, but nothing at all arrives from the ISP. Whether the ISP stopped sending or the router\'s port stopped receiving cannot be told yet.'),
-		_('Find out which: a loop test of the router\'s port (once this page offers it), or plug the ISP\'s cable into a computer and see whether it gets a connection.') ];
+		_('Find out which, with a test below: of the router\'s port, or with a computer on the ISP\'s cable.') ];
 	case 'M3': return [ _('Nothing arrives from the ISP, and the test shows that the router\'s port works: it breaks beyond the router\'s port.'),
 		_('Report it to the ISP together with the result of the test.') ];
 	case 'M4': return [ _('The router\'s port towards the ISP does not work: it failed a test that it passed when the line was fine.'),
@@ -128,7 +135,7 @@ function rule(id) {
 	case 'T1': return [ _('TV works, but the ISP\'s gateway does not answer the router although its address is still valid: the ISP has most likely lost your Internet session.'),
 		_('Ask for the address again (DHCP renewal); if that does not help, restart the WAN interface.') ];
 	case 'T2': return [ _('TV worked, the Internet did not, and only a restart of the WAN interface brought it back: the ISP no longer recognised the old session.'),
-		_('Next time restart the WAN interface at once, and report it to the ISP.') ];
+		_('Switch on the automatic repair (Settings → Internet (WAN)) or restart the WAN interface at once next time, and report it to the ISP.') ];
 	case 'T3': return [ _('After a silence on the whole line TV came back, but not the Internet: the ISP most likely lost your Internet session in its own fault.'),
 		_('Ask for the address again (DHCP renewal); if that does not help, restart the WAN interface.') ];
 	case 'T4': return [ _('The Internet works, but nothing arrives for TV: most likely the ISP\'s TV service.'),
@@ -382,12 +389,12 @@ function sigText(n, s) {
 /* what is missing, and how to get it: '' = nothing the user could do */
 function missText(n) {
 	switch (n) {
-	case 'loop':       return _('A loop test of the router\'s port: does a frame sent out come back? It tells the port from the line (it stops Internet and TV for about 15 s).');
-	case 'pc':         return _('A test with a computer: plug the ISP\'s cable into it and see whether it gets an address. The ISP may want a new device to be registered, and a VLAN has to be set on the computer.');
+	case 'loop':       return _('A test of the router\'s port: does a frame sent out come back? It tells the port from the line (it stops Internet and TV for about 15 s). It needs the isp-tester-tsmon package and a port that can do it.');
+	case 'pc':         return _('A test with a computer: plug the ISP\'s cable into it and see whether it gets a connection. The ISP may want a new device to be registered, and a VLAN may have to be set on the computer.');
 	case 'outside': case 'gw_out_usual': return _('A look from outside: does the ISP\'s gateway answer from the Internet? Use “Check from your phone over LTE”.');
 	case 'stray':      return _('Whether single frames came in during the silence. This needs the isp-tester-tsmon package.');
 	case 'renew': case 'discover': return _('Whether the ISP answers the router\'s request for an address. This needs the system log to be read (Settings).');
-	case 'offload_ab': return _('A comparison with and without offloading: switch it off, watch for 10 minutes, switch it on again, twice.');
+	case 'offload_ab': return _('A comparison with and without offloading. “Test the offloading” does it when a second router reports to this one; by hand: switch it off, watch for 10 minutes, switch it on again, twice.');
 	case 'by_ip': case 'by_name': case 'web': return _('Whether addresses and names work: use the button “I have no Internet”.');
 	case 'crc':        return _('The counter of damaged frames. This port or its driver does not give it.');
 	case 'trace_end':  return _('Where the path ends. This needs mtr or traceroute on the router.');
@@ -464,7 +471,7 @@ function eventText(e, f) {
 	case 'dhcp_pool':     return _('No free addresses left for the devices at home');
 	case 'wan_fix':       return _('Automatic repair: %s').format(fixStep(d.step)) + ' · ' + (d.ok == null ? _('result not known') : d.ok ? _('it helped') : _('it did not help'));
 	case 'loop_test':     return _('Loop test of %s: %s').format(d.dev || e.src, d.res === 'back' ? _('the frame came back, the port works') : d.res === 'lost' ? _('the frame did not come back')
-		: d.res === 'unsup' ? _('this port cannot do it') : _('it could not be done'));
+		: d.res === 'unsup' ? _('this port cannot do it') : _('it could not be done')) + (d.healthy ? ' · ' + _('on a line that works, for comparison') : '');
 	case 'offload_test':  return _('Offloading test: %s').format(d.res === 'offload' ? _('works without it, not with it') : d.res === 'same' ? _('no difference') : _('it could not be done')) + (d.n ? ' (' + _('%d×').format(d.n) + ')' : '');
 	default:              return e.type;
 	}
@@ -531,11 +538,15 @@ function phaseList(list, f, now) {
 }
 
 /* for, against, what is missing and how to get it */
-function evidence(o, f, now) {
+function evidence(o, f, now, rep) {
 	/* (a value that is not there any more is not guessed) */
 	var sig = o.sig || {}, say = function(n) { return sig[n] == null ? null : sigText(n, sig); };
 	var is = function(t, i, a) { return t && once(t, i, a); };
-	var miss = (o.miss || []).map(missText).filter(function(t) { return t; }).filter(once);
+	/* (not a test that is not offered: the port was seen receiving, or gives no
+	 * frame back even on a good line) */
+	var miss = (o.miss || []).filter(function(n) {
+		return !((n === 'loop' || n === 'pc') && (o.stray > 0 || sig.stray > 0)) && !(n === 'loop' && rep && rep.loop_ref === 0);
+	}).map(missText).filter(function(t) { return t; }).filter(once);
 	return [
 		bullets(_('What speaks for it'), (o.pro || []).map(say).filter(is)),
 		bullets(_('What speaks against it'), (o.con || []).map(say).filter(is)),
@@ -608,17 +619,174 @@ function history(data, keep, f) {
 	]);
 }
 
+/* ------------------------------------------- the tests and the repair */
+
+function actErr(e) {
+	switch (e) {
+	case 'ap':          return _('Not on an access point.');
+	case 'tv_test':     return _('An IPTV test is running. Try again when it is over.');
+	case 'busy':        return _('Another test or repair is running.');
+	case 'no_tool':     return _('The isp-tester-tsmon package is missing.');
+	case 'no_port':     return _('The port towards the ISP is not known.');
+	case 'not_silent':  return _('Data arrives from the ISP, so there is nothing to test on the port.');
+	case 'no_target':   return _('No server on the Internet is set for the ping.');
+	case 'off':         return _('Offloading is switched off already.');
+	case 'no_peer':     return _('No second router reports, or it gave no answer.');
+	case 'not_running': return _('Monitoring is not running.');
+	default:            return _('It could not be done.');
+	}
+}
+
+function act(op, confirm, res) {
+	return callAct(op, !!confirm, !!res).then(function(r) {
+		if (!r || !r.result) throw new Error(actErr(r && r.error));
+	});
+}
+
+/* what is interrupted is said before anything starts */
+function confirmAct(op, title, texts, go) {
+	var said = E('p', { 'class': 'ispt-warn-text' });
+	ui.showModal(title, texts.map(function(t) { return E('p', {}, t); }).concat([ said, E('div', { 'class': 'right' }, [
+		E('button', { 'class': 'cbi-button', 'click': ui.hideModal }, _('Cancel')), ' ',
+		E('button', { 'class': 'cbi-button cbi-button-action', 'click': function() {
+			return act(op, true).then(function() { ui.hideModal(); }, function(e) { said.textContent = e.message; });
+		} }, go)
+	]) ]));
+}
+
+function loopDialog(healthy) {
+	confirmAct('loop', _('Test the port'), [
+		healthy ? _('The router sends itself a few frames through its port towards the ISP. When they come back now, while the line works, the same test can later tell a fault of the port from a fault of the line.')
+			: _('The router sends itself a few frames through its port towards the ISP. When they come back, the port works and the fault is beyond it.'),
+		_('This interrupts the Internet AND TV for about 15 seconds. It ends by itself and cannot be stopped.') +
+			(healthy ? ' ' + _('Do not start it while somebody watches TV or is in a call.') : '')
+	], _('Start, interrupt Internet and TV'));
+}
+
+function offloadDialog() {
+	confirmAct('offload', _('Test the offloading'), [
+		_('The second router opens a long connection through this one, with offloading and without it, each twice. When it stops only with offloading, that is the cause.'),
+		_('It takes up to 10 minutes. Meanwhile pages and downloads may be slower at times; Internet and TV go on. Your settings are not changed: offloading comes back by itself, also when the test is stopped or fails.')
+	], _('Start'));
+}
+
+function pcDialog() {
+	var said = E('p', {});
+	var pick = function(res, label) {
+		return E('button', { 'type': 'button', 'class': 'cbi-button', 'style': 'white-space:normal;height:auto', 'click': function() {
+			return act('pc', false, res).then(function() { said.textContent = _('Noted. The card shows what follows from it in a moment.'); }, function(e) { said.textContent = e.message; });
+		} }, label);
+	};
+	ui.showModal(_('Test with a computer'), [
+		E('p', {}, _('When a computer gets a connection on the same cable, the router is most likely at fault. While the cable is out of the router, Internet and TV do not work at all.')),
+		E('ol', {}, [
+			E('li', {}, _('Switch the firewall of the computer on and its Wi-Fi off.')),
+			E('li', {}, _('Unplug the ISP\'s cable from the router and plug it into the computer.')),
+			E('li', {}, _('If the Internet comes in a VLAN here (see the WAN interface), set the same VLAN on the computer\'s network card. Without it the computer gets nothing even on a good line.')),
+			E('li', {}, _('Wait a minute: does a web page open?')),
+			E('li', {}, _('Plug the cable back into the router, and choose here what you saw.'))
+		]),
+		E('p', { 'class': 'ispt-muted' }, _('Some ISPs let only a registered device in. So “no connection” makes a fault at the ISP probable, but does not prove it.')),
+		E('div', { 'class': 'ispt-choices' }, [ pick(true, _('The computer got a connection')), pick(false, _('The computer got no connection')) ]),
+		said,
+		E('div', { 'class': 'right' }, E('button', { 'class': 'cbi-button', 'click': ui.hideModal }, _('Close')))
+	]);
+}
+
+function loopText(l, ref) {
+	if (l.res === 'unsup') return _('Test of the port: this port cannot do it. Nothing was changed.');
+	if (l.res === 'failed') return _('Test of the port: it could not be done.');
+	if (l.healthy) return l.res === 'back'
+		? _('Test of the port: it works on this router. In a later silence its result will mean something.')
+		: _('Test of the port: the frames do not come back even on a good line, so this test says nothing on this router and is not offered any more.');
+	if (l.res === 'back') return _('Test of the port: the frames came back. The router\'s port works, the fault is beyond it.');
+	return ref === 1 ? _('Test of the port: the frames did not come back, although they did on a good line. The router\'s port does not work.')
+		: _('Test of the port: the frames did not come back. That proves nothing, because the test was never tried here on a good line.');
+}
+
+function abText(a) {
+	if (a.why) return _('Test of the offloading: no result. %s').format(actErr(a.why));
+	if ((a.res || []).length < 4 || a.res.some(function(r) { return r !== 'ok' && r !== 'stall'; })) return _('Test of the offloading: no result, the test connection could not be opened every time.');
+	return a.n >= 2 ? _('Test of the offloading: the connection stopped with it and went on without it, twice. Offloading is the cause.')
+		: a.n === 1 ? _('Test of the offloading: it made a difference only once out of twice. That is not enough to blame it.')
+		: _('Test of the offloading: no difference with and without it. It is not the cause.');
+}
+
+/* which of the tests would tell something now */
+function offers(o, f) {
+	var r = o.repair, n = o.now, s = (n ? n.sig : o.sig) || {}, no = { loop: false, ref: false, pc: false, offload: false };
+	if (!r || r.run) return no;
+	/* (single frames came in: the port receives, there is nothing left to ask) */
+	var silent = !!n && n.kind === 'down' && s.silent === 'all' && !(n.stray > 0 || s.stray > 0);
+	return {
+		loop: silent && !!r.loop_tool && r.loop_ref !== 0,
+		pc: silent,
+		ref: !n && !!r.loop_tool && r.loop_ref == null && s.wan_down === false && s.link === true,
+		offload: !!n && !!f.peer && (o.offload === 'sw' || o.offload === 'hw') && (s.old_stall === true || (!!n.main && /^R(2|13)$/.test(n.main.id)))
+	};
+}
+
+function button(label, fn, main) {
+	return E('button', { 'type': 'button', 'class': 'cbi-button' + (main ? ' cbi-button-action' : ''), 'click': fn }, label);
+}
+
+function stepsText(done) {
+	return done.map(function(d) { return fixStep(d.step) + ' – ' + (d.ok ? _('it helped') : _('it did not help')); }).join('; ');
+}
+
+/* what runs, what came out, what stands in the way */
+function repairNodes(o, f) {
+	var r = o.repair, out = [], n = o.now, now = f.now();
+	if (!r) return out;
+	var since = n ? n.since : now - 3600, done = r.done || [];
+	var line = function(t) { out.push(E('p', {}, t)); };
+	var stop = function() { return act('stop').catch(function(e) { ui.addNotification(null, E('p', {}, e.message), 'error'); }); };
+	if (r.on && r.watchdog)
+		out.push(E('div', { 'class': 'ispt-note warn' }, E('div', {}, [
+			E('span', { 'class': 't' }, _('Automatic repair is waiting: another script already restarts the WAN')),
+			_('Two of them get in each other\'s way. Remove the line with “wan-watchdog” in System → Scheduled Tasks (/etc/crontabs/root). Until then automatic repair does nothing.')
+		])));
+	if (r.run === 'loop') line(_('The port is being tested. Internet and TV are interrupted for about 15 seconds.'));
+	else if (r.run === 'offload') out.push(E('p', {}, [ _('The offloading is being tested: %d of 4 connections done.').format(r.ab_n || 0) + ' ', button(_('Stop'), stop) ]));
+	else if (r.run === 'repair') out.push(E('p', {}, [ E('strong', {}, _('Automatic repair is running.')), ' ' + (r.step ? _('Now: %s.').format(fixStep(r.step)) + ' ' : '') + (done.length ? _('Before: %s.').format(stepsText(done)) + ' ' : ''), button(_('Stop'), stop) ]));
+	/* (the list stays from the round before: only when it belongs here) */
+	if (r.run !== 'repair' && done.length && r.done_ts >= since) line(_('Automatic repair: %s.').format(stepsText(done)));
+	if (done.some(function(d) { return d.step === 'port'; }) && (r.run === 'repair' || r.done_ts >= since) || r.step === 'port')
+		line(_('Switching the port off and on also resets the ISP\'s side of the cable. That it helped does not prove whose fault it was.') + ' ' +
+			_('It can be done %d more times today.').format(r.port_left || 0));
+	if (r.loop && r.loop.ts >= since && r.run !== 'loop') {
+		line(loopText(r.loop, r.loop_ref));
+		if (r.loop.link === -1) out.push(E('p', { 'class': 'ispt-warn-text' }, _('After the test the link did not come back. Unplug the ISP\'s cable and plug it in again; if that does not help, restart the router.')));
+	}
+	if (r.ab && r.ab.ts >= since && r.run !== 'offload') line(abText(r.ab));
+	if (r.said && r.said.err && now - r.said.ts < 600) out.push(E('p', { 'class': 'ispt-warn-text' }, _('Not started: %s').format(actErr(r.said.err))));
+	return out;
+}
+
+/* on a line that works: the one test that makes the later ones mean something */
+function reference(o, keep, f) {
+	if (!offers(o, f).ref) return '';
+	return fold(keep, 'ref', _('Prepare for an outage: test the port once'), [
+		E('p', {}, _('When nothing arrives from the ISP one day, a test of the router\'s port can tell whether the port or the line is at fault. But not every port gives its frames back. Tried once now, while all is well, the test shows whether its result can be trusted later.')),
+		E('div', { 'class': 'btns' }, button(_('Test the port'), function() { loopDialog(true); }))
+	]);
+}
+
 /*
  * o = state.outage, data = the answer of the ubus call "outage" (or null),
  * keep = what is open, kept by the page; f = { time, dur, num, save, now(),
- * side(id) }; redraw() draws the page again
+ * side(id), peer (a second router reports) }; redraw() draws the page again
  */
 function renderCard(o, data, keep, f, redraw) {
 	if (!o) return '';
 	var now = f.now(), n = o.now, l = o.last, known = (o.layers || []).some(function(x) { return x.st; });
+	var can = offers(o, f);
 	var btns = E('div', { 'class': 'btns' }, [
 		E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-action', 'click': function() { noInternet(); } }, _('I have no Internet')),
-		n && n.kind === 'down' ? E('button', { 'type': 'button', 'class': 'cbi-button', 'click': function() { return lteDialog(); } }, _('Check from your phone over LTE')) : ''
+		n && n.kind === 'down' ? E('button', { 'type': 'button', 'class': 'cbi-button', 'click': function() { return lteDialog(); } }, _('Check from your phone over LTE')) : '',
+		can.loop ? button(_('Test the port'), function() { loopDialog(false); }) : '',
+		can.pc ? button(_('Test with a computer'), pcDialog) : '',
+		can.offload ? button(_('Test the offloading'), offloadDialog) : ''
 	]);
 
 	if (n) {
@@ -633,9 +801,10 @@ function renderCard(o, data, keep, f, redraw) {
 			(n.also || []).map(function(a) { return E('p', {}, _('Also: %s').format(answer(a)) + ' (' + gradeText(a.g) + ') ' + rule(a.id)[1]); }),
 			(n.notes || []).map(function(z) { return E('p', {}, noteText(z, n.sig)); }),
 			found ? E('div', { 'class': 'do' }, [ E('strong', {}, _('What to do:')), ' ' + advice(n.main, side) ]) : '',
+			repairNodes(o, f),
 			strip(o, n.sig, keep, redraw),
 			btns,
-			fold(keep, 'ev', _('Evidence and details'), evidence(n, f, now)),
+			fold(keep, 'ev', _('Evidence and details'), evidence(n, f, now, o.repair)),
 			history(data, keep, f)
 		]);
 	}
@@ -651,9 +820,11 @@ function renderCard(o, data, keep, f, redraw) {
 			(l.phases || []).length > 1 ? bullets(_('Phases'), phaseList(l.phases, f, now)) : '',
 			E('div', { 'class': 'do' }, [ E('strong', {}, _('If it happens again:')), ' ' + advice(l.main, f.side(l.main && l.main.id)) ])
 		]) : '',
+		repairNodes(o, f),
 		strip(o, o.sig || {}, keep, redraw),
 		btns,
-		recent ? fold(keep, 'ev', _('Evidence and details'), evidence(Object.assign({}, l, { phases: [] }), f, now).concat((l.notes || []).map(function(z) { return E('p', {}, noteText(z, l.sig)); }))) : '',
+		reference(o, keep, f),
+		recent ? fold(keep, 'ev', _('Evidence and details'), evidence(Object.assign({}, l, { phases: [] }), f, now, o.repair).concat((l.notes || []).map(function(z) { return E('p', {}, noteText(z, l.sig)); }))) : '',
 		history(data, keep, f)
 	]);
 }
@@ -823,5 +994,5 @@ function report(data, from, to, x, row, f) {
 return baseclass.extend({
 	CSS: CSS, load: callOutage, rule: rule, answer: answer, advice: advice, gradeText: gradeText, noteText: noteText, fixedText: fixedText, layerName: layerName, layerHelp: layerHelp,
 	sigText: sigText, missText: missText, eventText: eventText, patternText: patternText, renderCard: renderCard, noInternet: noInternet, reach: reach,
-	browserText: browserText, lteDialog: lteDialog, fact: fact, report: report
+	browserText: browserText, lteDialog: lteDialog, offers: offers, loopText: loopText, abText: abText, actErr: actErr, loopDialog: loopDialog, pcDialog: pcDialog, offloadDialog: offloadDialog, fact: fact, report: report
 });
