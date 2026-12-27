@@ -272,7 +272,7 @@ Brama, która nigdy nie odpowiada z zewnątrz, niczego nie dowodzi, a za CGNAT d
 
 Symulowany zanik jest oznaczony na osi czasu i nigdzie się nie liczy: ani w statystykach, ani w historii, powiadomieniach i raporcie; nic nie jest też wtedy naprawiane. Cofa się tak samo jak symulowana usterka TV, a reguła zapory dodatkowo sama wygasa. Przy offloadingu sprzętowym już otwarte połączenia mogą działać dalej. Drugi router zapisuje na własnej osi czasu to, co zobaczył.
 
-> **Testu portu nie sprawdzono jeszcze na prawdziwym sprzęcie.** Jest w pakiecie `isp-tester-tsmon` i rusza tylko porty z układem MaxLinear GPY21x; każdy inny zostawia w spokoju i zgłasza, że *tego nie potrafi*. Nie każdy port oddaje swoje ramki, dlatego wypróbuj test raz, gdy linia działa: dopiero wtedy późniejsze „nie wróciły” coś znaczy. Gdy port nie przejdzie w tryb testu, strona o tym mówi i nic nie zostaje przerwane.
+> **Test portu nie działa na każdym routerze.** Na ASUS TUF-AX6000 ramki nie wracają nawet na sprawnej linii. Test jest w pakiecie `isp-tester-tsmon` i rusza tylko porty z układem MaxLinear GPY21x; każdy inny zostawia w spokoju i zgłasza, że *tego nie potrafi*. Nie każdy port oddaje swoje ramki, dlatego wypróbuj test raz, gdy linia działa: dopiero wtedy późniejsze „nie wróciły” coś znaczy. Jeśli i wtedy nie wrócą, test nie jest już proponowany aż do aktualizacji OpenWrt. Gdy port nie przejdzie w tryb testu, strona o tym mówi i nic nie zostaje przerwane.
 
 ### Naprawiaj samodzielnie
 

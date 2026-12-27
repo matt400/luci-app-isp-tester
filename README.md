@@ -272,7 +272,7 @@ A gateway that never answers from outside proves nothing, and behind CGNAT the r
 
 A simulated outage is marked on the timeline and counts nowhere: not in the statistics, the history, the notifications nor the report, and nothing is repaired. It is taken back like a simulated TV fault; the rule in the firewall runs out by itself on top of that. With offloading in hardware, connections that were open before may go on. A second router notes on its own timeline what it saw.
 
-> **The port test has not been tried on real hardware yet.** It is in the `isp-tester-tsmon` package and touches only ports with a MaxLinear GPY21x chip; every other one is left alone and reported as *cannot do it*. Not every port gives its frames back, so try it once while the line works: only then does a later "did not come back" mean anything. When the port does not take the test mode, the page says so and nothing was interrupted.
+> **The port test does not work on every router.** On an ASUS TUF-AX6000 the frames do not come back even on a good line. It is in the `isp-tester-tsmon` package and touches only ports with a MaxLinear GPY21x chip; every other one is left alone and reported as *cannot do it*. Not every port gives its frames back, so try it once while the line works: only then does a later "did not come back" mean anything. When they do not come back then either, the test is no longer offered until OpenWrt is updated. When the port does not take the test mode, the page says so and nothing was interrupted.
 
 ### Repair by itself
 

@@ -7535,6 +7535,9 @@ msgstr "Niepotrzebny: przyszły pojedyncze ramki, więc port odbiera."
 msgid "It says nothing on this router: the frames do not come back on a good line either."
 msgstr "Na tym routerze nic nie mówi: ramki nie wracają też na sprawnej linii."
 
+msgid "It says nothing on this router: the frames do not come back on a good line either. In an outage use the test with a computer, which appears here when nothing at all arrives from the ISP. After an update of OpenWrt this test can be tried again."
+msgstr "Na tym routerze nic nie mówi: ramki nie wracają też na sprawnej linii. Podczas zaniku użyj testu z komputerem, który pojawia się tutaj, gdy od operatora nic nie przychodzi. Po aktualizacji OpenWrt ten test można spróbować ponownie."
+
 msgid "Only while the Internet works, or while nothing at all arrives from the ISP."
 msgstr "Tylko gdy Internet działa albo gdy od operatora nie przychodzi zupełnie nic."
 

@@ -284,7 +284,7 @@ test('the tests tab: what can be started, and what became of a request', () => {
 	const src = read('htdocs/luci-static/resources/isp_tester/nettest.js');
 	const net = new Function('baseclass', 'ui', 'dom', 'tz', 'outage', 'diagnose', 'tv', '_', src)({ extend: (o) => o }, {}, {}, {}, outage, diagnose, {}, (s) => s);
 	assert.equal(net.blocked('loop', fine()), '');
-	assert.equal(net.blocked('loop', fine({ loop_ref: 0 })), '', 'tried again whenever the line works');
+	assert.match(net.blocked('loop', fine({ loop_ref: 0 })), /says nothing/, 'not interrupted for nothing');
 	assert.match(net.blocked('loop', fine({ loop_tool: false })), /isp-tester-tsmon/);
 	assert.equal(net.blocked('loop', quiet()), '');
 	assert.match(net.blocked('loop', quiet({ loop_ref: 0 })), /says nothing/);
@@ -303,4 +303,26 @@ test('the tests tab: what can be started, and what became of a request', () => {
 	assert.equal(net.waiting(ask, R({ run: 'loop' }), T + 10), null);
 	assert.equal(net.loopChip({ res: 'lost', healthy: true })[0], 'unknown', 'no fault of a line that works');
 	assert.equal(net.abChip({ why: 'no_peer' })[0], 'unknown');
+});
+
+test('the tests tab: a port test that says nothing has no button', async () => {
+	const src = read('htdocs/luci-static/resources/isp_tester/nettest.js');
+	const view = async (state) => {
+		const out = Object.assign({}, outage, { E: global.window.E, load: () => Promise.resolve({ now: T, running: true, role: 'main', state }) });
+		const net = new Function('baseclass', 'ui', 'dom', 'tz', 'outage', 'diagnose', 'tv', '_', src)({ extend: (o) => o }, {},
+			{ content: (n, k) => { n.kids = [].concat(k).filter((x) => x); } }, { format: () => 'then' }, out, diagnose, { num: String }, (s) => s);
+		const p = net.create();
+		await p.refresh();
+		return p.node.all((n) => n.attr.class === 'ispt-test' && /^Test the port/.test(n.text))[0];
+	};
+	const buttons = (n) => n.all((x) => x.tag === 'button').length;
+	assert.equal(buttons(await view(fine())), 1);
+	const lost = { ts: T - 50, res: 'lost', healthy: true, link: 4.5 };
+	for (const o of [ fine({ loop_ref: 0, loop: lost }), fine({ loop_ref: 0 }), quiet({ loop_ref: 0 }) ]) {
+		const c = await view(o);
+		assert.equal(buttons(c), 0);
+		assert.match(c.text, /says nothing on this router.*test with a computer.*tried again/s);
+		assert.doesNotMatch(c.text, /even on a good line|15 s/, 'said once');
+	}
+	assert.match((await view(fine({ loop_ref: 0, loop: Object.assign({}, lost, { link: -1 }) }))).text, /link did not come back/);
 });
