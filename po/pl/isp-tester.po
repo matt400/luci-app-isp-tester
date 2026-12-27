@@ -4565,9 +4565,6 @@ msgstr "Test IPTV"
 msgid "Ended IPTV tests"
 msgstr "Zakończone testy IPTV"
 
-msgid "Also send a message when a test started on the “IPTV test” tab has ended."
-msgstr "Wyślij wiadomość także wtedy, gdy skończy się test uruchomiony w zakładce „Test IPTV”."
-
 msgid "Measured with"
 msgstr "Zmierzone na"
 
@@ -6935,9 +6932,6 @@ msgstr "Dowody: %s."
 msgid "Nothing is known about it."
 msgstr "Nic o tym nie wiadomo."
 
-msgid "✓ works · ✕ does not work · – no data. Touch a field to see the evidence."
-msgstr "✓ działa · ✕ nie działa · – brak danych. Dotknij pola, aby zobaczyć dowód."
-
 msgid "now"
 msgstr "teraz"
 
@@ -7102,9 +7096,6 @@ msgstr "Na komputerze otwórz wiersz poleceń, wpisz te dwa polecenia i wybierz,
 
 msgid "The router takes a snapshot and checks its own connection. This page meanwhile tries from your device to reach 1.1.1.1, 8.8.8.8 and openwrt.org."
 msgstr "Router robi zrzut stanu i sprawdza własne połączenie. Ta strona w tym czasie próbuje z Twojego urządzenia dotrzeć do 1.1.1.1, 8.8.8.8 i openwrt.org."
-
-msgid "The router now looks for the reason. The result appears at the top of this page within about a minute."
-msgstr "Router szuka teraz przyczyny. Wynik pojawi się u góry tej strony w ciągu około minuty."
 
 msgid "The router could not start its check: monitoring is not running."
 msgstr "Router nie mógł zacząć sprawdzania: monitorowanie nie działa."
@@ -7361,9 +7352,6 @@ msgstr "Test portu: nie udało się wykonać."
 msgid "Test of the port: it works on this router. In a later silence its result will mean something."
 msgstr "Test portu: działa na tym routerze. Podczas późniejszej ciszy jego wynik będzie coś znaczył."
 
-msgid "Test of the port: the frames do not come back even on a good line, so this test says nothing on this router and is not offered any more."
-msgstr "Test portu: ramki nie wracają nawet na sprawnej linii, więc na tym routerze ten test nic nie mówi i nie będzie już proponowany."
-
 msgid "Test of the port: the frames came back. The router's port works, the fault is beyond it."
 msgstr "Test portu: ramki wróciły. Port routera działa, usterka jest za nim."
 
@@ -7424,8 +7412,230 @@ msgstr "Po teście łącze nie wróciło. Wyjmij kabel operatora i wepnij go pon
 msgid "Not started: %s"
 msgstr "Nie uruchomiono: %s"
 
-msgid "Prepare for an outage: test the port once"
-msgstr "Przygotuj się na zanik: przetestuj port raz"
+msgid "TV"
+msgstr "TV"
 
-msgid "When nothing arrives from the ISP one day, a test of the router's port can tell whether the port or the line is at fault. But not every port gives its frames back. Tried once now, while all is well, the test shows whether its result can be trusted later."
-msgstr "Gdy pewnego dnia od operatora nic nie będzie przychodzić, test portu routera może pokazać, czy winny jest port, czy linia. Nie każdy port oddaje jednak swoje ramki. Wypróbowany raz teraz, gdy wszystko działa, pokaże, czy jego wynikowi będzie można później ufać."
+msgid "Tests"
+msgstr "Testy"
+
+msgid "Also send a message when a test started on the “Tests” tab has ended."
+msgstr "Wyślij wiadomość także po zakończeniu testu uruchomionego w zakładce „Testy”."
+
+msgid "Line to the ISP"
+msgstr "Linia do operatora"
+
+msgid "Home"
+msgstr "Dom"
+
+msgid "✓ works · ✕ does not work · – no data. Touch one to see the evidence."
+msgstr "✓ działa · ✕ nie działa · – brak danych. Dotknij, aby zobaczyć dowód."
+
+msgid "The Internet does not work now."
+msgstr "Internet teraz nie działa."
+
+msgid "The firewall did not take the rule."
+msgstr "Zapora nie przyjęła reguły."
+
+msgid "Simulate an outage"
+msgstr "Zasymuluj zanik"
+
+msgid "The router switches its port towards the ISP off. The whole home has no Internet AND no TV."
+msgstr "Router wyłączy port do operatora. W całym domu nie będzie Internetu ANI TV."
+
+msgid "The router lets nothing in from the Internet. The whole home is offline; TV goes on."
+msgstr "Router nie wpuści niczego z Internetu. Cały dom będzie offline, a TV będzie działać."
+
+msgid "It ends as soon as the tester has said what it thinks is wrong, usually after one or two minutes, at most after 3. Everything comes back by itself, also when this page is closed or the router restarts."
+msgstr "Kończy się, gdy tylko tester powie, co jego zdaniem nie działa: zwykle po minucie lub dwóch, najpóźniej po 3. Wszystko wraca samo, także po zamknięciu tej strony lub restarcie routera."
+
+msgid "Offloading in hardware is on: connections that are open already may go on. New ones do not open."
+msgstr "Offloading sprzętowy jest włączony: już otwarte połączenia mogą działać dalej. Nowe się nie otworzą."
+
+msgid "Your own script “wan-watchdog” may take it for a real outage and restart the WAN meanwhile."
+msgstr "Twój skrypt „wan-watchdog” może uznać to za prawdziwy zanik i w tym czasie zrestartować WAN."
+
+msgid "It is marked as simulated in the timeline and counts in no statistics and no report. No message is sent."
+msgstr "Na osi czasu będzie oznaczone jako symulacja. Nie liczy się w statystykach ani w raporcie i nie wysyła powiadomień."
+
+msgid "Start, interrupt the Internet"
+msgstr "Start, przerwij Internet"
+
+msgid "Test of the port: the port did not switch to the test mode, so nothing was interrupted. The test does not work on this port."
+msgstr "Test portu: port nie przeszedł w tryb testu, więc nic nie zostało przerwane. Na tym porcie test nie działa."
+
+msgid "Test of the port: there is no link on it. Check the cable first."
+msgstr "Test portu: port nie ma linku. Najpierw sprawdź kabel."
+
+msgid "Test of the port: the frames do not come back even on a good line, so this test says nothing on this router."
+msgstr "Test portu: ramki nie wracają nawet na sprawnej linii, więc na tym routerze ten test nic nie mówi."
+
+msgid "Back %d s after the end."
+msgstr "Internet wrócił %d s po zakończeniu."
+
+msgid "The Internet did not come back within 5 minutes: look at the card above."
+msgstr "Internet nie wrócił w ciągu 5 minut: sprawdź kartę powyżej."
+
+msgid "not done"
+msgstr "nie wykonano"
+
+msgid "stopped"
+msgstr "zatrzymano"
+
+msgid "It was stopped before the tester could notice."
+msgstr "Zatrzymano, zanim tester mógł zauważyć zanik."
+
+msgid "not noticed"
+msgstr "nie zauważył"
+
+msgid "The tester did not notice the outage."
+msgstr "Tester nie zauważył zaniku."
+
+msgid "Noticed after %d s."
+msgstr "Zauważył po %d s."
+
+msgid "noticed, no cause"
+msgstr "zauważył, bez przyczyny"
+
+msgid "The cause was not found."
+msgstr "Nie znalazł przyczyny."
+
+msgid "recognized"
+msgstr "rozpoznał"
+
+msgid "wrong cause"
+msgstr "zła przyczyna"
+
+msgid "Its answer: %s"
+msgstr "Jego odpowiedź: %s"
+
+msgid "A simulated outage is going on."
+msgstr "Trwa symulowany zanik."
+
+msgid "Last outage: %s, %s."
+msgstr "Ostatni zanik: %s, %s."
+
+msgid "No outage recorded."
+msgstr "Nie zapisano żadnego zaniku."
+
+msgid "The router now looks for the reason. The result appears at the top of the “Tests” tab within about a minute."
+msgstr "Router szuka teraz przyczyny. Wynik pojawi się u góry zakładki „Testy” w ciągu około minuty."
+
+msgid "Update the package on the router: its collector does not know this test."
+msgstr "Zaktualizuj pakiet na routerze: jego kolektor nie zna tego testu."
+
+msgid "This port cannot do it."
+msgstr "Ten port tego nie potrafi."
+
+msgid "The isp-tester-tsmon package is missing, or this port cannot do it."
+msgstr "Brakuje pakietu isp-tester-tsmon albo ten port tego nie potrafi."
+
+msgid "Not needed: single frames came in, so the port receives."
+msgstr "Niepotrzebny: przyszły pojedyncze ramki, więc port odbiera."
+
+msgid "It says nothing on this router: the frames do not come back on a good line either."
+msgstr "Na tym routerze nic nie mówi: ramki nie wracają też na sprawnej linii."
+
+msgid "Only while the Internet works, or while nothing at all arrives from the ISP."
+msgstr "Tylko gdy Internet działa albo gdy od operatora nie przychodzi zupełnie nic."
+
+msgid "Only while the Internet works."
+msgstr "Tylko gdy Internet działa."
+
+msgid "It needs the second router, and that one does not report."
+msgstr "Potrzebny jest drugi router, a ten się nie zgłasza."
+
+msgid "Only while nothing at all arrives from the ISP."
+msgstr "Tylko gdy od operatora nie przychodzi zupełnie nic."
+
+msgid "did not come back"
+msgstr "nie wróciły"
+
+msgid "the cause"
+msgstr "to przyczyna"
+
+msgid "not certain"
+msgstr "niepewne"
+
+msgid "not the cause"
+msgstr "to nie przyczyna"
+
+msgid "Asked for. The router starts within a few seconds…"
+msgstr "Zlecono. Router zacznie za kilka sekund…"
+
+msgid "The router has not answered for %d s. Check on the Overview whether the monitoring is running, then try again."
+msgstr "Router nie odpowiada od %d s. Sprawdź w Przeglądzie, czy monitorowanie działa, i spróbuj ponownie."
+
+msgid "Not possible now: %s"
+msgstr "Teraz niemożliwe: %s"
+
+msgid "What to interrupt"
+msgstr "Co przerwać"
+
+msgid "Internet only, TV goes on"
+msgstr "Tylko Internet, TV działa dalej"
+
+msgid "Internet and TV (port switched off)"
+msgstr "Internet i TV (wyłączony port)"
+
+msgid "Check my device"
+msgstr "Sprawdź moje urządzenie"
+
+msgid "Tries from this phone or computer to reach the Internet, by address and by name, while the router checks its own side."
+msgstr "Próbuje z tego telefonu lub komputera połączyć się z Internetem, po adresie i po nazwie, a router sprawdza w tym czasie swoją stronę."
+
+msgid "Interrupts nothing"
+msgstr "Niczego nie przerywa"
+
+msgid "Takes the Internet away for a moment, to see whether the tester notices and names the right cause."
+msgstr "Zabiera na chwilę Internet i sprawdza, czy tester to zauważy i poda właściwą przyczynę."
+
+msgid "Interrupts Internet and TV, 3 min at most"
+msgstr "Przerywa Internet i TV, najwyżej na 3 min"
+
+msgid "Interrupts the Internet, 3 min at most"
+msgstr "Przerywa Internet, najwyżej na 3 min"
+
+msgid "The tester has noticed it after %d s and is looking for the cause."
+msgstr "Tester zauważył zanik po %d s i szuka przyczyny."
+
+msgid "The Internet is off. Waiting for the tester to notice…"
+msgstr "Internet jest odcięty. Czekam, aż tester to zauważy…"
+
+msgid "The Internet is on again. Waiting until everything works…"
+msgstr "Internet jest znów włączony. Czekam, aż wszystko zadziała…"
+
+msgid "%d s left at most."
+msgstr "Zostało najwyżej %d s."
+
+msgid "Is the router's own port towards the ISP working? It sends itself a few frames. Try it once while all is well: only then does its result mean something in an outage."
+msgstr "Czy port routera do operatora działa? Router wysyła sam do siebie kilka ramek. Wypróbuj raz, gdy wszystko działa: dopiero wtedy wynik będzie coś znaczył podczas zaniku."
+
+msgid "Is it the router's own port, or what is behind it? The router sends itself a few frames."
+msgstr "Czy winny jest port routera, czy to, co za nim? Router wysyła sam do siebie kilka ramek."
+
+msgid "Interrupts Internet and TV for about 15 s"
+msgstr "Przerywa Internet i TV na ok. 15 s"
+
+msgid "Do long connections stop because of the router's offloading? The second router opens one with it and without it, each twice."
+msgstr "Czy długie połączenia zatrzymują się przez offloading w routerze? Drugi router otwiera połączenie z nim i bez niego, po dwa razy."
+
+msgid "Interrupts nothing, up to 10 min"
+msgstr "Niczego nie przerywa, do 10 min"
+
+msgid "Look from outside"
+msgstr "Spojrzenie z zewnątrz"
+
+msgid "Does the ISP's gateway answer from the Internet? You need a phone on mobile data."
+msgstr "Czy brama operatora odpowiada z Internetu? Potrzebny jest telefon z danymi komórkowymi."
+
+msgid "Plug the ISP's cable into a computer: does it get a connection there?"
+msgstr "Podłącz kabel operatora do komputera: czy tam jest połączenie?"
+
+msgid "Interrupts everything while the cable is out"
+msgstr "Przerywa wszystko, dopóki kabel jest wyjęty"
+
+msgid "This router is set up as an access point. Run the tests of the Internet on the main router."
+msgstr "Ten router jest ustawiony jako access point. Testy Internetu uruchom na routerze głównym."
+
+msgid "Nothing measured yet, or “Find the cause of an outage” is switched off (Settings → Internet (WAN))."
+msgstr "Nic jeszcze nie zmierzono albo opcja „Ustalaj przyczynę zaniku” jest wyłączona (Ustawienia → Internet (WAN))."

@@ -209,7 +209,7 @@ test('what is missing names no test that is not offered', () => {
 test('the result of the port test, with and without a try on a good line', () => {
 	const t = (res, healthy, ref) => outage.loopText({ res, healthy }, ref);
 	assert.match(t('back', true), /will mean something/);
-	assert.match(t('lost', true, 0), /not offered any more/);
+	assert.match(t('lost', true, 0), /says nothing on this router/);
 	assert.match(t('back', false), /beyond it/);
 	assert.match(t('lost', false, 1), /port does not work/);
 	assert.match(t('lost', false, null), /proves nothing/);
@@ -248,11 +248,59 @@ test('nothing starts before it was said what is interrupted', async () => {
 	assert.deepEqual(calls, []);
 	const go = modal.all((n) => n.tag === 'button').pop();
 	await go.attr.click();
-	assert.deepEqual(calls, [ [ 'outage_act', 'loop', true, false ] ]);
+	assert.deepEqual(calls, [ [ 'outage_act', 'loop', true, false, '' ] ]);
 	mod.offloadDialog();
 	assert.match(modal.text, /up to 10 minutes.*slower.*comes back by itself/s);
+	let then = 0;
+	mod.simDialog('port', { watchdog: true }, true, () => then++);
+	assert.match(modal.text, /no Internet AND no TV.*at most after 3.*wan-watchdog.*simulated/s);
+	await modal.all((n) => n.tag === 'button').pop().attr.click();
+	assert.deepEqual([ calls.pop(), then ], [ [ 'outage_act', 'sim', true, false, 'port' ], 1 ]);
+	mod.simDialog('net', {}, true);
+	assert.match(modal.text, /TV goes on.*already may go on/s);
+	assert.doesNotMatch(modal.text, /wan-watchdog/);
 	mod.pcDialog();
 	assert.match(modal.text, /VLAN/);
 	await modal.all((n) => n.tag === 'button' && /got no connection/.test(n.text))[0].attr.click();
-	assert.deepEqual(calls[1], [ 'outage_act', 'pc', false, false ]);
+	assert.deepEqual(calls[1], [ 'outage_act', 'pc', false, false, '' ]);
+});
+
+test('a simulated outage: noticed, named, or not', () => {
+	const v = (x) => outage.simVerdict(Object.assign({ kind: 'net', seen: 40, back: 12, main: null, layer: null, why: null }, x));
+	assert.equal(v({ main: { id: 'T1', g: 'PR', layer: 'gw' } })[0], 'ok');
+	assert.equal(v({ kind: 'port', main: { id: 'K1', g: 'P', layer: 'link' } })[0], 'ok');
+	assert.equal(v({ main: { id: 'K1', g: 'P', layer: 'link' } })[1], 'wrong cause');
+	assert.match(v({ layer: 'beyond' })[2], /Noticed after 40 s.*ISP network/);
+	assert.equal(v({ seen: null })[1], 'not noticed');
+	assert.equal(v({ seen: null, why: 'stopped' })[0], 'unknown');
+	assert.match(v({ why: 'nft', seen: null, back: 0 })[2], /firewall did not take/);
+	assert.match(v({ back: null })[2], /did not come back within 5 minutes/);
+	const c = outage.renderCard({ layers: layers({ gw: 'bad' }), now: Object.assign({}, now, { sim: 1 }), repair: R({ run: 'sim' }) }, null, {}, FP, () => {}).text;
+	assert.match(c, /simulated/);
+	assert.doesNotMatch(c, /What to do/, 'nobody is to be called for it');
+});
+
+test('the tests tab: what can be started, and what became of a request', () => {
+	const src = read('htdocs/luci-static/resources/isp_tester/nettest.js');
+	const net = new Function('baseclass', 'ui', 'dom', 'tz', 'outage', 'diagnose', 'tv', '_', src)({ extend: (o) => o }, {}, {}, {}, outage, diagnose, {}, (s) => s);
+	assert.equal(net.blocked('loop', fine()), '');
+	assert.equal(net.blocked('loop', fine({ loop_ref: 0 })), '', 'tried again whenever the line works');
+	assert.match(net.blocked('loop', fine({ loop_tool: false })), /isp-tester-tsmon/);
+	assert.equal(net.blocked('loop', quiet()), '');
+	assert.match(net.blocked('loop', quiet({ loop_ref: 0 })), /says nothing/);
+	assert.match(net.blocked('loop', quiet({}, { stray: 3 })), /receives/);
+	assert.equal(net.blocked('sim', fine()), '');
+	assert.match(net.blocked('sim', quiet()), /Only while the Internet works/);
+	assert.match(net.blocked('sim', fine({ run: 'loop' })), /running/);
+	assert.match(net.blocked('sim', { layers: [] }), /Update the package/);
+	const ask = { op: 'loop', ts: T };
+	assert.equal(net.waiting(null, R(), T), null);
+	assert.equal(net.waiting(ask, R(), T + 10), 'wait');
+	assert.equal(net.waiting(ask, R(), T + 100), 'late', 'it is said when no answer comes');
+	assert.equal(net.waiting(ask, R({ loop: { ts: T - 50, res: 'back' } }), T + 10), 'wait', 'the result of before is not the answer');
+	assert.equal(net.waiting(ask, R({ loop: { ts: T + 5, res: 'failed' } }), T + 10), null);
+	assert.equal(net.waiting(ask, R({ said: { op: 'loop', err: 'busy', ts: T + 2 } }), T + 10), null);
+	assert.equal(net.waiting(ask, R({ run: 'loop' }), T + 10), null);
+	assert.equal(net.loopChip({ res: 'lost', healthy: true })[0], 'unknown', 'no fault of a line that works');
+	assert.equal(net.abChip({ why: 'no_peer' })[0], 'unknown');
 });

@@ -24,6 +24,13 @@ eq('a strange place', call('outside_result', { what: 'x; reboot' }).error, 'bad_
 call('net_problem'); call('net_problem_result', { ip: 1, name: 0, ms: 5 }); call('outside_result', { what: 'gw' });
 eq('left for the collector', map(split(trim(fs.readfile(`${dir}/outage.req`)), '\n'), (l) => { let r = json(l); delete r.ts; return r; }),
 	[ { op: 'problem' }, { op: 'browser', ip: 1, name: 0 }, { op: 'outside', what: 'gw' } ]);
+fs.unlink(`${dir}/outage.req`);
+eq('no simulation without a yes', call('outage_act', { op: 'sim', kind: 'net' }).error, 'confirm');
+eq('no other kind', call('outage_act', { op: 'sim', kind: 'x; reboot', confirm: true }).error, 'bad_test');
+call('outage_act', { op: 'sim', kind: 'port', confirm: true });
+eq('a simulation is asked for', (() => { let r = json(fs.readfile(`${dir}/outage.req`)); delete r.ts; return r; })(), { op: 'sim', kind: 'port' });
+fs.writefile(`${dir}/state.json`, '{ "ts": 5, "outage": { "layers": [] }, "peers": { "list": [ { "online": true } ] } }');
+eq('the state goes along', [ call('outage').state, call('outage').upd, call('outage').peer ], [ { layers: [] }, 5, true ]);
 for (let x in [ [ '100.64.1.2', true ], [ '192.168.1.5', true ], [ '192.0.2.5', false ] ]) {
 	fs.writefile(`${dir}/state.json`, sprintf('%J', { wan: { session: { ip: x[0] }, source: { gateway: '192.0.2.1' } } }));
 	eq(`reachable from outside: ${x[0]}`, call('outside_info').cgnat, x[1]);

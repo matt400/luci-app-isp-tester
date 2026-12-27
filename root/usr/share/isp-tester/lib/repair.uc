@@ -8,6 +8,8 @@
  *   pc        D2  the ISP's cable in a computer: what the user saw
  *   offload   D3  one connection from behind this router with and without the
  *                 flow offload, twice
+ *   sim           the Internet taken away for a moment, to see whether the
+ *                 monitor notices and what it says
  *   repair    D4  from the mildest step on, each measured for STEP_S s: the
  *                 gateway's ARP entry, a DHCP renewal, a wrong state of the
  *                 router, a new WAN session, the ISP's port
@@ -27,18 +29,21 @@ import { lease } from './wanlease.uc';
 import { wansess } from './wan.uc';
 import { ns } from './netstate.uc';
 import { journal, journal_save } from './journal.uc';
-import { outage_now, outage_note, outage_fix, outage_failed, outage_result, outage_sig, far_host, ostate } from './outage.uc';
+import { outage_now, outage_note, outage_fix, outage_failed, outage_result, outage_sig, outage_clear, outage_real, far_host, ostate } from './outage.uc';
 
 const LOOP = find_bin('ISP_TESTER_LOOP', [ '/usr/sbin/isp-tester-loop' ]);
 const HERE = replace(sourcepath(0, true) ?? '/usr/share/isp-tester/lib', /\/lib\/?$/, '');
 const STAMP = `${VARDIR}/repair.stamp`, CRON = getenv('ISP_TESTER_CRONTAB') || '/etc/crontabs/root';
 const START_S = 120, CYCLE_S = 600, STEP_S = 60, PORT_DAY = 6, WAIT_S = 90;
+/* a simulation: s at most, s until all of its end is in the log (the pings are
+ * read every half minute), s after which an Internet that stays away is a fault */
+const SIM_S = 180, SIM_AFTER = 45, SIM_LOST = 300;
 const STEPS = [ 'arp', 'renew', 'state', 'restart', 'port' ];
 /* as the cause names it (wancause.uc fixed_by) */
 const AS = { arp: 'arp', renew: 'renew', state: 'vlan', restart: 'wan_restart', port: 'port' };
 
 let C = null;
-let R = { proc: null, what: null, cyc: null, last: [], ab: null, loop: null, sup: null, now: null };
+let R = { proc: null, what: null, cyc: null, last: [], ab: null, loop: null, sup: null, now: null, sim: null, wins: [] };
 
 function repair_init(ctx) {
 	C = ctx;
@@ -79,7 +84,7 @@ function run(what, cmd, cb) {
 function blocked() {
 	if (C.cfg.role == 'ap') return 'ap';
 	if (C.busy()) return 'tv_test';
-	if (R.proc) return 'busy';
+	if (R.proc || R.sim) return 'busy';
 	return null;
 }
 
@@ -95,17 +100,17 @@ function loop_start(auto) {
 	if (!healthy && sig.silent != 'all') return 'not_silent';
 	return run('loop', `exec ${LOOP} -i ${up.dev}`, (code, j) => {
 		let res = index([ 'back', 'lost', 'unsup', 'failed' ], j?.res) >= 0 ? j.res : 'failed';
-		R.loop = { ts: now(), res, healthy, link: j?.link };
+		R.loop = { ts: now(), res, healthy, link: j?.link, why: j?.why || null };
 		if (res == 'unsup') R.sup = false;
 		if (healthy && (res == 'back' || res == 'lost')) {
 			/* what this port does when all is well: only now a "lost" is a sign */
 			journal.now ??= {};
-			journal.now.loop_ref = res == 'back' ? 1 : 0;
+			journal.now.loop_ok = res == 'back' ? 1 : 0;
 			journal_save(false);
 		}
 		else if (!healthy && (res == 'back' || res == 'lost')) {
 			outage_note('loop', res);
-			outage_note('loop_ref', !!journal.now?.loop_ref);
+			outage_note('loop_ref', !!journal.now?.loop_ok);
 		}
 		C.emit('info', 'wan', up.dev, 'loop_test', { res, ...(healthy ? { healthy: 1 } : {}), sent: j?.sent, got: j?.got });
 	}) ? null : 'failed';
@@ -177,6 +182,67 @@ function ab_start() {
 	R.ab = { res: [], host: h };
 	ab_next();
 	return null;
+}
+
+/* --------------------------------------------------------- the simulation */
+
+/* was something brought about by hand at ts? null = no (collector.uc marks the
+ * events of that time: they are counted nowhere and sent to nobody) */
+function sim_at(ts) {
+	for (let w in R.wins) if (ts >= w.from - 1 && (w.to == null || ts <= w.to)) return w.kind;
+	return null;
+}
+function sim_on() { return R.sim != null; }
+
+/* net: nothing gets in from the Internet; port: the ISP's port is down */
+function sim_start(kind) {
+	let b = blocked(), O = outage_now(), dev = kind == 'port' ? up.dev : C.cfg.wan.device || up.for_dev;
+	if (b) return b;
+	if (R.sim || R.ab || R.cyc) return 'busy';
+	if (index([ 'net', 'port' ], kind) < 0) return 'bad_test';
+	if (!valid_dev(dev)) return 'no_port';
+	if ((O && O.kind != 'partial') || outage_sig().wan_down !== false) return 'no_net';
+	outage_clear();
+	fs.unlink(`${VARDIR}/outage.stop`);
+	let s = { kind, ts: now(), m: mono(), seen: null, main: null, layer: null, off_m: null }, w = { kind, from: s.ts, to: null };
+	if (!run('sim', `exec ucode ${HERE}/outage-run.uc sim ${kind} ${dev} ${SIM_S} ${split(fs.readfile('/proc/self/stat') ?? '0', ' ')[0]}`, (code, j) => {
+		s.off_m = mono();
+		if (!j?.ok) s.why = j?.why ?? 'failed';
+	})) return 'failed';
+	R.sim = s;
+	push(R.wins, w);
+	while (length(R.wins) > 5) shift(R.wins);
+	return null;
+}
+
+function sim_end(back) {
+	let s = R.sim;
+	R.wins[length(R.wins) - 1].to = now();
+	R.last_sim = { ts: s.ts, kind: s.kind, seen: s.seen, main: s.main, layer: s.layer, back, why: s.why ?? (s.stopped && s.seen == null ? 'stopped' : null) };
+	R.sim = null;
+}
+
+function sim_tick() {
+	let s = R.sim, O = outage_now(), m = mono();
+	if (!s) return;
+	if (O?.sim && O.kind == 'down') {
+		s.seen ??= max(0, int((s.off_m ?? m) - s.m));
+		/* (what it says once the line is on again is about the end of it) */
+		if (s.off_m == null) {
+			s.main = O.main ? { id: O.main.id, g: O.main.g, layer: O.main.layer } : null;
+			s.layer = filter(ostate.c?.layers ?? [], (l) => l.st == 'bad')[0]?.id ?? null;
+			let key = s.main?.id ?? '?';
+			if (key != s.key) { s.key = key; s.key_m = m; }
+			/* it has said the same for a while: no need to go on */
+			else if (m - s.key_m >= (s.main ? 20 : 60)) fs.writefile(`${VARDIR}/outage.stop`, '1');
+		}
+	}
+	if (s.off_m == null) return;
+	if (!O && outage_sig().wan_down === false) {
+		s.back ??= max(0, int(m - s.off_m));
+		if (m - s.off_m >= SIM_AFTER) sim_end(s.back);
+	}
+	else if (m - s.off_m >= SIM_LOST) { sim_end(null); outage_real(); }
 }
 
 /* ------------------------------------------------------------------- D4 */
@@ -266,6 +332,9 @@ function repair_state() {
 
 function repair_tick() {
 	ab_tick();
+	sim_tick();
+	/* (what was taken away by hand is not repaired) */
+	if (R.sim) return;
 	if (!C.cfg.outage?.repair) return;
 	let O = outage_now(), sig = outage_sig(), m = mono();
 	if (R.wd_m == null || m - R.wd_m > 60) { R.wd_m = m; R.wd = other_watchdog(); }
@@ -290,7 +359,7 @@ function repair_tick() {
 	write_atomic(STAMP, sprintf('%J', { ...st, cycle: m }));
 	/* in a complete silence the loop test first: once an outage, only where it is
 	 * known to work */
-	if (sig.silent == 'all' && !O.looped && journal.now?.loop_ref && !(sig.stray > 0)) { O.looped = true; if (loop_start(true) == null) return; }
+	if (sig.silent == 'all' && !O.looped && journal.now?.loop_ok && !(sig.stray > 0)) { O.looped = true; if (loop_start(true) == null) return; }
 	R.cyc = { todo: [ ...STEPS ], done: [], step: null, m };
 	cycle_next(sig);
 }
@@ -301,8 +370,9 @@ function repair_request(r) {
 	switch (r.op) {
 	case 'loop': e = loop_start(false); break;
 	case 'offload': e = ab_start(); break;
+	case 'sim': e = sim_start(r.kind); break;
 	case 'pc': if (r.res === true || r.res === false) outage_note('pc', r.res); break;
-	case 'stop': fs.writefile(`${VARDIR}/outage.stop`, '1'); R.ab = null; R.cyc = null; break;
+	case 'stop': fs.writefile(`${VARDIR}/outage.stop`, '1'); R.ab = null; R.cyc = null; if (R.sim) R.sim.stopped = true; break;
 	default: return;
 	}
 	R.said = { op: r.op, err: e, ts: now() };
@@ -310,13 +380,15 @@ function repair_request(r) {
 
 function repair_out() {
 	let s = stamp();
-	return { ...repair_state(), run: R.ab ? 'offload' : R.cyc ? 'repair' : R.what == 'loop' ? 'loop' : null, step: R.cyc?.step ?? null,
+	return { ...repair_state(), run: R.sim ? 'sim' : R.ab ? 'offload' : R.cyc ? 'repair' : R.what == 'loop' ? 'loop' : null, step: R.cyc?.step ?? null,
 		done: R.cyc ? R.cyc.done : R.last, done_ts: R.last_ts ?? null, port_left: max(0, PORT_DAY - length(filter(s.port, (t) => mono() - t < 86400))),
-		loop: R.loop, loop_ref: journal.now?.loop_ref ?? null, loop_tool: !!LOOP && R.sup !== false, ab: R.last_ab ?? null, ab_n: R.ab ? length(R.ab.res) : null, said: R.said ?? null };
+		loop: R.loop, loop_ref: journal.now?.loop_ok ?? null, loop_tool: !!LOOP && R.sup !== false, ab: R.last_ab ?? null, ab_n: R.ab ? length(R.ab.res) : null, said: R.said ?? null,
+		sim: R.sim ? { kind: R.sim.kind, on: R.sim.off_m == null, seen: R.sim.seen, left: R.sim.off_m == null ? max(0, int(SIM_S - (mono() - R.sim.m))) : null } : null,
+		sim_last: R.last_sim ?? null };
 }
 
 /* the monitor ends: a test that has changed something is ended with it (its
  * own process takes it back) */
-function repair_exit() { if (R.what == 'offload') fs.writefile(`${VARDIR}/outage.stop`, '1'); }
+function repair_exit() { if (R.what == 'offload' || R.what == 'sim') fs.writefile(`${VARDIR}/outage.stop`, '1'); }
 
-export { repair_init, repair_tick, repair_request, repair_out, repair_exit, other_watchdog, R as repair, STAMP, CYCLE_S, PORT_DAY };
+export { repair_init, repair_tick, repair_request, repair_out, repair_exit, sim_on, sim_at, other_watchdog, R as repair, STAMP, CYCLE_S, PORT_DAY };

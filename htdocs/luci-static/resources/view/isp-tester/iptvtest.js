@@ -5,9 +5,12 @@
 'require dom';
 'require isp_tester.tz as tz';
 'require isp_tester.tvtext as tv';
+'require isp_tester.outage as outage';
+'require isp_tester.nettest as nettest';
 
 /*
- * IPTV test: finds out which of the possible causes of TV freezes is there.
+ * The Tests tab, in two parts: the Internet (nettest.js) and the TV.
+ * The TV's: finds out which of the possible causes of TV freezes is there.
  * One button and one answer on top; the thorough test of the ISP, failures
  * brought about by hand and the single tests are folded below. The quick check
  * and the observation only listen, the active tests ask the ISP for a channel
@@ -76,6 +79,9 @@ var CSS = [
 	'.ispt-obs .n{text-align:right;white-space:nowrap}',
 	'.ispt-warn-text{color:#b3261e;font-weight:600}',
 	'[data-darkmode="true"] .ispt-warn-text{color:#ff8a80}',
+	'.ispt-part{display:flex;gap:.3em;margin:.6em 0 1em;padding:.25em;border-radius:10px;background:rgba(128,128,128,.15);max-width:26em}',
+	'.ispt-part button{flex:1;font:inherit;font-weight:600;color:inherit;height:auto;min-height:2.6em;margin:0;border:0;border-radius:8px;background:none;cursor:pointer}',
+	'.ispt-part button[aria-selected="true"]{background:#2b6ca3;color:#fff}',
 	'.ispt-off{opacity:.5;pointer-events:none}',
 	'.ispt-main{border:1px solid rgba(128,128,128,.35);border-left:5px solid #8a8a8a;border-radius:6px;padding:.7em .9em;margin:.7em 0}',
 	'.ispt-main.isp,.ispt-main.router,.ispt-main.home{border-left-color:#b3261e}',
@@ -287,14 +293,38 @@ return view.extend({
 
 	fmt: function(ts) { return ts ? tz.format(ts, this.st && this.st.tz, tv.LOCALE) : '–'; },
 
+	/* the Internet's part or the TV's: the other one is neither shown nor asked for */
+	part: function(which) {
+		var self = this;
+		this.which = which;
+		Object.keys(this.parts).forEach(function(k) {
+			self.parts[k].style.display = k === which ? '' : 'none';
+			self.tabs[k].setAttribute('aria-selected', k === which ? 'true' : 'false');
+		});
+		try { window.sessionStorage.setItem('ispt-tests', which); } catch (e) {}
+		if (which === 'net') this.nextNet(0);
+		/* (not on the page yet: LuCI puts it there after render()) */
+		else this.next(document.body.contains(this.root) ? 0 : null);
+	},
+
+	nextNet: function(ms) {
+		var self = this;
+		window.clearTimeout(this.netTimer);
+		this.netTimer = window.setTimeout(function() {
+			if (self.which !== 'net' || (self.shown && !document.body.contains(self.root))) return;
+			self.net.refresh().then(function(again) { self.shown = document.body.contains(self.root); self.nextNet(again); });
+		}, ms);
+	},
+
 	/* asked again: soon while something runs */
 	next: function(ms) {
 		var self = this;
 		window.clearTimeout(this.timer);
+		if (this.which === 'net') return;
 		this.timer = window.setTimeout(function() {
 			if (!document.body.contains(self.root)) return;
 			callStatus().then(function(r) { self.st = r; self.channels(); self.draw(); self.next(); }).catch(function() { self.next(5000); });
-		}, ms || (this.run() ? 1500 : 6000));
+		}, ms != null ? ms : (this.run() ? 1500 : 6000));
 	},
 
 	run: function() { return this.st && this.st.state && this.st.state.run; },
@@ -787,9 +817,18 @@ return view.extend({
 			])
 		]);
 		this.channels();
-		this.root = E('div', {}, [ E('style', {}, CSS), E('h2', {}, _('IPTV test')), this.top, this.body ]);
+		this.net = nettest.create();
+		this.net.soon = function() { self.nextNet(1000); };
+		this.parts = { net: this.net.node, tv: E('div', {}, [ this.top, this.body ]) };
+		this.tabs = {};
+		[ [ 'net', _('Internet') ], [ 'tv', _('TV') ] ].forEach(function(p) {
+			self.tabs[p[0]] = E('button', { 'type': 'button', 'role': 'tab', 'click': function() { self.part(p[0]); } }, p[1]);
+		});
+		this.root = E('div', {}, [ E('style', {}, outage.CSS + '\n' + CSS + '\n' + nettest.CSS), E('h2', {}, _('Tests')), E('div', { 'class': 'ispt-part', 'role': 'tablist' }, [ this.tabs.net, this.tabs.tv ]), this.parts.net, this.parts.tv ]);
 		this.draw();
-		this.next();
+		var was = null;
+		try { was = window.sessionStorage.getItem('ispt-tests'); } catch (e) {}
+		this.part(this.run() || was === 'tv' ? 'tv' : 'net');
 		return this.root;
 	},
 

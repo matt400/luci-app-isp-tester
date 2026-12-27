@@ -64,11 +64,25 @@ var callOutsideResult = rpc.declare({
 var callAct = rpc.declare({
 	object: 'luci.isp_tester',
 	method: 'outage_act',
-	params: [ 'op', 'confirm', 'res' ],
+	params: [ 'op', 'confirm', 'res', 'kind' ],
 	expect: { '': {} }
 });
 
 var CSS = [
+	/* the icons and notes of the overview and the tests */
+	'.ispt-dot{display:inline-block;width:.8em;height:.8em;border-radius:50%;vertical-align:middle;margin-right:.35em;flex:none}',
+	'.ispt-dot.big{width:2em;height:2em;margin:0}',
+	'.ispt-ok{background:#2e9d4f}.ispt-warn{background:#e0a100}.ispt-fail{background:#d64541}.ispt-unknown{background:#999}',
+	'.ispt-dot.ispt-ok{background:url(data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%3E%3Cpath%20d=%22M4%2012.5l5%205L20%206.5%22%20fill=%22none%22%20stroke=%22%232e9d4f%22%20stroke-width=%223.5%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22/%3E%3C/svg%3E) center/contain no-repeat;border-radius:0}',
+	'.ispt-dot.ispt-fail{background:url(data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%3E%3Cpath%20d=%22M6%206l12%2012M18%206L6%2018%22%20fill=%22none%22%20stroke=%22%23d64541%22%20stroke-width=%223.5%22%20stroke-linecap=%22round%22/%3E%3C/svg%3E) center/contain no-repeat;border-radius:0}',
+	'.ispt-dot.ispt-warn{background:url(data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%3E%3Cpath%20d=%22M12%202.8L22.6%2021H1.4Z%22%20fill=%22%23e0a100%22%20stroke=%22%23e0a100%22%20stroke-width=%221.5%22%20stroke-linejoin=%22round%22/%3E%3Cpath%20d=%22M12%209.2v5.6%22%20stroke=%22%23fff%22%20stroke-width=%222.6%22%20stroke-linecap=%22round%22/%3E%3Ccircle%20cx=%2212%22%20cy=%2217.9%22%20r=%221.5%22%20fill=%22%23fff%22/%3E%3C/svg%3E) center/contain no-repeat;border-radius:0}',
+	'.ispt-note{display:flex;gap:.65em;align-items:flex-start;margin:.7em 0;padding:.6em .8em;border-radius:6px;border:1px solid;border-left-width:5px;font-size:.92em;line-height:1.5}',
+	'.ispt-note.warn{background:rgba(224,161,0,.10);border-color:rgba(224,161,0,.6)}',
+	'.ispt-note.fail{background:rgba(214,69,65,.08);border-color:rgba(214,69,65,.55)}',
+	'.ispt-note.info{background:rgba(59,130,196,.08);border-color:rgba(59,130,196,.5)}',
+	'.ispt-note .ispt-dot{margin-top:.2em;width:1.1em;height:1.1em}',
+	'.ispt-note .t{display:block;font-weight:600}',
+	'.ispt-note .fix{display:block;margin-top:.3em}',
 	'.ispt-out{border:1px solid rgba(128,128,128,.25);border-left:6px solid #999;border-radius:8px;padding:.8em 1em;margin-bottom:1em;line-height:1.45}',
 	'.ispt-out.l-ok{border-left-color:#2e9d4f}.ispt-out.l-warn{border-left-color:#e0a100}.ispt-out.l-fail{border-left-color:#d64541}',
 	'.ispt-out h3{margin:0 0 .3em 0;padding:0;border:0;font-size:1.15em;display:flex;flex-wrap:wrap;align-items:center;gap:.4em}',
@@ -76,19 +90,28 @@ var CSS = [
 	'.ispt-ograde{font-size:.75em;font-weight:normal;padding:.15em .7em;border-radius:1em;border:1px solid rgba(128,128,128,.5);white-space:nowrap}',
 	'.ispt-out p{margin:.35em 0}.ispt-out .why{font-size:1.05em}',
 	'.ispt-out .do{border-left:4px solid #3b82c4;background:rgba(59,130,196,.08);border-radius:4px;padding:.5em .8em;margin:.6em 0}',
-	/* the layers: one row on a desktop, rows of three on a phone */
-	'.ispt-strip{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;margin:.7em 0 .3em 0}',
-	'.ispt-strip button{font:inherit;font-size:.78em;line-height:1.25;color:inherit;cursor:pointer;min-width:0;min-height:3.6em;margin:0;padding:.35em .15em;border:0;border-top:5px solid #999;border-radius:4px;background:rgba(128,128,128,.12);overflow-wrap:break-word;hyphens:auto;text-align:center}',
-	'.ispt-strip button b{display:block;font-size:1.15em}',
-	'.ispt-strip button.ok{border-top-color:#2e9d4f;background:rgba(46,157,79,.12)}.ispt-strip button.bad{border-top-color:#d64541;background:rgba(214,69,65,.16);font-weight:600}',
-	'.ispt-strip button.sel{outline:2px solid currentColor}',
+	/* the layers in four groups: side by side, two by two on a phone */
+	'.ispt-groups{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.6em;margin:.8em 0 .4em 0}',
+	'.ispt-group{border:1px solid rgba(128,128,128,.25);border-radius:8px;padding:.5em .35em .35em}',
+	'.ispt-group>b{display:block;font-size:.85em;opacity:.75;padding:0 .4em .2em}',
+	'.ispt-group button{font:inherit;font-size:.95em;line-height:1.3;color:inherit;display:flex;gap:.45em;align-items:center;width:100%;height:auto;min-height:2.2em;margin:0;padding:.25em .4em;border:0;border-radius:5px;background:none;text-align:left;cursor:pointer;overflow-wrap:anywhere}',
+	'.ispt-group button:hover{background:rgba(128,128,128,.12)}',
+	'.ispt-group button i{flex:none;width:1.35em;height:1.35em;line-height:1.35em;border-radius:50%;text-align:center;font-style:normal;font-weight:700;font-size:.8em;background:rgba(128,128,128,.25)}',
+	'.ispt-group button.ok i{background:#1e7d3c;color:#fff}.ispt-group button.bad i{background:#b3261e;color:#fff}',
+	'.ispt-group button.bad{font-weight:600;background:rgba(214,69,65,.12)}',
+	'.ispt-group button.none span{opacity:.7}',
+	'.ispt-group button.sel{outline:2px solid currentColor}',
+	'.ispt-hero{display:flex;gap:.8em;align-items:center}.ispt-hero>div{min-width:0;flex:1}',
+	'.ispt-hero .big{font-size:1.35em;font-weight:700;line-height:1.25}',
+	'.ispt-hero .ispt-dot{width:2.2em;height:2.2em;margin:0}',
+	'.ispt-muted{opacity:.75}.ispt-more{margin-top:.6em}.ispt-more>summary{cursor:pointer;font-size:.9em;opacity:.8;padding:.2em 0}',
 	'.ispt-lay{font-size:.92em;border-radius:4px;background:rgba(128,128,128,.08);padding:.4em .7em;margin:.3em 0}',
 	'.ispt-out ul{margin:.2em 0 .6em 0;padding-left:1.3em}.ispt-out li{margin:.15em 0}',
 	'.ispt-out .btns{display:flex;flex-wrap:wrap;gap:.5em;margin:.6em 0 .2em 0}',
 	'.ispt-out .btns .cbi-button{white-space:normal;height:auto;line-height:1.5}',
 	'.ispt-out .hist{overflow-x:auto;margin-bottom:.6em}.ispt-out .hist td:nth-child(-n+2){white-space:nowrap}',
 	'.ispt-snap{max-height:60vh;overflow:auto;white-space:pre;font-size:.8em}',
-	'@media (max-width:760px){.ispt-strip{grid-template-columns:repeat(3,minmax(0,1fr))}.ispt-strip button{font-size:.85em;min-height:0}.ispt-out .hist table,.ispt-out .hist tbody,.ispt-out .hist tr,.ispt-out .hist td{display:block}.ispt-out .hist thead{display:none}.ispt-out .hist tr{padding:.4em 0;border-bottom:1px solid rgba(128,128,128,.2)}.ispt-out .hist td{border:0;padding:.05em 0}.ispt-out .hist td:first-child{font-weight:600}.ispt-out .hist td[data-l]:before{content:attr(data-l) ": ";opacity:.75}.ispt-out .btns .cbi-button{flex:1 1 100%;padding-top:.5em;padding-bottom:.5em}}'
+	'@media (max-width:760px){.ispt-groups{grid-template-columns:repeat(2,minmax(0,1fr))}.ispt-out .hist table,.ispt-out .hist tbody,.ispt-out .hist tr,.ispt-out .hist td{display:block}.ispt-out .hist thead{display:none}.ispt-out .hist tr{padding:.4em 0;border-bottom:1px solid rgba(128,128,128,.2)}.ispt-out .hist td{border:0;padding:.05em 0}.ispt-out .hist td:first-child{font-weight:600}.ispt-out .hist td[data-l]:before{content:attr(data-l) ": ";opacity:.75}.ispt-out .btns .cbi-button{flex:1 1 100%;padding-top:.5em;padding-bottom:.5em}}'
 ].join('\n');
 
 /* ------------------------------------------------------------- the rules */
@@ -503,20 +526,29 @@ function headText(o) {
 	}
 }
 
+/* the layers, from the ISP's cable to the device */
+function groups() {
+	return [ [ _('Line to the ISP'), [ 'link', 'port', 'vlan', 'gw' ] ], [ _('Internet'), [ 'session', 'route', 'beyond' ] ],
+		[ _('Router'), [ 'nat', 'fwd', 'dns' ] ], [ _('Home'), [ 'lan', 'device' ] ] ];
+}
+
 /* the 12 layers; one touched shows its evidence below. ui.layer is kept over
  * the page's refresh every 5 s */
 function strip(o, sig, keep, redraw) {
 	var sel = (o.layers || []).filter(function(l) { return l.id === keep.layer; })[0];
 	return E('div', {}, [
-		E('div', { 'class': 'ispt-strip' }, (o.layers || []).map(function(l) {
-			return E('button', { 'type': 'button', 'class': (l.st || 'none') + (sel === l ? ' sel' : ''), 'title': layerHelp(l.id), 'aria-pressed': sel === l ? 'true' : 'false',
-				'aria-label': layerName(l.id) + ': ' + stText(l.st), 'click': function() { keep.layer = (keep.layer === l.id) ? null : l.id; redraw(); } },
-			[ E('b', {}, l.st === 'ok' ? '✓' : l.st === 'bad' ? '✕' : '–'), layerName(l.id) ]);
+		E('div', { 'class': 'ispt-groups' }, groups().map(function(g) {
+			var ls = (o.layers || []).filter(function(l) { return g[1].indexOf(l.id) >= 0; });
+			return !ls.length ? '' : E('div', { 'class': 'ispt-group' }, [ E('b', {}, g[0]) ].concat(ls.map(function(l) {
+				return E('button', { 'type': 'button', 'class': (l.st || 'none') + (sel === l ? ' sel' : ''), 'title': layerHelp(l.id), 'aria-pressed': sel === l ? 'true' : 'false',
+					'aria-label': layerName(l.id) + ': ' + stText(l.st), 'click': function() { keep.layer = (keep.layer === l.id) ? null : l.id; redraw(); } },
+				[ E('i', {}, l.st === 'ok' ? '✓' : l.st === 'bad' ? '✕' : '–'), E('span', {}, layerName(l.id)) ]);
+			})));
 		})),
 		sel ? E('div', { 'class': 'ispt-lay', 'role': 'status' }, [
 			E('strong', {}, layerName(sel.id) + ': ' + stText(sel.st)), ' – ' + layerHelp(sel.id) + '. ',
 			sel.ev && sel.ev.length ? _('Evidence: %s.').format(sel.ev.filter(function(n) { return (sig || {})[n] != null; }).map(function(n) { return sigText(n, sig); }).filter(once).join('; ') || '–') : _('Nothing is known about it.')
-		]) : E('div', { 'class': 'ispt-muted', 'style': 'font-size:.85em' }, _('✓ works · ✕ does not work · – no data. Touch a field to see the evidence.'))
+		]) : E('div', { 'class': 'ispt-muted', 'style': 'font-size:.85em' }, _('✓ works · ✕ does not work · – no data. Touch one to see the evidence.'))
 	]);
 }
 
@@ -633,41 +665,55 @@ function actErr(e) {
 	case 'off':         return _('Offloading is switched off already.');
 	case 'no_peer':     return _('No second router reports, or it gave no answer.');
 	case 'not_running': return _('Monitoring is not running.');
+	case 'no_net':      return _('The Internet does not work now.');
+	case 'nft':         return _('The firewall did not take the rule.');
 	default:            return _('It could not be done.');
 	}
 }
 
-function act(op, confirm, res) {
-	return callAct(op, !!confirm, !!res).then(function(r) {
+function act(op, confirm, res, kind) {
+	return callAct(op, !!confirm, !!res, kind || '').then(function(r) {
 		if (!r || !r.result) throw new Error(actErr(r && r.error));
 	});
 }
 
 /* what is interrupted is said before anything starts */
-function confirmAct(op, title, texts, go) {
+function confirmAct(op, title, texts, go, kind, then) {
 	var said = E('p', { 'class': 'ispt-warn-text' });
 	ui.showModal(title, texts.map(function(t) { return E('p', {}, t); }).concat([ said, E('div', { 'class': 'right' }, [
 		E('button', { 'class': 'cbi-button', 'click': ui.hideModal }, _('Cancel')), ' ',
 		E('button', { 'class': 'cbi-button cbi-button-action', 'click': function() {
-			return act(op, true).then(function() { ui.hideModal(); }, function(e) { said.textContent = e.message; });
+			return act(op, true, false, kind).then(function() { ui.hideModal(); if (then) then(); }, function(e) { said.textContent = e.message; });
 		} }, go)
 	]) ]));
 }
 
-function loopDialog(healthy) {
+function loopDialog(healthy, then) {
 	confirmAct('loop', _('Test the port'), [
 		healthy ? _('The router sends itself a few frames through its port towards the ISP. When they come back now, while the line works, the same test can later tell a fault of the port from a fault of the line.')
 			: _('The router sends itself a few frames through its port towards the ISP. When they come back, the port works and the fault is beyond it.'),
 		_('This interrupts the Internet AND TV for about 15 seconds. It ends by itself and cannot be stopped.') +
 			(healthy ? ' ' + _('Do not start it while somebody watches TV or is in a call.') : '')
-	], _('Start, interrupt Internet and TV'));
+	], _('Start, interrupt Internet and TV'), null, then);
 }
 
-function offloadDialog() {
+function offloadDialog(then) {
 	confirmAct('offload', _('Test the offloading'), [
 		_('The second router opens a long connection through this one, with offloading and without it, each twice. When it stops only with offloading, that is the cause.'),
 		_('It takes up to 10 minutes. Meanwhile pages and downloads may be slower at times; Internet and TV go on. Your settings are not changed: offloading comes back by itself, also when the test is stopped or fails.')
-	], _('Start'));
+	], _('Start'), null, then);
+}
+
+/* hw: open connections go on in the chip and never pass the rule */
+function simDialog(kind, r, hw, then) {
+	confirmAct('sim', _('Simulate an outage'), [
+		kind === 'port' ? _('The router switches its port towards the ISP off. The whole home has no Internet AND no TV.')
+			: _('The router lets nothing in from the Internet. The whole home is offline; TV goes on.'),
+		_('It ends as soon as the tester has said what it thinks is wrong, usually after one or two minutes, at most after 3. Everything comes back by itself, also when this page is closed or the router restarts.'),
+		kind !== 'port' && hw ? _('Offloading in hardware is on: connections that are open already may go on. New ones do not open.') : '',
+		r && r.watchdog ? _('Your own script “wan-watchdog” may take it for a real outage and restart the WAN meanwhile.') : '',
+		_('It is marked as simulated in the timeline and counts in no statistics and no report. No message is sent.')
+	].filter(function(t) { return t; }), kind === 'port' ? _('Start, interrupt Internet and TV') : _('Start, interrupt the Internet'), kind, then);
 }
 
 function pcDialog() {
@@ -695,13 +741,28 @@ function pcDialog() {
 
 function loopText(l, ref) {
 	if (l.res === 'unsup') return _('Test of the port: this port cannot do it. Nothing was changed.');
-	if (l.res === 'failed') return _('Test of the port: it could not be done.');
+	if (l.res === 'failed') return l.why === 'refused' ? _('Test of the port: the port did not switch to the test mode, so nothing was interrupted. The test does not work on this port.')
+		: l.why === 'no_link' ? _('Test of the port: there is no link on it. Check the cable first.') : _('Test of the port: it could not be done.');
 	if (l.healthy) return l.res === 'back'
 		? _('Test of the port: it works on this router. In a later silence its result will mean something.')
-		: _('Test of the port: the frames do not come back even on a good line, so this test says nothing on this router and is not offered any more.');
+		: _('Test of the port: the frames do not come back even on a good line, so this test says nothing on this router.');
 	if (l.res === 'back') return _('Test of the port: the frames came back. The router\'s port works, the fault is beyond it.');
 	return ref === 1 ? _('Test of the port: the frames did not come back, although they did on a good line. The router\'s port does not work.')
 		: _('Test of the port: the frames did not come back. That proves nothing, because the test was never tried here on a good line.');
+}
+
+/* [ chip, its text, what was seen ]: did the monitor see what was done? The port
+ * switched off is the cable's layer, a line that lets nothing in any one between
+ * the port and the ISP's network */
+function simVerdict(x) {
+	var back = x.back != null ? ' ' + _('Back %d s after the end.').format(x.back) : x.why ? '' : ' ' + _('The Internet did not come back within 5 minutes: look at the card above.');
+	if (x.why && x.why !== 'stopped') return [ 'unknown', _('not done'), actErr(x.why) ];
+	if (x.seen == null) return x.why === 'stopped' ? [ 'unknown', _('stopped'), _('It was stopped before the tester could notice.') ]
+		: [ 'problem', _('not noticed'), _('The tester did not notice the outage.') + back ];
+	var seen = _('Noticed after %d s.').format(x.seen) + ' ';
+	if (!x.main) return [ 'likely', _('noticed, no cause'), seen + (x.layer ? _('It breaks at: %s.').format(layerName(x.layer)) : _('The cause was not found.')) + back ];
+	var right = (x.kind === 'port' ? [ 'link' ] : [ 'port', 'vlan', 'gw', 'session', 'route', 'beyond' ]).indexOf(x.main.layer) >= 0;
+	return [ right ? 'ok' : 'likely', right ? _('recognized') : _('wrong cause'), seen + _('Its answer: %s').format(answer(x.main)) + back ];
 }
 
 function abText(a) {
@@ -746,14 +807,17 @@ function repairNodes(o, f) {
 			E('span', { 'class': 't' }, _('Automatic repair is waiting: another script already restarts the WAN')),
 			_('Two of them get in each other\'s way. Remove the line with “wan-watchdog” in System → Scheduled Tasks (/etc/crontabs/root). Until then automatic repair does nothing.')
 		])));
-	if (r.run === 'loop') line(_('The port is being tested. Internet and TV are interrupted for about 15 seconds.'));
-	else if (r.run === 'offload') out.push(E('p', {}, [ _('The offloading is being tested: %d of 4 connections done.').format(r.ab_n || 0) + ' ', button(_('Stop'), stop) ]));
+	if (r.run === 'sim' && !f.tests) out.push(E('p', {}, [ E('strong', {}, _('A simulated outage is going on.')), ' ', button(_('Stop'), stop) ]));
+	/* (on the tests tab the test itself says so) */
+	else if (r.run === 'loop' && !f.tests) line(_('The port is being tested. Internet and TV are interrupted for about 15 seconds.'));
+	else if (r.run === 'offload' && !f.tests) out.push(E('p', {}, [ _('The offloading is being tested: %d of 4 connections done.').format(r.ab_n || 0) + ' ', button(_('Stop'), stop) ]));
 	else if (r.run === 'repair') out.push(E('p', {}, [ E('strong', {}, _('Automatic repair is running.')), ' ' + (r.step ? _('Now: %s.').format(fixStep(r.step)) + ' ' : '') + (done.length ? _('Before: %s.').format(stepsText(done)) + ' ' : ''), button(_('Stop'), stop) ]));
 	/* (the list stays from the round before: only when it belongs here) */
 	if (r.run !== 'repair' && done.length && r.done_ts >= since) line(_('Automatic repair: %s.').format(stepsText(done)));
 	if (done.some(function(d) { return d.step === 'port'; }) && (r.run === 'repair' || r.done_ts >= since) || r.step === 'port')
 		line(_('Switching the port off and on also resets the ISP\'s side of the cable. That it helped does not prove whose fault it was.') + ' ' +
 			_('It can be done %d more times today.').format(r.port_left || 0));
+	if (f.tests) return out;
 	if (r.loop && r.loop.ts >= since && r.run !== 'loop') {
 		line(loopText(r.loop, r.loop_ref));
 		if (r.loop.link === -1) out.push(E('p', { 'class': 'ispt-warn-text' }, _('After the test the link did not come back. Unplug the ISP\'s cable and plug it in again; if that does not help, restart the router.')));
@@ -763,25 +827,17 @@ function repairNodes(o, f) {
 	return out;
 }
 
-/* on a line that works: the one test that makes the later ones mean something */
-function reference(o, keep, f) {
-	if (!offers(o, f).ref) return '';
-	return fold(keep, 'ref', _('Prepare for an outage: test the port once'), [
-		E('p', {}, _('When nothing arrives from the ISP one day, a test of the router\'s port can tell whether the port or the line is at fault. But not every port gives its frames back. Tried once now, while all is well, the test shows whether its result can be trusted later.')),
-		E('div', { 'class': 'btns' }, button(_('Test the port'), function() { loopDialog(true); }))
-	]);
-}
-
 /*
  * o = state.outage, data = the answer of the ubus call "outage" (or null),
  * keep = what is open, kept by the page; f = { time, dur, num, save, now(),
- * side(id), peer (a second router reports) }; redraw() draws the page again
+ * side(id), peer (a second router reports), tests (the tests are below the card:
+ * no buttons on it) }; redraw() draws the page again
  */
 function renderCard(o, data, keep, f, redraw) {
 	if (!o) return '';
 	var now = f.now(), n = o.now, l = o.last, known = (o.layers || []).some(function(x) { return x.st; });
 	var can = offers(o, f);
-	var btns = E('div', { 'class': 'btns' }, [
+	var btns = f.tests ? '' : E('div', { 'class': 'btns' }, [
 		E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-action', 'click': function() { noInternet(); } }, _('I have no Internet')),
 		n && n.kind === 'down' ? E('button', { 'type': 'button', 'class': 'cbi-button', 'click': function() { return lteDialog(); } }, _('Check from your phone over LTE')) : '',
 		can.loop ? button(_('Test the port'), function() { loopDialog(false); }) : '',
@@ -795,12 +851,12 @@ function renderCard(o, data, keep, f, redraw) {
 		var found = n.main || n.unknown;
 		return E('div', { 'class': 'ispt-out l-' + (n.kind === 'partial' ? 'warn' : 'fail') }, [
 			E('h3', {}, [ E('span', { 'class': 'ispt-dot ispt-' + (n.kind === 'partial' ? 'warn' : 'fail') }), E('span', { 'class': 't' }, headText(n)),
-				found ? E('span', { 'class': 'ispt-ograde' }, gradeText(n.main ? n.main.g : 'N')) : '' ]),
+				n.sim ? E('span', { 'class': 'ispt-ograde' }, _('simulated')) : found ? E('span', { 'class': 'ispt-ograde' }, gradeText(n.main ? n.main.g : 'N')) : '' ]),
 			E('p', {}, _('Since %s (%s).').format(f.time(n.since), f.dur(now - n.since)) + (bad ? ' ' + _('It breaks at: %s.').format(layerName(bad.id)) : '')),
 			E('p', { 'class': 'why' }, found ? answer(n.main) : _('The router is still checking what is wrong.')),
 			(n.also || []).map(function(a) { return E('p', {}, _('Also: %s').format(answer(a)) + ' (' + gradeText(a.g) + ') ' + rule(a.id)[1]); }),
 			(n.notes || []).map(function(z) { return E('p', {}, noteText(z, n.sig)); }),
-			found ? E('div', { 'class': 'do' }, [ E('strong', {}, _('What to do:')), ' ' + advice(n.main, side) ]) : '',
+			found && !n.sim ? E('div', { 'class': 'do' }, [ E('strong', {}, _('What to do:')), ' ' + advice(n.main, side) ]) : '',
 			repairNodes(o, f),
 			strip(o, n.sig, keep, redraw),
 			btns,
@@ -810,9 +866,14 @@ function renderCard(o, data, keep, f, redraw) {
 	}
 
 	var recent = l && l.to && now - l.to < 86400, ill = firstBad(o.layers);
-	return E('div', { 'class': 'ispt-out l-' + (!known ? 'unknown' : ill ? 'warn' : 'ok') }, [
-		E('h3', {}, [ E('span', { 'class': 'ispt-dot ispt-' + (!known ? 'unknown' : ill ? 'warn' : 'ok') }),
-			E('span', { 'class': 't' }, !known ? _('Internet: no data yet') : ill ? _('Internet works, but one layer reports a problem: %s').format(layerName(ill.id)) : _('Internet works')) ]),
+	/* (a restart of the monitor forgets the last one, the journal does not) */
+	var past = ((data && data.list) || []).filter(function(x) { return x.kind !== 'partial' && x.to != null; }).pop();
+	var last = l && l.to ? l : past ? { since: past.from, to: past.to, dur: past.dur } : null, st = !known ? 'unknown' : ill ? 'warn' : 'ok';
+	return E('div', { 'class': 'ispt-out l-' + st }, [
+		E('div', { 'class': 'ispt-hero' }, [ E('span', { 'class': 'ispt-dot ispt-' + st }), E('div', {}, [
+			E('div', { 'class': 'big' }, !known ? _('Internet: no data yet') : ill ? _('Internet works, but one layer reports a problem: %s').format(layerName(ill.id)) : _('Internet works')),
+			known && !recent ? E('div', { 'class': 'ispt-muted' }, last ? _('Last outage: %s, %s.').format(f.time(last.since), f.dur(last.dur != null ? last.dur : last.to - last.since)) : data ? _('No outage recorded.') : '') : ''
+		]) ]),
 		recent ? E('div', {}, [
 			E('p', {}, _('Last outage: %s – %s, %s.').format(f.time(l.since), f.time(l.to), f.dur(l.dur != null ? l.dur : l.to - l.since)) + ' ' + _('What brought it back: %s.').format(fixedText(l.fixed_by)) +
 				(l.back_first === 'tv' ? ' ' + _('TV came back first.') : l.back_first === 'wan' ? ' ' + _('The Internet came back first.') : '')),
@@ -823,7 +884,6 @@ function renderCard(o, data, keep, f, redraw) {
 		repairNodes(o, f),
 		strip(o, o.sig || {}, keep, redraw),
 		btns,
-		reference(o, keep, f),
 		recent ? fold(keep, 'ev', _('Evidence and details'), evidence(Object.assign({}, l, { phases: [] }), f, now, o.repair).concat((l.notes || []).map(function(z) { return E('p', {}, noteText(z, l.sig)); }))) : '',
 		history(data, keep, f)
 	]);
@@ -864,7 +924,7 @@ function browserText(ip, name) {
 	return _('From this device nothing on the Internet answers.');
 }
 
-function noInternet() {
+function noInternet(then) {
 	var out = E('div', {}, E('p', { 'class': 'spinning' }, _('Checking…')));
 	var show = function(kids) {
 		while (out.firstChild) out.removeChild(out.firstChild);
@@ -895,12 +955,13 @@ function noInternet() {
 
 	return callNetProblem().then(function(r) {
 		var on = !!(r && r.result);
+		if (then && on) then();
 		return Promise.all([ reach([ 'https://1.1.1.1/', 'https://8.8.8.8/' ], 6000), reach([ 'https://openwrt.org/favicon.ico' ], 6000) ]).then(function(a) {
 			res.ip = a[0]; res.name = a[1];
 			return (on ? tell() : Promise.resolve()).then(function() {
 				show([
 					E('p', {}, browserText(res.ip, res.name)),
-					on ? E('p', {}, _('The router now looks for the reason. The result appears at the top of this page within about a minute.'))
+					on ? E('p', {}, _('The router now looks for the reason. The result appears at the top of the “Tests” tab within about a minute.'))
 						: E('p', { 'class': 'ispt-warn-text' }, _('The router could not start its check: monitoring is not running.')),
 					res.ip === 1 && res.name === 1 ? null : byHand()
 				]);
@@ -994,5 +1055,5 @@ function report(data, from, to, x, row, f) {
 return baseclass.extend({
 	CSS: CSS, load: callOutage, rule: rule, answer: answer, advice: advice, gradeText: gradeText, noteText: noteText, fixedText: fixedText, layerName: layerName, layerHelp: layerHelp,
 	sigText: sigText, missText: missText, eventText: eventText, patternText: patternText, renderCard: renderCard, noInternet: noInternet, reach: reach,
-	browserText: browserText, lteDialog: lteDialog, offers: offers, loopText: loopText, abText: abText, actErr: actErr, loopDialog: loopDialog, pcDialog: pcDialog, offloadDialog: offloadDialog, fact: fact, report: report
+	browserText: browserText, lteDialog: lteDialog, offers: offers, loopText: loopText, abText: abText, simVerdict: simVerdict, simDialog: simDialog, act: act, E: E, actErr: actErr, loopDialog: loopDialog, pcDialog: pcDialog, offloadDialog: offloadDialog, fact: fact, report: report
 });

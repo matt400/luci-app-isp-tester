@@ -4562,9 +4562,6 @@ msgstr ""
 msgid "Ended IPTV tests"
 msgstr ""
 
-msgid "Also send a message when a test started on the “IPTV test” tab has ended."
-msgstr ""
-
 msgid "Measured with"
 msgstr ""
 
@@ -6932,9 +6929,6 @@ msgstr ""
 msgid "Nothing is known about it."
 msgstr ""
 
-msgid "✓ works · ✕ does not work · – no data. Touch a field to see the evidence."
-msgstr ""
-
 msgid "now"
 msgstr ""
 
@@ -7098,9 +7092,6 @@ msgid "On a computer open a command line, type these two commands, and choose wh
 msgstr ""
 
 msgid "The router takes a snapshot and checks its own connection. This page meanwhile tries from your device to reach 1.1.1.1, 8.8.8.8 and openwrt.org."
-msgstr ""
-
-msgid "The router now looks for the reason. The result appears at the top of this page within about a minute."
 msgstr ""
 
 msgid "The router could not start its check: monitoring is not running."
@@ -7358,9 +7349,6 @@ msgstr ""
 msgid "Test of the port: it works on this router. In a later silence its result will mean something."
 msgstr ""
 
-msgid "Test of the port: the frames do not come back even on a good line, so this test says nothing on this router and is not offered any more."
-msgstr ""
-
 msgid "Test of the port: the frames came back. The router's port works, the fault is beyond it."
 msgstr ""
 
@@ -7421,8 +7409,230 @@ msgstr ""
 msgid "Not started: %s"
 msgstr ""
 
-msgid "Prepare for an outage: test the port once"
+msgid "TV"
 msgstr ""
 
-msgid "When nothing arrives from the ISP one day, a test of the router's port can tell whether the port or the line is at fault. But not every port gives its frames back. Tried once now, while all is well, the test shows whether its result can be trusted later."
+msgid "Tests"
+msgstr ""
+
+msgid "Also send a message when a test started on the “Tests” tab has ended."
+msgstr ""
+
+msgid "Line to the ISP"
+msgstr ""
+
+msgid "Home"
+msgstr ""
+
+msgid "✓ works · ✕ does not work · – no data. Touch one to see the evidence."
+msgstr ""
+
+msgid "The Internet does not work now."
+msgstr ""
+
+msgid "The firewall did not take the rule."
+msgstr ""
+
+msgid "Simulate an outage"
+msgstr ""
+
+msgid "The router switches its port towards the ISP off. The whole home has no Internet AND no TV."
+msgstr ""
+
+msgid "The router lets nothing in from the Internet. The whole home is offline; TV goes on."
+msgstr ""
+
+msgid "It ends as soon as the tester has said what it thinks is wrong, usually after one or two minutes, at most after 3. Everything comes back by itself, also when this page is closed or the router restarts."
+msgstr ""
+
+msgid "Offloading in hardware is on: connections that are open already may go on. New ones do not open."
+msgstr ""
+
+msgid "Your own script “wan-watchdog” may take it for a real outage and restart the WAN meanwhile."
+msgstr ""
+
+msgid "It is marked as simulated in the timeline and counts in no statistics and no report. No message is sent."
+msgstr ""
+
+msgid "Start, interrupt the Internet"
+msgstr ""
+
+msgid "Test of the port: the port did not switch to the test mode, so nothing was interrupted. The test does not work on this port."
+msgstr ""
+
+msgid "Test of the port: there is no link on it. Check the cable first."
+msgstr ""
+
+msgid "Test of the port: the frames do not come back even on a good line, so this test says nothing on this router."
+msgstr ""
+
+msgid "Back %d s after the end."
+msgstr ""
+
+msgid "The Internet did not come back within 5 minutes: look at the card above."
+msgstr ""
+
+msgid "not done"
+msgstr ""
+
+msgid "stopped"
+msgstr ""
+
+msgid "It was stopped before the tester could notice."
+msgstr ""
+
+msgid "not noticed"
+msgstr ""
+
+msgid "The tester did not notice the outage."
+msgstr ""
+
+msgid "Noticed after %d s."
+msgstr ""
+
+msgid "noticed, no cause"
+msgstr ""
+
+msgid "The cause was not found."
+msgstr ""
+
+msgid "recognized"
+msgstr ""
+
+msgid "wrong cause"
+msgstr ""
+
+msgid "Its answer: %s"
+msgstr ""
+
+msgid "A simulated outage is going on."
+msgstr ""
+
+msgid "Last outage: %s, %s."
+msgstr ""
+
+msgid "No outage recorded."
+msgstr ""
+
+msgid "The router now looks for the reason. The result appears at the top of the “Tests” tab within about a minute."
+msgstr ""
+
+msgid "Update the package on the router: its collector does not know this test."
+msgstr ""
+
+msgid "This port cannot do it."
+msgstr ""
+
+msgid "The isp-tester-tsmon package is missing, or this port cannot do it."
+msgstr ""
+
+msgid "Not needed: single frames came in, so the port receives."
+msgstr ""
+
+msgid "It says nothing on this router: the frames do not come back on a good line either."
+msgstr ""
+
+msgid "Only while the Internet works, or while nothing at all arrives from the ISP."
+msgstr ""
+
+msgid "Only while the Internet works."
+msgstr ""
+
+msgid "It needs the second router, and that one does not report."
+msgstr ""
+
+msgid "Only while nothing at all arrives from the ISP."
+msgstr ""
+
+msgid "did not come back"
+msgstr ""
+
+msgid "the cause"
+msgstr ""
+
+msgid "not certain"
+msgstr ""
+
+msgid "not the cause"
+msgstr ""
+
+msgid "Asked for. The router starts within a few seconds…"
+msgstr ""
+
+msgid "The router has not answered for %d s. Check on the Overview whether the monitoring is running, then try again."
+msgstr ""
+
+msgid "Not possible now: %s"
+msgstr ""
+
+msgid "What to interrupt"
+msgstr ""
+
+msgid "Internet only, TV goes on"
+msgstr ""
+
+msgid "Internet and TV (port switched off)"
+msgstr ""
+
+msgid "Check my device"
+msgstr ""
+
+msgid "Tries from this phone or computer to reach the Internet, by address and by name, while the router checks its own side."
+msgstr ""
+
+msgid "Interrupts nothing"
+msgstr ""
+
+msgid "Takes the Internet away for a moment, to see whether the tester notices and names the right cause."
+msgstr ""
+
+msgid "Interrupts Internet and TV, 3 min at most"
+msgstr ""
+
+msgid "Interrupts the Internet, 3 min at most"
+msgstr ""
+
+msgid "The tester has noticed it after %d s and is looking for the cause."
+msgstr ""
+
+msgid "The Internet is off. Waiting for the tester to notice…"
+msgstr ""
+
+msgid "The Internet is on again. Waiting until everything works…"
+msgstr ""
+
+msgid "%d s left at most."
+msgstr ""
+
+msgid "Is the router's own port towards the ISP working? It sends itself a few frames. Try it once while all is well: only then does its result mean something in an outage."
+msgstr ""
+
+msgid "Is it the router's own port, or what is behind it? The router sends itself a few frames."
+msgstr ""
+
+msgid "Interrupts Internet and TV for about 15 s"
+msgstr ""
+
+msgid "Do long connections stop because of the router's offloading? The second router opens one with it and without it, each twice."
+msgstr ""
+
+msgid "Interrupts nothing, up to 10 min"
+msgstr ""
+
+msgid "Look from outside"
+msgstr ""
+
+msgid "Does the ISP's gateway answer from the Internet? You need a phone on mobile data."
+msgstr ""
+
+msgid "Plug the ISP's cable into a computer: does it get a connection there?"
+msgstr ""
+
+msgid "Interrupts everything while the cable is out"
+msgstr ""
+
+msgid "This router is set up as an access point. Run the tests of the Internet on the main router."
+msgstr ""
+
+msgid "Nothing measured yet, or “Find the cause of an outage” is switched off (Settings → Internet (WAN))."
 msgstr ""

@@ -54,7 +54,7 @@ import { zap_back, dec_off_now, late_run, iptv, zap_stats, link_mark, iptv_init,
 import { up, uplink_second } from './lib/uplink.uc';
 import { lease_line } from './lib/wanlease.uc';
 import { outage_init, outage_load, outage_tick, outage_out, outage_log, outage_exit, outage_shift, outage_result, ostate } from './lib/outage.uc';
-import { repair_init, repair_tick, repair_request, repair_out, repair_exit } from './lib/repair.uc';
+import { repair_init, repair_tick, repair_request, repair_out, repair_exit, sim_on, sim_at } from './lib/repair.uc';
 import { day_add } from './lib/journal.uc';
 import { wl_tick, wan_init, wan_shift, targets, source, wansess, wanst, trace, bloat, sfp, target_why, target_level, bloat_load_peak, bloat_tick, bloat_out, sample_sfp, sfp_out, gateway_ip, sample_pings, ping_coarse, v6s, v6_out, dns_log_line, dns_judge_servers, sample_dns, refresh_wan6, refresh_wan_device } from './lib/wan.uc';
 import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, clk_shift_hist, clk_tail, ev_resort, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
@@ -287,7 +287,7 @@ function cut_events(list) {
 function store_event(e) {
 	if (e.type != 'maint_start' && e.type != 'maint_end' && maint_at(e.ts)) e.m = 1;
 	/* what the user brought about by hand (tvfault.uc) counts nowhere either */
-	let fc = (e.type != 'iptv_test' && e.type != 'maint_start' && e.type != 'maint_end' && e.type != 'user_mark') ? fault_at(e.ts) : null;
+	let fc = (e.type != 'iptv_test' && e.type != 'maint_start' && e.type != 'maint_end' && e.type != 'user_mark') ? (fault_at(e.ts) ?? sim_at(e.ts)) : null;
 	if (fc != null) { e.m = 1; e.d ??= {}; e.d.fault = fc; }
 	let n = length(events), i = n;
 	while (i > 0 && events[i - 1].ts > e.ts) i--;
@@ -1847,7 +1847,7 @@ function port_full(m, r) {
 let still_seen = {};
 function still_down(devs, res) {
 	let up = uptime_s(), list = [], cur = {};
-	if (maint.until != null || fault_on() || su.on || restate_on() || (up != null && up < STARTUP_MAX)) {
+	if (maint.until != null || fault_on() || sim_on() || su.on || restate_on() || (up != null && up < STARTUP_MAX)) {
 		/* looked at again afterwards: it may have come back and gone meanwhile */
 		still_seen = {};
 		return;
@@ -2218,7 +2218,7 @@ function tick() {
 	let mdi_row = null;
 	if (dt > 0) {
 		let hv = { lvl: LEVEL[overall] };
-		if (maint_on() || fault_on()) hv.maint = 1;
+		if (maint_on() || fault_on() || sim_on()) hv.maint = 1;
 		if (me.cpu != null) hv['self:cpu'] = me.total;
 		if (wan?.sfp?.ok) {
 			if (wan.sfp.rx != null) hv['sfp:rx'] = wan.sfp.rx;
@@ -2482,7 +2482,7 @@ if (outage_on) {
 		/* (asked several times a tick) */
 		tv: () => { let m = mono(); if (tv_c.m == null || m - tv_c.m > 1) tv_c = { m, v: tv_view() }; return tv_c.v; },
 		sys: () => ({ ct: cfg.system.enabled ? !!sys.ct : null, mem: !!sys.mem, cpu: !!sys.cpu, clock_bad: ntp.state == 'unsynced' ? true : ntp.state == 'synced' ? false : null }),
-		own_addrs: local_addrs, log_since: () => log_from, busy: () => fault_on() || tvtest_busy(), helper: () => !!TSMON,
+		own_addrs: local_addrs, log_since: () => log_from, busy: () => fault_on() || tvtest_busy(), helper: () => !!TSMON, sim: () => fault_on() || sim_on(),
 		peer_ports, ask_peer: peer_ask, request: repair_request, reboot_own: () => clean_stop == null ? null : !clean_stop });
 	repair_init({ cfg, emit, busy: () => fault_on() || tvtest_busy(), maint: maint_on, peers: peer_list, ask_peer: peer_ask });
 	try { outage_load(); } catch (e) { warn(`isp-tester: the outage journal was not loaded: ${e}\n`); }

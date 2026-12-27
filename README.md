@@ -184,7 +184,7 @@ The **VLANs from the ISP** tab lists the VLAN tags the ISP actually sends on a p
 
 ## IPTV test
 
-The **IPTV test** tab (on the main router) finds out which of the possible causes of TV freezes is there. It needs `isp-tester-tsmon` and the IPTV VLAN set; the active tests also `kmod-nft-bridge`. Nothing starts by itself, and closing the page stops nothing.
+The **TV** half of the **Tests** tab (on the main router) finds out which of the possible causes of TV freezes is there. It needs `isp-tester-tsmon` and the IPTV VLAN set; the active tests also `kmod-nft-bridge`. Nothing starts by itself, and closing the page stops nothing.
 
 **Check the TV** does the quick check and goes on observing for 24 hours; it sends nothing. Below it is one answer: who is probably to blame, the most important number and what to do. As long as too little is known it says *Not known yet*, never *OK*. A problem seen only by the quick check is named too, with the note that the freezes need not come from it. The rows *ISP*, *Router and cables* and *Decoders* say how many causes are ruled out and unfold into the causes and checks behind it. **How the ISP reacts** runs the full set of the active tests with a channel it proposes itself. The single tests, the table of the observation and the comparison are under *Advanced*.
 
@@ -231,7 +231,7 @@ Shows what a certain fault looks like on your TV and whether the tester recogniz
 
 ![Cause of an outage](docs/screenshots/outage-cause.png)
 
-The card under the banner follows the connection layer by layer: cable, port, VLAN, gateway, address (DHCP / PPPoE), route, the ISP's network, firewall, passing on (offloading), DNS, home network, device. Each one *works*, *does not work* or has *no data*; touch it to see the evidence. A table of rules (`lib/wancause.uc`) turns this into one cause:
+The card is at the top of **Tests → Internet**; while something is wrong it is under the banner of the overview, too. It follows the connection layer by layer: cable, port, VLAN, gateway, address (DHCP / PPPoE), route, the ISP's network, firewall, passing on (offloading), DNS, home network, device. Each one *works*, *does not work* or has *no data*; touch it to see the evidence. A table of rules (`lib/wancause.uc`) turns this into one cause:
 
 - **confirmed** – direct evidence, or the same thing three times; **probable**; **undetermined** – the card then says what is missing and how to get it. Signs that fit no rule are called an unknown combination, not forced into one.
 - An outage can have **phases** with a cause each, e.g. first the whole line is silent, then TV is back and only the Internet session is missing.
@@ -259,15 +259,20 @@ A gateway that never answers from outside proves nothing, and behind CGNAT the r
 
 ### Tests that decide
 
-The card offers them only when their result would tell something, and says before the start what is interrupted.
+**Tests → Internet** says of each what it interrupts, why it is not possible right now, and what came out last. The test with a computer appears in a complete silence only.
+
+![Tests, Internet](docs/screenshots/tests-internet.png)
 
 | Test | What it tells | What it interrupts |
 |---|---|---|
+| **Simulate an outage** | does the tester notice, and name the right cause? Either nothing is let in from the Internet, or the ISP's port is switched off | the Internet, or Internet **and TV**; it ends once a cause was named, after 3 min at most |
 | **Test the port** | the router sends frames to itself through the ISP's port: back = the port works, the fault is beyond it | Internet **and TV** for about 15 s |
 | **Test with a computer** | the ISP's cable in a computer: it works there = most likely the router. A step-by-step guide; the ISP may refuse an unknown device | all, while the cable is out |
 | **Test the offloading** | a long connection from the second router with and without offloading, twice | nothing; up to 10 min some traffic may be slower. Needs a [second router](#3-optional) that reports |
 
-> **The port test has not been tried on real hardware yet.** It is in the `isp-tester-tsmon` package and touches only ports with a MaxLinear GPY21x chip; every other one is left alone and reported as *cannot do it*. Not every port gives its frames back, so try it once while the line works (the card offers it): only then does a later "did not come back" mean anything. If they do not come back on a good line either, the test is not offered any more.
+A simulated outage is marked on the timeline and counts nowhere: not in the statistics, the history, the notifications nor the report, and nothing is repaired. It is taken back like a simulated TV fault; the rule in the firewall runs out by itself on top of that. With offloading in hardware, connections that were open before may go on. A second router notes on its own timeline what it saw.
+
+> **The port test has not been tried on real hardware yet.** It is in the `isp-tester-tsmon` package and touches only ports with a MaxLinear GPY21x chip; every other one is left alone and reported as *cannot do it*. Not every port gives its frames back, so try it once while the line works: only then does a later "did not come back" mean anything. When the port does not take the test mode, the page says so and nothing was interrupted.
 
 ### Repair by itself
 

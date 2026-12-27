@@ -7,6 +7,8 @@
  * collector is gone:
  *   outage-run.uc offload SECS   no flow offload for SECS s, or until STOP
  *   outage-run.uc port DEV       the port down and up again
+ *   outage-run.uc sim net|port DEV SECS   nothing gets in through DEV, or the
+ *                                port down, for SECS s, or until STOP
  *   outage-run.uc restore        take back what a run that was killed left
  *   outage-run.uc guard TAG SECS the same, SECS later
  *
@@ -22,6 +24,7 @@ import { VARDIR, PROC, NFT, IPCMD, BRIDGE, find_bin, mono, valid_dev, write_atom
 const UNDO = `${VARDIR}/outage.undo`, STOP = `${VARDIR}/outage.stop`;
 const FW4 = find_bin('ISP_TESTER_FW4', [ '/sbin/fw4' ]);
 const MAX = 600;
+const SIM = 'isp_tester_sim';
 
 function getpid() { return int(split(fs.readfile('/proc/self/stat') ?? '0', ' ')[0]); }
 function sh(args) { return system(join(' ', map(args, (a) => `'${replace(`${a}`, /'/g, '')}'`)) + ' >/dev/null 2>&1'); }
@@ -55,10 +58,31 @@ function undo_read() {
 	return type(j) == 'object' ? j : null;
 }
 
+function sim_unblock() {
+	for (let fam in [ 'netdev', 'inet' ]) nft(`table ${fam} ${SIM} {}\ndelete table ${fam} ${SIM}\n`);
+}
+/* Nothing gets in through dev, for secs at most: the element that says so runs
+ * out by itself, whatever happens to all processes here. In the family that
+ * sees every frame, ARP too (its module may be missing); else in one that every
+ * firewall4 has and that sees IP only. Before the flow offload in both */
+function sim_block(dev, secs) {
+	for (let fam in [ 'netdev', 'inet' ]) {
+		if (nft(`table ${fam} ${SIM} {
+	set on { type ifname; flags timeout; }
+	chain in { type filter hook ingress device "${dev}" priority -500; policy accept; iifname @on counter drop; }
+}
+add element ${fam} ${SIM} on { "${dev}" timeout ${int(secs)}s }
+`)) return fam;
+		sim_unblock();
+	}
+	return null;
+}
+
 function restore() {
 	let j = undo_read();
 	if (!j) { fs.unlink(UNDO); return true; }
 	let ok = true;
+	if (j.sim) sim_unblock();
 	if (j.rules && !length(flow_rules())) {
 		/* backwards: two rules after one another keep their order */
 		let t = '';
@@ -80,8 +104,8 @@ function guard(tag, secs) {
 	system(`${join(' ', me)} guard ${tag} ${int(secs)} </dev/null >/dev/null 2>&1 &`);
 }
 
-function collector_there() {
-	let p = int(ARGV[2] ?? 0);
+function collector_there(pid) {
+	let p = int(pid ?? 0);
 	return !(p > 1) || is_collector(fs.readfile(`${PROC}/${p}/cmdline`));
 }
 
@@ -104,28 +128,44 @@ case 'offload': {
 	let stop = false;
 	signal('SIGTERM', () => { stop = true; });
 	signal('SIGINT', () => { stop = true; });
-	for (let end = mono() + secs; mono() < end && !stop && !fs.stat(STOP) && collector_there();) sleep(500);
+	for (let end = mono() + secs; mono() < end && !stop && !fs.stat(STOP) && collector_there(ARGV[2]);) sleep(500);
 	let ok = restore();
 	fs.unlink(`${UNDO}.on`);
 	fs.unlink(STOP);
 	out({ ok, back: ok });
 	break;
 }
+case 'sim':
 case 'port': {
-	let dev = ARGV[1];
-	if (!valid_dev(dev) || !fs.stat(`/sys/class/net/${dev}`)) exit(2);
+	let sim = ARGV[0] == 'sim', block = sim && ARGV[1] == 'net', dev = ARGV[sim ? 2 : 1], secs = sim ? min(int(ARGV[3] ?? 0), MAX) : 2;
+	if (!valid_dev(dev) || !fs.stat(`/sys/class/net/${dev}`) || !(secs >= 1)) exit(2);
 	if (fs.stat(UNDO)) { out({ ok: false, why: 'busy' }); exit(4); }
 	let tag = getpid();
-	if (!write_atomic(UNDO, sprintf('%J', { tag, port: dev }))) exit(3);
-	guard(tag, 10);
+	fs.unlink(STOP);
+	if (!write_atomic(UNDO, sprintf('%J', { tag, ...(block ? { sim: 1 } : { port: dev }) }))) exit(3);
+	guard(tag, secs + 10);
+	let stop = false;
+	signal('SIGTERM', () => { stop = true; });
+	signal('SIGINT', () => { stop = true; });
+	let hold = () => { for (let end = mono() + secs; mono() < end && !stop && (!sim || (!fs.stat(STOP) && collector_there(ARGV[4])));) sleep(min(500, secs * 1000)); };
+	if (block) {
+		let fam = sim_block(dev, secs + 15);
+		if (!fam) { restore(); out({ ok: false, why: 'nft' }); exit(1); }
+		hold();
+		let ok = restore();
+		fs.unlink(STOP);
+		out({ ok, fam });
+		break;
+	}
 	/* the setting that feeds the TV to a port goes with its link (querier-gen.uc,
 	 * tvport-gen.uc put theirs back by themselves; one set by hand is lost) */
 	let was = {};
 	let look = () => { let o = {}; try { for (let e in json(cmd_read(`${BRIDGE} -j -d vlan show dev ${dev} 2>/dev/null`) || '[]')) for (let v in (e.vlans ?? [])) if (v.mcast_router != null) o[v.vlan ?? v.vid] = v.mcast_router; } catch (e) {} return o; };
 	if (BRIDGE) was = look();
 	sh([ IPCMD, 'link', 'set', 'dev', dev, 'down' ]);
-	sleep(2000);
+	hold();
 	let ok = restore(), fixed = 0;
+	fs.unlink(STOP);
 	/* (whatever became of the note: never left down) */
 	sh([ IPCMD, 'link', 'set', 'dev', dev, 'up' ]);
 	for (let i = 0; i < 30 && trim(fs.readfile(`/sys/class/net/${dev}/carrier`) ?? '') != '1'; i++) sleep(500);
@@ -155,6 +195,6 @@ case 'guard':
 	}
 	break;
 default:
-	warn('usage: outage-run.uc offload SECS [COLLECTOR_PID] | port DEV | restore | guard TAG SECS\n');
+	warn('usage: outage-run.uc offload SECS [COLLECTOR_PID] | port DEV | sim net|port DEV SECS [COLLECTOR_PID] | restore | guard TAG SECS\n');
 	exit(2);
 }
