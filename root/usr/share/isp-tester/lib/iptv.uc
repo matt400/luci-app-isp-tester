@@ -2773,8 +2773,10 @@ function link_bad(e, dev) {
 	return e.type != 'errors' || (e.d?.crc ?? 0) > 0 || (e.d?.err ?? 0) > 0;
 }
 
-/* what the trouble was: crc (errors), link (down / flapping), overflow, pause */
+/* what the trouble was: crc (errors), link (down / flapping), overflow, pause;
+ * test = the user's own test took the port down */
 function link_why(e) {
+	if (e.d?.fault == 'loop' || e.d?.fault == 'port') return 'test';
 	return { errors: 'crc', drops: 'overflow', port_pause: 'pause' }[e.type] ?? 'link';
 }
 

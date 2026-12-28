@@ -7639,3 +7639,36 @@ msgstr ""
 
 msgid "Nothing measured yet, or “Find the cause of an outage” is switched off (Settings → Internet (WAN))."
 msgstr ""
+
+msgid "a test of the port towards the ISP took its link down at that moment – not a fault"
+msgstr ""
+
+msgid "a test had taken the port towards the ISP (%s) down – not a fault"
+msgstr ""
+
+msgid "Port test – not counted"
+msgstr ""
+
+msgid "port test"
+msgstr ""
+
+msgid "Simulated Internet outage: %s"
+msgstr ""
+
+msgid "Simulated Internet outage, over: %s"
+msgstr ""
+
+msgid "the port towards the ISP is off"
+msgstr ""
+
+msgid "nothing gets in from the Internet"
+msgstr ""
+
+msgid "visible only on the TV: %d"
+msgstr ""
+
+msgid "undetermined: %d"
+msgstr ""
+
+msgid "not done: %d"
+msgstr ""

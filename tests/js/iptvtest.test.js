@@ -220,6 +220,7 @@ test('failures by hand are left out like a maintenance', () => {
 	// one without its end (a crash) does not swallow the rest
 	assert.deepEqual(maintIn([ e(100, 'start'), e(90000, 'start'), e(90060, 'end') ], 0, 1e6, 1e6).map((p) => [ p.from, p.to ]), [ [ 100, 1900 ], [ 90000, 90060 ] ]);
 	assert.match(tv.eventText({ op: 'end', what: 'fault', cases: [ 'o1+s1' ], right: 1, wrong: 0, missed: 1 }), /The ISP checks whether anybody watches \+ The channel does not reach a port · recognized 1, wrongly judged 0, missed 1/);
+	assert.match(tv.eventText({ op: 'end', what: 'fault', cases: [ 'o1' ], right: 0, wrong: 0, missed: 0, hidden: 1, open: 2, none: 0 }), /missed 0 · visible only on the TV: 1 · undetermined: 2$/);
 });
 
 test('the texts of the timeline', () => {

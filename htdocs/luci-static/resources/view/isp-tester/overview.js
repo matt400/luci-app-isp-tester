@@ -823,6 +823,11 @@ function startEv(e) {
 	return !!(e && e.d && e.d.boot === 1 && e.type !== 'router_reboot');
 }
 
+/* why an entry is not counted (e.m) */
+function uncounted(e) {
+	return !e.m ? '' : e.d && e.d.fault === 'loop' ? _('port test') : e.d && e.d.fault ? _('simulated') : _('maintenance');
+}
+
 /* the text of an event, with what is known about its cause */
 function eventText(e) {
 	var d = e.d || {}, t = eventText0(e);
@@ -957,6 +962,7 @@ function eventText0(e) {
 	case 'stream_resume':   return _('IPTV stream resumed after %s').format(fmtDur(d.dur)) +
 		(d.link ? ' · ' + (d.link_why === 'overflow' || d.link_why === 'pause'
 			? _('the router\'s port towards the ISP (%s) could not keep up – the router, not the ISP').format(d.link)
+			: d.link_why === 'test' ? _('a test had taken the port towards the ISP (%s) down – not a fault').format(d.link)
 			: _('the port towards the ISP (%s) had errors or dropped its link – cable or plug').format(d.link)) : igmpNote(d.igmp)) + chNote(d.ch) +
 		(d.to_ch ? ' · ' + _('then switched to %s').format(d.to_ch) : '') + byNote(d);
 	case 'stream_off':      return d.svc
@@ -1021,7 +1027,7 @@ function eventText0(e) {
 	case 'iptv_test':       return tv.eventText(d);
 	case 'uplink_silent': case 'uplink_silent_ok': case 'uplink_gap': case 'wan_dhcp': case 'wan_restarted': case 'outage_cause':
 	case 'lan_noinet': case 'lan_noinet_ok': case 'isp_changed': case 'cfg_changed': case 'path_mtu': case 'path_mtu_ok':
-	case 'offload_stall': case 'rogue_dhcp': case 'dhcp_pool': case 'wan_fix': case 'loop_test': case 'offload_test':
+	case 'offload_stall': case 'rogue_dhcp': case 'dhcp_pool': case 'wan_fix': case 'loop_test': case 'offload_test': case 'net_sim':
 		return outage.eventText(e, { dur: fmtDur, time: fmtShort });
 	case 'user_mark':       return _('You reported: %s').format(markText(d.what)) + (d.note ? ' – „' + d.note + '”' : '');
 	case 'log':             return logText(d.kind) + ' – ' + d.prog + ': „' + d.msg + '”' + (d.n > 1 ? ' (%d×)'.format(d.n) : '');
@@ -1135,7 +1141,7 @@ function maintIn(events, from, to, nowTs) {
 	var out = [], open = null;
 	/* failures brought about by hand (IPTV test) are such a time as well */
 	var hand = null;
-	events.filter(function(e) { return !e.host && e.type === 'iptv_test' && e.d && e.d.what === 'fault'; })
+	events.filter(function(e) { return !e.host && (e.type === 'net_sim' || e.type === 'iptv_test' && e.d && e.d.what === 'fault'); })
 		.sort(function(a, b) { return a.ts - b.ts; }).forEach(function(e) {
 			if (hand != null) out.push({ from: hand, to: e.d.op === 'end' ? e.ts : Math.min(e.ts, hand + 1800), note: _('simulated') });
 			hand = e.d.op === 'start' ? e.ts : null;
@@ -1427,6 +1433,7 @@ function whoNote(who, main, why, miss) {
 	case 'zap_q':   t = _('one decoder left the channel, another one here answered the ISP in time that it still watched, and the ISP cut the channel anyway – ISP side'); break;
 	case 'q_unsure': t = _('the ISP asked about this channel; whether it got an answer in time is undetermined') + (missNote(miss) ? ' (' + missNote(miss) + ')' : ''); break;
 	case 'link':    t = why === 'overflow' ? _('the router\'s port towards the ISP could not take the data in at that moment (receive buffer overflow) – the router, not the ISP')
+			: why === 'test' ? _('a test of the port towards the ISP took its link down at that moment – not a fault')
 			: why === 'pause' ? _('the router asked the ISP\'s device to pause (its port\'s buffer was full) at that moment – the router, not the ISP')
 			: _('CRC errors or a dropped link on the port towards the ISP at that moment – cable or plug (crimp), not the ISP'); break;
 	case 'blind':   t = _('the decoders\' IGMP messages are not visible on the ISP port – cannot be told'); break;
@@ -1827,6 +1834,13 @@ function csvCell(v) {
 	 * collector's own CSV guards against it the same way) */
 	if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;
 	return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+}
+
+/* a row of the timeline export; the last column says why an entry does not
+ * count (a test, maintenance), as the tag in the timeline does */
+var EVENT_COLS = 'time,level,router,area,source,event,message,not_counted';
+function eventRow(e, me) {
+	return [ isoTime(e.ts), e.lvl, e.host || me, e.area, e.src, e.type, eventText(e) + journalText(e.d), uncounted(e) ].map(csvCell).join(',');
 }
 
 /* ------------------------------------------------------------------ view */
@@ -3259,9 +3273,9 @@ return view.extend({
 	/* the timeline of any period and hours, from what is loaded */
 	exportRange: function(w, hr) {
 		var list = this.events().filter(function(e) { return e.ts >= w.from && e.ts <= w.to && inHours(e.ts, hr); }).reverse();
-		var lines = [ 'time,level,router,area,source,event,message' ], me = this.hostName();
+		var lines = [ EVENT_COLS ], me = this.hostName();
 		list.forEach(function(e) {
-			lines.push([ isoTime(e.ts), e.lvl, e.host || me, e.area, e.src, e.type, eventText(e) + journalText(e.d) ].map(csvCell).join(','));
+			lines.push(eventRow(e, me));
 		});
 		download('isp-tester-events-' + dayStr(w.from) + '_' + dayStr(w.to) + (hr ? '_%02d-%02d'.format(hr.from, hr.to) : '') + '.csv', lines.join('\n') + '\n');
 	},
@@ -3518,11 +3532,11 @@ return view.extend({
 					}
 				}, [ E('summary', {}, eventText(e)), jr ? journalTable(e.d) : traceTable(e.d) ])
 				: eventText(e);
-			return E('tr', { 'class': 'click lvl-' + e.lvl + (e.m ? ' maint' : ''), 'title': e.d && e.d.fault ? _('Simulated – not counted') : e.m ? _('During maintenance – not counted') : _('Show this moment in the charts'),
+			return E('tr', { 'class': 'click lvl-' + e.lvl + (e.m ? ' maint' : ''), 'title': e.d && e.d.fault === 'loop' ? _('Port test – not counted') : e.d && e.d.fault ? _('Simulated – not counted') : e.m ? _('During maintenance – not counted') : _('Show this moment in the charts'),
 				'click': function() { self.setWindow(self.range > 3600 ? 3600 : self.range, e.ts + Math.min(self.range, 3600) / 2); } }, [
 				E('td', { 'class': 'when' }, fmtTime(e.ts)),
 				E('td', { 'class': 'area' }, [ hostBadge(e), areaName(e.area) ]),
-				E('td', {}, [ text, e.m ? E('span', { 'class': 'ispt-mtag' }, e.d && e.d.fault ? _('simulated') : _('maintenance')) : '' ])
+				E('td', {}, [ text, e.m ? E('span', { 'class': 'ispt-mtag' }, uncounted(e)) : '' ])
 			]);
 		});
 
@@ -3626,9 +3640,9 @@ return view.extend({
 		/* the newest ones read again too: they win over the file (mergeEvents) */
 		return Promise.all([ this.refreshSlow(), callEvents(200, '') ]).then(function(d) {
 			self.last = [ self.last[0], d[1] ];
-			var lines = [ 'time,level,router,area,source,event,message' ], me = self.hostName();
+			var lines = [ EVENT_COLS ], me = self.hostName();
 			self.events().slice().reverse().forEach(function(e) {
-				lines.push([ isoTime(e.ts), e.lvl, e.host || me, e.area, e.src, e.type, eventText(e) + journalText(e.d) ].map(csvCell).join(','));
+				lines.push(eventRow(e, me));
 			});
 			download('isp-tester-events-' + stamp() + '.csv', lines.join('\n') + '\n');
 		}).catch(function(e) {

@@ -83,7 +83,7 @@ const MSG = {
 		path_mtu: 'Large packets do not get through (the largest that does: %s bytes) - some pages may hang', path_mtu_ok: 'Large packets get through again',
 		offload_stall: 'Long connections stop after the router hands them to hardware or fast-path forwarding (%d connections)',
 		rogue_dhcp: 'A second device gives out addresses at home (port %s) - devices may lose the Internet', dhcp_pool: 'The router has no free addresses left for the devices at home',
-		wan_fix: 'Automatic repair of the Internet connection - %s: %s', loop_test: '%s: line test - %s', offload_test: 'Offloading test: %s',
+		wan_fix: 'Automatic repair of the Internet connection - %s: %s', loop_test: '%s: line test - %s', offload_test: 'Offloading test: %s', net_sim: 'Simulated Internet outage: %s',
 		dhcp_lease: 'Decoder %s: address %s from the operator (lease %s)', dhcp_new: 'Decoder %s took an address anew (switched on or restarted): %s',
 		dhcp_ip_change: 'Decoder %s: address CHANGED %s -> %s', dhcp_nak: 'Decoder %s: operator REFUSED the lease (DHCPNAK)',
 		dhcp_expired: 'Decoder %s: lease of %s expired without renewal while switched on', dhcp_expired_unk: 'Decoder %s: lease of %s expired - probably switched off', dhcp_late: 'Decoder %s renewed its lease %s too late'
@@ -161,7 +161,7 @@ const MSG = {
 		path_mtu: 'Duże pakiety nie przechodzą (największy, który przechodzi: %s bajtów) - część stron może się zawieszać', path_mtu_ok: 'Duże pakiety znów przechodzą',
 		offload_stall: 'Długie połączenia stają po przejęciu ich przez przyspieszanie ruchu (offloading) w routerze (połączeń: %d)',
 		rogue_dhcp: 'Drugie urządzenie w domu rozdaje adresy (port %s) - urządzenia mogą tracić Internet', dhcp_pool: 'Router nie ma już wolnych adresów dla urządzeń w domu',
-		wan_fix: 'Automatyczna naprawa połączenia z Internetem - %s: %s', loop_test: '%s: test linii - %s', offload_test: 'Test offloadingu: %s',
+		wan_fix: 'Automatyczna naprawa połączenia z Internetem - %s: %s', loop_test: '%s: test linii - %s', offload_test: 'Test offloadingu: %s', net_sim: 'Symulacja zaniku Internetu: %s',
 		dhcp_lease: 'Dekoder %s: adres %s od operatora (dzierżawa %s)', dhcp_new: 'Dekoder %s pobrał adres od nowa (włączenie lub restart): %s',
 		dhcp_ip_change: 'Dekoder %s: ZMIANA adresu %s -> %s', dhcp_nak: 'Dekoder %s: operator ODMÓWIŁ dzierżawy (DHCPNAK)',
 		dhcp_expired: 'Dekoder %s: dzierżawa %s wygasła bez odnowienia, choć dekoder jest włączony', dhcp_expired_unk: 'Dekoder %s: dzierżawa %s wygasła - pewnie wyłączony', dhcp_late: 'Dekoder %s odnowił dzierżawę %s za późno'
@@ -196,6 +196,7 @@ const WHO = {
 		'operator odciął kanał po zmianie kanału w domu, choć inny dekoder odpowiedział na czas, że go ogląda - operator' ],
 	q_unsure: [ 'the ISP asked about the channel - undetermined whether it got an answer in time', 'operator pytał o kanał - nieustalone, czy dostał odpowiedź na czas' ],
 	link: [ 'errors or a dropped link on the port towards the ISP at that moment - cable or plug', 'błędy lub zanik łącza na porcie do operatora w tej chwili - kabel lub wtyk' ],
+	ltest: [ 'a test took the port towards the ISP down at that moment - not a fault', 'test wyłączył w tej chwili port do operatora - nie awaria' ],
 	overflow: [ 'the router\'s port towards the ISP could not take the data in - the router, not the ISP', 'port routera do operatora nie przyjął danych - router, nie operator' ],
 	pause: [ 'the router asked the ISP\'s device to pause - the router, not the ISP', 'router prosił urządzenie operatora o wstrzymanie - router, nie operator' ],
 	blind: [ 'decoder IGMP not visible on the ISP port - undetermined', 'IGMP dekoderów niewidoczne na porcie operatora - nieustalone' ],
@@ -232,7 +233,8 @@ function tv_text(d, lang) {
 	let i = (lang == 'pl') ? 1 : 0, w = TV_WHY[d.why]?.[i];
 	if (d.op == 'start') return i ? 'start' : 'started';
 	if (d.stopped) return TV_WHY.stopped[i];
-	if (d.what == 'fault') return w ?? sprintf(i ? 'koniec, rozpoznane poprawnie: %d, błędnie: %d, niezauważone: %d' : 'finished, recognized: %d, wrongly: %d, missed: %d', d.right ?? 0, d.wrong ?? 0, d.missed ?? 0);
+	if (d.what == 'fault') return w ?? sprintf(i ? 'koniec, rozpoznane poprawnie: %d, błędnie: %d, niezauważone: %d' : 'finished, recognized: %d, wrongly: %d, missed: %d', d.right ?? 0, d.wrong ?? 0, d.missed ?? 0) +
+		(d.hidden ? sprintf(i ? ', widoczne tylko na TV: %d' : ', visible only on the TV: %d', d.hidden) : '') + (d.open ? sprintf(i ? ', nie da się ocenić: %d' : ', undetermined: %d', d.open) : '');
 	if (d.what == 'obs') return sprintf(i ? 'koniec, pytań operatora: %d, kanał stanął: %d' : 'finished, questions of the ISP: %d, the channel stopped: %d', d.n ?? 0, d.stop ?? 0);
 	if (d.ok == null) return w ?? (i ? 'przerwane' : 'broken off');
 	return sprintf(i ? 'koniec, OK: %d, problem: %d, nieustalone: %d' : 'finished, OK: %d, problem: %d, undetermined: %d', d.ok, d.problem, d.unknown) + (w ? ` (${w})` : '');
@@ -487,6 +489,8 @@ function event_text(e, lang) {
 		? ((lang == 'pl') ? 'pomogło' : 'it helped') : ((lang == 'pl') ? 'nie pomogło' : 'it did not help'));
 	case 'loop_test': return sprintf(f, d.dev ?? e.src, word('loop', d.res, lang)) + (d.healthy ? ((lang == 'pl') ? ' (na sprawnej linii, do porównania)' : ' (on a line that works, for comparison)') : '');
 	case 'offload_test': return sprintf(f, word('offl', d.res, lang));
+	case 'net_sim': return sprintf(f, (d.op == 'end') ? ((lang == 'pl') ? 'koniec' : 'over') : (d.kind == 'port') ? ((lang == 'pl') ? 'port operatora wyłączony' : 'the port towards the ISP is off')
+		: ((lang == 'pl') ? 'nic nie wchodzi z Internetu' : 'nothing gets in from the Internet'));
 	case 'peer_lost': return sprintf(f, e.src);
 	case 'peer_back': return sprintf(f, e.src, dur_txt(d.dur));
 	case 'trace': return sprintf(f, d.host, d.first_bad
@@ -552,6 +556,7 @@ function event_msg(e, lang) {
 	/* (link: the router's port full or pausing is no cable - as the web UI says) */
 	let why = (who == 'link') ? (d.who == 'link' ? d.link_why : d.mlink_why) : null;
 	if (why == 'overflow' || why == 'pause') who = why;
+	else if (why == 'test') who = 'ltest';
 	let miss = (who == 'q_unsure') ? MISS[d.who ? d.miss : d.mmiss] : null;
 	if (who && WHO[who]) s += ` (${WHO[who][(lang == 'pl') ? 1 : 0]}${miss ? ': ' + miss[(lang == 'pl') ? 1 : 0] : ''})`;
 	/* received from the second router */

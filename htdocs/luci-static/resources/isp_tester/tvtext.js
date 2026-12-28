@@ -622,7 +622,9 @@ function faultWhyNot(w) {
 function faultEvent(d) {
 	var names = (d.cases || []).map(function(l) { return String(l).split('+').map(function(id) { return faultCase(id)[0]; }).join(' + '); }).join(', ');
 	var t = d.op === 'start' ? _('Simulated fault: %s').format(names) : _('Simulated fault, over: %s').format(names || '–');
-	if (d.op === 'end' && d.right != null) t += ' · ' + _('recognized %d, wrongly judged %d, missed %d').format(d.right, d.wrong, d.missed);
+	if (d.op === 'end' && d.right != null) t += ' · ' + _('recognized %d, wrongly judged %d, missed %d').format(d.right, d.wrong, d.missed) +
+		(d.hidden ? ' · ' + _('visible only on the TV: %d').format(d.hidden) : '') + (d.open ? ' · ' + _('undetermined: %d').format(d.open) : '') +
+		(d.none ? ' · ' + _('not done: %d').format(d.none) : '');
 	return t + (d.why ? ' (' + errText(d.why) + ')' : '');
 }
 

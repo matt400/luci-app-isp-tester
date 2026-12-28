@@ -495,6 +495,8 @@ function eventText(e, f) {
 	case 'wan_fix':       return _('Automatic repair: %s').format(fixStep(d.step)) + ' · ' + (d.ok == null ? _('result not known') : d.ok ? _('it helped') : _('it did not help'));
 	case 'loop_test':     return _('Loop test of %s: %s').format(d.dev || e.src, d.res === 'back' ? _('the frame came back, the port works') : d.res === 'lost' ? _('the frame did not come back')
 		: d.res === 'unsup' ? _('this port cannot do it') : _('it could not be done')) + (d.healthy ? ' · ' + _('on a line that works, for comparison') : '');
+	case 'net_sim':       return d.op === 'end' ? _('Simulated Internet outage, over: %s').format(simVerdict(d)[1]) + ' · ' + simVerdict(d)[2]
+		: _('Simulated Internet outage: %s').format(d.kind === 'port' ? _('the port towards the ISP is off') : _('nothing gets in from the Internet'));
 	case 'offload_test':  return _('Offloading test: %s').format(d.res === 'offload' ? _('works without it, not with it') : d.res === 'same' ? _('no difference') : _('it could not be done')) + (d.n ? ' (' + _('%d×').format(d.n) + ')' : '');
 	default:              return e.type;
 	}

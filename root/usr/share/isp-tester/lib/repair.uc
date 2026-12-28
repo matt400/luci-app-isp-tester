@@ -29,7 +29,7 @@ import { lease } from './wanlease.uc';
 import { wansess } from './wan.uc';
 import { ns } from './netstate.uc';
 import { journal, journal_save } from './journal.uc';
-import { outage_now, outage_note, outage_fix, outage_failed, outage_result, outage_sig, outage_clear, outage_real, far_host, ostate } from './outage.uc';
+import { outage_now, outage_note, outage_fix, outage_failed, outage_result, outage_sig, outage_clear, outage_real, wire_mark, wire_forget, far_host, ostate } from './outage.uc';
 
 const LOOP = find_bin('ISP_TESTER_LOOP', [ '/usr/sbin/isp-tester-loop' ]);
 const HERE = replace(sourcepath(0, true) ?? '/usr/share/isp-tester/lib', /\/lib\/?$/, '');
@@ -38,12 +38,16 @@ const START_S = 120, CYCLE_S = 600, STEP_S = 60, PORT_DAY = 6, WAIT_S = 90;
 /* a simulation: s at most, s until all of its end is in the log (the pings are
  * read every half minute), s after which an Internet that stays away is a fault */
 const SIM_S = 180, SIM_AFTER = 45, SIM_LOST = 300;
+/* the loop test on a dead line: s until its own flap of the link is in the log */
+const LOOP_AFTER = 20;
+/* what the loop test itself does to the port */
+const WIRE = { link_down: 1, link_up: 1, link_flap: 1, speed_change: 1, errors: 1 };
 const STEPS = [ 'arp', 'renew', 'state', 'restart', 'port' ];
 /* as the cause names it (wancause.uc fixed_by) */
 const AS = { arp: 'arp', renew: 'renew', state: 'vlan', restart: 'wan_restart', port: 'port' };
 
 let C = null;
-let R = { proc: null, what: null, cyc: null, last: [], ab: null, loop: null, sup: null, now: null, sim: null, wins: [] };
+let R = { proc: null, what: null, cyc: null, last: [], ab: null, loop: null, sup: null, now: null, sim: null, lw: null, wins: [] };
 
 function repair_init(ctx) {
 	C = ctx;
@@ -90,6 +94,23 @@ function blocked() {
 
 /* --------------------------------------------------------------- D1, D2 */
 
+/* the time of a test: what is logged in it was brought about by hand */
+function win_open(kind, only) {
+	let w = { kind, from: now(), to: null, ...(only ? { only } : {}) };
+	push(R.wins, w);
+	while (length(R.wins) > 5) shift(R.wins);
+	return w;
+}
+
+/* everything is as before: no packets lost, the TV flows */
+function settled(sig) { return sig.wan_down === false && sig.loss !== true && sig.tv_bad !== true; }
+
+function loop_end() {
+	R.lw.w.to = now();
+	wire_forget(R.lw.wire);
+	R.lw = null;
+}
+
 function loop_start(auto) {
 	let b = blocked();
 	if (b) return b;
@@ -98,7 +119,8 @@ function loop_start(auto) {
 	let sig = outage_sig(), healthy = sig.wan_down === false;
 	/* (single frames came: the port receives, there is nothing left to ask) */
 	if (!healthy && sig.silent != 'all') return 'not_silent';
-	return run('loop', `exec ${LOOP} -i ${up.dev}`, (code, j) => {
+	let ran = run('loop', `exec ${LOOP} -i ${up.dev}`, (code, j) => {
+		if (R.lw) R.lw.off_m = mono();
 		let res = index([ 'back', 'lost', 'unsup', 'failed' ], j?.res) >= 0 ? j.res : 'failed';
 		R.loop = { ts: now(), res, healthy, link: j?.link, why: j?.why || null };
 		if (res == 'unsup') R.sup = false;
@@ -112,8 +134,27 @@ function loop_start(auto) {
 			outage_note('loop', res);
 			outage_note('loop_ref', !!journal.now?.loop_ok);
 		}
+		/* (the port was not touched: a link that drops now is a real one) */
+		if (R.lw && (res == 'unsup' || j?.why == 'refused' || j?.why == 'no_link')) loop_end();
 		C.emit('info', 'wan', up.dev, 'loop_test', { res, ...(healthy ? { healthy: 1 } : {}), sent: j?.sent, got: j?.got });
-	}) ? null : 'failed';
+	});
+	if (!ran) return 'failed';
+	/* the link goes down for some seconds, the TV stays away until the ISP asks
+	 * again: on a healthy line all of that is the test. On a dead one only what
+	 * the port itself does */
+	if (R.lw) loop_end();
+	R.lw = { m: mono(), off_m: null, healthy, wire: wire_mark(), w: win_open('loop', healthy ? null : up.dev) };
+	return null;
+}
+
+function loop_tick() {
+	let l = R.lw;
+	if (!l || l.off_m == null) return;
+	let dt = mono() - l.off_m;
+	if (!l.healthy) { if (dt >= LOOP_AFTER) loop_end(); return; }
+	if (dt >= SIM_AFTER && !outage_now()?.sim && settled(outage_sig())) loop_end();
+	/* it stays away: a real fault from now on */
+	else if (dt >= SIM_LOST) { loop_end(); if (!R.sim) outage_real(); }
 }
 
 /* ------------------------------------------------------------------- D3 */
@@ -188,11 +229,15 @@ function ab_start() {
 
 /* was something brought about by hand at ts? null = no (collector.uc marks the
  * events of that time: they are counted nowhere and sent to nobody) */
-function sim_at(ts) {
-	for (let w in R.wins) if (ts >= w.from - 1 && (w.to == null || ts <= w.to)) return w.kind;
+function sim_at(ts, e) {
+	for (let w in R.wins) {
+		if (ts < w.from - 1 || (w.to != null && ts > w.to)) continue;
+		if (w.only && (!e || e.host || !WIRE[e.type] || (e.d?.dev ?? e.src) != w.only)) continue;
+		return w.kind;
+	}
 	return null;
 }
-function sim_on() { return R.sim != null; }
+function sim_on() { return R.sim != null || !!R.lw?.healthy; }
 
 /* net: nothing gets in from the Internet; port: the ISP's port is down */
 function sim_start(kind) {
@@ -204,22 +249,25 @@ function sim_start(kind) {
 	if ((O && O.kind != 'partial') || outage_sig().wan_down !== false) return 'no_net';
 	outage_clear();
 	fs.unlink(`${VARDIR}/outage.stop`);
-	let s = { kind, ts: now(), m: mono(), seen: null, main: null, layer: null, off_m: null }, w = { kind, from: s.ts, to: null };
+	let s = { kind, ts: now(), m: mono(), seen: null, main: null, layer: null, off_m: null, wire: wire_mark() };
 	if (!run('sim', `exec ucode ${HERE}/outage-run.uc sim ${kind} ${dev} ${SIM_S} ${split(fs.readfile('/proc/self/stat') ?? '0', ' ')[0]}`, (code, j) => {
 		s.off_m = mono();
 		if (!j?.ok) s.why = j?.why ?? 'failed';
 	})) return 'failed';
 	R.sim = s;
-	push(R.wins, w);
-	while (length(R.wins) > 5) shift(R.wins);
+	s.w = win_open(kind);
+	C.emit('info', 'wan', 'test', 'net_sim', { op: 'start', kind });
 	return null;
 }
 
 function sim_end(back) {
 	let s = R.sim;
-	R.wins[length(R.wins) - 1].to = now();
+	s.w.to = now();
+	wire_forget(s.wire);
 	R.last_sim = { ts: s.ts, kind: s.kind, seen: s.seen, main: s.main, layer: s.layer, back, why: s.why ?? (s.stopped && s.seen == null ? 'stopped' : null) };
 	R.sim = null;
+	let l = R.last_sim;
+	C.emit('info', 'wan', 'test', 'net_sim', { op: 'end', kind: l.kind, seen: l.seen, main: l.main, layer: l.layer, back, why: l.why });
 }
 
 function sim_tick() {
@@ -240,7 +288,8 @@ function sim_tick() {
 	if (s.off_m == null) return;
 	if (!O && outage_sig().wan_down === false) {
 		s.back ??= max(0, int(m - s.off_m));
-		if (m - s.off_m >= SIM_AFTER) sim_end(s.back);
+		/* (its last entries - a ping that is good again - belong to it) */
+		if (m - s.off_m >= SIM_LOST || (m - s.off_m >= SIM_AFTER && settled(outage_sig()))) sim_end(s.back);
 	}
 	else if (m - s.off_m >= SIM_LOST) { sim_end(null); outage_real(); }
 }
@@ -333,8 +382,9 @@ function repair_state() {
 function repair_tick() {
 	ab_tick();
 	sim_tick();
+	loop_tick();
 	/* (what was taken away by hand is not repaired) */
-	if (R.sim) return;
+	if (sim_on()) return;
 	if (!C.cfg.outage?.repair) return;
 	let O = outage_now(), sig = outage_sig(), m = mono();
 	if (R.wd_m == null || m - R.wd_m > 60) { R.wd_m = m; R.wd = other_watchdog(); }
