@@ -1,7 +1,7 @@
 
 config general 'general'
 	# Not every option below is on the settings page: the fine-tuning of the
-	# heuristics is set here only (uci set ...), see README "Config-only options".
+	# heuristics is set here only (uci set ...).
 	option enabled '1'
 	# sampling interval in seconds
 	option interval '10'
