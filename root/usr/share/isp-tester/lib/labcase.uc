@@ -1,0 +1,216 @@
+'use strict';
+
+/*
+ * luci-app-isp-tester: the change lab, part 1 - what may be tried, its limits,
+ * what is a rollback, and the verdict. Nothing here touches the router:
+ * lab-run.uc does (through labadapt.uc), lab.uc (in the collector) starts it.
+ *
+ * An experiment is a spec:
+ *   { v: 1, baseline_sec, soak_sec, target_scope: { kind: vlan | bridge | ports, ports: [] },
+ *     changes: [ { id, port, value } ], rollback_policy: { ...LIMITS } }
+ * The router is always put back at its end. A PASS changes no setting: whoever
+ * wants to keep the change makes it in the settings.
+ */
+
+import { valid_dev } from './common.uc';
+
+const MIN_S = 30, MAX_S = 900;      /* s: a window is never shorter / longer */
+const SETTLE_S = 10;                /* s after the change that are not compared */
+const RECOVER_S = 20;               /* s the TV is watched after everything is back */
+const SLACK_S = 25;                 /* s after the planned end until the guard steps in */
+const MAX_CHANGES = 2;
+
+/*
+ * at:    the change is made on a port
+ * via:   the adapter (labadapt.uc)
+ * risk:  low, mid (the TV may stop), high (may load every port of the VLAN)
+ * max:   s the change may last at most: the kernel forgets a membership after
+ *        260 s (net/bridge/br_multicast.c) and takes no reports while snooping
+ *        is off. Switched on again within that time the table is still there;
+ *        later it is empty while the bridge knows a querier, and the TV stands
+ *        still until the next general query. A decoder may have answered 125 s
+ *        (the default query interval) before the start: 260 - 125 = 135
+ */
+const CHANGES = {
+	snooping:    { via: 'bridge', risk: 'high', vals: [ 0, 1 ], max: 120 },
+	querier:     { via: 'bridge', risk: 'mid', vals: [ 0, 1 ] },
+	port_router: { via: 'bridge', risk: 'mid', vals: [ 0, 1, 2 ], at: 'port' },
+	port_flood:  { via: 'sysfs', risk: 'mid', vals: [ 0, 1 ], at: 'port' },
+	fast_leave:  { via: 'sysfs', risk: 'mid', vals: [ 0, 1 ], at: 'port' },
+	/* the settings stay as they are: only what runs is stopped */
+	offload:     { via: 'service', risk: 'low', vals: [ 0 ], max: 540 },   /* (outage-run.uc: 600 s at most) */
+	sqm:         { via: 'service', risk: 'low', vals: [ 0 ] }
+};
+const IDS = keys(CHANGES);
+
+/* the rollback at once: [ default, least, most ]. No limit can be switched off */
+const LIMITS = {
+	tv_stop_s:     [ 5, 2, 15 ],        /* no channel arrives any more */
+	port_short_s:  [ 5, 3, 20 ],        /* a TV port gets less than its channels need */
+	cpu_pct:       [ 95, 50, 99 ],      /* the busiest core, 10 s long */
+	port_load_pct: [ 85, 30, 95 ],      /* of a port's speed, 5 s long: the flood */
+	drops_s:       [ 50, 1, 1000 ]      /* packets a port throws away a second, 3 s long */
+};
+const CPU_S = 10, LOAD_S = 5, DROPS_S = 3;
+
+function clean_int(v, lo, hi) { return type(v) == 'int' && v >= lo && v <= hi; }
+
+function change_clean(c) {
+	let k = (type(c?.id) == 'string') ? CHANGES[c.id] : null;
+	if (!k || type(c.value) != 'int' || index(k.vals, c.value) < 0) return null;
+	let o = { id: c.id, value: c.value };
+	if (k.at == 'port') {
+		if (!valid_dev(c.port) || length(c.port) > 15) return null;
+		o.port = c.port;
+	}
+	return o;
+}
+
+/* a spec as asked for -> { spec }, or { err }. Checked by the collector and by
+ * the runner again: rpcd is not trusted with it */
+function spec_clean(s) {
+	let no = (e) => ({ err: e });
+	if (type(s) != 'object' || s.v != 1) return no('bad_spec');
+	if (!clean_int(s.baseline_sec, MIN_S, MAX_S) || !clean_int(s.soak_sec, MIN_S, MAX_S)) return no('bad_time');
+	let t = s.target_scope, ports = t?.ports ?? [];
+	if (type(t) != 'object' || index([ 'vlan', 'bridge', 'ports' ], t.kind) < 0 || type(ports) != 'array' || length(ports) > 16) return no('bad_scope');
+	for (let p in ports) if (!valid_dev(p) || length(p) > 15) return no('bad_scope');
+	if (t.kind == 'ports' && !length(ports)) return no('bad_scope');
+	let l = (type(s.changes) == 'array') ? s.changes : [], out = [], seen = {};
+	if (!length(l) || length(l) > MAX_CHANGES) return no('bad_change');
+	for (let x in l) {
+		let c = change_clean(x);
+		if (!c || seen[`${c.id} ${c.port ?? ''}`]) return no('bad_change');
+		seen[`${c.id} ${c.port ?? ''}`] = true;
+		let most = CHANGES[c.id].max;
+		if (most && !c.value && s.soak_sec > most) return no('too_long');
+		if (t.kind == 'ports' && c.port && index(ports, c.port) < 0) return no('bad_scope');
+		push(out, c);
+	}
+	let pol = {};
+	for (let k, lim in LIMITS) {
+		let v = s.rollback_policy?.[k];
+		if (v != null && !clean_int(v, lim[1], lim[2])) return no('bad_policy');
+		pol[k] = v ?? lim[0];
+	}
+	return { spec: { v: 1, baseline_sec: s.baseline_sec, soak_sec: s.soak_sec, target_scope: { kind: t.kind, ports: uniq(ports) }, changes: out, rollback_policy: pol } };
+}
+
+/* s of the whole run */
+function spec_secs(s) { return s.baseline_sec + SETTLE_S + s.soak_sec + RECOVER_S; }
+
+/* the most a port would have to carry with every channel on it, in % of the
+ * slowest one: known before anything is changed */
+function flood_pct(kbps, speeds) {
+	let low = null;
+	for (let p, v in speeds) if (v > 0 && (low == null || v < low)) low = v;
+	return (low && kbps > 0) ? int(kbps / (low * 10.0)) : null;
+}
+
+/* ------------------------------------------------------- the limits, live */
+
+/*
+ * One look at the router, once a second while a change is on.
+ * st: how long each limit has been passed, kept by the caller
+ * x = { tv: channels that arrive, left: every one of them was left by a decoder,
+ *   short: [ ports ], cpu, load: { port: % }, drops: { port: a second } }
+ * (null = not known this second: it neither counts nor clears)
+ * -> null, or { code, port, v }
+ */
+function trip(pol, st, x, dt) {
+	let hit = null;
+	let watch = (key, on, secs, r) => {
+		if (on == null) return;
+		st[key] = on ? (st[key] ?? 0) + dt : 0;
+		if (on && st[key] >= secs) hit ??= r;
+	};
+	watch('tv', x.tv == null ? null : x.tv == 0, pol.tv_stop_s, { code: x.left ? 'viewer_left' : 'tv_stop' });
+	let here = {};
+	for (let p in (x.short ?? [])) here[p] = true;
+	for (let p in (x.ports ?? [])) watch(`short ${p}`, x.short == null ? null : !!here[p], pol.port_short_s, { code: 'port_short', port: p });
+	for (let p, v in (x.load ?? {})) watch(`load ${p}`, v == null ? null : v >= pol.port_load_pct, LOAD_S, { code: 'port_load', port: p, v });
+	for (let p, v in (x.drops ?? {})) watch(`drops ${p}`, v == null ? null : v >= pol.drops_s, DROPS_S, { code: 'drops', port: p, v });
+	watch('cpu', x.cpu == null ? null : x.cpu >= pol.cpu_pct, CPU_S, { code: 'cpu', v: x.cpu });
+	return hit;
+}
+
+/* --------------------------------------------------------------- verdict */
+
+/*
+ * What is compared, each as a rate. where: "uplink" is measured before the
+ * bridge - a change at home reaches it only by way of IGMP, so more errors
+ * there are as likely the ISP's and never a REGRESS by themselves.
+ * floor: the least difference that counts (per minute, or in its unit);
+ * bad: from this one on a REGRESS
+ */
+const METRICS = [
+	{ id: 'cc',      where: 'uplink', per: 'min', floor: 2 },
+	{ id: 'gaps',    where: 'uplink', per: 'min', floor: 1 },
+	{ id: 'short_s', where: 'port',   per: 'min', floor: 1, bad: 3 },
+	{ id: 'drops',   where: 'port',   per: 'min', floor: 5, bad: 300 },
+	{ id: 'errors',  where: 'port',   per: 'min', floor: 1 },
+	{ id: 'links',   where: 'port',   per: 'min', floor: 0.1 },
+	{ id: 'qdrops',  where: 'router', per: 'min', floor: 50 },
+	{ id: 'softnet', where: 'router', per: 'min', floor: 5 },
+	{ id: 'cpu',     where: 'router', floor: 15 },
+	{ id: 'sirq',    where: 'router', floor: 15 },
+	{ id: 'load',    where: 'port',   floor: 20 }
+];
+
+function rate(m, w) {
+	let v = w?.[m.id];
+	if (v == null) return null;
+	return m.per ? (w.secs > 0 ? v * 60.0 / w.secs : null) : v * 1.0;
+}
+function r1(v) { return v == null ? null : int(v * 10 + (v < 0 ? -0.5 : 0.5)) / 10.0; }
+
+/* the two windows side by side: [ { id, where, a, b, res: same | better |
+ * worse | bad | nodata } ] */
+function compare(A, B) {
+	return map(METRICS, (m) => {
+		let a = rate(m, A), b = rate(m, B), o = { id: m.id, where: m.where, per: m.per, a: r1(a), b: r1(b) };
+		if (a == null || b == null) return { ...o, res: 'nodata' };
+		let d = b - a;
+		o.res = (d >= m.floor && b >= a * 1.5) ? (m.bad && d >= m.bad) ? 'bad' : 'worse'
+			: (-d >= m.floor && a >= b * 1.5) ? 'better' : 'same';
+		return o;
+	});
+}
+
+/* reasons that say nothing about the change: it was never judged */
+const NO_RESULT = [ 'stopped', 'collector', 'viewer_left', 'no_tv', 'no_data', 'apply', 'overridden', 'killed', 'zapped' ];
+
+/*
+ * R = { end: why it ended early (trip()'s, or one of NO_RESULT), A, B: the
+ *   windows, same: put back as before, back: the TV came back after it }
+ * -> { v: PASS | DEGRADED | REGRESS | ABORTED, why: [ codes ], cmp, rule_out }
+ * rule_out: freezes an hour that a window without any does not exclude (95 %:
+ * 3 / the time). Without it "PASS" of two minutes reads like a cure for a
+ * freeze that comes every three hours
+ */
+function verdict(R) {
+	let cmp = compare(R.A, R.B), why = [], v = 'PASS';
+	let out = () => ({ v, why, cmp, rule_out: (R.B?.watch_s > 0) ? r1(3 * 3600.0 / R.B.watch_s) : null });
+	/* the router is not as before: said first, whatever else there is */
+	if (R.same === false) push(why, 'not_same');
+	if (R.back === false) push(why, 'no_return');
+	if (index(NO_RESULT, R.end?.code) >= 0) { v = 'ABORTED'; push(why, R.end.code); return out(); }
+	if (R.end) { v = 'REGRESS'; push(why, R.end.code); return out(); }
+	/* a window of which little was seen proves nothing */
+	for (let w in [ R.A, R.B ])
+		if (!w || !(w.secs > 0) || w.blind_s > w.secs * 0.2) { v = 'ABORTED'; push(why, 'no_data'); return out(); }
+	for (let w in [ R.A, R.B ])
+		if (w.watch_s < w.secs * 0.8) { v = 'ABORTED'; push(why, 'no_tv'); return out(); }
+	/* the helper itself lost packets: its gaps are its own */
+	if (R.A.cap > 0 || R.B.cap > 0)
+		for (let m in cmp) if (m.where == 'uplink') m.res = 'nodata';
+	for (let m in cmp) {
+		if (m.res == 'bad') { v = 'REGRESS'; push(why, m.id); }
+		else if (m.res == 'worse') { if (v == 'PASS') v = 'DEGRADED'; push(why, m.id); }
+	}
+	if (v == 'PASS' && length(why)) v = 'DEGRADED';
+	if (v == 'PASS') push(why, length(filter(cmp, (m) => m.res == 'better')) ? 'better' : 'same');
+	return out();
+}
+
+export { MIN_S, MAX_S, SETTLE_S, RECOVER_S, SLACK_S, CHANGES, IDS, LIMITS, METRICS, NO_RESULT, change_clean, spec_clean, spec_secs, flood_pct, trip, compare, verdict };
