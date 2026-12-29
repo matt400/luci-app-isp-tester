@@ -14,6 +14,7 @@ Działa na OpenWrt 24.10 i 25.12+.
 - **Historia i oś czasu** – ping, bitrate IPTV, błędy portów, awarie.
 - **Przyczyna zaniku** – co nie działa, od kiedy i co zrobić.
 - **Testy** – szukają przyczyny zacięć TV i zaników, potrafią też zasymulować usterkę.
+- **Wypróbuj zmianę** – zmienia jedno ustawienie (IGMP snooping, querier, rozsyłanie multicastu, offloading, SQM) na kilka minut, gdy gra TV, porównuje i cofa.
 - **Raport dla operatora** – do druku, a także eksport CSV.
 - **Powiadomienia** – ntfy, Telegram albo webhook.
 

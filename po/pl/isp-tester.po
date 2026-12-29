@@ -7675,3 +7675,405 @@ msgstr "nie da się ocenić: %d"
 
 msgid "not done: %d"
 msgstr "nie udało się wykonać: %d"
+
+msgid "Before"
+msgstr "Przed"
+
+msgid "With the change"
+msgstr "Ze zmianą"
+
+msgid "Put back"
+msgstr "Cofnięcie"
+
+msgid "Check"
+msgstr "Kontrola"
+
+msgid "TV from the ISP"
+msgstr "TV od operatora"
+
+msgid "Picture errors"
+msgstr "Błędy obrazu"
+
+msgid "TV ports, sent"
+msgstr "Porty TV, wysłane"
+
+msgid "Processor"
+msgstr "Procesor"
+
+msgid "at most %s"
+msgstr "najwyżej %s"
+
+msgid "What happened when: the change was on in the coloured part"
+msgstr "Co działo się kiedy: zmiana była włączona w kolorowej części"
+
+msgid "With"
+msgstr "Ze zmianą"
+
+msgid "/min"
+msgstr "/min"
+
+msgid "Too little"
+msgstr "Za mało"
+
+msgid "no counters of the chip: not judged"
+msgstr "brak liczników układu: nie oceniono"
+
+msgid "Try this change?"
+msgstr "Wypróbować tę zmianę?"
+
+msgid "Takes about %s; the change is on for %s of it."
+msgstr "Trwa około %s, z tego zmiana jest włączona przez %s."
+
+msgid "Leave the decoders on, on the channels they show now."
+msgstr "Zostaw dekodery włączone, na kanałach, które teraz pokazują."
+
+msgid "It is put back by itself: at the end, when the TV stops or a port fills up, when you press Stop, and when the monitor ends. Nothing is saved, so restarting the router puts it back too."
+msgstr "Wszystko cofa się samo: na końcu, gdy TV stanie albo port się zapcha, gdy naciśniesz Zatrzymaj i gdy monitor się wyłączy. Nic nie jest zapisywane, więc restart routera też to cofa."
+
+msgid "The TV may stop for all decoders for a moment. I accept that."
+msgstr "Obraz może na chwilę stanąć na wszystkich dekoderach. Zgadzam się na to."
+
+msgid "Try it"
+msgstr "Wypróbuj"
+
+msgid "Change"
+msgstr "Zmiana"
+
+msgid "New value"
+msgstr "Nowa wartość"
+
+msgid "Measure before"
+msgstr "Pomiar przed"
+
+msgid "Measure with it"
+msgstr "Pomiar ze zmianą"
+
+msgid "TV ports that must be watching"
+msgstr "Ile portów TV musi oglądać"
+
+msgid "Now %s, for the test %s"
+msgstr "Teraz %s, na czas testu %s"
+
+msgid "All channels watched now need %s, that is %d%% of the slowest TV port."
+msgstr "Wszystkie oglądane teraz kanały potrzebują %s, czyli %d%% najwolniejszego portu TV."
+
+msgid "The TV is not seen now"
+msgstr "Teraz nie widać TV"
+
+msgid "Channels arriving: %d"
+msgstr "Kanały, które przychodzą: %d"
+
+msgid "processor %d%%"
+msgstr "procesor %d%%"
+
+msgid "Too little arrives at: %s"
+msgstr "Za mało dociera do: %s"
+
+msgid "Putting everything back"
+msgstr "Cofam wszystko"
+
+msgid "Stop and put back"
+msgstr "Zatrzymaj i cofnij"
+
+msgid "Too short to rule out rare freezes: fewer than about %s an hour would not have shown. The setting was put back – change it in the settings if you want to keep it."
+msgstr "Za krótko, by wykluczyć rzadkie zacięcia: mniej niż około %s na godzinę mogło się nie ujawnić. Ustawienie zostało cofnięte – jeśli chcesz je zachować, zmień je w ustawieniach."
+
+msgid "Before and with the change"
+msgstr "Przed zmianą i ze zmianą"
+
+msgid "TV ports"
+msgstr "Porty TV"
+
+msgid "Download the report"
+msgstr "Pobierz raport"
+
+msgid "The full report is gone (the router was restarted)."
+msgstr "Pełnego raportu już nie ma (router był restartowany)."
+
+msgid "This router is set up as an access point: try changes on the main router."
+msgstr "Ten router jest ustawiony jako access point: zmiany próbuj na głównym routerze."
+
+msgid "Something of the last test is still being put back."
+msgstr "Coś z ostatniego testu jest jeszcze cofane."
+
+msgid "%d decoders"
+msgstr "dekodery: %d"
+
+msgid "No decoder is watching now."
+msgstr "Żaden dekoder teraz nic nie ogląda."
+
+msgid "Earlier results"
+msgstr "Wcześniejsze wyniki"
+
+msgid "Show"
+msgstr "Pokaż"
+
+msgid "Try a change"
+msgstr "Wypróbuj zmianę"
+
+msgid "Compact"
+msgstr "Kompaktowo"
+
+msgid "Changes one setting for a few minutes while the TV plays, compares it with the time before and puts it back."
+msgstr "Zmienia jedno ustawienie na kilka minut, gdy gra TV, porównuje z czasem przed zmianą i cofa je."
+
+msgid "trying a change"
+msgstr "próba zmiany"
+
+msgid "While a change was tried – not counted"
+msgstr "Podczas próby zmiany – nie liczone"
+
+msgid "Off: every channel goes to every port of the TV network, also to those nobody watches it on. A slow port or Wi-Fi may be overloaded. It cannot cause a loop, but it makes an existing one worse."
+msgstr "Wyłączone: każdy kanał idzie na każdy port sieci TV, także tam, gdzie nikt go nie ogląda. Może to zapchać wolny port albo Wi-Fi. Pętli nie wywoła, ale istniejącą pogorszy."
+
+msgid "The router asks the decoders (querier)"
+msgstr "Router sam pyta dekodery (querier)"
+
+msgid "Off: only the ISP asks. If it does not, the channels stop after about 4 minutes – longer than a short test shows."
+msgstr "Wyłączone: pyta tylko operator. Jeśli nie pyta, kanały staną po około 4 minutach – krótki test tego nie pokaże."
+
+msgid "Always feed TV to a port"
+msgstr "Zawsze podawaj TV na port"
+
+msgid "2: the port gets every channel. 1: automatic. 0: never – what the decoders there watch may stop."
+msgstr "2: port dostaje każdy kanał. 1: automatycznie. 0: nigdy – to, co oglądają tamtejsze dekodery, może stanąć."
+
+msgid "Pass unknown multicast to a port"
+msgstr "Przepuszczaj nieznany multicast na port"
+
+msgid "Off: the port only gets what was asked for. IPv6 and the search for devices (mDNS) may suffer."
+msgstr "Wyłączone: port dostaje tylko to, o co poproszono. Może ucierpieć IPv6 i wyszukiwanie urządzeń (mDNS)."
+
+msgid "Fast leave on a port"
+msgstr "Szybkie opuszczanie kanału na porcie"
+
+msgid "On: a channel stops at once when a decoder leaves it. With several decoders behind the port the others lose it too."
+msgstr "Włączone: kanał znika od razu, gdy dekoder go opuści. Jeśli za portem jest kilka dekoderów, tracą go też pozostałe."
+
+msgid "Flow offloading"
+msgstr "Przyspieszanie ruchu (offloading)"
+
+msgid "Off: all Internet traffic goes through the processor. TV that is only bridged is affected by the load alone."
+msgstr "Wyłączone: cały ruch internetowy idzie przez procesor. Na TV, która jest tylko mostkowana, wpływa jedynie obciążenie."
+
+msgid "SQM (traffic shaping)"
+msgstr "SQM (kształtowanie ruchu)"
+
+msgid "Off: no shaping of the Internet connection. Downloads may delay everything else."
+msgstr "Wyłączone: łącze internetowe nie jest kształtowane. Pobieranie może opóźniać wszystko inne."
+
+msgid "always (2)"
+msgstr "zawsze (2)"
+
+msgid "automatic (1)"
+msgstr "automatycznie (1)"
+
+msgid "never (0)"
+msgstr "nigdy (0)"
+
+msgid "high risk"
+msgstr "duże ryzyko"
+
+msgid "medium risk"
+msgstr "średnie ryzyko"
+
+msgid "low risk"
+msgstr "małe ryzyko"
+
+msgid "Snooping is not set per VLAN here: this changes the whole bridge, your home network too."
+msgstr "Snooping nie jest tu ustawiany osobno dla VLAN-ów: to zmienia cały most, także sieć domową."
+
+msgid "This holds for all VLANs of the port, not only for the TV."
+msgstr "Dotyczy to wszystkich VLAN-ów na porcie, nie tylko TV."
+
+msgid "The port towards the ISP belongs to the switch chip, which is not told about it: it may go on by its old table for up to 4 minutes, so “no difference” proves little."
+msgstr "Port operatora należy do układu przełącznika, który nie dowiaduje się o zmianie: do 4 minut może działać według starej tablicy, więc „bez różnicy” niewiele dowodzi."
+
+msgid "A Wi-Fi network is in the same bridge: its speed is not known, so the overload is not checked beforehand."
+msgstr "W tym samym moście jest sieć Wi-Fi: jej prędkość nie jest znana, więc przeciążenia nie da się sprawdzić zawczasu."
+
+msgid "Several decoders are behind one port: fast leave will interrupt the others."
+msgstr "Za jednym portem jest kilka dekoderów: szybkie opuszczanie przerwie pozostałym."
+
+msgid "No harm seen"
+msgstr "Nie widać szkody"
+
+msgid "Slightly worse"
+msgstr "Trochę gorzej"
+
+msgid "It made things worse"
+msgstr "Zmiana pogorszyła działanie"
+
+msgid "No result"
+msgstr "Bez wyniku"
+
+msgid "No measured difference."
+msgstr "Brak zmierzonej różnicy."
+
+msgid "Something got better, nothing got worse."
+msgstr "Coś się poprawiło, nic się nie pogorszyło."
+
+msgid "The TV stopped arriving, and no decoder had left it."
+msgstr "TV przestała przychodzić, a żaden dekoder jej nie opuścił."
+
+msgid "Port %s got less than its channels need."
+msgstr "Port %s dostawał mniej, niż potrzebują jego kanały."
+
+msgid "Port %s was nearly full (%d%%)."
+msgstr "Port %s był prawie pełny (%d%%)."
+
+msgid "Packets were lost at a full port."
+msgstr "Pakiety ginęły na zapchanym porcie."
+
+msgid "The processor was overloaded."
+msgstr "Procesor był przeciążony."
+
+msgid "More errors in the picture as it came from the ISP. A change at home seldom causes that: repeat the test before you blame it."
+msgstr "Więcej błędów w obrazie, który przyszedł od operatora. Zmiana w domu rzadko to powoduje: powtórz test, zanim ją obwinisz."
+
+msgid "A port got less than its channels need for a moment."
+msgstr "Port przez chwilę dostawał mniej, niż potrzebują jego kanały."
+
+msgid "More errors on a cable."
+msgstr "Więcej błędów na kablu."
+
+msgid "A port lost its link."
+msgstr "Port stracił połączenie."
+
+msgid "The router's queues threw away more packets."
+msgstr "Kolejki routera odrzuciły więcej pakietów."
+
+msgid "The router could not take in all packets."
+msgstr "Router nie nadążał z odbiorem pakietów."
+
+msgid "The network took more of the processor."
+msgstr "Sieć zajmowała więcej procesora."
+
+msgid "A port was much busier."
+msgstr "Port był dużo bardziej zajęty."
+
+msgid "Not everything is as before. Restart the router."
+msgstr "Nie wszystko jest jak przedtem. Zrestartuj router."
+
+msgid "The TV did not come back after everything was put back. Change the channel, or restart the router."
+msgstr "TV nie wróciła po cofnięciu zmian. Zmień kanał albo zrestartuj router."
+
+msgid "Stopped by you."
+msgstr "Zatrzymane przez Ciebie."
+
+msgid "The monitor ended or was restarted."
+msgstr "Monitor się wyłączył albo został zrestartowany."
+
+msgid "The test was killed."
+msgstr "Test został przerwany siłą."
+
+msgid "The decoders were switched off or changed the channel."
+msgstr "Dekodery wyłączono albo zmieniono na nich kanał."
+
+msgid "No channel arrived the whole time."
+msgstr "Przez cały czas nie przychodził żaden kanał."
+
+msgid "Too little could be measured."
+msgstr "Za mało udało się zmierzyć."
+
+msgid "The setting had this value already."
+msgstr "Ustawienie miało już tę wartość."
+
+msgid "The router did not accept the change."
+msgstr "Router nie przyjął zmiany."
+
+msgid "Something else changed the setting back during the test (a script, or somebody in the settings)."
+msgstr "Coś innego cofnęło ustawienie w trakcie testu (skrypt albo ktoś w ustawieniach)."
+
+msgid "the package ip-bridge is missing"
+msgstr "brakuje pakietu ip-bridge"
+
+msgid "a maintenance is on"
+msgstr "trwają prace serwisowe"
+
+msgid "fewer TV ports are watching than you asked for"
+msgstr "ogląda mniej portów TV, niż wybrano"
+
+msgid "the setting has this value already"
+msgstr "ustawienie ma już tę wartość"
+
+msgid "it is off already"
+msgstr "jest już wyłączone"
+
+msgid "not on this router"
+msgstr "nie ma tego na tym routerze"
+
+msgid "it is not known whether snooping is set per VLAN – the package ip-full is needed"
+msgstr "nie wiadomo, czy snooping jest ustawiany osobno dla VLAN-ów – potrzebny jest pakiet ip-full"
+
+msgid "all channels together would fill the slowest TV port"
+msgstr "wszystkie kanały razem zapchałyby najwolniejszy port TV"
+
+msgid "with snooping off 2 minutes at most"
+msgstr "przy wyłączonym snoopingu najwyżej 2 minuty"
+
+msgid "Measuring as it is"
+msgstr "Pomiar przed zmianą"
+
+msgid "Change made, settling"
+msgstr "Zmiana wprowadzona, czekam na uspokojenie"
+
+msgid "Measuring with the change"
+msgstr "Pomiar ze zmianą"
+
+msgid "Checking that the TV is back"
+msgstr "Sprawdzam, czy TV wróciła"
+
+msgid "Starting"
+msgstr "Uruchamianie"
+
+msgid "Picture errors from the ISP"
+msgstr "Błędy obrazu od operatora"
+
+msgid "Interruptions from the ISP"
+msgstr "Przerwy od operatora"
+
+msgid "Seconds a port got too little"
+msgstr "Sekundy, gdy port dostawał za mało"
+
+msgid "Packets lost at a full port"
+msgstr "Pakiety zgubione na zapchanym porcie"
+
+msgid "Cable errors"
+msgstr "Błędy na kablu"
+
+msgid "Lost links"
+msgstr "Utracone połączenia"
+
+msgid "Dropped by the router's queues"
+msgstr "Odrzucone przez kolejki routera"
+
+msgid "Dropped by the processor"
+msgstr "Odrzucone przez procesor"
+
+msgid "Processor, busiest core (%)"
+msgstr "Procesor, najbardziej zajęty rdzeń (%)"
+
+msgid "... of it network (%)"
+msgstr "... z tego sieć (%)"
+
+msgid "Busiest port (%)"
+msgstr "Najbardziej zajęty port (%)"
+
+msgid "much worse"
+msgstr "dużo gorzej"
+
+msgid "worse"
+msgstr "gorzej"
+
+msgid "better"
+msgstr "lepiej"
+
+msgid "same"
+msgstr "bez zmian"
+
+msgid "Trying a change: %s"
+msgstr "Próba zmiany: %s"
+
+msgid "Trying a change, over: %s"
+msgstr "Próba zmiany, koniec: %s"

@@ -1,0 +1,359 @@
+'use strict';
+'require view';
+'require rpc';
+'require ui';
+'require dom';
+'require isp_tester.tz as tz';
+'require isp_tester.tvtext as tv';
+'require isp_tester.labtext as lab';
+
+/*
+ * "Try a change": one setting is changed for some minutes while the TV plays,
+ * compared with the time before and put back. The page only asks for it and
+ * shows it; lib/lab.uc checks, lab-run.uc acts. Closing the page stops nothing.
+ */
+
+/* text children become text nodes (see overview.js) */
+var E = (function(E0) {
+	var txt = function(c) { return (typeof c === 'string' || typeof c === 'number') ? [ '' + c ] : c; };
+	return function(type, attr, data) {
+		if (arguments.length < 3 && (attr == null || typeof attr !== 'object' || Array.isArray(attr) || attr instanceof Node))
+			return E0(type, txt(attr));
+		return E0(type, attr, txt(data));
+	};
+})(window.E);
+
+var callStatus = rpc.declare({
+	object: 'luci.isp_tester',
+	method: 'change_test_status',
+	expect: { '': {} }
+});
+
+var callStart = rpc.declare({
+	object: 'luci.isp_tester',
+	method: 'change_test_start',
+	params: [ 'spec', 'min_ports', 'confirm' ],
+	expect: { '': {} }
+});
+
+var callStop = rpc.declare({
+	object: 'luci.isp_tester',
+	method: 'change_test_stop',
+	expect: { '': {} }
+});
+
+var callReport = rpc.declare({
+	object: 'luci.isp_tester',
+	method: 'change_test_report',
+	params: [ 'id' ],
+	expect: { '': {} }
+});
+
+/* one number sets all paddings: the compact mode changes only that */
+var CSS = [
+	'.ispt-lab{--p:.8em;--row:.45em}',
+	'.ispt-lab.compact{--p:.4em;--row:.15em;font-size:.93em;line-height:1.3}',
+	'.ispt-lab .bar{display:flex;gap:.5em 1em;flex-wrap:wrap;align-items:center;justify-content:space-between}',
+	'.ispt-lab .bar label{display:inline-flex;gap:.4em;align-items:center;margin:0}',
+	'.ispt-card{border:1px solid rgba(128,128,128,.35);border-radius:6px;padding:var(--p);margin:var(--p) 0}',
+	'.ispt-card>h3{margin:0 0 .4em;font-size:1.1em}',
+	'.ispt-card.PASS,.ispt-card.DEGRADED,.ispt-card.REGRESS,.ispt-card.ABORTED{border-left-width:5px}',
+	'.ispt-card.PASS{border-left-color:#1e7d3c}.ispt-card.DEGRADED{border-left-color:#f0ad4e}.ispt-card.REGRESS{border-left-color:#b3261e}',
+	'.ispt-sub{font-size:.92em;opacity:.85;line-height:1.45;overflow-wrap:anywhere}',
+	'.ispt-big{font-size:1.3em;font-weight:700;line-height:1.25}',
+	'.ispt-lab p{margin:.35em 0}',
+	'.ispt-chip{display:inline-block;font-size:.85em;font-weight:600;border-radius:1em;padding:.1em .7em;white-space:nowrap;background:rgba(128,128,128,.2)}',
+	'.ispt-chip.PASS,.ispt-chip.better{background:#1e7d3c;color:#fff}.ispt-chip.DEGRADED,.ispt-chip.worse,.ispt-chip.mid{background:#f0ad4e;color:#222}.ispt-chip.REGRESS,.ispt-chip.bad,.ispt-chip.high{background:#b3261e;color:#fff}',
+	'.ispt-lab table{width:100%;border-collapse:collapse;font-size:.93em}',
+	'.ispt-lab th,.ispt-lab td{text-align:left;vertical-align:top;padding:var(--row) .5em var(--row) 0;border-top:1px solid rgba(128,128,128,.2);overflow-wrap:anywhere}',
+	'.ispt-lab th{border-top:0;font-weight:600}.ispt-lab .n{text-align:right;font-variant-numeric:tabular-nums}',
+	'.ispt-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13em),1fr));gap:.5em .8em;margin:.5em 0}',
+	'.ispt-form label{display:grid;gap:.2em;margin:0;align-content:start}',
+	'.ispt-form select,.ispt-form input{width:100%;max-width:100%;box-sizing:border-box}',
+	'.ispt-steps{display:flex;gap:.25em;margin:.5em 0}',
+	'.ispt-steps span{flex:1;border-top:4px solid rgba(128,128,128,.3);padding-top:.25em;font-size:.85em;opacity:.7;overflow-wrap:anywhere}',
+	'.ispt-steps .done{border-color:#7aa9d1}.ispt-steps .on{border-color:#2b6ca3;opacity:1;font-weight:600}',
+	'.ispt-warn-text{color:#b3261e;font-weight:600}[data-darkmode="true"] .ispt-warn-text{color:#ff8a80}',
+	'.ispt-axis{position:relative;max-width:900px}.ispt-axis svg{display:block;width:100%;height:auto;touch-action:pan-y}',
+	'.ispt-axis .tip{position:absolute;top:0;display:none;pointer-events:none;background:#222;color:#fff;border-radius:4px;padding:.3em .5em;font-size:.82em;line-height:1.4;white-space:nowrap;z-index:2}',
+	'.ispt-lab button{white-space:nowrap}',
+	'.ispt-lab details>summary{cursor:pointer;font-weight:600;padding:.3em 0}'
+].join('\n');
+
+var TIMES = [ 30, 60, 120, 300, 600, 900 ];
+function steps() { return [ _('Before'), _('With the change'), _('Put back'), _('Check') ]; }
+/* column of the report's rows, name, unit */
+function laneList() { return [ [ 2, _('TV from the ISP'), 'kbit' ], [ 3, _('Picture errors'), 'n' ], [ 5, _('TV ports, sent'), 'kbit' ], [ 7, _('Processor'), '%' ] ]; }
+
+function chip(cls, text) { return E('span', { 'class': 'ispt-chip ' + cls }, text); }
+
+/* the scope a change needs: said to the router, which refuses a wider one */
+function scopeOf(info, c) {
+	if (c.id === 'port_router' || c.id === 'port_flood' || c.id === 'fast_leave') return { kind: 'ports', ports: [ c.port ] };
+	return { kind: (c.id === 'snooping' || c.id === 'querier') && !info.per_vlan ? 'bridge' : 'vlan', ports: [] };
+}
+
+/* what is chosen, complete and possible: port, value and times follow the change */
+function fill(info, f) {
+	var ids = Object.keys(info.changes), id = ids.indexOf(f.id) >= 0 ? f.id : ids.filter(function(i) { return !info.changes[i].why; })[0] || ids[0];
+	var k = info.changes[id], o = { id: id, why: k.why || null }, now = k.now;
+	if (k.ports) {
+		var ps = Object.keys(k.ports);
+		o.port = ps.indexOf(f.port) >= 0 ? f.port : ps.filter(function(p) { return !k.ports[p].why; })[0] || ps[0];
+		now = (k.ports[o.port] || {}).now;
+		o.why = (k.ports[o.port] || {}).why || o.why;
+	}
+	o.now = now;
+	var vals = k.vals.filter(function(v) { return v !== now; });
+	o.vals = vals;
+	o.value = vals.indexOf(+f.value) >= 0 ? +f.value : vals.length ? vals[id === 'port_router' ? vals.length - 1 : 0] : null;
+	if (o.value == null && !o.why) o.why = 'already';
+	var most = k.max && !o.value ? k.max : info.max;
+	o.soaks = TIMES.filter(function(t) { return t >= info.min && t <= most; });
+	o.soak = o.soaks.indexOf(+f.soak) >= 0 ? +f.soak : o.soaks[Math.min(2, o.soaks.length - 1)];
+	o.base = TIMES.indexOf(+f.base) >= 0 ? +f.base : 120;
+	return o;
+}
+
+function specOf(info, c, limits) {
+	var ch = { id: c.id, value: c.value };
+	if (c.port) ch.port = c.port;
+	return { v: 1, baseline_sec: c.base, soak_sec: c.soak, target_scope: scopeOf(info, c), changes: [ ch ], rollback_policy: limits || {} };
+}
+
+function kbit(v) { return v == null ? '–' : v >= 10000 ? _('%s Mbit/s').format(tv.num(v / 1000, 0)) : _('%s Mbit/s').format(tv.num(v / 1000, 1)); }
+
+/* small charts over one time axis: what happened at the same moment stands in
+ * one line. The band = the change was on */
+function lanes(rep) {
+	var rows = rep.rows || [];
+	if (rows.length < 3) return '';
+	var LANES = laneList(), W = window.innerWidth < 700 ? 400 : 760, L = 6, H = 46, G = 18, B = 18, end = rows[rows.length - 1][0] || 1, x = function(t) { return L + (W - 2 * L) * t / end; };
+	var at = function(w) { return (rep.log || []).filter(function(l) { return l.what === w; }).map(function(l) { return l.t; })[0]; };
+	var on = at('changed'), off = at('rollback'), h = LANES.length * (H + G) + B, s = '';
+	if (on != null) s += '<rect x="' + x(on).toFixed(1) + '" y="0" width="' + Math.max(2, x(off != null ? off : end) - x(on)).toFixed(1) + '" height="' + (h - B) + '" fill="#f0ad4e" opacity=".18"/>';
+	LANES.forEach(function(l, i) {
+		var y0 = i * (H + G) + G, top = l[2] === '%' ? 100 : Math.max.apply(null, rows.map(function(r) { return r[l[0]] || 0; }).concat(1)), d = '', open = false;
+		s += '<line x1="' + L + '" x2="' + (W - L) + '" y1="' + (y0 + H) + '" y2="' + (y0 + H) + '" stroke="currentColor" opacity=".2"/>';
+		rows.forEach(function(r) {
+			var v = r[l[0]];
+			if (v == null) { open = false; return; }
+			var y = y0 + H - (H - 2) * Math.min(1, v / top);
+			if (l[2] === 'n') { if (v > 0) s += '<line x1="' + x(r[0]).toFixed(1) + '" x2="' + x(r[0]).toFixed(1) + '" y1="' + (y0 + H) + '" y2="' + y.toFixed(1) + '" stroke="#3b82c4" stroke-width="2"/>'; return; }
+			d += (open ? 'L' : 'M') + x(r[0]).toFixed(1) + ' ' + y.toFixed(1);
+			open = true;
+		});
+		if (d) s += '<path d="' + d + '" fill="none" stroke="#3b82c4" stroke-width="2" stroke-linejoin="round"/>';
+		s += '<text x="' + L + '" y="' + (y0 - 5) + '"></text>';
+	});
+	var div = E('div', { 'class': 'ispt-axis' });
+	div.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + h + '" xmlns="http://www.w3.org/2000/svg" font-size="12" fill="currentColor" role="img">' + s +
+		'<text class="e" x="' + (W - L) + '" y="' + (h - 4) + '" text-anchor="end" opacity=".7"></text><text class="b" x="' + L + '" y="' + (h - 4) + '" opacity=".7"></text><line class="c" y1="0" y2="' + (h - B) + '" stroke="currentColor" opacity=".5" visibility="hidden"/></svg>';
+	var svg = div.firstChild, texts = svg.querySelectorAll('text:not(.e):not(.b)'), cross = svg.querySelector('.c'), tip = E('div', { 'class': 'tip' });
+	var show = function(l, v) { return v == null ? '–' : l[2] === 'kbit' ? kbit(v) : l[2] === '%' ? v + ' %' : String(v); };
+	LANES.forEach(function(l, i) {
+		var vs = rows.map(function(r) { return r[l[0]]; }).filter(function(v) { return v != null; });
+		texts[i].textContent = l[1] + ' · ' + _('at most %s').format(show(l, vs.length ? Math.max.apply(null, vs) : null));
+	});
+	svg.setAttribute('aria-label', _('What happened when: the change was on in the coloured part'));
+	svg.querySelector('.b').textContent = '0 s';
+	svg.querySelector('.e').textContent = tv.secs(end);
+	div.appendChild(tip);
+	svg.addEventListener('pointermove', function(ev) {
+		var b = svg.getBoundingClientRect(), t = ((ev.clientX - b.left) / b.width * W - L) / (W - 2 * L) * end;
+		var r = rows.reduce(function(a, c) { return Math.abs(c[0] - t) < Math.abs(a[0] - t) ? c : a; });
+		cross.setAttribute('x1', x(r[0])); cross.setAttribute('x2', x(r[0])); cross.setAttribute('visibility', 'visible');
+		dom.content(tip, [ E('div', {}, E('b', {}, tv.secs(r[0]))) ].concat(LANES.map(function(l) { return E('div', {}, l[1] + ': ' + show(l, r[l[0]])); })));
+		tip.style.display = 'block';
+		var left = (ev.clientX - b.left) > b.width / 2;
+		tip.style.left = left ? '0' : 'auto'; tip.style.right = left ? 'auto' : '0';
+	});
+	svg.addEventListener('pointerleave', function() { tip.style.display = 'none'; cross.setAttribute('visibility', 'hidden'); });
+	return div;
+}
+
+/* the two windows side by side; what changed first, nothing measured last */
+function compareTable(list) {
+	var rank = { bad: 0, worse: 1, better: 2, same: 3, nodata: 4 };
+	return E('table', {}, [ E('tr', {}, [ E('th', {}, _('Measured')), E('th', { 'class': 'n' }, _('Before')), E('th', { 'class': 'n' }, _('With')), E('th', {}, '') ]) ].concat(
+		(list || []).slice().sort(function(a, b) { return rank[a.res] - rank[b.res]; }).map(function(m) {
+			var v = function(x) { return x == null ? '–' : tv.num(x, 1) + (m.per ? ' ' + _('/min') : ''); };
+			return E('tr', {}, [ E('td', {}, lab.metric(m.id)), E('td', { 'class': 'n' }, v(m.a)), E('td', { 'class': 'n' }, v(m.b)), E('td', {}, chip(m.res, lab.res(m.res))) ]);
+		})));
+}
+
+/* every TV port in one line, the ones in trouble on top: with ten decoders the
+ * one that stands still must not be looked for */
+function portTable(rep) {
+	var a = (rep.baseline || {}).ports || {}, b = (rep.candidate || {}).ports || {}, by = {};
+	(rep.receivers || []).forEach(function(r) { by[r.port] = r; });
+	var bad = function(p) { return ((b[p] || {}).short_s || 0) + ((b[p] || {}).drops || 0) + ((b[p] || {}).errors || 0); };
+	var ps = Object.keys(by).sort(function(x, y) { return bad(y) - bad(x) || (x < y ? -1 : 1); });
+	return E('table', {}, [ E('tr', {}, [ E('th', {}, _('Port')), E('th', { 'class': 'n' }, _('Before')), E('th', { 'class': 'n' }, _('With')), E('th', { 'class': 'n' }, _('Too little')) ]) ].concat(ps.map(function(p) {
+		return E('tr', {}, [ E('td', {}, [ E('b', {}, p), by[p].channels.length ? ' – ' + by[p].channels.join(', ') : '', by[p].blind ? E('div', { 'class': 'ispt-sub' }, _('no counters of the chip: not judged')) : '' ]),
+			E('td', { 'class': 'n' }, kbit((a[p] || {}).kbps)), E('td', { 'class': 'n' }, kbit((b[p] || {}).kbps)), E('td', { 'class': 'n' }, by[p].blind || !b[p] ? '–' : tv.secs(Math.round(b[p].short_s || 0))) ]);
+	})));
+}
+
+return view.extend({
+	load: function() { return callStatus().catch(function(e) { return { failed: e.message }; }); },
+
+	fmt: function(ts) { return ts ? tz.format(ts, this.st && this.st.tz, tv.LOCALE) : '–'; },
+	run: function() { return this.st && this.st.state && this.st.state.run; },
+
+	next: function(ms) {
+		var self = this;
+		window.clearTimeout(this.timer);
+		this.timer = window.setTimeout(function() {
+			if (!document.body.contains(self.root)) return;
+			callStatus().then(function(r) { self.st = r; self.draw(); self.next(); }).catch(function() { self.next(5000); });
+		}, ms != null ? ms : this.run() ? 1500 : 5000);
+	},
+
+	say: function(text, err) { ui.addNotification(null, E('p', {}, text.format(err)), 'warning'); },
+
+	/* what will happen is shown first */
+	confirm: function(c) {
+		var self = this, info = this.st.state.info, k = info.changes[c.id], ok = E('input', { 'type': 'checkbox' }), high = k.risk === 'high' || (k.hints || []).length > 0;
+		var go = E('button', { 'class': 'btn cbi-button-negative', 'click': function() {
+			ui.hideModal();
+			callStart(specOf(info, c, self.limits), +self.f.min || 0, true).then(function(r) {
+				if (!r || !r.result) self.say(_('The test did not start: %s'), lab.errText(r && r.error));
+				self.next(1200);
+			}).catch(function(e) { self.say(_('The test did not start: %s'), e.message); });
+		} }, _('Start'));
+		go.disabled = high;
+		ok.addEventListener('change', function() { go.disabled = !ok.checked; });
+		ui.showModal(_('Try this change?'), [
+			E('p', {}, E('b', {}, lab.changeText(c))),
+			E('p', {}, lab.change(c.id)[1]),
+			E('ul', { 'style': 'margin-left:1.2em' }, [
+				E('li', {}, _('Takes about %s; the change is on for %s of it.').format(tv.secs(c.base + info.settle + c.soak + info.recover), tv.secs(info.settle + c.soak))),
+				E('li', {}, _('Leave the decoders on, on the channels they show now.')),
+				E('li', {}, _('It is put back by itself: at the end, when the TV stops or a port fills up, when you press Stop, and when the monitor ends. Nothing is saved, so restarting the router puts it back too.'))
+			].concat((k.hints || []).map(function(h) { return E('li', { 'class': 'ispt-warn-text' }, lab.hint(h)); }))),
+			high ? E('label', { 'style': 'display:block;margin:.6em 0' }, [ ok, ' ', _('The TV may stop for all decoders for a moment. I accept that.') ]) : '',
+			E('div', { 'class': 'right' }, [ E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')), ' ', go ])
+		]);
+	},
+
+	drawForm: function(info, busy) {
+		var self = this, f = this.f, c = fill(info, f), k = info.changes[c.id];
+		var set = function(key) { return function(ev) { f[key] = ev.target.value; self.key = null; self.draw(); }; };
+		var pick = function(label, key, list, cur) {
+			return E('label', {}, [ E('span', {}, label), E('select', { 'class': 'cbi-input-select', 'change': set(key) }, list.map(function(o) {
+				return E('option', { 'value': o[0], 'selected': o[0] === cur ? '' : null, 'disabled': o[2] ? '' : null }, o[1]);
+			})) ]);
+		};
+		var n = info.receivers.filter(function(r) { return r.channels.length; }).length, mins = [];
+		for (var i = 1; i <= Math.max(1, n); i++) mins.push([ i, String(i) ]);
+		f.min = Math.min(+f.min || n || 1, Math.max(1, n));
+		var btn = E('button', { 'class': 'cbi-button cbi-button-action important', 'click': function() { self.confirm(c); } }, _('Try it'));
+		btn.disabled = busy || !!info.no || !!c.why;
+		return [
+			E('div', { 'class': 'ispt-form' }, [
+				pick(_('Change'), 'id', Object.keys(info.changes).map(function(id) {
+					var w = info.changes[id].why;
+					return [ id, lab.change(id)[0] + (w ? ' – ' + lab.errText(w) : ''), !!w ];
+				}), c.id),
+				k.ports ? pick(_('Port'), 'port', Object.keys(k.ports).map(function(p) { return [ p, p, !!k.ports[p].why ]; }), c.port) : '',
+				c.vals.length > 1 ? pick(_('New value'), 'value', c.vals.map(function(v) { return [ v, lab.value(c.id, v) ]; }), c.value) : '',
+				pick(_('Measure before'), 'base', TIMES.map(function(t) { return [ t, tv.secs(t) ]; }), c.base),
+				pick(_('Measure with it'), 'soak', c.soaks.map(function(t) { return [ t, tv.secs(t) ]; }), c.soak),
+				pick(_('TV ports that must be watching'), 'min', mins, f.min)
+			]),
+			E('p', {}, [ c.now != null && c.value != null ? _('Now %s, for the test %s').format(lab.value(c.id, c.now), lab.value(c.id, c.value)) + ' ' : '', chip(k.risk, lab.risk(k.risk)) ]),
+			E('p', { 'class': 'ispt-sub' }, lab.change(c.id)[1]),
+			c.id === 'snooping' && info.flood != null ? E('p', { 'class': 'ispt-sub' }, _('All channels watched now need %s, that is %d%% of the slowest TV port.').format(kbit(info.kbps), info.flood)) : '',
+			c.why ? E('p', { 'class': 'ispt-warn-text' }, _('Not possible now: %s.').format(lab.errText(c.why))) : '',
+			btn
+		];
+	},
+
+	drawRun: function(r) {
+		var self = this, live = r.live || {}, idx = { check: -1, baseline: 0, settle: 1, soak: 1, rollback: 2, recover: 3 }[r.phase];
+		return E('div', { 'class': 'ispt-card' }, [
+			E('h3', {}, r.spec.changes.map(lab.changeText).join(', ')),
+			E('div', { 'class': 'ispt-steps' }, steps().map(function(s, i) { return E('span', { 'class': i < idx ? 'done' : i === idx ? 'on' : '' }, s); })),
+			E('p', {}, lab.phase(r.phase) + (r.left != null && r.phase !== 'recover' ? ' · ' + _('about %s left').format(tv.secs(r.left)) : '')),
+			r.live ? E('p', { 'class': 'ispt-sub' }, (live.tv == null ? _('The TV is not seen now') : _('Channels arriving: %d').format(live.tv) + ' · ' + kbit(live.kbps)) +
+				(live.cpu != null ? ' · ' + _('processor %d%%').format(live.cpu) : '')) : '',
+			(live.short || []).length ? E('p', { 'class': 'ispt-warn-text' }, _('Too little arrives at: %s').format(live.short.join(', '))) : '',
+			E('button', { 'class': 'cbi-button cbi-button-negative important', 'disabled': r.stopping ? '' : null, 'click': function() {
+				callStop().then(function(x) { if (!x || !x.result) self.say(_('The test could not be stopped: %s'), lab.errText(x && x.error)); self.next(500); })
+					.catch(function(e) { self.say(_('The test could not be stopped: %s'), e.message); });
+			} }, r.stopping ? _('Putting everything back') : _('Stop and put back'))
+		]);
+	},
+
+	/* one result; the whole report is read once, when it is looked at */
+	drawResult: function(r) {
+		var self = this, rep = this.reports[r.ts];
+		if (rep === undefined) {
+			this.reports[r.ts] = null;
+			callReport(r.ts).then(function(x) { self.reports[r.ts] = (x && x.report) || false; self.key = null; self.draw(); }).catch(function() { self.reports[r.ts] = false; });
+		}
+		return E('div', { 'class': 'ispt-card ' + r.verdict }, [
+			E('div', { 'class': 'ispt-big' }, lab.verdict(r.verdict)),
+			E('p', {}, [ chip(r.verdict, r.verdict), ' ', r.spec.changes.map(lab.changeText).join(', '), E('span', { 'class': 'ispt-sub' }, ' · ' + this.fmt(r.ts)) ]),
+			(r.why || []).map(function(w) { return E('p', { 'class': w === 'not_same' || w === 'no_return' ? 'ispt-warn-text' : '' }, lab.why(w, r.end)); }),
+			r.verdict === 'PASS' && r.rule_out ? E('p', { 'class': 'ispt-sub' }, _('Too short to rule out rare freezes: fewer than about %s an hour would not have shown. The setting was put back – change it in the settings if you want to keep it.').format(tv.num(r.rule_out, r.rule_out < 10 ? 1 : 0))) : '',
+			rep ? lanes(rep) : '',
+			E('details', {}, [ E('summary', {}, _('Before and with the change')), compareTable(r.compare) ]),
+			rep ? E('details', {}, [ E('summary', {}, _('TV ports')), portTable(rep) ]) : '',
+			rep ? E('button', { 'class': 'cbi-button', 'click': function() {
+				var a = E('a', { 'download': 'change-test-' + r.ts + '.json', 'href': URL.createObjectURL(new Blob([ JSON.stringify(rep, null, 1) ], { type: 'application/json' })) });
+				document.body.appendChild(a); a.click(); a.remove();
+				window.setTimeout(function() { URL.revokeObjectURL(a.href); }, 1000);
+			} }, _('Download the report')) : rep === false ? E('p', { 'class': 'ispt-sub' }, _('The full report is gone (the router was restarted).')) : ''
+		]);
+	},
+
+	draw: function() {
+		var self = this, st = this.st || {}, s = st.state || {}, info = s.info, run = s.run, list = (st.results || []).slice().reverse();
+		var no = st.failed ? _('The status could not be read: %s').format(st.failed) : st.role === 'ap' ? _('This router is set up as an access point: try changes on the main router.')
+			: !st.running ? _('Monitoring is off. The tests need it (Overview → switch on).') : null;
+		dom.content(this.top, [ no ? E('div', { 'class': 'alert-message warning' }, no) : '',
+			s.err ? E('div', { 'class': 'alert-message warning' }, _('The last test: %s (%s).').format(lab.errText(s.err.code), this.fmt(s.err.ts))) : '',
+			s.cleaning ? E('div', { 'class': 'alert-message warning' }, _('Something of the last test is still being put back.')) : '' ]);
+		dom.content(this.live, run ? this.drawRun(run) : '');
+		/* (drawn again only when it changed: an open list would close) */
+		var key = JSON.stringify([ info, !!run, no, this.f, list.map(function(r) { return r.ts; }), this.shown ]);
+		if (key === this.key) return;
+		this.key = key;
+		dom.content(this.form, no || run ? '' : !info ? E('p', {}, _('Looking for what is possible here…')) : E('div', { 'class': 'ispt-card' }, [
+			E('p', {}, info.receivers.filter(function(r) { return r.channels.length; }).map(function(r) { return r.port + ': ' + r.channels.join(', ') + (r.decoders > 1 ? ' (' + _('%d decoders').format(r.decoders) + ')' : ''); }).join(' · ') || _('No decoder is watching now.')),
+			info.no ? E('p', { 'class': 'ispt-warn-text' }, _('Not possible now: %s.').format(lab.errText(info.no))) : '' ].concat(this.drawForm(info, !!run))));
+		var cur = list.filter(function(r) { return r.ts === self.shown; })[0] || list[0];
+		dom.content(this.out, cur ? [ E('h3', {}, _('Result')), this.drawResult(cur) ] : '');
+		dom.content(this.hist, list.length < 2 ? '' : E('details', { 'open': this.shown ? '' : null }, [ E('summary', {}, _('Earlier results')), E('table', {}, list.map(function(r) {
+			return E('tr', {}, [ E('td', {}, self.fmt(r.ts)), E('td', {}, r.spec.changes.map(lab.changeText).join(', ')), E('td', {}, chip(r.verdict, r.verdict)),
+				E('td', {}, r === cur ? '' : E('button', { 'class': 'cbi-button', 'click': function() { self.shown = r.ts; self.draw(); } }, _('Show'))) ]);
+		})) ]));
+	},
+
+	render: function(st) {
+		var self = this, small = false;
+		this.st = st || {};
+		this.f = {};
+		this.limits = {};
+		this.reports = {};
+		[ 'top', 'live', 'form', 'out', 'hist' ].forEach(function(k) { self[k] = E('div'); });
+		try { small = window.localStorage.getItem('ispt-compact') === '1'; } catch (e) {}
+		var box = E('input', { 'type': 'checkbox', 'checked': small ? '' : null, 'change': function(ev) {
+			self.root.classList.toggle('compact', ev.target.checked);
+			try { window.localStorage.setItem('ispt-compact', ev.target.checked ? '1' : '0'); } catch (e) {}
+		} });
+		this.root = E('div', { 'class': 'ispt-lab' + (small ? ' compact' : '') }, [ E('style', {}, CSS),
+			E('div', { 'class': 'bar' }, [ E('h2', {}, _('Try a change')), E('label', {}, [ box, _('Compact') ]) ]),
+			E('p', { 'class': 'ispt-sub' }, _('Changes one setting for a few minutes while the TV plays, compares it with the time before and puts it back.')),
+			this.top, this.live, this.form, this.out, this.hist ]);
+		this.draw();
+		this.next();
+		return this.root;
+	},
+
+	handleSave: null,
+	handleSaveApply: null,
+	handleReset: null
+});
