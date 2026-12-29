@@ -1,0 +1,145 @@
+'use strict';
+'require baseclass';
+
+/* The texts of the change lab (view/isp-tester/lab.js) and of its entries on
+ * the timeline. Codes come from lib/labcase.uc and lib/lab.uc. */
+
+/* a change: [ name, what it does and what it may do ] */
+function change(id) {
+	switch (id) {
+	case 'snooping':    return [ _('IGMP snooping'), _('Off: every channel goes to every port of the TV network, also to those nobody watches it on. A slow port or Wi-Fi may be overloaded. It cannot cause a loop, but it makes an existing one worse.') ];
+	case 'querier':     return [ _('The router asks the decoders (querier)'), _('Off: only the ISP asks. If it does not, the channels stop after about 4 minutes – longer than a short test shows.') ];
+	case 'port_router': return [ _('Always feed TV to a port'), _('2: the port gets every channel. 1: automatic. 0: never – what the decoders there watch may stop.') ];
+	case 'port_flood':  return [ _('Pass unknown multicast to a port'), _('Off: the port only gets what was asked for. IPv6 and the search for devices (mDNS) may suffer.') ];
+	case 'fast_leave':  return [ _('Fast leave on a port'), _('On: a channel stops at once when a decoder leaves it. With several decoders behind the port the others lose it too.') ];
+	case 'offload':     return [ _('Flow offloading'), _('Off: all Internet traffic goes through the processor. TV that is only bridged is affected by the load alone.') ];
+	case 'sqm':         return [ _('SQM (traffic shaping)'), _('Off: no shaping of the Internet connection. Downloads may delay everything else.') ];
+	default:            return [ id, '' ];
+	}
+}
+
+function value(id, v) {
+	if (id === 'port_router') return v === 2 ? _('always (2)') : v === 1 ? _('automatic (1)') : _('never (0)');
+	return v ? _('on') : _('off');
+}
+function changeText(c) { return change(c.id)[0] + (c.port ? ' (' + c.port + ')' : '') + ': ' + value(c.id, c.value); }
+
+function risk(r) { return r === 'high' ? _('high risk') : r === 'mid' ? _('medium risk') : _('low risk'); }
+
+/* where a change reaches further than its name says */
+function hint(h) {
+	switch (h) {
+	case 'bridge_wide': return _('Snooping is not set per VLAN here: this changes the whole bridge, your home network too.');
+	case 'port_wide':   return _('This holds for all VLANs of the port, not only for the TV.');
+	case 'chip_table':  return _('The port towards the ISP belongs to the switch chip, which is not told about it: it may go on by its old table for up to 4 minutes, so “no difference” proves little.');
+	case 'wifi':        return _('A Wi-Fi network is in the same bridge: its speed is not known, so the overload is not checked beforehand.');
+	case 'shared_port': return _('Several decoders are behind one port: fast leave will interrupt the others.');
+	default:            return h;
+	}
+}
+
+function verdict(v) {
+	return v === 'PASS' ? _('No harm seen') : v === 'DEGRADED' ? _('Slightly worse') : v === 'REGRESS' ? _('It made things worse') : _('No result');
+}
+
+/* why, one sentence each. e: the end of the run (port, value) */
+function why(c, e) {
+	var p = (e && e.port) || '?';
+	switch (c) {
+	case 'same':        return _('No measured difference.');
+	case 'better':      return _('Something got better, nothing got worse.');
+	case 'tv_stop':     return _('The TV stopped arriving, and no decoder had left it.');
+	case 'port_short':  return _('Port %s got less than its channels need.').format(p);
+	case 'port_load':   return _('Port %s was nearly full (%d%%).').format(p, (e && e.v) || 0);
+	case 'drops':       return _('Packets were lost at a full port.');
+	case 'cpu':         return _('The processor was overloaded.');
+	case 'cc': case 'gaps': return _('More errors in the picture as it came from the ISP. A change at home seldom causes that: repeat the test before you blame it.');
+	case 'short_s':     return _('A port got less than its channels need for a moment.');
+	case 'errors':      return _('More errors on a cable.');
+	case 'links':       return _('A port lost its link.');
+	case 'qdrops':      return _('The router\'s queues threw away more packets.');
+	case 'softnet':     return _('The router could not take in all packets.');
+	case 'sirq':        return _('The network took more of the processor.');
+	case 'load':        return _('A port was much busier.');
+	case 'not_same':    return _('Not everything is as before. Restart the router.');
+	case 'no_return':   return _('The TV did not come back after everything was put back. Change the channel, or restart the router.');
+	case 'stopped':     return _('Stopped by you.');
+	case 'collector': case 'restart': return _('The monitor ended or was restarted.');
+	case 'killed':      return _('The test was killed.');
+	case 'viewer_left': return _('The decoders were switched off or changed the channel.');
+	case 'no_tv':       return _('No channel arrived the whole time.');
+	case 'no_data':     return _('Too little could be measured.');
+	case 'apply':       return e && e.why === 'already' ? _('The setting had this value already.') : _('The router did not accept the change.');
+	case 'overridden':  return _('Something else changed the setting back during the test (a script, or somebody in the settings).');
+	default:            return c;
+	}
+}
+
+/* why it does not start */
+function errText(c) {
+	switch (c) {
+	case 'ap':            return _('only on the main router');
+	case 'iptv_off':      return _('IPTV monitoring is off in the settings');
+	case 'no_vlan':       return _('no IPTV VLAN is set (Settings → IPTV)');
+	case 'no_uplink':     return _('the port towards the ISP is not known or has no link');
+	case 'no_helper':     return _('isp-tester-tsmon is not running');
+	case 'no_bridge':     return _('the package ip-bridge is missing');
+	case 'not_running':   return _('monitoring is off');
+	case 'nobody':        return _('nobody watches a channel – switch a decoder on');
+	case 'maint':         return _('a maintenance is on');
+	case 'busy':          return _('another test is running');
+	case 'cleaning':      return _('something is still being put back – try again in a moment');
+	case 'restart':       return _('the monitor was restarted');
+	case 'few_receivers': return _('fewer TV ports are watching than you asked for');
+	case 'already':       return _('the setting has this value already');
+	case 'is_off':        return _('it is off already');
+	case 'missing':       return _('not on this router');
+	case 'unknown':       return _('it is not known whether snooping is set per VLAN – the package ip-full is needed');
+	case 'flood':         return _('all channels together would fill the slowest TV port');
+	case 'too_long':      return _('with snooping off 2 minutes at most');
+	case 'confirm':       return _('it was not confirmed');
+	case 'bad_scope': case 'port_wide': case 'bridge_wide': case 'bad_change': case 'bad_time': case 'bad_policy': case 'bad_spec': return _('this choice is not possible here');
+	default:              return _('it failed (%s)').format(c);
+	}
+}
+
+function phase(p) {
+	switch (p) {
+	case 'baseline': return _('Measuring as it is');
+	case 'settle':   return _('Change made, settling');
+	case 'soak':     return _('Measuring with the change');
+	case 'rollback': return _('Putting everything back');
+	case 'recover':  return _('Checking that the TV is back');
+	default:         return _('Starting');
+	}
+}
+
+function metric(id) {
+	switch (id) {
+	case 'cc':      return _('Picture errors from the ISP');
+	case 'gaps':    return _('Interruptions from the ISP');
+	case 'short_s': return _('Seconds a port got too little');
+	case 'drops':   return _('Packets lost at a full port');
+	case 'errors':  return _('Cable errors');
+	case 'links':   return _('Lost links');
+	case 'qdrops':  return _('Dropped by the router\'s queues');
+	case 'softnet': return _('Dropped by the processor');
+	case 'cpu':     return _('Processor, busiest core (%)');
+	case 'sirq':    return _('... of it network (%)');
+	case 'load':    return _('Busiest port (%)');
+	default:        return id;
+	}
+}
+
+function res(r) {
+	return r === 'bad' ? _('much worse') : r === 'worse' ? _('worse') : r === 'better' ? _('better') : r === 'same' ? _('same') : _('no data');
+}
+
+/* on the timeline (event change_test) */
+function eventText(d) {
+	if (d.op === 'start') return _('Trying a change: %s').format((d.list || []).map(changeText).join(', '));
+	return _('Trying a change, over: %s').format(verdict(d.v)) + ((d.why || []).length ? ' · ' + why(d.why[0]) : '');
+}
+
+return baseclass.extend({ change: change, value: value, changeText: changeText, risk: risk, hint: hint, verdict: verdict, why: why, errText: errText,
+	phase: phase, metric: metric, res: res, eventText: eventText });

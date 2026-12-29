@@ -63,7 +63,8 @@ import { querier_init, querier_tick, querier_out, querier_shift, querier_none, q
 import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, boot_resume, restated, restate_on, full_dur, left_open, boot_step, prev_step, start_event, boot_shift, STARTUP_MAX } from './lib/boot.uc';
 import { tvport_init, tvport_tick, tvport_out } from './lib/tvport.uc';
 import { fault_at, fault_on, peer_ports } from './lib/tvfault.uc';
-import { tvtest_init, tvtest_start, tvtest_poll, tvtest_entry, tvtest_exit, tvtest_shift, tvtest_out, tvtest_mark, tvtest_busy, test_chan, test_mac } from './lib/tvtest.uc';
+import { lab_init, lab_boot, lab_poll, lab_exit, lab_shift, lab_at, lab_on, lab_busy } from './lib/lab.uc';
+import { watched, home_ports, tvtest_init, tvtest_start, tvtest_poll, tvtest_entry, tvtest_exit, tvtest_shift, tvtest_out, tvtest_mark, tvtest_busy, test_chan, test_mac } from './lib/tvtest.uc';
 import { RECOVERY, notify_init, notify_known, notify_queue, notify_flush, notify_test, notify_status, notify_save, notify_load } from './lib/notify.uc';
 
 /* ------------------------------------------------------------------ state */
@@ -287,7 +288,7 @@ function cut_events(list) {
 function store_event(e) {
 	if (e.type != 'maint_start' && e.type != 'maint_end' && maint_at(e.ts)) e.m = 1;
 	/* what the user brought about by hand (tvfault.uc) counts nowhere either */
-	let fc = (e.type != 'iptv_test' && e.type != 'loop_test' && e.type != 'net_sim' && e.type != 'maint_start' && e.type != 'maint_end' && e.type != 'user_mark') ? (fault_at(e.ts) ?? sim_at(e.ts, e)) : null;
+	let fc = (e.type != 'iptv_test' && e.type != 'loop_test' && e.type != 'net_sim' && e.type != 'change_test' && e.type != 'maint_start' && e.type != 'maint_end' && e.type != 'user_mark') ? (fault_at(e.ts) ?? lab_at(e.ts) ?? sim_at(e.ts, e)) : null;
 	if (fc != null) { e.m = 1; e.d ??= {}; e.d.fault = fc; }
 	let n = length(events), i = n;
 	while (i > 0 && events[i - 1].ts > e.ts) i--;
@@ -1847,7 +1848,7 @@ function port_full(m, r) {
 let still_seen = {};
 function still_down(devs, res) {
 	let up = uptime_s(), list = [], cur = {};
-	if (maint.until != null || fault_on() || sim_on() || su.on || restate_on() || (up != null && up < STARTUP_MAX)) {
+	if (maint.until != null || fault_on() || lab_on() || sim_on() || su.on || restate_on() || (up != null && up < STARTUP_MAX)) {
 		/* looked at again afterwards: it may have come back and gone meanwhile */
 		still_seen = {};
 		return;
@@ -1954,6 +1955,7 @@ function tick() {
 	clk_check();
 	ntp_poll();
 	tvtest_poll();
+	lab_poll();
 	/* with due(): after the clock was set back it would not be written
 	 * again until the clock caught up, and a reboot meanwhile would date the
 	 * data gap from the old time */
@@ -2218,7 +2220,7 @@ function tick() {
 	let mdi_row = null;
 	if (dt > 0) {
 		let hv = { lvl: LEVEL[overall] };
-		if (maint_on() || fault_on() || sim_on()) hv.maint = 1;
+		if (maint_on() || fault_on() || lab_on() || sim_on()) hv.maint = 1;
 		if (me.cpu != null) hv['self:cpu'] = me.total;
 		if (wan?.sfp?.ok) {
 			if (wan.sfp.rx != null) hv['sfp:rx'] = wan.sfp.rx;
@@ -2369,6 +2371,7 @@ function shift_state(by) {
 	iptv_shift(by);
 	querier_shift(by);
 	tvtest_shift(by);
+	lab_shift(by);
 	if (outage_on) outage_shift(by);
 	for (let k in [ 'cron', 'link' ]) if (who[k] != null) who[k] += by;
 	boot_shift(by);
@@ -2474,7 +2477,9 @@ iptv_init({ cfg, emit, recent_level, events: () => events, save_events, querier_
 	ap_skips: (part) => cfg.role == 'ap' && index(cfg.ap_keep, part) < 0 });
 querier_init({ cfg, emit, left_open: open_before });
 tvport_init({ cfg });
-tvtest_init({ cfg, emit, events: () => events, peer_tv, peers: peer_list });
+tvtest_init({ cfg, emit, events: () => events, peer_tv, peers: peer_list, lab_busy });
+lab_init({ cfg, emit, watched, home_ports, wan_dev: () => wansess.dev, maint: maint_on,
+	busy: () => tvtest_busy() || fs.stat(`${VARDIR}/outage.undo`) != null });
 wan_init({ cfg, emit, left_open: open_before, ubus: () => (ubus_conn ??= require('ubus').connect()), ubus_drop: () => { ubus_conn = null; }, ubus_objects });
 if (outage_on) {
 	let ver = versions(), tv_c = { m: null };
@@ -2482,9 +2487,9 @@ if (outage_on) {
 		/* (asked several times a tick) */
 		tv: () => { let m = mono(); if (tv_c.m == null || m - tv_c.m > 1) tv_c = { m, v: tv_view() }; return tv_c.v; },
 		sys: () => ({ ct: cfg.system.enabled ? !!sys.ct : null, mem: !!sys.mem, cpu: !!sys.cpu, clock_bad: ntp.state == 'unsynced' ? true : ntp.state == 'synced' ? false : null }),
-		own_addrs: local_addrs, log_since: () => log_from, busy: () => fault_on() || tvtest_busy(), helper: () => !!TSMON, sim: () => fault_on() || sim_on(),
+		own_addrs: local_addrs, log_since: () => log_from, busy: () => fault_on() || tvtest_busy() || lab_busy(), helper: () => !!TSMON, sim: () => fault_on() || lab_on() || sim_on(),
 		peer_ports, ask_peer: peer_ask, request: repair_request, reboot_own: () => clean_stop == null ? null : !clean_stop });
-	repair_init({ cfg, emit, busy: () => fault_on() || tvtest_busy(), maint: maint_on, peers: peer_list, ask_peer: peer_ask });
+	repair_init({ cfg, emit, busy: () => fault_on() || tvtest_busy() || lab_busy(), maint: maint_on, peers: peer_list, ask_peer: peer_ask });
 	try { outage_load(); } catch (e) { warn(`isp-tester: the outage journal was not loaded: ${e}\n`); }
 }
 clock_init({ events: () => events, history: () => history, history_min: () => history_min,
@@ -2541,7 +2546,7 @@ function lease_history() {
 		if (x?.prog == 'udhcpc' && x.iface == cfg.wan.interface) lease_line(x, true);
 	}
 }
-for (let f in [ peer_start, bloat_load_peak, refresh_wan_device, lease_history, read_log, tvtest_start ]) {
+for (let f in [ peer_start, bloat_load_peak, refresh_wan_device, lease_history, read_log, tvtest_start, lab_boot ]) {
 	try { f(); }
 	catch (e) { warn(`isp-tester: start step failed: ${e}\n${e.stacktrace?.[0]?.context ?? ''}\n`); }
 }
@@ -2573,6 +2578,7 @@ if (iptv_fast()) {
 			clk_check();
 			iptv_fast_sample();
 			tvtest_poll();
+			lab_poll();
 			if (sec_shared) sec_work();
 		}
 		catch (e) {
@@ -2595,6 +2601,7 @@ function flush_waiting() {
 	for (let k, st in logst.kinds) if (st.n > 0) log_emit(k);
 }
 try { tvtest_exit(); } catch (e) {}
+try { lab_exit(); } catch (e) {}
 if (outage_on) try { repair_exit(); outage_exit(); } catch (e) {}
 try { flush_waiting(); } catch (e) {}
 try { notify_save(); } catch (e) {}

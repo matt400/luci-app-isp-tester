@@ -360,6 +360,39 @@ function out_request(o) {
 	return { result: true };
 }
 
+/* ------------------------------------------------------------ change lab */
+
+/* lib/lab.uc makes the experiments, lib/labcase.uc has their limits and holds
+ * them whatever is asked for here. Only known fields are passed on, and the
+ * bridge, the VLAN and the commands are never the page's to name */
+const LAB_CHANGES = [ 'snooping', 'querier', 'port_router', 'port_flood', 'fast_leave', 'offload', 'sqm' ];
+const LAB_LIMITS = [ 'tv_stop_s', 'port_short_s', 'cpu_pct', 'port_load_pct', 'drops_s' ];
+
+function lab_spec(s) {
+	if (type(s) != 'object' || type(s.changes) != 'array' || !length(s.changes) || length(s.changes) > 2 || type(s.target_scope) != 'object') return null;
+	let changes = [], ports = s.target_scope.ports ?? [], pol = {};
+	for (let c in s.changes) {
+		if (type(c) != 'object' || index(LAB_CHANGES, c.id) < 0 || type(c.value) != 'int' || (c.port != null && !valid_dev(c.port))) return null;
+		push(changes, { id: c.id, value: c.value, ...(c.port != null ? { port: c.port } : {}) });
+	}
+	if (type(ports) != 'array' || length(filter(ports, (p) => !valid_dev(p)))) return null;
+	for (let k in LAB_LIMITS) {
+		let v = s.rollback_policy?.[k];
+		if (v != null) { if (type(v) != 'int') return null; pol[k] = v; }
+	}
+	if (type(s.baseline_sec) != 'int' || type(s.soak_sec) != 'int') return null;
+	return { v: 1, baseline_sec: s.baseline_sec, soak_sec: s.soak_sec, target_scope: { kind: `${s.target_scope.kind}`, ports }, changes, rollback_policy: pol };
+}
+
+function lab_request(o) {
+	mkdir(VARDIR);
+	let f = open(`${VARDIR}/lab.req`, 'a');
+	if (!f) return { result: false, error: 'write' };
+	f.write(sprintf('%J\n', { ...o, ts: time() }));
+	f.close();
+	return { result: true };
+}
+
 /* for the unit test */
 if (global.ISPT_TEST) {
 	global.ISPT_TEST.ct_command = ct_command;
@@ -787,6 +820,53 @@ return {
 				if (index([ 'obs', 'run' ], req.args.what) < 0) return { result: false, error: 'bad_test' };
 				if (!service_running()) return { result: false, error: 'not_running' };
 				return tv_request({ op: req.args.what == 'obs' ? 'obs_stop' : 'stop' });
+			}
+		},
+
+		/* the change lab: what runs, what can be changed here, the last results */
+		change_test_status: {
+			call: function() {
+				let run = service_running(), st = run ? read_json('lab.json', null, VARDIR) : null, res = read_json('lab.json', null, TV_ETC);
+				/* (the collector looks at what is possible only while the page is open) */
+				if (run) writefile(`${VARDIR}/lab.page`, `${time()}`);
+				return { running: run, enabled: is_enabled(), role: cursor().get('isp_tester', 'general', 'role') == 'ap' ? 'ap' : 'main', now: time(), tz: router_tz(),
+					state: (type(st) == 'object') ? st : null, results: (type(res?.list) == 'array') ? res.list : [] };
+			}
+		},
+
+		/* spec: { v: 1, baseline_sec, soak_sec, target_scope, changes,
+		 * rollback_policy }; confirm: the user has seen what it may do */
+		change_test_start: {
+			args: { spec: {}, min_ports: 0, confirm: false },
+			call: function(req) {
+				let a = req.args, no = (e) => ({ result: false, error: e });
+				if (!service_running()) return no('not_running');
+				if (cursor().get('isp_tester', 'general', 'role') == 'ap') return no('ap');
+				if (a.confirm !== true) return no('confirm');
+				let spec = lab_spec(a.spec);
+				if (!spec) return no('bad_spec');
+				if (type(a.min_ports) != 'int' || a.min_ports < 0 || a.min_ports > 16) return no('bad_spec');
+				if (read_json('lab.json', null, VARDIR)?.run || stat(`${VARDIR}/lab.undo`) || tv_state().run || stat(`${VARDIR}/outage.undo`)) return no('busy');
+				return lab_request({ op: 'start', spec, min_ports: a.min_ports });
+			}
+		},
+
+		/* ends it at once; everything is put back */
+		change_test_stop: {
+			call: function() {
+				if (!service_running()) return { result: false, error: 'not_running' };
+				return lab_request({ op: 'stop' });
+			}
+		},
+
+		/* the whole report of one experiment */
+		change_test_report: {
+			args: { id: 0 },
+			call: function(req) {
+				let id = req.args.id;
+				if (type(id) != 'int' || id < 1) return { result: false, error: 'bad_id' };
+				let j = read_json(`lab/${id}.json`, null);
+				return type(j) == 'object' ? { report: j } : { result: false, error: 'gone' };
 			}
 		},
 

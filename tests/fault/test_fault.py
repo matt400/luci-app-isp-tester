@@ -88,7 +88,7 @@ class Router:
 			i = Router.n
 		self.dir = '%s/r%d' % (tmp, i)
 		os.makedirs(self.dir + '/var')
-		self.pkg, self.ns, self.procs = pkg, 'ift%d' % i, []
+		self.pkg, self.ns, self.procs = pkg, 'ift%d_%d' % (os.getpid(), i), []
 		r, o = self.ns, dict({'gq': 3, 'gq_wait': 6, 'n': 2}, **(op or {}))
 		if no_ask:
 			o['nocut'] = True
@@ -578,7 +578,7 @@ def ready():
 		return 'ucode without uloop'
 	for m in ('bridge', 'sch_netem', 'nft_meta_bridge'):
 		subprocess.run(['modprobe', m], capture_output=True)
-	n = 'iftprobe'
+	n = 'iftprobe%d' % os.getpid()      # (tests/lab asks at the same time)
 	run('ip', 'netns', 'add', n, check=False)
 	try:
 		if run('ip', '-n', n, 'link', 'add', 'brx', 'type', 'bridge', 'mcast_vlan_snooping', '1', 'vlan_filtering', '1', check=False).returncode:

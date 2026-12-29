@@ -4,7 +4,7 @@
 		"read": {
 			"ubus": {
 				"luci.isp_tester": [ "status", "events", "channels", "push_status", "vlan_scan_status", "deps", "cable_test_status", "iptv_test_status",
-					"outage", "outage_snap", "outside_info" ]
+					"outage", "outage_snap", "outside_info", "change_test_status", "change_test_report" ]
 			},
 			"file": {
 				"/tmp/isp-tester/samples.csv": [ "read" ],
@@ -19,7 +19,8 @@
 				"luci.isp_tester": [ "clear", "set_enabled", "mark", "test_notify", "channels_forget", "maint",
 					"push_pubkey", "push_test", "push_now", "vlan_scan", "hint_close", "cable_test",
 					"iptv_test_start", "iptv_test_stop", "iptv_fault_answer",
-					"net_problem", "net_problem_result", "outside_result", "outage_act" ]
+					"net_problem", "net_problem_result", "outside_result", "outage_act",
+					"change_test_start", "change_test_stop" ]
 			},
 			"uci": [ "isp_tester" ]
 		}

@@ -8,6 +8,7 @@
 'require isp_tester.diagnose as diagnose';
 'require isp_tester.wizard as wizard';
 'require isp_tester.tvtext as tv';
+'require isp_tester.labtext as lab';
 'require isp_tester.outage as outage';
 
 /*
@@ -825,7 +826,7 @@ function startEv(e) {
 
 /* why an entry is not counted (e.m) */
 function uncounted(e) {
-	return !e.m ? '' : e.d && e.d.fault === 'loop' ? _('port test') : e.d && e.d.fault ? _('simulated') : _('maintenance');
+	return !e.m ? '' : e.d && e.d.fault === 'loop' ? _('port test') : e.d && e.d.fault === 'lab' ? _('trying a change') : e.d && e.d.fault ? _('simulated') : _('maintenance');
 }
 
 /* the text of an event, with what is known about its cause */
@@ -1025,6 +1026,7 @@ function eventText0(e) {
 	case 'conntrack_full':  return _('Connection table %d%% full (%d of %d)').format(d.pct, d.n, d.max);
 	case 'conntrack_full_ok': return _('Connection table OK again after %s').format(fmtDur(d.dur));
 	case 'iptv_test':       return tv.eventText(d);
+	case 'change_test':     return lab.eventText(d);
 	case 'uplink_silent': case 'uplink_silent_ok': case 'uplink_gap': case 'wan_dhcp': case 'wan_restarted': case 'outage_cause':
 	case 'lan_noinet': case 'lan_noinet_ok': case 'isp_changed': case 'cfg_changed': case 'path_mtu': case 'path_mtu_ok':
 	case 'offload_stall': case 'rogue_dhcp': case 'dhcp_pool': case 'wan_fix': case 'loop_test': case 'offload_test': case 'net_sim':
@@ -1141,7 +1143,7 @@ function maintIn(events, from, to, nowTs) {
 	var out = [], open = null;
 	/* failures brought about by hand (IPTV test) are such a time as well */
 	var hand = null;
-	events.filter(function(e) { return !e.host && (e.type === 'net_sim' || e.type === 'iptv_test' && e.d && e.d.what === 'fault'); })
+	events.filter(function(e) { return !e.host && (e.type === 'net_sim' || e.type === 'change_test' || e.type === 'iptv_test' && e.d && e.d.what === 'fault'); })
 		.sort(function(a, b) { return a.ts - b.ts; }).forEach(function(e) {
 			if (hand != null) out.push({ from: hand, to: e.d.op === 'end' ? e.ts : Math.min(e.ts, hand + 1800), note: _('simulated') });
 			hand = e.d.op === 'start' ? e.ts : null;
@@ -3532,7 +3534,7 @@ return view.extend({
 					}
 				}, [ E('summary', {}, eventText(e)), jr ? journalTable(e.d) : traceTable(e.d) ])
 				: eventText(e);
-			return E('tr', { 'class': 'click lvl-' + e.lvl + (e.m ? ' maint' : ''), 'title': e.d && e.d.fault === 'loop' ? _('Port test – not counted') : e.d && e.d.fault ? _('Simulated – not counted') : e.m ? _('During maintenance – not counted') : _('Show this moment in the charts'),
+			return E('tr', { 'class': 'click lvl-' + e.lvl + (e.m ? ' maint' : ''), 'title': e.d && e.d.fault === 'loop' ? _('Port test – not counted') : e.d && e.d.fault === 'lab' ? _('While a change was tried – not counted') : e.d && e.d.fault ? _('Simulated – not counted') : e.m ? _('During maintenance – not counted') : _('Show this moment in the charts'),
 				'click': function() { self.setWindow(self.range > 3600 ? 3600 : self.range, e.ts + Math.min(self.range, 3600) / 2); } }, [
 				E('td', { 'class': 'when' }, fmtTime(e.ts)),
 				E('td', { 'class': 'area' }, [ hostBadge(e), areaName(e.area) ]),

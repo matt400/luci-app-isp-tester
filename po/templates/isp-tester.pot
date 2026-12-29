@@ -7672,3 +7672,405 @@ msgstr ""
 
 msgid "not done: %d"
 msgstr ""
+
+msgid "Before"
+msgstr ""
+
+msgid "With the change"
+msgstr ""
+
+msgid "Put back"
+msgstr ""
+
+msgid "Check"
+msgstr ""
+
+msgid "TV from the ISP"
+msgstr ""
+
+msgid "Picture errors"
+msgstr ""
+
+msgid "TV ports, sent"
+msgstr ""
+
+msgid "Processor"
+msgstr ""
+
+msgid "at most %s"
+msgstr ""
+
+msgid "What happened when: the change was on in the coloured part"
+msgstr ""
+
+msgid "With"
+msgstr ""
+
+msgid "/min"
+msgstr ""
+
+msgid "Too little"
+msgstr ""
+
+msgid "no counters of the chip: not judged"
+msgstr ""
+
+msgid "Try this change?"
+msgstr ""
+
+msgid "Takes about %s; the change is on for %s of it."
+msgstr ""
+
+msgid "Leave the decoders on, on the channels they show now."
+msgstr ""
+
+msgid "It is put back by itself: at the end, when the TV stops or a port fills up, when you press Stop, and when the monitor ends. Nothing is saved, so restarting the router puts it back too."
+msgstr ""
+
+msgid "The TV may stop for all decoders for a moment. I accept that."
+msgstr ""
+
+msgid "Try it"
+msgstr ""
+
+msgid "Change"
+msgstr ""
+
+msgid "New value"
+msgstr ""
+
+msgid "Measure before"
+msgstr ""
+
+msgid "Measure with it"
+msgstr ""
+
+msgid "TV ports that must be watching"
+msgstr ""
+
+msgid "Now %s, for the test %s"
+msgstr ""
+
+msgid "All channels watched now need %s, that is %d%% of the slowest TV port."
+msgstr ""
+
+msgid "The TV is not seen now"
+msgstr ""
+
+msgid "Channels arriving: %d"
+msgstr ""
+
+msgid "processor %d%%"
+msgstr ""
+
+msgid "Too little arrives at: %s"
+msgstr ""
+
+msgid "Putting everything back"
+msgstr ""
+
+msgid "Stop and put back"
+msgstr ""
+
+msgid "Too short to rule out rare freezes: fewer than about %s an hour would not have shown. The setting was put back – change it in the settings if you want to keep it."
+msgstr ""
+
+msgid "Before and with the change"
+msgstr ""
+
+msgid "TV ports"
+msgstr ""
+
+msgid "Download the report"
+msgstr ""
+
+msgid "The full report is gone (the router was restarted)."
+msgstr ""
+
+msgid "This router is set up as an access point: try changes on the main router."
+msgstr ""
+
+msgid "Something of the last test is still being put back."
+msgstr ""
+
+msgid "%d decoders"
+msgstr ""
+
+msgid "No decoder is watching now."
+msgstr ""
+
+msgid "Earlier results"
+msgstr ""
+
+msgid "Show"
+msgstr ""
+
+msgid "Try a change"
+msgstr ""
+
+msgid "Compact"
+msgstr ""
+
+msgid "Changes one setting for a few minutes while the TV plays, compares it with the time before and puts it back."
+msgstr ""
+
+msgid "trying a change"
+msgstr ""
+
+msgid "While a change was tried – not counted"
+msgstr ""
+
+msgid "Off: every channel goes to every port of the TV network, also to those nobody watches it on. A slow port or Wi-Fi may be overloaded. It cannot cause a loop, but it makes an existing one worse."
+msgstr ""
+
+msgid "The router asks the decoders (querier)"
+msgstr ""
+
+msgid "Off: only the ISP asks. If it does not, the channels stop after about 4 minutes – longer than a short test shows."
+msgstr ""
+
+msgid "Always feed TV to a port"
+msgstr ""
+
+msgid "2: the port gets every channel. 1: automatic. 0: never – what the decoders there watch may stop."
+msgstr ""
+
+msgid "Pass unknown multicast to a port"
+msgstr ""
+
+msgid "Off: the port only gets what was asked for. IPv6 and the search for devices (mDNS) may suffer."
+msgstr ""
+
+msgid "Fast leave on a port"
+msgstr ""
+
+msgid "On: a channel stops at once when a decoder leaves it. With several decoders behind the port the others lose it too."
+msgstr ""
+
+msgid "Flow offloading"
+msgstr ""
+
+msgid "Off: all Internet traffic goes through the processor. TV that is only bridged is affected by the load alone."
+msgstr ""
+
+msgid "SQM (traffic shaping)"
+msgstr ""
+
+msgid "Off: no shaping of the Internet connection. Downloads may delay everything else."
+msgstr ""
+
+msgid "always (2)"
+msgstr ""
+
+msgid "automatic (1)"
+msgstr ""
+
+msgid "never (0)"
+msgstr ""
+
+msgid "high risk"
+msgstr ""
+
+msgid "medium risk"
+msgstr ""
+
+msgid "low risk"
+msgstr ""
+
+msgid "Snooping is not set per VLAN here: this changes the whole bridge, your home network too."
+msgstr ""
+
+msgid "This holds for all VLANs of the port, not only for the TV."
+msgstr ""
+
+msgid "The port towards the ISP belongs to the switch chip, which is not told about it: it may go on by its old table for up to 4 minutes, so “no difference” proves little."
+msgstr ""
+
+msgid "A Wi-Fi network is in the same bridge: its speed is not known, so the overload is not checked beforehand."
+msgstr ""
+
+msgid "Several decoders are behind one port: fast leave will interrupt the others."
+msgstr ""
+
+msgid "No harm seen"
+msgstr ""
+
+msgid "Slightly worse"
+msgstr ""
+
+msgid "It made things worse"
+msgstr ""
+
+msgid "No result"
+msgstr ""
+
+msgid "No measured difference."
+msgstr ""
+
+msgid "Something got better, nothing got worse."
+msgstr ""
+
+msgid "The TV stopped arriving, and no decoder had left it."
+msgstr ""
+
+msgid "Port %s got less than its channels need."
+msgstr ""
+
+msgid "Port %s was nearly full (%d%%)."
+msgstr ""
+
+msgid "Packets were lost at a full port."
+msgstr ""
+
+msgid "The processor was overloaded."
+msgstr ""
+
+msgid "More errors in the picture as it came from the ISP. A change at home seldom causes that: repeat the test before you blame it."
+msgstr ""
+
+msgid "A port got less than its channels need for a moment."
+msgstr ""
+
+msgid "More errors on a cable."
+msgstr ""
+
+msgid "A port lost its link."
+msgstr ""
+
+msgid "The router's queues threw away more packets."
+msgstr ""
+
+msgid "The router could not take in all packets."
+msgstr ""
+
+msgid "The network took more of the processor."
+msgstr ""
+
+msgid "A port was much busier."
+msgstr ""
+
+msgid "Not everything is as before. Restart the router."
+msgstr ""
+
+msgid "The TV did not come back after everything was put back. Change the channel, or restart the router."
+msgstr ""
+
+msgid "Stopped by you."
+msgstr ""
+
+msgid "The monitor ended or was restarted."
+msgstr ""
+
+msgid "The test was killed."
+msgstr ""
+
+msgid "The decoders were switched off or changed the channel."
+msgstr ""
+
+msgid "No channel arrived the whole time."
+msgstr ""
+
+msgid "Too little could be measured."
+msgstr ""
+
+msgid "The setting had this value already."
+msgstr ""
+
+msgid "The router did not accept the change."
+msgstr ""
+
+msgid "Something else changed the setting back during the test (a script, or somebody in the settings)."
+msgstr ""
+
+msgid "the package ip-bridge is missing"
+msgstr ""
+
+msgid "a maintenance is on"
+msgstr ""
+
+msgid "fewer TV ports are watching than you asked for"
+msgstr ""
+
+msgid "the setting has this value already"
+msgstr ""
+
+msgid "it is off already"
+msgstr ""
+
+msgid "not on this router"
+msgstr ""
+
+msgid "it is not known whether snooping is set per VLAN – the package ip-full is needed"
+msgstr ""
+
+msgid "all channels together would fill the slowest TV port"
+msgstr ""
+
+msgid "with snooping off 2 minutes at most"
+msgstr ""
+
+msgid "Measuring as it is"
+msgstr ""
+
+msgid "Change made, settling"
+msgstr ""
+
+msgid "Measuring with the change"
+msgstr ""
+
+msgid "Checking that the TV is back"
+msgstr ""
+
+msgid "Starting"
+msgstr ""
+
+msgid "Picture errors from the ISP"
+msgstr ""
+
+msgid "Interruptions from the ISP"
+msgstr ""
+
+msgid "Seconds a port got too little"
+msgstr ""
+
+msgid "Packets lost at a full port"
+msgstr ""
+
+msgid "Cable errors"
+msgstr ""
+
+msgid "Lost links"
+msgstr ""
+
+msgid "Dropped by the router's queues"
+msgstr ""
+
+msgid "Dropped by the processor"
+msgstr ""
+
+msgid "Processor, busiest core (%)"
+msgstr ""
+
+msgid "... of it network (%)"
+msgstr ""
+
+msgid "Busiest port (%)"
+msgstr ""
+
+msgid "much worse"
+msgstr ""
+
+msgid "worse"
+msgstr ""
+
+msgid "better"
+msgstr ""
+
+msgid "same"
+msgstr ""
+
+msgid "Trying a change: %s"
+msgstr ""
+
+msgid "Trying a change, over: %s"
+msgstr ""

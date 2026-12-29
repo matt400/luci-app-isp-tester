@@ -83,7 +83,7 @@ const MSG = {
 		path_mtu: 'Large packets do not get through (the largest that does: %s bytes) - some pages may hang', path_mtu_ok: 'Large packets get through again',
 		offload_stall: 'Long connections stop after the router hands them to hardware or fast-path forwarding (%d connections)',
 		rogue_dhcp: 'A second device gives out addresses at home (port %s) - devices may lose the Internet', dhcp_pool: 'The router has no free addresses left for the devices at home',
-		wan_fix: 'Automatic repair of the Internet connection - %s: %s', loop_test: '%s: line test - %s', offload_test: 'Offloading test: %s', net_sim: 'Simulated Internet outage: %s',
+		wan_fix: 'Automatic repair of the Internet connection - %s: %s', loop_test: '%s: line test - %s', offload_test: 'Offloading test: %s', net_sim: 'Simulated Internet outage: %s', change_test: 'Trying a change: %s',
 		dhcp_lease: 'Decoder %s: address %s from the operator (lease %s)', dhcp_new: 'Decoder %s took an address anew (switched on or restarted): %s',
 		dhcp_ip_change: 'Decoder %s: address CHANGED %s -> %s', dhcp_nak: 'Decoder %s: operator REFUSED the lease (DHCPNAK)',
 		dhcp_expired: 'Decoder %s: lease of %s expired without renewal while switched on', dhcp_expired_unk: 'Decoder %s: lease of %s expired - probably switched off', dhcp_late: 'Decoder %s renewed its lease %s too late'
@@ -161,7 +161,7 @@ const MSG = {
 		path_mtu: 'Duże pakiety nie przechodzą (największy, który przechodzi: %s bajtów) - część stron może się zawieszać', path_mtu_ok: 'Duże pakiety znów przechodzą',
 		offload_stall: 'Długie połączenia stają po przejęciu ich przez przyspieszanie ruchu (offloading) w routerze (połączeń: %d)',
 		rogue_dhcp: 'Drugie urządzenie w domu rozdaje adresy (port %s) - urządzenia mogą tracić Internet', dhcp_pool: 'Router nie ma już wolnych adresów dla urządzeń w domu',
-		wan_fix: 'Automatyczna naprawa połączenia z Internetem - %s: %s', loop_test: '%s: test linii - %s', offload_test: 'Test offloadingu: %s', net_sim: 'Symulacja zaniku Internetu: %s',
+		wan_fix: 'Automatyczna naprawa połączenia z Internetem - %s: %s', loop_test: '%s: test linii - %s', offload_test: 'Test offloadingu: %s', net_sim: 'Symulacja zaniku Internetu: %s', change_test: 'Próba zmiany: %s',
 		dhcp_lease: 'Dekoder %s: adres %s od operatora (dzierżawa %s)', dhcp_new: 'Dekoder %s pobrał adres od nowa (włączenie lub restart): %s',
 		dhcp_ip_change: 'Dekoder %s: ZMIANA adresu %s -> %s', dhcp_nak: 'Dekoder %s: operator ODMÓWIŁ dzierżawy (DHCPNAK)',
 		dhcp_expired: 'Dekoder %s: dzierżawa %s wygasła bez odnowienia, choć dekoder jest włączony', dhcp_expired_unk: 'Dekoder %s: dzierżawa %s wygasła - pewnie wyłączony', dhcp_late: 'Dekoder %s odnowił dzierżawę %s za późno'
@@ -489,6 +489,7 @@ function event_text(e, lang) {
 		? ((lang == 'pl') ? 'pomogło' : 'it helped') : ((lang == 'pl') ? 'nie pomogło' : 'it did not help'));
 	case 'loop_test': return sprintf(f, d.dev ?? e.src, word('loop', d.res, lang)) + (d.healthy ? ((lang == 'pl') ? ' (na sprawnej linii, do porównania)' : ' (on a line that works, for comparison)') : '');
 	case 'offload_test': return sprintf(f, word('offl', d.res, lang));
+	case 'change_test': return sprintf(f, (d.op == 'end') ? ((lang == 'pl') ? 'koniec, wynik ' : 'over, result ') + (d.v ?? '?') : join(', ', map(d.list ?? [], (c) => `${c.id}${c.port ? ` ${c.port}` : ''} = ${c.value}`)));
 	case 'net_sim': return sprintf(f, (d.op == 'end') ? ((lang == 'pl') ? 'koniec' : 'over') : (d.kind == 'port') ? ((lang == 'pl') ? 'port operatora wyłączony' : 'the port towards the ISP is off')
 		: ((lang == 'pl') ? 'nic nie wchodzi z Internetu' : 'nothing gets in from the Internet'));
 	case 'peer_lost': return sprintf(f, e.src);

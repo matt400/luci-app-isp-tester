@@ -617,12 +617,12 @@ function requests() {
 		}
 		else if (q.op == 'answer') fault_answer(q.id, q.i, q.a);
 		else if (q.op == 'fault') {
-			let bad = T.run ? 'busy' : T.filt ? 'cleaning' : fault_start(q);
+			let bad = (T.run || C.lab_busy?.()) ? 'busy' : T.filt ? 'cleaning' : fault_start(q);
 			if (bad) fail('fault', bad);
 			else { T.run = { what: 'fault', ts: now() }; T.err = null; }
 		}
 		else if (q.op == 'quick' || q.op == 'active') {
-			if (T.run) fail(q.op, 'busy');
+			if (T.run || C.lab_busy?.()) fail(q.op, 'busy');
 			else if (q.op == 'quick') quick_start();
 			else active_start(q);
 		}
@@ -771,4 +771,4 @@ function tvtest_shift(by) {
 /* an active test or a simulated fault runs: its filter belongs there */
 function tvtest_busy() { return T.run != null || T.filt != null; }
 
-export { tvtest_busy, tvtest_init, tvtest_start, tvtest_poll, tvtest_entry, tvtest_exit, tvtest_shift, tvtest_out, tvtest_mark, test_chan, test_mac, T, work, record, filter_text };
+export { watched, home_ports, tvtest_busy, tvtest_init, tvtest_start, tvtest_poll, tvtest_entry, tvtest_exit, tvtest_shift, tvtest_out, tvtest_mark, test_chan, test_mac, T, work, record, filter_text };

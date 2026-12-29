@@ -34,6 +34,14 @@
 			"path": "isp-tester/iptvtest"
 		}
 	},
+	"admin/services/isp_tester/lab": {
+		"title": "Try a change",
+		"order": 18,
+		"action": {
+			"type": "view",
+			"path": "isp-tester/lab"
+		}
+	},
 	"admin/services/isp_tester/settings": {
 		"title": "Settings",
 		"order": 20,
