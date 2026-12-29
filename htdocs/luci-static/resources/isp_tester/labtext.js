@@ -70,6 +70,11 @@ function why(c, e) {
 	case 'no_tv':       return _('No channel arrived the whole time.');
 	case 'no_data':     return _('Too little could be measured.');
 	case 'apply':       return e && e.why === 'already' ? _('The setting had this value already.') : _('The router did not accept the change.');
+	case 'fz_none':     return _('No freeze at all, neither with the change nor without it.');
+	case 'fz_same':     return _('Freezes with and without the change: the difference may be chance.');
+	case 'fz_better':   return _('Fewer freezes with the change than chance explains.');
+	case 'fz_worse':    return _('More freezes with the change than chance explains.');
+	case 'little_tv':   return _('Too little was watched: at least 10 minutes with and without the change are needed.');
 	case 'overridden':  return _('Something else changed the setting back during the test (a script, or somebody in the settings).');
 	default:            return c;
 	}
@@ -108,6 +113,9 @@ function phase(p) {
 	case 'baseline': return _('Measuring as it is');
 	case 'settle':   return _('Change made, settling');
 	case 'soak':     return _('Measuring with the change');
+	case 'off':      return _('Measuring without the change');
+	case 'on':       return _('Measuring with the change');
+	case 'wait':     return _('Nobody is watching – waiting');
 	case 'rollback': return _('Putting everything back');
 	case 'recover':  return _('Checking that the TV is back');
 	default:         return _('Starting');

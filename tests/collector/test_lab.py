@@ -105,6 +105,34 @@ class TestLab(unittest.TestCase):
 		down = [e for e in ev if e['type'] in ('link_down', 'link_flap') and e['src'] == 'eth1']
 		self.assertTrue(down and all(e.get('m') == 1 and e['d']['fault'] == 'lab' for e in down), down)
 
+	def test_a_long_run(self):
+		"""stopped, and once more ended by a restart of the monitor: both have a result"""
+		r = self.r
+		r.start(env=r.env)
+		self.until('channel', lambda: self.look().get('no', 'x') is None and self.look()['receivers'][0]['channels'])
+		spec = self.spec(FLOOD, long={'by': 'clock', 'secs': 86400})
+
+		def results():
+			try:
+				with open(os.path.join(r.dir, 'etc/lab.json')) as f:
+					return [(x['verdict'], x['why'], x['long']['by']) for x in json.load(f)['list']]
+			except OSError:
+				return []
+		self.ask(op='start', spec=spec, min_ports=0)
+		self.until('off', lambda: ((self.st().get('run') or {}).get('long') or {}).get('a', {}).get('watch', 0) > 1, 30)
+		with open(os.path.join(r.dir, 'var/lab.watch')) as f:
+			self.assertEqual(list(json.load(f)['watch']), ['lan2'])
+		self.ask(op='stop')
+		self.until('a result', lambda: len(results()) == 1)
+		time.sleep(1.5)
+		self.ask(op='start', spec=spec, min_ports=0)
+		self.until('off again', lambda: ((self.st().get('run') or {}).get('long') or {}).get('a', {}).get('watch', 0) > 1, 30)
+		r.stop()
+		r.start(env=r.env)
+		self.until('the second result', lambda: len(results()) == 2, 30)
+		self.assertEqual([x[0] for x in results()] + [x[2] for x in results()], ['ABORTED', 'ABORTED', 'clock', 'clock'])
+		self.assertEqual(self.flag(), '1')
+
 	def test_the_monitor_stops_in_the_middle(self):
 		r = self.r
 		r.start(env=r.env)

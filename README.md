@@ -14,7 +14,7 @@ Works on OpenWrt 24.10 and 25.12+.
 - **History and timeline** – ping, IPTV bitrate, port errors, outages.
 - **Outage cause** – what does not work, since when and what to do.
 - **Tests** – look for the cause of TV freezes and outages, or simulate a fault.
-- **Try a change** – changes one setting (IGMP snooping, querier, multicast flooding, offloading, SQM) for a few minutes while the TV plays, compares and puts it back.
+- **Try a change** – changes one setting (IGMP snooping, querier, multicast flooding, offloading, SQM) while the TV plays, for a few minutes or a whole day, compares and puts it back.
 - **Report for the ISP** – printable, plus CSV export.
 - **Notifications** – ntfy, Telegram or a webhook.
 

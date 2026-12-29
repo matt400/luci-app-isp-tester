@@ -7814,9 +7814,6 @@ msgstr "Wypróbuj zmianę"
 msgid "Compact"
 msgstr "Kompaktowo"
 
-msgid "Changes one setting for a few minutes while the TV plays, compares it with the time before and puts it back."
-msgstr "Zmienia jedno ustawienie na kilka minut, gdy gra TV, porównuje z czasem przed zmianą i cofa je."
-
 msgid "trying a change"
 msgstr "próba zmiany"
 
@@ -8077,3 +8074,75 @@ msgstr "Próba zmiany: %s"
 
 msgid "Trying a change, over: %s"
 msgstr "Próba zmiany, koniec: %s"
+
+msgid "Changes one setting while the TV plays, for a few minutes or a whole day, compares it with the time without it and puts it back."
+msgstr "Zmienia jedno ustawienie, gdy gra TV, na kilka minut albo na całą dobę, porównuje z czasem bez zmiany i cofa je."
+
+msgid "Watched"
+msgstr "Oglądane"
+
+msgid "Freezes"
+msgstr "Zacięcia"
+
+msgid "Without the change"
+msgstr "Bez zmiany"
+
+msgid "Takes %s. The change is on and off by turns, and the freezes on both sides are counted."
+msgstr "Trwa %s. Zmiana jest na przemian włączana i wyłączana, a zacięcia liczone są po obu stronach."
+
+msgid "Takes until %s were watched, 7 days at most. The change is on and off by turns, and the freezes on both sides are counted."
+msgstr "Trwa, aż uzbiera się %s oglądania, najwyżej 7 dni. Zmiana jest na przemian włączana i wyłączana, a zacięcia liczone są po obu stronach."
+
+msgid "Watch TV as usual, change channels, switch off: while nobody watches it waits."
+msgstr "Oglądaj TV jak zwykle, zmieniaj kanały, wyłączaj dekoder: gdy nikt nie ogląda, test czeka."
+
+msgid "When the TV stops or a port fills up, the setting is put back at once and tried again later. After 3 such turns in a row the test ends."
+msgstr "Gdy TV stanie albo port się zapełni, ustawienie od razu wraca, a próba jest ponawiana później. Po 3 takich próbach z rzędu test się kończy."
+
+msgid "Stop puts everything back and shows the result so far. Restarting the router puts it back too, but the result is lost."
+msgstr "Stop cofa wszystko i pokazuje dotychczasowy wynik. Restart routera też cofa zmianę, ale wynik przepada."
+
+msgid "Kind of test"
+msgstr "Rodzaj testu"
+
+msgid "Long, by the clock"
+msgstr "Długi, według zegara"
+
+msgid "Long, by the time watched"
+msgstr "Długi, według czasu oglądania"
+
+msgid "Time watched"
+msgstr "Czas oglądania"
+
+msgid "Each side gets about half of the time. Rare freezes need many hours of watching."
+msgstr "Na każdą stronę przypada około połowy czasu. Rzadkie zacięcia wymagają wielu godzin oglądania."
+
+msgid "%s of %s watched"
+msgstr "obejrzano %s z %s"
+
+msgid "Freezes while it was being switched, not counted: %d."
+msgstr "Zacięcia w chwili przełączania, nieliczone: %d."
+
+msgid "No freeze with the change in %s of watching: only freezes rarer than about one every %s could have been missed. The setting was put back – change it in the settings if you want to keep it."
+msgstr "Ze zmianą bez zacięcia przez %s oglądania: mogły umknąć tylko zacięcia rzadsze niż około raz na %s. Ustawienie zostało cofnięte – jeśli chcesz je zachować, zmień je w ustawieniach."
+
+msgid "No freeze at all, neither with the change nor without it."
+msgstr "Ani jednego zacięcia, ze zmianą i bez niej."
+
+msgid "Freezes with and without the change: the difference may be chance."
+msgstr "Były zacięcia, ale różnica między stronami może być przypadkiem."
+
+msgid "Fewer freezes with the change than chance explains."
+msgstr "Ze zmianą zacięć było mniej, niż tłumaczy przypadek."
+
+msgid "More freezes with the change than chance explains."
+msgstr "Ze zmianą zacięć było więcej, niż tłumaczy przypadek."
+
+msgid "Too little was watched: at least 10 minutes with and without the change are needed."
+msgstr "Za mało oglądania: potrzeba co najmniej 10 minut ze zmianą i 10 bez niej."
+
+msgid "Measuring without the change"
+msgstr "Pomiar bez zmiany"
+
+msgid "Nobody is watching – waiting"
+msgstr "Nikt nie ogląda – test czeka"

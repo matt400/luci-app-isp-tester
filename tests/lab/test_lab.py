@@ -34,7 +34,9 @@ UCODE = shlex.split(os.environ.get('UCODE', 'ucode'))
 A, B = '239.0.0.1', '239.0.0.2'
 SHORT = (('lib/labcase.uc', 'const MIN_S = 30,', 'const MIN_S = 2,'), ('lib/labcase.uc', 'const SETTLE_S = 10;', 'const SETTLE_S = 2;'),
 	('lib/labcase.uc', 'const RECOVER_S = 20;', 'const RECOVER_S = 3;'), ('lib/labcase.uc', 'const SLACK_S = 25;', 'const SLACK_S = 6;'),
-	('lab-run.uc', 'const RETURN_S = 130;', 'const RETURN_S = 8;'))
+	('lab-run.uc', 'const RETURN_S = 130;', 'const RETURN_S = 8;'),
+	('lib/labcase.uc', 'const LONG = [ 10800,', 'const LONG = [ 60, 120, 10800,'), ('lib/lablong.uc', 'max(300, min(3600, int(secs / 8)))', 'max(5, min(3600, int(secs / 8)))'), ('lib/lablong.uc', 'max(on, 135)', 'max(on, 5)'),
+	('lib/lablong.uc', 'const MIN_WATCH = 600;', 'const MIN_WATCH = 5;'), ('lab-run.uc', 'const NOBODY_S = 10;', 'const NOBODY_S = 6;'), ('lab-run.uc', 'const ROW_S = 300;', 'const ROW_S = 2;'))
 
 
 def spec(*changes, base=4, soak=5, kind='bridge', ports=(), **policy):
@@ -319,6 +321,89 @@ def p_sqm(new):
 	assert os.listdir(r.dir + '/sqmstate') == []
 	assert r.finish()['verdict'] == 'PASS'
 	assert os.listdir(r.dir + '/sqmstate') == ['wan1.state']
+
+
+def long(secs=60, kind='clock', **more):
+	return dict(spec(SNOOP, **more), long={'by': kind, 'secs': secs})
+
+
+def p_long(new):
+	"""on and off by turns, everything back in between and at the end"""
+	r = new()
+	r.go(long())
+	seen = set()
+	while r.p.poll() is None:
+		j = r.load('lab.run')
+		seen.add((j.get('phase'), os.path.exists(r.dir + '/var/lab.undo')))
+		time.sleep(0.05)
+	rep = r.finish()
+	assert ('on', True) in seen and ('off', False) in seen, seen
+	assert (rep['verdict'], rep['why']) == ('PASS', ['fz_none']), rep
+	assert rep['long']['turns'] >= 3 and 58 <= rep['secs'] < 75, rep['long']
+	assert min(rep['long'][k]['watch'] for k in 'ab') > 12 and not rep['diff'], rep['long']
+	r.same()
+
+
+def p_long_freezes_with_it(new):
+	"""the TV stops soon after every change: put back each time, over after three"""
+	r = new()
+	t = [0]
+
+	def tv(snoop):
+		t[0] = 0 if snoop else t[0] or time.time()
+		return {'gone': (A, B)} if t[0] and time.time() - t[0] > 3 else {}
+	r.tv = tv
+	r.go(long(120, tv_stop_s=2))
+	rep = r.finish(150)
+	assert rep['verdict'] == 'REGRESS' and rep['why'] == ['tv_stop'], (rep['why'], rep['long'], rep['freezes'], rep['log'])
+	# (a busy machine may add a stop of its own)
+	assert 3 <= rep['long']['turns'] <= 5 and rep['long']['b']['n'] >= 3 and rep['long']['a']['n'] <= 1, rep['long']
+	r.same()
+
+
+def p_long_nobody_watches(new):
+	"""switched off in the middle: it waits, nothing changed, and no freeze"""
+	r = new()
+	r.go(long(60, 'watch'))
+	r.phase('on')
+	for g, h in ((A, 1), (A, 2), (B, 3)):
+		r.leave(g, h)
+	r.tv = lambda snoop: {'gone': (A, B)}
+	r.phase('wait')
+	time.sleep(3)
+	assert not os.path.exists(r.dir + '/var/lab.undo')
+	r.same()
+	r.tv = lambda snoop: {}
+	r.phase('off')
+	rep = r.finish(120)
+	assert rep['verdict'] == 'PASS' and rep['why'] == ['fz_none'], (rep['why'], rep['freezes'])
+	assert rep['long']['a']['watch'] + rep['long']['b']['watch'] >= 58, rep['long']
+	r.same()
+
+
+def p_long_stopped(new):
+	r = new()
+	r.go(long(120))
+	r.phase('on')
+	r.p.send_signal(signal.SIGTERM)
+	rep = r.finish(10)
+	assert rep['why'][0] == 'stopped', rep
+	r.same()
+
+
+def p_long_killed(new):
+	r = new()
+	r.go(long(120))
+	r.phase('on')
+	time.sleep(1)
+	assert r.get('br0/bridge/multicast_snooping') == '0'
+	r.p.kill()
+	r.p.wait()
+	t = time.time()
+	while os.path.exists(r.dir + '/var/lab.undo'):
+		assert time.time() - t < 5, 'the guard did nothing'
+		time.sleep(0.05)
+	r.same()
 
 
 def p_already_so(new):

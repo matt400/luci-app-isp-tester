@@ -20,14 +20,23 @@ import { VARDIR, SYSNET, PROC, now, mono, num, valid_dev, valid_group, write_ato
 import { rd, read_cpus, is_switch_port } from './lib/sysinfo.uc';
 import { pq_read } from './lib/portq.uc';
 import { qdisc_tick } from './lib/qdisc.uc';
-import { SETTLE_S, RECOVER_S, SLACK_S, spec_clean, spec_secs, trip, verdict } from './lib/labcase.uc';
+import { SETTLE_S, RECOVER_S, SLACK_S, LONG_WALL, spec_clean, spec_secs, spec_most, trip, compare, verdict } from './lib/labcase.uc';
+import { STRIKES, fz_new, fz_look, turns, verdict_long } from './lib/lablong.uc';
 import { quote, tool, lab_read, lab_set, lab_snapshot } from './lib/labadapt.uc';
 
-const UNDO = `${VARDIR}/lab.undo`, OUT = `${VARDIR}/lab.run`, TSMON = `${VARDIR}/tsmon.json`;
+const UNDO = `${VARDIR}/lab.undo`, OUT = `${VARDIR}/lab.run`, TSMON = `${VARDIR}/tsmon.json`, WATCH = `${VARDIR}/lab.watch`;
 const RETURN_S = 130;       /* s the TV may take to come back: one query interval (125 s) */
 const ROWS = 300;           /* points of the time axis in the report */
+const ROW_S = 300;          /* s of one point in a long test */
+const NOBODY_S = 10;        /* s without any channel until a long test waits for a viewer */
 
 let S = null, P = null, R = null, stop = null, undo = null;
+/* the long test: the freezes, which side was on since when */
+let D = null, sides = [];
+function side_at(t) {
+	for (let i = length(sides) - 1; i >= 0; i--) if (sides[i].t <= t) return sides[i].side;
+	return 'a';
+}
 
 function getpid() { return int(split(fs.readfile('/proc/self/stat') ?? '0', ' ')[0]); }
 
@@ -103,13 +112,31 @@ function softnet() {
 	return n;
 }
 
+/* channels joined since: from the collector, which reads the bridge's table.
+ * Only added - an entry that ran out is what is looked for; a leave takes it
+ * away. While snooping is off the table stands still and says nothing */
+function exp_more() {
+	if (mono() - (M.exp_m ?? 0) < 3) return;
+	M.exp_m = mono();
+	let j;
+	try { j = json(fs.readfile(WATCH) || 'null'); } catch (e) { j = null; }
+	if (type(j?.watch) != 'object' || now() - (j.ts ?? 0) > 15 || (R.changed && length(filter(P.changes, (c) => c.id == 'snooping' && !c.value)))) return;
+	for (let p, l in j.watch)
+		if (index(S.ports, p) >= 0 && type(l) == 'array')
+			for (let g in l) if (!D.left[g] && index(M.exp[p] ??= [], g) < 0) push(M.exp[p], g);
+}
+
 /* the picture as it comes from the ISP. x.tv = null: the helper says nothing now */
 function look_tv(x, dt) {
 	let j;
 	try { j = json(fs.readfile(TSMON) || 'null'); } catch (e) { j = null; }
 	if (type(j?.groups) != 'array' || now() - (j.ts ?? 0) > 5) { add('blind_s', dt); return; }
-	let live = {}, cc = 0, gaps = 0, kbps = 0;
+	let live = {}, cc = 0, gaps = 0, kbps = 0, fresh = [], idle = {};
 	x.tv = 0;
+	for (let e in (j.jrn ?? [])) if (M.js != null && (j.pid != M.pid || e.s > M.js)) push(fresh, e);
+	for (let g in j.groups) if (index(S.grps, g.grp) >= 0 || index([ 'video', 'audio' ], g.av) >= 0) idle[g.grp] = min(idle[g.grp] ?? 999, g.idle ?? 99);
+	/* (before a leave takes the channel off its ports) */
+	if (D) for (let p in fz_look(D, { t: j.tsw ?? j.ts, groups: idle, jrn: fresh, exp: M.exp, short: M.short, side: side_at })) M.exp[p] = [];
 	for (let e in (j.jrn ?? [])) {
 		if (M.js != null && j.pid == M.pid && e.s <= M.js) continue;
 		/* a decoder leaves: nobody says any more on which ports it is needed */
@@ -133,6 +160,7 @@ function look_tv(x, dt) {
 	}
 	/* left by as many decoders as there were ports that had it */
 	x.left = length(filter(S.grps, (g) => length(M.left[g] ?? {}) < max(1, length(filter(keys(S.watch), (p) => index(S.watch[p], g) >= 0))))) == 0;
+	if (D) { x.left = !length(D.pend); exp_more(); }
 	if (x.tv) add('watch_s', dt);
 	add('cc', cc); add('gaps', gaps);
 	add('cap', j.pid == M.pid ? max(0, (j.drops ?? 0) - (M.cap ?? 0)) : 0);
@@ -141,7 +169,7 @@ function look_tv(x, dt) {
 }
 
 function look_port(p, x, dt) {
-	let sw = is_switch_port(p), q = pq_read(p, 1.5), c = q?.c ?? {}, was = M.port[p];
+	let sw = is_switch_port(p), q = pq_read(p, D ? 3 : 1.5), c = q?.c ?? {}, was = M.port[p];
 	/* (a switch port without the chip's counters does not show what the chip
 	 * forwards by itself) */
 	let cur = { m: q?.m ?? mono(), tx: c.tx_bytes ?? (sw ? null : num(rd(p, 'statistics/tx_bytes'), null)),
@@ -177,6 +205,19 @@ function look_port(p, x, dt) {
 	add('short_s', cur.short ? s : 0);
 }
 
+/* b into a, the worst of both kept (no freeze is averaged away) */
+function row_merge(r, x) {
+	if (x[1] != null) r[1] = min(r[1] ?? x[1], x[1]);
+	if (x[2] != null) r[2] = min(r[2] ?? x[2], x[2]);
+	for (let k in [ 3, 4 ]) if (x[k] != null) r[k] = (r[k] ?? 0) + x[k];
+	for (let k in [ 5, 6, 7 ]) if (x[k] != null) r[k] = max(r[k] ?? x[k], x[k]);
+}
+function row_add(r) {
+	let l = length(rows);
+	if (D && l && r[0] - rows[l - 1][0] < ROW_S) row_merge(rows[l - 1], r);
+	else push(rows, r);
+}
+
 /* one look at everything */
 function look() {
 	let t = mono(), dt = M.m != null ? min(t - M.m, 5) : 0;
@@ -204,18 +245,26 @@ function look() {
 	let ld = null;
 	for (let p, v in x.load) if (v != null) ld = max(ld ?? 0, v);
 	mean('load', ld);
-	push(rows, [ int((t - R.m0) * 10) / 10.0, x.tv, x.kbps != null ? int(x.kbps) : null, x.cc, x.gaps, int(x.out), length(x.short ?? []), x.cpu != null ? int(x.cpu) : null ]);
+	M.short = x.short;
+	row_add([ int((t - R.m0) * 10) / 10.0, x.tv, x.kbps != null ? int(x.kbps) : null, x.cc, x.gaps, int(x.out), length(x.short ?? []), x.cpu != null ? int(x.cpu) : null ]);
 	return x;
 }
 
 /* ------------------------------------------------------------------- a run */
 
+/* both sides of a long test so far */
+function sums() {
+	let w = (x) => int((x?.watch_s ?? 0) + 0.5);
+	return { a: { watch: w(R.A), n: D.n.a }, b: { watch: w(R.B), n: D.n.b }, swap: D.n.swap, turns: R.turns };
+}
 function put() {
+	M.put_m = mono();
 	write_atomic(OUT, sprintf('%J', { v: 1, tag: R.tag, pid: R.pid, phase: R.phase, ts: R.ts, on: R.on, off: R.off, end: R.end, log: R.log, upd: now(),
-		left: R.until != null ? max(0, int(R.until - mono() + 0.5)) : null, live: R.live, total: spec_secs(P) }));
+		left: R.until != null ? max(0, int(R.until - mono() + 0.5)) : null, live: R.live, total: spec_secs(P),
+		long: D ? sums() : null }));
 }
 function note(what, more) { push(R.log, { t: int((mono() - R.m0) * 10) / 10.0, what, ...(more ?? {}) }); }
-function phase(name, secs) { R.phase = name; R.until = secs != null ? mono() + secs : null; note(name); put(); }
+function phase(name, secs) { R.phase = name; R.until = D ? R.over : secs != null ? mono() + secs : null; if (!D) note(name); put(); }
 
 /* secs long, a look a second. each(x, dt): something = over, with that reason */
 function during(secs, each) {
@@ -226,7 +275,8 @@ function during(secs, each) {
 		let t = mono(), x = look(), r = each ? each(x, t - last) : null;
 		last = t;
 		R.live = { tv: x.tv, kbps: x.kbps, short: x.short, cpu: M.top != null ? int(M.top) : null, viewer: R.viewer };
-		put();
+		/* (a day long: not every second) */
+		if (!D || mono() - M.put_m >= 5) put();
 		if (r) return r;
 		let rest = min(1 - (mono() - t), end - mono());
 		if (rest > 0) sleep(int(rest * 1000));
@@ -242,7 +292,8 @@ function apply() {
 		push(undo.steps, { ...c, was });
 		if (!write_atomic(UNDO, sprintf('%J', undo))) { pop(undo.steps); return { code: 'apply', at: c.id, why: 'note' }; }
 		if (!lab_set(S, c, c.value)) return { code: 'apply', at: c.id, why: 'refused' };
-		note('changed', { id: c.id, port: c.port, from: was, to: c.value });
+		R.changed = true;
+		if (!D || !R.turns) note('changed', { id: c.id, port: c.port, from: was, to: c.value });
 	}
 	return null;
 }
@@ -257,6 +308,101 @@ function held() {
 	return null;
 }
 
+/* takes everything back when this process is killed or hangs */
+function guard(tag, secs) {
+	system(`${quote([ ...tool(S, 'lab-run.uc'), 'guard', tag, secs ])} </dev/null >/dev/null 2>&1 &`);
+}
+
+/*
+ * The long test: the change is on and off by turns, so both are measured at
+ * the same times of the day. The viewers do as they like: another channel is
+ * looked at as well, and with none it waits, everything as it was. A turn that
+ * passes a limit is over at once; when that happens STRIKES times in a row,
+ * and not without the change, the test is.
+ */
+function long_run() {
+	let turn = turns(P.long.secs, spec_most(P)), wall = P.long.by == 'clock' ? P.long.secs : LONG_WALL, pol = P.rollback_policy;
+	let last = null, back_m = null, hit = null, strikes = 0, over = 0, base = {}, waited = false, tv = 0;
+	R.A = window_new(); R.B = window_new();
+	R.turns = 0; R.bands = [];
+	R.over = P.long.by == 'clock' ? R.m0 + wall : null;
+	let side = (name) => { push(sides, { t: now(), side: name }); if (length(sides) > 200) shift(sides); };
+	let full = () => mono() - R.m0 >= wall || (P.long.by == 'watch' && R.A.watch_s + R.B.watch_s >= P.long.secs);
+	/* nobody watches: no channel, and no stop that is not explained yet */
+	let none = (x, dt) => {
+		if (x.tv != null) tv = x.tv ? 0 : tv + dt;
+		return tv >= NOBODY_S ? { code: 'nobody' } : full() ? { code: 'full' } : null;
+	};
+	look();
+	while (!full()) {
+		if (tv >= NOBODY_S) {
+			phase('wait');
+			let good = 0, e = during(max(1, R.m0 + wall - mono()), (x, dt) => { good = x.tv > 0 ? good + dt : 0; return good >= 3 ? { code: 'tv' } : null; });
+			if (e && e.code != 'tv') return e;
+			tv = 0; waited = true;
+			continue;
+		}
+		let on = last != null && (back_m == null || mono() - back_m >= turn.off) && (last == 'a' ? R.B.watch_s <= R.A.watch_s : false);
+		if (!on) {
+			phase('off');
+			if (last == 'b' || waited) {
+				side('swap');
+				let e = during(SETTLE_S, none);
+				if (e && index([ 'nobody', 'full' ], e.code) < 0) return e;
+			}
+			waited = false; last = 'a';
+			side('a');
+			W = R.A;
+			let st = {}, e = during(turn.off, (x, dt) => {
+				let t = trip(pol, st, x, dt);
+				if (t) base[t.code] = true;
+				return none(x, dt);
+			});
+			W = null;
+			if (e && index([ 'nobody', 'full' ], e.code) < 0) return e;
+			continue;
+		}
+		/* was the turn before cut short, and did anybody miss the picture? */
+		if (hit) strikes = (hit.hard || D.n.b > hit.b) ? strikes + 1 : 0;
+		if (hit && strikes >= STRIKES && (hit.hard || D.n.b > 3 * D.n.a)) return hit.e;
+		hit = null;
+		undo = { ...undo, tag: `${S.tag}${R.turns}`, steps: [] };
+		if (!write_atomic(UNDO, sprintf('%J', undo))) return { code: 'apply', why: 'note' };
+		guard(undo.tag, SETTLE_S + turn.on + SLACK_S);
+		R.on = now(); R.off = null;
+		phase('on');
+		side('swap');
+		let e = apply(), st = {}, m0 = mono(), n0 = D.n.b;
+		if (!e) {
+			R.turns++;
+			let watch = (x, dt) => trip(pol, st, x, dt) ?? held() ?? none(x, dt);
+			held_m = mono();
+			e = during(SETTLE_S, watch);
+			if (!e) {
+				side('b');
+				W = R.B;
+				e = during(turn.on, watch);
+				W = null;
+			}
+		}
+		undo_all(undo);
+		R.changed = false;
+		fs.unlink(UNDO);
+		R.off = now(); back_m = mono(); last = 'b';
+		if (length(R.bands) < 400) push(R.bands, [ int(m0 - R.m0), int(back_m - R.m0) ]);
+		put();
+		if (!e || e.code == 'nobody' || e.code == 'full' || e.code == 'viewer_left') { strikes = over = 0; continue; }
+		if (stop || e.code == 'collector') return e;
+		/* a script or a hand: once in a day is no reason to throw the day away */
+		if (e.code == 'overridden' || (e.code == 'apply' && R.turns)) { if (++over >= STRIKES) return e; continue; }
+		if (e.code == 'apply') return e;
+		if (length(R.log) < 100) note('limit', e);
+		let hard = index([ 'tv_stop', 'port_short' ], e.code) < 0;
+		if (!hard || !base[e.code]) hit = { e, hard, b: n0 };
+	}
+	return null;
+}
+
 /* at most ROWS points, the worst of each piece kept (no freeze is averaged away) */
 function thin(l) {
 	let n = int((length(l) + ROWS - 1) / ROWS), out = [];
@@ -264,14 +410,28 @@ function thin(l) {
 	for (let i = 0; i < length(l); i += n) {
 		let a = slice(l, i, i + n), r = [ ...a[0] ];
 		for (let x in slice(a, 1)) {
-			if (x[1] != null) r[1] = min(r[1] ?? x[1], x[1]);
-			if (x[2] != null) r[2] = min(r[2] ?? x[2], x[2]);
-			for (let k in [ 3, 4 ]) if (x[k] != null) r[k] = (r[k] ?? 0) + x[k];
-			for (let k in [ 5, 6, 7 ]) if (x[k] != null) r[k] = max(r[k] ?? x[k], x[k]);
+			row_merge(r, x);
 		}
 		push(out, r);
 	}
 	return out;
+}
+
+/* the end of a long test: everything is back already */
+function finish_long(before, end) {
+	phase('rollback');
+	/* only what was changed here: in a day somebody may have changed the rest */
+	let after = lab_snapshot(S, S.ports), diff = [];
+	for (let c in P.changes) if (R.turns && lab_read(S, c) === c.value) push(diff, c.port ? `${c.id} ${c.port}` : c.id);
+	let secs = int(mono() - R.m0), A = window_end(R.A), B = window_end(R.B);
+	let res = verdict_long({ end, A, B, n: D.n, same: !length(diff) }, compare(A, B));
+	let long = { ...sums(), secs, by: P.long.by };
+	R.phase = 'done'; R.until = null; R.live = null;
+	write_atomic(`${OUT}.report`, sprintf('%J', { v: 1, ts: R.ts, secs, spec: P, on: R.on, off: R.off, end,
+		verdict: res.v, why: res.why, compare: res.cmp, rule_out: res.rule_out, receivers: S.receivers, viewer: R.viewer,
+		long, freezes: D.list, bands: R.bands, baseline: A, candidate: B, before, after, diff, back: null, log: R.log,
+		axis: [ 's', 'channels', 'kbps', 'cc', 'gaps', 'ports_kbps', 'ports_short', 'cpu' ], rows: thin(rows) }));
+	put();
 }
 
 function run(file) {
@@ -285,16 +445,18 @@ function run(file) {
 	    bad(j.ports, valid_dev) || bad(j.queues, valid_dev) || bad(j.grps, valid_group) || type(j.watch) != 'object' ||
 	    length(filter(P.changes, (c) => c.port != null && index(j.ports, c.port) < 0))) exit(2);
 	if (fs.stat(UNDO)) exit(4);
-	S = { ...j, ...me, secs: SETTLE_S + P.soak_sec + SLACK_S };
+	S = { ...j, ...me, secs: SETTLE_S + (P.long ? turns(P.long.secs, spec_most(P)).on : P.soak_sec) + SLACK_S };
 	for (let p, l in S.watch) M.exp[p] = [ ...l ];
 	R = { tag: S.tag, pid: getpid(), ts: now(), m0: mono(), log: [], viewer: 0, end: null, on: null, off: null };
 	signal('SIGTERM', () => { stop ??= 'stopped'; });
 	signal('SIGINT', () => { stop ??= 'stopped'; });
 
+	if (P.long) D = fz_new();
 	let before = lab_snapshot(S, S.ports), A = null, B = null, st = {}, pol = P.rollback_policy;
 	undo = { tag: S.tag, pid: R.pid, S: { br: S.br, vid: S.vid, per_vlan: S.per_vlan, me: S.me, dir: S.dir, pid: S.pid, secs: S.secs }, steps: [] };
+	if (P.long) { finish_long(before, long_run()); return; }
 	if (!write_atomic(UNDO, sprintf('%J', undo))) exit(3);
-	system(`${quote([ ...tool(S, 'lab-run.uc'), 'guard', S.tag, int(spec_secs(P) + SLACK_S) ])} </dev/null >/dev/null 2>&1 &`);
+	guard(S.tag, int(spec_secs(P) + SLACK_S));
 
 	/* nothing is changed on top of a TV that does not work already */
 	phase('baseline', P.baseline_sec);

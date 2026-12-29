@@ -288,7 +288,7 @@ function cut_events(list) {
 function store_event(e) {
 	if (e.type != 'maint_start' && e.type != 'maint_end' && maint_at(e.ts)) e.m = 1;
 	/* what the user brought about by hand (tvfault.uc) counts nowhere either */
-	let fc = (e.type != 'iptv_test' && e.type != 'loop_test' && e.type != 'net_sim' && e.type != 'change_test' && e.type != 'maint_start' && e.type != 'maint_end' && e.type != 'user_mark') ? (fault_at(e.ts) ?? lab_at(e.ts) ?? sim_at(e.ts, e)) : null;
+	let fc = (e.type != 'iptv_test' && e.type != 'loop_test' && e.type != 'net_sim' && e.type != 'change_test' && e.type != 'maint_start' && e.type != 'maint_end' && e.type != 'user_mark') ? (fault_at(e.ts) ?? lab_at(e.ts, e.area) ?? sim_at(e.ts, e)) : null;
 	if (fc != null) { e.m = 1; e.d ??= {}; e.d.fault = fc; }
 	let n = length(events), i = n;
 	while (i > 0 && events[i - 1].ts > e.ts) i--;
@@ -2487,9 +2487,9 @@ if (outage_on) {
 		/* (asked several times a tick) */
 		tv: () => { let m = mono(); if (tv_c.m == null || m - tv_c.m > 1) tv_c = { m, v: tv_view() }; return tv_c.v; },
 		sys: () => ({ ct: cfg.system.enabled ? !!sys.ct : null, mem: !!sys.mem, cpu: !!sys.cpu, clock_bad: ntp.state == 'unsynced' ? true : ntp.state == 'synced' ? false : null }),
-		own_addrs: local_addrs, log_since: () => log_from, busy: () => fault_on() || tvtest_busy() || lab_busy(), helper: () => !!TSMON, sim: () => fault_on() || lab_on() || sim_on(),
+		own_addrs: local_addrs, log_since: () => log_from, busy: () => fault_on() || tvtest_busy() || lab_busy(true), helper: () => !!TSMON, sim: () => fault_on() || lab_on() || sim_on(),
 		peer_ports, ask_peer: peer_ask, request: repair_request, reboot_own: () => clean_stop == null ? null : !clean_stop });
-	repair_init({ cfg, emit, busy: () => fault_on() || tvtest_busy() || lab_busy(), maint: maint_on, peers: peer_list, ask_peer: peer_ask });
+	repair_init({ cfg, emit, busy: () => fault_on() || tvtest_busy() || lab_busy(true), maint: maint_on, peers: peer_list, ask_peer: peer_ask });
 	try { outage_load(); } catch (e) { warn(`isp-tester: the outage journal was not loaded: ${e}\n`); }
 }
 clock_init({ events: () => events, history: () => history, history_min: () => history_min,

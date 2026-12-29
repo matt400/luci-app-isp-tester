@@ -381,7 +381,10 @@ function lab_spec(s) {
 		if (v != null) { if (type(v) != 'int') return null; pol[k] = v; }
 	}
 	if (type(s.baseline_sec) != 'int' || type(s.soak_sec) != 'int') return null;
-	return { v: 1, baseline_sec: s.baseline_sec, soak_sec: s.soak_sec, target_scope: { kind: `${s.target_scope.kind}`, ports }, changes, rollback_policy: pol };
+	/* the long test (lib/lablong.uc): on and off by turns */
+	let long = s.long;
+	if (long != null && (type(long) != 'object' || type(long.by) != 'string' || index([ 'clock', 'watch' ], long.by) < 0 || type(long.secs) != 'int')) return null;
+	return { ...(long ? { long: { by: long.by, secs: long.secs } } : {}), v: 1, baseline_sec: s.baseline_sec, soak_sec: s.soak_sec, target_scope: { kind: `${s.target_scope.kind}`, ports }, changes, rollback_policy: pol };
 }
 
 function lab_request(o) {

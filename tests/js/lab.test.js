@@ -29,7 +29,8 @@ test('every change, verdict, reason and refusal has a text', () => {
 	assert.equal(CHANGES.length, 7);
 	CHANGES.forEach((id) => { assert.notEqual(lab.change(id)[0], id); assert.ok(lab.change(id)[1].length > 20, id); });
 	const codes = new Set([ ...run.matchAll(/code: '(\w+)'/g), ...cases.matchAll(/code: (?:x\.left \? )?'(\w+)'/g) ].map((m) => m[1]));
-	codes.delete('ok');
+	[ 'ok', 'tv', 'nobody', 'full' ].forEach((c) => codes.delete(c));      // (inside the runner only)
+	[ 'fz_none', 'fz_same', 'fz_better', 'fz_worse', 'little_tv' ].forEach((c) => codes.add(c));
 	[ 'tv_stop', 'killed', 'restart', 'stopped', 'same', 'better', 'not_same', 'no_return', 'no_data' ].forEach((c) => codes.add(c));
 	[ ...cases.matchAll(/^\t\{ id: '(\w+)'/gm) ].forEach((m) => { codes.add(m[1]); assert.notEqual(lab.metric(m[1]), m[1]); });
 	assert.ok(codes.size > 25, codes.size);
@@ -39,7 +40,7 @@ test('every change, verdict, reason and refusal has a text', () => {
 	assert.ok(no.size > 18, no.size);
 	no.forEach((c) => assert.ok(!/it failed/.test(lab.errText(c)), c));
 	[ ...side.matchAll(/push\(out, '(\w+)'\)/g) ].forEach((m) => assert.notEqual(lab.hint(m[1]), m[1]));
-	[ 'baseline', 'settle', 'soak', 'rollback', 'recover' ].forEach((p) => assert.notEqual(lab.phase(p), 'Starting'));
+	[ 'off', 'on', 'wait', 'baseline', 'settle', 'soak', 'rollback', 'recover' ].forEach((p) => assert.notEqual(lab.phase(p), 'Starting'));
 });
 
 test('the choice: the other value, never the one it has', () => {
@@ -60,6 +61,35 @@ test('the scope is said as narrow as the change is', () => {
 	assert.deepEqual(s(info({ per_vlan: false }), {}), { kind: 'bridge', ports: [] });
 	assert.deepEqual(s(info(), { id: 'port_router', port: 'lan2' }), { kind: 'ports', ports: [ 'lan2' ] });
 	assert.deepEqual(specOf(info(), fill(info(), {})).changes, [ { id: 'snooping', value: 0 } ]);
+});
+
+test('the long test is asked for only when chosen', () => {
+	const i = info({ long: [ 10800, 86400 ] }), s = (f) => specOf(i, fill(i, f)).long;
+	assert.equal(s({}), undefined);
+	assert.deepEqual(s({ mode: 'clock' }), { by: 'clock', secs: 86400 });
+	assert.deepEqual(s({ mode: 'watch', long: '10800' }), { by: 'watch', secs: 10800 });
+	assert.equal(specOf(info(), fill(info(), { mode: 'clock' })).long, undefined);
+});
+
+test('a result is made of elements, never of a list turned into text', () => {
+	// as LuCI's dom.append(): a list inside the list of children becomes text
+	class Node {}
+	const E = (tag, attr, data) => {
+		const n = new Node();
+		n.text = (Array.isArray(data) ? data : data == null ? [] : [ data ]).map((c) => {
+			assert.ok(!Array.isArray(c), 'a list among the children of ' + tag);
+			return c instanceof Node ? c.text : c == null ? '' : String(c);
+		}).join(' ');
+		return n;
+	};
+	const L = { extend: (o) => o }, tv = { num: (v, d) => (+v).toFixed(d || 0), secs: (s) => s + 's' };
+	const view = new Function('view', 'rpc', 'ui', 'dom', 'tz', 'tv', 'lab', 'window', 'Node', '_', page)(L, { declare: () => () => Promise.resolve({}) }, {}, {}, { format: String }, tv, lab, { E }, Node, (s) => s);
+	const spec = { changes: [ { id: 'snooping', value: 0 } ] };
+	const draw = (r) => { const o = Object.create(view); o.reports = { 5: false }; return o.drawResult(Object.assign({ ts: 5, spec, compare: [] }, r)).text; };
+	assert.match(draw({ verdict: 'PASS', why: [ 'same' ], rule_out: 90 }), /No measured difference\..*fewer than about 90 an hour/);
+	const long = draw({ verdict: 'PASS', why: [ 'fz_better' ], rule_out: 0.3, long: { a: { watch: 36000, n: 6 }, b: { watch: 36000, n: 0 }, swap: 1 } });
+	assert.match(long, /Fewer freezes.*Without the change 36000s 6 .*With the change 36000s 0.*not counted: 1.*36000s of watching.*every 12000s/);
+	assert.doesNotMatch(draw({ verdict: 'ABORTED', why: [ 'little_tv' ], rule_out: 40, long: { a: { watch: 9, n: 0 }, b: { watch: 9, n: 0 }, swap: 0 } }), /No freeze with/);
 });
 
 test('on the timeline', () => {
