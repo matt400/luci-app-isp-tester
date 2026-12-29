@@ -295,8 +295,8 @@ return view.extend({
 		}
 		return E('div', { 'class': 'ispt-card ' + r.verdict }, [
 			E('div', { 'class': 'ispt-big' }, lab.verdict(r.verdict)),
-			E('p', {}, [ chip(r.verdict, r.verdict), ' ', r.spec.changes.map(lab.changeText).join(', '), E('span', { 'class': 'ispt-sub' }, ' · ' + this.fmt(r.ts)) ]),
-			(r.why || []).map(function(w) { return E('p', { 'class': w === 'not_same' || w === 'no_return' ? 'ispt-warn-text' : '' }, lab.why(w, r.end)); }),
+			E('p', {}, [ chip(r.verdict, r.verdict), ' ', r.spec.changes.map(lab.changeText).join(', '), E('span', { 'class': 'ispt-sub' }, ' · ' + this.fmt(r.ts)) ])
+		].concat((r.why || []).map(function(w) { return E('p', { 'class': w === 'not_same' || w === 'no_return' ? 'ispt-warn-text' : '' }, lab.why(w, r.end)); }), [
 			r.verdict === 'PASS' && r.rule_out ? E('p', { 'class': 'ispt-sub' }, _('Too short to rule out rare freezes: fewer than about %s an hour would not have shown. The setting was put back – change it in the settings if you want to keep it.').format(tv.num(r.rule_out, r.rule_out < 10 ? 1 : 0))) : '',
 			rep ? lanes(rep) : '',
 			E('details', {}, [ E('summary', {}, _('Before and with the change')), compareTable(r.compare) ]),
@@ -306,7 +306,7 @@ return view.extend({
 				document.body.appendChild(a); a.click(); a.remove();
 				window.setTimeout(function() { URL.revokeObjectURL(a.href); }, 1000);
 			} }, _('Download the report')) : rep === false ? E('p', { 'class': 'ispt-sub' }, _('The full report is gone (the router was restarted).')) : ''
-		]);
+		]));
 	},
 
 	draw: function() {
