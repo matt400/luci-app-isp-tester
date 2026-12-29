@@ -18,12 +18,13 @@ import { RUNDIR, VARDIR, SYSNET, BRIDGE, now, mono, num, absf, valid_dev, write_
 import { rd, is_switch_port, versions } from './sysinfo.uc';
 import { tsq, vl, dec, chn_name, hwp } from './iptv.uc';
 import { querier_out } from './querier.uc';
-import { CHANGES, IDS, LIMITS, MIN_S, MAX_S, SETTLE_S, RECOVER_S, spec_clean, spec_secs, flood_pct } from './labcase.uc';
+import { CHANGES, IDS, LIMITS, MIN_S, MAX_S, LONG, SETTLE_S, RECOVER_S, spec_clean, spec_secs, flood_pct } from './labcase.uc';
 import { quote, lab_read } from './labadapt.uc';
 
 const ETC = getenv('ISP_TESTER_ETC') || '/etc/isp-tester';
 const REQ = `${VARDIR}/lab.req`, STATE = `${VARDIR}/lab.json`, PAGE = `${VARDIR}/lab.page`;
 const SPEC = `${VARDIR}/lab.spec`, OUT = `${VARDIR}/lab.run`, UNDO = `${VARDIR}/lab.undo`;
+const WATCH = `${VARDIR}/lab.watch`;    /* who watches what now, for a long test */
 const RES = `${ETC}/lab.json`, DIR = `${RUNDIR}/lab`;
 const KEEP = 8;             /* results kept */
 const TRAIL = 15;           /* s after everything is back in which its traces are still logged */
@@ -31,14 +32,18 @@ const FLOOD_MAX = 60;       /* % of the slowest TV port all channels together ma
 
 let C = null, L = { run: null, wins: [], res: [], err: null, info: null, info_m: 0, page: 0, wrote: null };
 
-/* a change was on at ts (null = none) */
-function lab_at(ts) {
-	for (let w in L.wins) if (ts >= w.from - 1 && (w.to == null || ts <= w.to)) return 'lab';
+/* a change was on at ts (null = none). area: of the entry. In a day an Internet
+ * outage is an outage: a long test of the TV network explains the TV only */
+function lab_at(ts, area) {
+	for (let w in L.wins) if (ts >= w.from - 1 && (w.to == null || ts <= w.to) && (!w.tv || area == 'iptv')) return 'lab';
 	return null;
 }
-function lab_busy() { return L.run != null || fs.stat(UNDO) != null; }
+/* a long test that touches nothing but the TV network */
+function long_tv() { return !!L.run?.spec?.long && !length(filter(L.run.spec.changes, (c) => CHANGES[c.id].via == 'service')); }
+/* wan: for what looks after the Internet - it is not kept waiting for a day */
+function lab_busy(wan) { return (wan && long_tv()) ? false : L.run != null || fs.stat(UNDO) != null; }
 /* a change is on, or its traces are still coming in */
-function lab_on() { return L.run?.win != null || lab_at(now()) != null; }
+function lab_on() { return (L.run?.win != null && L.run.win.to == null && !L.run.win.tv) || lab_at(now()) != null; }
 
 /* --------------------------------------------------------- what is there */
 
@@ -119,7 +124,7 @@ function info_out(f) {
 		cs[id] = o;
 	}
 	return { changes: cs, receivers: f.recv, channels: uniq(f.names), kbps: f.kbps, flood: f.flood, per_vlan: f.S.per_vlan, no: not_now(f),
-		limits: LIMITS, min: MIN_S, max: MAX_S, settle: SETTLE_S, recover: RECOVER_S };
+		limits: LIMITS, min: MIN_S, max: MAX_S, long: LONG, settle: SETTLE_S, recover: RECOVER_S };
 }
 
 /* --------------------------------------------------------------- results */
@@ -139,7 +144,7 @@ function record(r) {
 	r.ver = versions();
 	fs.mkdir(DIR);
 	write_atomic(`${DIR}/${r.ts}.json`, sprintf('%J', r));
-	push(L.res, { ts: r.ts, secs: r.secs, spec: r.spec, verdict: r.verdict, why: r.why, end: r.end, compare: r.compare, rule_out: r.rule_out, receivers: r.receivers,
+	push(L.res, { long: r.long, ts: r.ts, secs: r.secs, spec: r.spec, verdict: r.verdict, why: r.why, end: r.end, compare: r.compare, rule_out: r.rule_out, receivers: r.receivers,
 		viewer: r.viewer, diff: r.diff, back: r.back, ver: r.ver });
 	L.res = slice(L.res, -KEEP);
 	for (let f in (fs.lsdir(DIR) ?? []))
@@ -155,7 +160,7 @@ function read_out(f) {
 
 function state_write() {
 	let r = L.run?.st, o = { v: 1, ts: now(), err: L.err, info: L.info,
-		run: L.run ? { ts: L.run.ts, spec: L.run.spec, phase: r?.phase ?? 'check', left: r?.left, total: r?.total ?? spec_secs(L.run.spec), live: r?.live, log: r?.log, stopping: L.run.stopping ? 1 : null } : null,
+		run: L.run ? { ts: L.run.ts, spec: L.run.spec, phase: r?.phase ?? 'check', left: r?.left, total: r?.total ?? spec_secs(L.run.spec), live: r?.live, log: r?.log, long: r?.long, stopping: L.run.stopping ? 1 : null } : null,
 		cleaning: (!L.run && fs.stat(UNDO)) ? 1 : null };
 	write_atomic(STATE, sprintf('%J', o));
 }
@@ -195,10 +200,17 @@ function ended(code) {
 		/* it was on, or may have been: said so instead of leaving a gap */
 		rep = { v: 1, ts: r.ts, secs: now() - r.ts, spec: r.spec, on: st?.on, end: { code: 'killed' }, verdict: 'ABORTED', why: [ 'killed' ], receivers: r.receivers, log: st?.log };
 	}
-	if (r.win) r.win.to = now() + TRAIL;
+	if (r.win && (!r.spec.long || r.win.to == null)) r.win.to = now() + TRAIL;
 	record(rep);
 	C.emit('info', 'iptv', 'lab', 'change_test', { op: 'end', list: what(r.spec), v: rep.verdict, why: rep.why });
 	state_write();
+}
+
+/* the runner reads no bridge table: { port: [ groups ] } */
+function watch_write() {
+	let o = {};
+	for (let g, l in C.watched()) for (let p in l) push(o[p] ??= [], g);
+	write_atomic(WATCH, sprintf('%J', { ts: now(), watch: o }));
 }
 
 /* q.spec = as asked for. null = started, else why not */
@@ -226,6 +238,8 @@ function start(q) {
 	let queues = filter(uniq([ ...(valid_dev(wan) ? [ wan ] : []), f.up, ...f.ports ]), (d) => fs.stat(`${SYSNET}/${d}`) != null);
 	fs.unlink(OUT);
 	fs.unlink(`${OUT}.report`);
+	L.late = null;
+	if (spec.long) watch_write();
 	if (!write_atomic(SPEC, sprintf('%J', { ...f.S, tag, pid: num(split(fs.readfile('/proc/self/stat') ?? '', ' ')[0], 0), spec, up: f.up, ports: f.ports, queues, grps: f.grps, watch: f.watch, receivers: f.recv }))) return 'write';
 	L.run = { ts: now(), tag, spec, receivers: f.recv, st: null, win: null };
 	L.run.proc = uloop.process(bin(), [ ...m.me, `${m.dir}lab-run.uc`, 'run', SPEC ], getenv(), (code) => ended(code));
@@ -263,16 +277,31 @@ function lab_poll() {
 	if (r) {
 		let st = read_out(OUT);
 		if (st?.tag == r.tag) r.st = st;
-		if (r.st?.on != null && !r.win) {
-			push(L.wins, r.win = { from: r.st.on, to: null });
+		/* (a long test has a window for every turn, and one entry) */
+		if (r.st?.on != null && r.win?.from != r.st.on) {
+			let first = !r.win;
+			if (r.win && r.win.to == null) r.win.to = r.st.on;
+			push(L.wins, r.win = { from: r.st.on, to: null, ...(long_tv() ? { tv: true } : {}) });
 			L.wins = slice(L.wins, -20);
-			C.emit('info', 'iptv', 'lab', 'change_test', { op: 'start', list: what(r.spec) }, r.st.on);
+			if (first) C.emit('info', 'iptv', 'lab', 'change_test', { op: 'start', list: what(r.spec) }, r.st.on);
 		}
+	}
+	if (r?.spec?.long) {
+		if (r.st?.off != null && r.win && r.win.to == null && r.st.off >= r.win.from) r.win.to = r.st.off + TRAIL;
+		if (r.watch_m == null || mono() - r.watch_m >= 5) { r.watch_m = mono(); watch_write(); }
+	}
+	/* the result of a long test the collector's restart has ended: it comes
+	 * some seconds after its end */
+	if (L.late && !r) {
+		let rep = read_out(`${OUT}.report`);
+		if (rep?.ts == L.late.ts) { fs.unlink(`${OUT}.report`); fs.unlink(OUT); L.late = null; record(rep); L.wrote = null; }
+		else if (mono() - L.late.m > 60) L.late = null;
 	}
 	/* what is possible here: looked for only while the page is open */
 	let m = fs.stat(PAGE)?.mtime ?? 0, look = !r && m != L.page && (L.info == null || mono() - L.info_m >= 6);
 	if (look) { L.page = m; L.info_m = mono(); L.info = info_out(facts()); }
-	if (r || look || L.wrote == null) { L.wrote = now(); state_write(); }
+	/* (a day long: not every second) */
+	if ((r && (!r.spec.long || absf(now() - (L.wrote ?? 0)) >= 5)) || look || L.wrote == null) { L.wrote = now(); state_write(); }
 }
 
 function lab_init(ctx) { C = ctx; res_load(); }
@@ -282,10 +311,10 @@ function lab_init(ctx) { C = ctx; res_load(); }
 function lab_boot() {
 	let st = read_out(OUT);
 	if (!fs.stat(UNDO) && !st) return;
+	if (st?.long && st.ts != null) L.late = { ts: st.ts, m: mono() };
 	if (fs.stat(UNDO)) clean_up();
 	if (st?.on != null && now() - st.on >= 0 && now() - st.on < 7200) push(L.wins, { from: st.on, to: now() + 45 });
-	fs.unlink(OUT);
-	fs.unlink(`${OUT}.report`);
+	if (!L.late) { fs.unlink(OUT); fs.unlink(`${OUT}.report`); }
 	L.err = { code: 'restart', ts: now() };
 	C.emit('info', 'iptv', 'lab', 'change_test', { op: 'end', v: 'ABORTED', why: [ 'restart' ] });
 }

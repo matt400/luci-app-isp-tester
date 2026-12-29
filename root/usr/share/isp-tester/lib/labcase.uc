@@ -8,6 +8,8 @@
  * An experiment is a spec:
  *   { v: 1, baseline_sec, soak_sec, target_scope: { kind: vlan | bridge | ports, ports: [] },
  *     changes: [ { id, port, value } ], rollback_policy: { ...LIMITS } }
+ * and for the long test also long: { by: clock | watch, secs }: the change is on
+ * and off by turns (lablong.uc) until secs are over, or were watched.
  * The router is always put back at its end. A PASS changes no setting: whoever
  * wants to keep the change makes it in the settings.
  */
@@ -19,6 +21,8 @@ const SETTLE_S = 10;                /* s after the change that are not compared 
 const RECOVER_S = 20;               /* s the TV is watched after everything is back */
 const SLACK_S = 25;                 /* s after the planned end until the guard steps in */
 const MAX_CHANGES = 2;
+const LONG = [ 10800, 21600, 43200, 86400 ];    /* s a long test may take */
+const LONG_WALL = 7 * 86400;        /* s until one that counts the time watched ends anyway */
 
 /*
  * at:    the change is made on a port
@@ -87,17 +91,27 @@ function spec_clean(s) {
 		if (t.kind == 'ports' && c.port && index(ports, c.port) < 0) return no('bad_scope');
 		push(out, c);
 	}
+	let long = s.long;
+	if (long != null && (type(long) != 'object' || index([ 'clock', 'watch' ], long.by) < 0 || index(LONG, long.secs) < 0)) return no('bad_time');
 	let pol = {};
 	for (let k, lim in LIMITS) {
 		let v = s.rollback_policy?.[k];
 		if (v != null && !clean_int(v, lim[1], lim[2])) return no('bad_policy');
 		pol[k] = v ?? lim[0];
 	}
-	return { spec: { v: 1, baseline_sec: s.baseline_sec, soak_sec: s.soak_sec, target_scope: { kind: t.kind, ports: uniq(ports) }, changes: out, rollback_policy: pol } };
+	return { spec: { v: 1, baseline_sec: s.baseline_sec, soak_sec: s.soak_sec, target_scope: { kind: t.kind, ports: uniq(ports) }, changes: out, rollback_policy: pol,
+		...(long ? { long: { by: long.by, secs: long.secs } } : {}) } };
 }
 
 /* s of the whole run */
-function spec_secs(s) { return s.baseline_sec + SETTLE_S + s.soak_sec + RECOVER_S; }
+function spec_secs(s) { return s.long ? s.long.secs : s.baseline_sec + SETTLE_S + s.soak_sec + RECOVER_S; }
+
+/* s a turn with these changes may last at most, null = no limit */
+function spec_most(s) {
+	let most = null;
+	for (let c in s.changes) if (CHANGES[c.id].max && !c.value) most = min(most ?? CHANGES[c.id].max, CHANGES[c.id].max);
+	return most;
+}
 
 /* the most a port would have to carry with every channel on it, in % of the
  * slowest one: known before anything is changed */
@@ -213,4 +227,4 @@ function verdict(R) {
 	return out();
 }
 
-export { MIN_S, MAX_S, SETTLE_S, RECOVER_S, SLACK_S, CHANGES, IDS, LIMITS, METRICS, NO_RESULT, change_clean, spec_clean, spec_secs, flood_pct, trip, compare, verdict };
+export { MIN_S, MAX_S, LONG, LONG_WALL, spec_most, SETTLE_S, RECOVER_S, SLACK_S, CHANGES, IDS, LIMITS, METRICS, NO_RESULT, change_clean, spec_clean, spec_secs, flood_pct, trip, compare, verdict };

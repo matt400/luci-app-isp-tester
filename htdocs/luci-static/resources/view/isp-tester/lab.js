@@ -9,7 +9,8 @@
 
 /*
  * "Try a change": one setting is changed for some minutes while the TV plays,
- * compared with the time before and put back. The page only asks for it and
+ * compared with the time before and put back - or for a day on and off by
+ * turns. The page only asks for it and
  * shows it; lib/lab.uc checks, lab-run.uc acts. Closing the page stops nothing.
  */
 
@@ -112,13 +113,17 @@ function fill(info, f) {
 	o.soaks = TIMES.filter(function(t) { return t >= info.min && t <= most; });
 	o.soak = o.soaks.indexOf(+f.soak) >= 0 ? +f.soak : o.soaks[Math.min(2, o.soaks.length - 1)];
 	o.base = TIMES.indexOf(+f.base) >= 0 ? +f.base : 120;
+	o.mode = info.long && (f.mode === 'clock' || f.mode === 'watch') ? f.mode : 'quick';
+	if (o.mode !== 'quick') o.long = info.long.indexOf(+f.long) >= 0 ? +f.long : info.long[info.long.length - 1];
 	return o;
 }
 
 function specOf(info, c, limits) {
 	var ch = { id: c.id, value: c.value };
 	if (c.port) ch.port = c.port;
-	return { v: 1, baseline_sec: c.base, soak_sec: c.soak, target_scope: scopeOf(info, c), changes: [ ch ], rollback_policy: limits || {} };
+	var s = { v: 1, baseline_sec: c.base, soak_sec: c.soak, target_scope: scopeOf(info, c), changes: [ ch ], rollback_policy: limits || {} };
+	if (c.long) s.long = { by: c.mode, secs: c.long };
+	return s;
 }
 
 function kbit(v) { return v == null ? '–' : v >= 10000 ? _('%s Mbit/s').format(tv.num(v / 1000, 0)) : _('%s Mbit/s').format(tv.num(v / 1000, 1)); }
@@ -131,7 +136,12 @@ function lanes(rep) {
 	var LANES = laneList(), W = window.innerWidth < 700 ? 400 : 760, L = 6, H = 46, G = 18, B = 18, end = rows[rows.length - 1][0] || 1, x = function(t) { return L + (W - 2 * L) * t / end; };
 	var at = function(w) { return (rep.log || []).filter(function(l) { return l.what === w; }).map(function(l) { return l.t; })[0]; };
 	var on = at('changed'), off = at('rollback'), h = LANES.length * (H + G) + B, s = '';
-	if (on != null) s += '<rect x="' + x(on).toFixed(1) + '" y="0" width="' + Math.max(2, x(off != null ? off : end) - x(on)).toFixed(1) + '" height="' + (h - B) + '" fill="#f0ad4e" opacity=".18"/>';
+	if (rep.long) {
+		/* (hundreds of turns of two minutes would be one grey area) */
+		if ((rep.bands || []).length <= 60) (rep.bands || []).forEach(function(b) { s += '<rect x="' + x(b[0]).toFixed(1) + '" y="0" width="' + Math.max(1, x(b[1]) - x(b[0])).toFixed(1) + '" height="' + (h - B) + '" fill="#f0ad4e" opacity=".18"/>'; });
+		(rep.freezes || []).forEach(function(f) { var fx = x(Math.max(0, Math.min(end, f.ts - rep.ts))).toFixed(1); s += '<line x1="' + fx + '" x2="' + fx + '" y1="0" y2="' + (h - B) + '" stroke="#b3261e" stroke-width="1.5"/>'; });
+	}
+	else if (on != null) s += '<rect x="' + x(on).toFixed(1) + '" y="0" width="' + Math.max(2, x(off != null ? off : end) - x(on)).toFixed(1) + '" height="' + (h - B) + '" fill="#f0ad4e" opacity=".18"/>';
 	LANES.forEach(function(l, i) {
 		var y0 = i * (H + G) + G, top = l[2] === '%' ? 100 : Math.max.apply(null, rows.map(function(r) { return r[l[0]] || 0; }).concat(1)), d = '', open = false;
 		s += '<line x1="' + L + '" x2="' + (W - L) + '" y1="' + (y0 + H) + '" y2="' + (y0 + H) + '" stroke="currentColor" opacity=".2"/>';
@@ -182,6 +192,12 @@ function compareTable(list) {
 		})));
 }
 
+/* the long test: what was watched and how often the picture stopped */
+function sideTable(l) {
+	var row = function(name, s) { return E('tr', {}, [ E('td', {}, name), E('td', { 'class': 'n' }, tv.secs(s.watch)), E('td', { 'class': 'n' }, String(s.n)) ]); };
+	return E('table', {}, [ E('tr', {}, [ E('th', {}, ''), E('th', { 'class': 'n' }, _('Watched')), E('th', { 'class': 'n' }, _('Freezes')) ]), row(_('Without the change'), l.a), row(_('With the change'), l.b) ]);
+}
+
 /* every TV port in one line, the ones in trouble on top: with ten decoders the
  * one that stands still must not be looked for */
 function portTable(rep) {
@@ -227,11 +243,16 @@ return view.extend({
 		ui.showModal(_('Try this change?'), [
 			E('p', {}, E('b', {}, lab.changeText(c))),
 			E('p', {}, lab.change(c.id)[1]),
-			E('ul', { 'style': 'margin-left:1.2em' }, [
-				E('li', {}, _('Takes about %s; the change is on for %s of it.').format(tv.secs(c.base + info.settle + c.soak + info.recover), tv.secs(info.settle + c.soak))),
+			E('ul', { 'style': 'margin-left:1.2em' }, (c.long ? [
+				E('li', {}, c.mode === 'clock' ? _('Takes %s. The change is on and off by turns, and the freezes on both sides are counted.').format(tv.secs(c.long))
+					: _('Takes until %s were watched, 7 days at most. The change is on and off by turns, and the freezes on both sides are counted.').format(tv.secs(c.long))),
+				E('li', {}, _('Watch TV as usual, change channels, switch off: while nobody watches it waits.')),
+				E('li', {}, _('When the TV stops or a port fills up, the setting is put back at once and tried again later. After 3 such turns in a row the test ends.')),
+				E('li', {}, _('Stop puts everything back and shows the result so far. Restarting the router puts it back too, but the result is lost.'))
+			] : [				E('li', {}, _('Takes about %s; the change is on for %s of it.').format(tv.secs(c.base + info.settle + c.soak + info.recover), tv.secs(info.settle + c.soak))),
 				E('li', {}, _('Leave the decoders on, on the channels they show now.')),
 				E('li', {}, _('It is put back by itself: at the end, when the TV stops or a port fills up, when you press Stop, and when the monitor ends. Nothing is saved, so restarting the router puts it back too.'))
-			].concat((k.hints || []).map(function(h) { return E('li', { 'class': 'ispt-warn-text' }, lab.hint(h)); }))),
+			]).concat((k.hints || []).map(function(h) { return E('li', { 'class': 'ispt-warn-text' }, lab.hint(h)); }))),
 			high ? E('label', { 'style': 'display:block;margin:.6em 0' }, [ ok, ' ', _('The TV may stop for all decoders for a moment. I accept that.') ]) : '',
 			E('div', { 'class': 'right' }, [ E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')), ' ', go ])
 		]);
@@ -258,12 +279,15 @@ return view.extend({
 				}), c.id),
 				k.ports ? pick(_('Port'), 'port', Object.keys(k.ports).map(function(p) { return [ p, p, !!k.ports[p].why ]; }), c.port) : '',
 				c.vals.length > 1 ? pick(_('New value'), 'value', c.vals.map(function(v) { return [ v, lab.value(c.id, v) ]; }), c.value) : '',
-				pick(_('Measure before'), 'base', TIMES.map(function(t) { return [ t, tv.secs(t) ]; }), c.base),
-				pick(_('Measure with it'), 'soak', c.soaks.map(function(t) { return [ t, tv.secs(t) ]; }), c.soak),
+				info.long ? pick(_('Kind of test'), 'mode', [ [ 'quick', _('Quick check') ], [ 'clock', _('Long, by the clock') ], [ 'watch', _('Long, by the time watched') ] ], c.mode) : '',
+				c.long ? pick(c.mode === 'clock' ? _('Takes') : _('Time watched'), 'long', info.long.map(function(t) { return [ t, tv.secs(t) ]; }), c.long) : '',
+				c.long ? '' : pick(_('Measure before'), 'base', TIMES.map(function(t) { return [ t, tv.secs(t) ]; }), c.base),
+				c.long ? '' : pick(_('Measure with it'), 'soak', c.soaks.map(function(t) { return [ t, tv.secs(t) ]; }), c.soak),
 				pick(_('TV ports that must be watching'), 'min', mins, f.min)
 			]),
 			E('p', {}, [ c.now != null && c.value != null ? _('Now %s, for the test %s').format(lab.value(c.id, c.now), lab.value(c.id, c.value)) + ' ' : '', chip(k.risk, lab.risk(k.risk)) ]),
 			E('p', { 'class': 'ispt-sub' }, lab.change(c.id)[1]),
+			c.long ? E('p', { 'class': 'ispt-sub' }, _('Each side gets about half of the time. Rare freezes need many hours of watching.')) : '',
 			c.id === 'snooping' && info.flood != null ? E('p', { 'class': 'ispt-sub' }, _('All channels watched now need %s, that is %d%% of the slowest TV port.').format(kbit(info.kbps), info.flood)) : '',
 			c.why ? E('p', { 'class': 'ispt-warn-text' }, _('Not possible now: %s.').format(lab.errText(c.why))) : '',
 			btn
@@ -271,11 +295,13 @@ return view.extend({
 	},
 
 	drawRun: function(r) {
-		var self = this, live = r.live || {}, idx = { check: -1, baseline: 0, settle: 1, soak: 1, rollback: 2, recover: 3 }[r.phase];
+		var self = this, live = r.live || {}, idx = { check: -1, baseline: 0, settle: 1, soak: 1, rollback: 2, recover: 3 }[r.phase], l = r.spec.long;
 		return E('div', { 'class': 'ispt-card' }, [
 			E('h3', {}, r.spec.changes.map(lab.changeText).join(', ')),
-			E('div', { 'class': 'ispt-steps' }, steps().map(function(s, i) { return E('span', { 'class': i < idx ? 'done' : i === idx ? 'on' : '' }, s); })),
-			E('p', {}, lab.phase(r.phase) + (r.left != null && r.phase !== 'recover' ? ' · ' + _('about %s left').format(tv.secs(r.left)) : '')),
+			l ? '' : E('div', { 'class': 'ispt-steps' }, steps().map(function(s, i) { return E('span', { 'class': i < idx ? 'done' : i === idx ? 'on' : '' }, s); })),
+			E('p', {}, lab.phase(r.phase) + (r.left != null && r.phase !== 'recover' ? ' · ' + _('about %s left').format(tv.secs(r.left)) : '')
+				+ (l && l.by === 'watch' && r.long ? ' · ' + _('%s of %s watched').format(tv.secs(r.long.a.watch + r.long.b.watch), tv.secs(l.secs)) : '')),
+			l && r.long ? sideTable(r.long) : '',
 			r.live ? E('p', { 'class': 'ispt-sub' }, (live.tv == null ? _('The TV is not seen now') : _('Channels arriving: %d').format(live.tv) + ' · ' + kbit(live.kbps)) +
 				(live.cpu != null ? ' · ' + _('processor %d%%').format(live.cpu) : '')) : '',
 			(live.short || []).length ? E('p', { 'class': 'ispt-warn-text' }, _('Too little arrives at: %s').format(live.short.join(', '))) : '',
@@ -293,11 +319,15 @@ return view.extend({
 			this.reports[r.ts] = null;
 			callReport(r.ts).then(function(x) { self.reports[r.ts] = (x && x.report) || false; self.key = null; self.draw(); }).catch(function() { self.reports[r.ts] = false; });
 		}
+		/* (a list within the list of children would become text) */
 		return E('div', { 'class': 'ispt-card ' + r.verdict }, [
 			E('div', { 'class': 'ispt-big' }, lab.verdict(r.verdict)),
-			E('p', {}, [ chip(r.verdict, r.verdict), ' ', r.spec.changes.map(lab.changeText).join(', '), E('span', { 'class': 'ispt-sub' }, ' · ' + this.fmt(r.ts)) ]),
-			(r.why || []).map(function(w) { return E('p', { 'class': w === 'not_same' || w === 'no_return' ? 'ispt-warn-text' : '' }, lab.why(w, r.end)); }),
-			r.verdict === 'PASS' && r.rule_out ? E('p', { 'class': 'ispt-sub' }, _('Too short to rule out rare freezes: fewer than about %s an hour would not have shown. The setting was put back – change it in the settings if you want to keep it.').format(tv.num(r.rule_out, r.rule_out < 10 ? 1 : 0))) : '',
+			E('p', {}, [ chip(r.verdict, r.verdict), ' ', r.spec.changes.map(lab.changeText).join(', '), E('span', { 'class': 'ispt-sub' }, ' · ' + this.fmt(r.ts)) ])
+		].concat((r.why || []).map(function(w) { return E('p', { 'class': w === 'not_same' || w === 'no_return' ? 'ispt-warn-text' : '' }, lab.why(w, r.end)); }), [
+			r.long ? sideTable(r.long) : '',
+			r.long && r.long.swap ? E('p', { 'class': 'ispt-sub' }, _('Freezes while it was being switched, not counted: %d.').format(r.long.swap)) : '',
+			r.long && r.rule_out && r.verdict !== 'ABORTED' ? E('p', { 'class': 'ispt-sub' }, _('No freeze with the change in %s of watching: only freezes rarer than about one every %s could have been missed. The setting was put back – change it in the settings if you want to keep it.').format(tv.secs(r.long.b.watch), tv.secs(r.long.b.watch / 3))) : '',
+			!r.long && r.verdict === 'PASS' && r.rule_out ? E('p', { 'class': 'ispt-sub' }, _('Too short to rule out rare freezes: fewer than about %s an hour would not have shown. The setting was put back – change it in the settings if you want to keep it.').format(tv.num(r.rule_out, r.rule_out < 10 ? 1 : 0))) : '',
 			rep ? lanes(rep) : '',
 			E('details', {}, [ E('summary', {}, _('Before and with the change')), compareTable(r.compare) ]),
 			rep ? E('details', {}, [ E('summary', {}, _('TV ports')), portTable(rep) ]) : '',
@@ -306,7 +336,7 @@ return view.extend({
 				document.body.appendChild(a); a.click(); a.remove();
 				window.setTimeout(function() { URL.revokeObjectURL(a.href); }, 1000);
 			} }, _('Download the report')) : rep === false ? E('p', { 'class': 'ispt-sub' }, _('The full report is gone (the router was restarted).')) : ''
-		]);
+		]));
 	},
 
 	draw: function() {
@@ -346,7 +376,7 @@ return view.extend({
 		} });
 		this.root = E('div', { 'class': 'ispt-lab' + (small ? ' compact' : '') }, [ E('style', {}, CSS),
 			E('div', { 'class': 'bar' }, [ E('h2', {}, _('Try a change')), E('label', {}, [ box, _('Compact') ]) ]),
-			E('p', { 'class': 'ispt-sub' }, _('Changes one setting for a few minutes while the TV plays, compares it with the time before and puts it back.')),
+			E('p', { 'class': 'ispt-sub' }, _('Changes one setting while the TV plays, for a few minutes or a whole day, compares it with the time without it and puts it back.')),
 			this.top, this.live, this.form, this.out, this.hist ]);
 		this.draw();
 		this.next();

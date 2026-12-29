@@ -7811,9 +7811,6 @@ msgstr ""
 msgid "Compact"
 msgstr ""
 
-msgid "Changes one setting for a few minutes while the TV plays, compares it with the time before and puts it back."
-msgstr ""
-
 msgid "trying a change"
 msgstr ""
 
@@ -8073,4 +8070,76 @@ msgid "Trying a change: %s"
 msgstr ""
 
 msgid "Trying a change, over: %s"
+msgstr ""
+
+msgid "Changes one setting while the TV plays, for a few minutes or a whole day, compares it with the time without it and puts it back."
+msgstr ""
+
+msgid "Watched"
+msgstr ""
+
+msgid "Freezes"
+msgstr ""
+
+msgid "Without the change"
+msgstr ""
+
+msgid "Takes %s. The change is on and off by turns, and the freezes on both sides are counted."
+msgstr ""
+
+msgid "Takes until %s were watched, 7 days at most. The change is on and off by turns, and the freezes on both sides are counted."
+msgstr ""
+
+msgid "Watch TV as usual, change channels, switch off: while nobody watches it waits."
+msgstr ""
+
+msgid "When the TV stops or a port fills up, the setting is put back at once and tried again later. After 3 such turns in a row the test ends."
+msgstr ""
+
+msgid "Stop puts everything back and shows the result so far. Restarting the router puts it back too, but the result is lost."
+msgstr ""
+
+msgid "Kind of test"
+msgstr ""
+
+msgid "Long, by the clock"
+msgstr ""
+
+msgid "Long, by the time watched"
+msgstr ""
+
+msgid "Time watched"
+msgstr ""
+
+msgid "Each side gets about half of the time. Rare freezes need many hours of watching."
+msgstr ""
+
+msgid "%s of %s watched"
+msgstr ""
+
+msgid "Freezes while it was being switched, not counted: %d."
+msgstr ""
+
+msgid "No freeze with the change in %s of watching: only freezes rarer than about one every %s could have been missed. The setting was put back – change it in the settings if you want to keep it."
+msgstr ""
+
+msgid "No freeze at all, neither with the change nor without it."
+msgstr ""
+
+msgid "Freezes with and without the change: the difference may be chance."
+msgstr ""
+
+msgid "Fewer freezes with the change than chance explains."
+msgstr ""
+
+msgid "More freezes with the change than chance explains."
+msgstr ""
+
+msgid "Too little was watched: at least 10 minutes with and without the change are needed."
+msgstr ""
+
+msgid "Measuring without the change"
+msgstr ""
+
+msgid "Nobody is watching – waiting"
 msgstr ""

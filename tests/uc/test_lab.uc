@@ -4,7 +4,8 @@
 
 import * as fs from 'fs';
 import { eq, ok, done } from './t.uc';
-import { CHANGES, IDS, LIMITS, spec_clean, spec_secs, flood_pct, trip, compare, verdict } from '../../root/usr/share/isp-tester/lib/labcase.uc';
+import { CHANGES, IDS, LIMITS, spec_clean, spec_secs, spec_most, flood_pct, trip, compare, verdict } from '../../root/usr/share/isp-tester/lib/labcase.uc';
+import { fz_new, fz_look, turns, fz_compare, verdict_long } from '../../root/usr/share/isp-tester/lib/lablong.uc';
 import { event_text } from '../../root/usr/share/isp-tester/lib/messages.uc';
 
 /* ---- the spec */
@@ -59,6 +60,46 @@ eq('not put back: never a clean PASS', [ V({}, {}, { same: false }), V({}, {}, {
 eq('a counter that is not there', filter(compare(W({ drops: null }), W()), (m) => m.id == 'drops')[0].res, 'nodata');
 eq('what a short PASS does not rule out', verdict({ A: W(), B: W(), same: true, back: true }).rule_out, 180.0);
 
+/* ---- the long test */
+eq('how long it may be', [ err({ long: { by: 'clock', secs: 86400 } }), err({ long: { by: 'watch', secs: 10800 } }), err({ long: { by: 'x', secs: 86400 } }), err({ long: { by: 'clock', secs: 1e9 } }), err({ long: 5 }) ], [ null, null, 'bad_time', 'bad_time', 'bad_time' ]);
+eq('the turns', [ turns(86400, 120), turns(86400, null), turns(10800, null), turns(86400, 540) ], [ { on: 120, off: 135 }, { on: 3600, off: 3600 }, { on: 1350, off: 1350 }, { on: 540, off: 540 } ]);
+eq('the shortest limit of two', [ spec_most({ changes: [ { id: 'snooping', value: 0 }, { id: 'offload', value: 0 } ] }), spec_most({ changes: [ { id: 'snooping', value: 1 } ] }) ], [ 120, null ]);
+eq('chance or not', [ fz_compare(0, 9, 0, 9), fz_compare(4, 9, 1, 9), fz_compare(5, 9, 0, 9), fz_compare(0, 9, 5, 9), fz_compare(1, 9, 3, 9), fz_compare(900, 9, 300, 9), fz_compare(2, 30, 4, 3) ],
+	[ 'none', 'same', 'better', 'worse', 'same', 'better', 'worse' ]);
+{
+	/* one look a second. ev: { s: [ journal ] }, on(s) = does the channel flow, short(s) */
+	let play = (secs, o) => {
+		let D = fz_new(), last = 0, exp = o.exp ?? { lan1: [ 'g' ], lan2: [ 'g' ] }, n = 0;
+		for (let s = 1; s <= secs; s++) {
+			if (!o.on || o.on(s)) last = s;
+			let j = map(o.ev?.[`${s}`] ?? [], (e) => ({ s: ++n, w: s, grp: 'g', ...e }));
+			fz_look(D, { t: s, groups: { g: s - last, ...(o.more?.(s) ?? {}) }, jrn: j, exp, short: o.short?.(s) ?? [], side: (t) => t < 50 ? 'a' : 'b' });
+		}
+		return [ D.n.a, D.n.b, map(D.list, (x) => x.dur) ];
+	};
+	let hole = (a, b) => ((s) => s < a || s >= b);
+	let L = (h) => ({ k: 'L', h }), RR = (h) => ({ k: 'R', h });
+	eq('it plays', play(100, {}), [ 0, 0, [] ]);
+	eq('it stops and goes on', [ play(100, { on: hole(20, 30) }), play(100, { on: hole(60, 64) }) ], [ [ 1, 0, [ 11 ] ], [ 0, 1, [ 5 ] ] ]);
+	eq('both decoders leave', play(300, { on: hole(20, 999), ev: { '19': [ L(1), L(2) ] } }), [ 0, 0, [] ]);
+	eq('... the helper says so a second late', play(300, { on: hole(20, 999), ev: { '21': [ L(1), L(2) ] } }), [ 0, 0, [] ]);
+	eq('one of two leaves, and it goes on', play(300, { ev: { '19': [ L(1) ] } }), [ 0, 0, [] ]);
+	eq('one of two leaves, the other one asks on', play(300, { on: hole(20, 999), ev: { '19': [ L(1) ], '40': [ RR(2) ] } }), [ 1, 0, [ null ] ]);
+	eq('the channel is changed because it stands still', play(300, { on: hole(20, 999), ev: { '27': [ L(1) ] } }), [ 1, 0, [ null ] ]);
+	eq('switched off without a word', play(400, { on: hole(20, 999) }), [ 0, 0, [] ]);
+	eq('reports of other subscribers and of the tester itself say nothing', play(400, { on: hole(20, 999), ev: { '30': [ { k: 'r', h: -1 }, { k: 'R', h: 1, o: 1 } ] } }), [ 0, 0, [] ]);
+	eq('all channels at once: one freeze', play(100, { on: hole(20, 30), more: (s) => ({ h: s < 20 ? 0 : s < 30 ? s - 19 : 0 }) }), [ 1, 0, [ 11 ] ]);
+	eq('one port gets too little', play(100, { short: (s) => s >= 60 && s < 70 ? [ 'lan2' ] : [] }), [ 0, 1, [ 10 ] ]);
+	eq('the port\'s counter lags behind the channel: one freeze', play(100, { on: hole(20, 30), short: (s) => s >= 30 && s < 35 ? [ 'lan1' ] : [] }), [ 1, 0, [ 11 ] ]);
+	eq('a second of it, and for good', [ play(100, { short: (s) => s == 60 ? [ 'lan2' ] : [] }), play(400, { short: (s) => s >= 60 ? [ 'lan2' ] : [] }) ], [ [ 0, 0, [] ], [ 0, 0, [] ] ]);
+}
+{
+	let VL = (na, nb, a, b, more) => { let A = W({ secs: 9000, watch_s: 9000, ...(a ?? {}) }), B = W({ secs: 9000, watch_s: 9000, ...(b ?? {}) }); let r = verdict_long({ A, B, n: { a: na, b: nb }, same: true, ...(more ?? {}) }, compare(A, B)); return [ r.v, r.why, r.rule_out ]; };
+	eq('the long verdict', [ VL(0, 0), VL(6, 0), VL(1, 3), VL(0, 6) ], [ [ 'PASS', [ 'fz_none' ], 1.2 ], [ 'PASS', [ 'fz_better' ], 1.2 ], [ 'PASS', [ 'fz_same' ], null ], [ 'REGRESS', [ 'fz_worse' ], null ] ]);
+	eq('stopped: what there is counts', [ VL(6, 0, {}, {}, { end: { code: 'stopped' } }), VL(0, 0, {}, { watch_s: 30 }, { end: { code: 'stopped' } }) ], [ [ 'PASS', [ 'stopped', 'fz_better' ], 1.2 ], [ 'ABORTED', [ 'stopped', 'little_tv' ], 360.0 ] ]);
+	eq('ended by a limit, not put back', [ VL(0, 3, {}, {}, { end: { code: 'port_load' } })[0], VL(0, 0, {}, {}, { same: false })[0], VL(0, 0, {}, {}, { end: { code: 'overridden' } })[0] ], [ 'REGRESS', 'DEGRADED', 'ABORTED' ]);
+}
+
 /* ---- texts */
 let ev = (d, l) => event_text({ type: 'change_test', d }, l);
 eq('in the notifications', [ ev({ op: 'start', list: [ { id: 'snooping', value: 0 }, { id: 'port_flood', port: 'lan1', value: 0 } ] }, 'en'), ev({ op: 'end', v: 'PASS' }, 'pl') ],
@@ -78,6 +119,8 @@ fs.writefile(`${dir}/pid`, `${fs.readlink('/proc/self')}\n`);
 eq('not confirmed, an access point', [ ask(S(), { confirm: false }), (() => { global.UCI_GET['isp_tester.general.role'] = 'ap'; let r = ask(S()); delete global.UCI_GET['isp_tester.general.role']; return r; })() ], [ 'confirm', 'ap' ]);
 eq('passed on, known fields only', [ ask(S({ br: 'br-lan; reboot', changes: [ { id: 'port_flood', port: 'lan1', value: 0, cmd: 'x' } ], rollback_policy: { cpu_pct: 80, x: 1 } }), { min_ports: 2 }), got() ],
 	[ 'ok', { op: 'start', spec: { v: 1, baseline_sec: 60, soak_sec: 60, target_scope: { kind: 'vlan', ports: [] }, changes: [ { id: 'port_flood', value: 0, port: 'lan1' } ], rollback_policy: { cpu_pct: 80 } }, min_ports: 2 } ]);
+fs.unlink(`${dir}/lab.req`);
+eq('the long test', [ ask(S({ long: { by: 'clock', secs: 86400, x: 1 } })), got().spec.long, ask(S({ long: { by: '; reboot', secs: 86400 } })), ask(S({ long: { by: 'clock', secs: 'x' } })) ], [ 'ok', { by: 'clock', secs: 86400 }, 'bad_spec', 'bad_spec' ]);
 eq('refused', [ ask(null), ask(S({ changes: [ { id: 'snooping', value: '0; reboot' } ] })), ask(S({ changes: [ { id: 'port_flood', port: '$(reboot)', value: 0 } ] })), ask(S({ target_scope: { kind: 'ports', ports: [ '../x' ] } })), ask(S({ rollback_policy: { cpu_pct: 'x' } })), ask(S(), { min_ports: 99 }) ],
 	[ 'bad_spec', 'bad_spec', 'bad_spec', 'bad_spec', 'bad_spec', 'bad_spec' ]);
 eq('every change can be asked for', filter(IDS, (id) => ask(S({ changes: [ { id, value: 0, port: 'lan1' } ] })) != 'ok'), []);
