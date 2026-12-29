@@ -90,6 +90,7 @@ eq('chance or not', [ fz_compare(0, 9, 0, 9), fz_compare(4, 9, 1, 9), fz_compare
 	eq('reports of other subscribers and of the tester itself say nothing', play(400, { on: hole(20, 999), ev: { '30': [ { k: 'r', h: -1 }, { k: 'R', h: 1, o: 1 } ] } }), [ 0, 0, [] ]);
 	eq('all channels at once: one freeze', play(100, { on: hole(20, 30), more: (s) => ({ h: s < 20 ? 0 : s < 30 ? s - 19 : 0 }) }), [ 1, 0, [ 11 ] ]);
 	eq('one port gets too little', play(100, { short: (s) => s >= 60 && s < 70 ? [ 'lan2' ] : [] }), [ 0, 1, [ 10 ] ]);
+	eq('the port\'s counter lags behind the channel: one freeze', play(100, { on: hole(20, 30), short: (s) => s >= 30 && s < 35 ? [ 'lan1' ] : [] }), [ 1, 0, [ 11 ] ]);
 	eq('a second of it, and for good', [ play(100, { short: (s) => s == 60 ? [ 'lan2' ] : [] }), play(400, { short: (s) => s >= 60 ? [ 'lan2' ] : [] }) ], [ [ 0, 0, [] ], [ 0, 0, [] ] ]);
 }
 {

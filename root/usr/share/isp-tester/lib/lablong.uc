@@ -13,6 +13,8 @@
 
 const STOP_S = 2;           /* s without data: the picture stands still */
 const SHORT_S = 3;          /* s a port gets too little */
+const CALM_S = 8;           /* s after a channel started or came back: the port's counter, read every 3 s, still
+                             * holds the time without it - one freeze was counted twice */
 const LEAVE_S = 2;          /* s after the stop in which a leave still explains it (written once a second) */
 const WAIT_S = 180;         /* s to find out whether anybody missed the picture */
 const LIST_MAX = 100;       /* freezes kept with their time */
@@ -21,7 +23,7 @@ const STRIKES = 3;          /* turns in a row that had to be cut short */
 
 /* flow: grp -> { last, need }, pend: grp -> a stop not decided yet, left:
  * grp -> { host: true }, port: the same as pend for ports */
-function fz_new() { return { flow: {}, pend: {}, left: {}, port: {}, n: { a: 0, b: 0, swap: 0 }, list: [], last: null }; }
+function fz_new() { return { flow: {}, pend: {}, left: {}, port: {}, n: { a: 0, b: 0, swap: 0 }, list: [], last: null, busy: null }; }
 
 function count(D, p, dur) {
 	/* all channels at once is one freeze */
@@ -65,6 +67,7 @@ function fz_look(D, x) {
 	}
 	for (let g, idle in x.groups) {
 		if (idle >= STOP_S) continue;
+		if (!D.flow[g]) D.busy = t;
 		let p = D.pend[g], f = (D.flow[g] ??= { need: 1 });
 		if (p) {
 			let dur = int(t - idle - p.t0 + 0.5);
@@ -91,7 +94,7 @@ function fz_look(D, x) {
 		if (t - p.t0 > WAIT_S || t < p.t0 - 5) delete D.pend[g];
 	}
 	if (x.short != null) {
-		for (let k in x.short) D.port[k] ??= { t0: t, side: x.side(t), port: k };
+		if (D.busy == null || t - D.busy > CALM_S || t < D.busy) for (let k in x.short) D.port[k] ??= { t0: t, side: x.side(t), port: k };
 		for (let k in keys(D.port)) {
 			let q = D.port[k];
 			if (index(x.short, k) < 0) {

@@ -356,8 +356,7 @@ def p_long_freezes_with_it(new):
 	r.go(long(120, tv_stop_s=2))
 	rep = r.finish(150)
 	assert rep['verdict'] == 'REGRESS' and rep['why'] == ['tv_stop'], (rep['why'], rep['long'], rep['freezes'], rep['log'])
-	# (a busy machine may add a stop of its own)
-	assert 3 <= rep['long']['turns'] <= 5 and rep['long']['b']['n'] >= 3 and rep['long']['a']['n'] <= 1, rep['long']
+	assert rep['long']['turns'] == 3 and rep['long']['b']['n'] == 3 and rep['long']['a']['n'] == 0, rep['long']
 	r.same()
 
 
