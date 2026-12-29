@@ -412,7 +412,7 @@ class Bridge(F.Router, Common):
 	"""snooping per VLAN, both decoders on the same channel, isp-tester-tsmon"""
 
 	def __init__(self, tmp, pkg):
-		super().__init__(tmp, pkg)
+		super().__init__(tmp, pkg, {'ts': True})
 		self.cmd = ['ip', 'netns', 'exec', self.ns]
 		self.procs.append(subprocess.Popen(self.cmd + [F.TSMON, '-i', 'wan1', '-v', '10', '-d', 'in', '-o', self.dir + '/var/tsmon.json'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
 		self.until('the helper', lambda: self.load('tsmon.json').get('groups'), 15)
