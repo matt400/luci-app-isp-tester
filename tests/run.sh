@@ -150,7 +150,8 @@ if [ "$WHAT" = all ] || [ "$WHAT" = test ]; then
 	job 0 "igmp: tests against a simulated operator (ASan + UBSan)" env IGMP_BUILD="$STUB" python3 tests/igmp/test_igmp.py
 	job 0 "failures brought about by hand, on a real bridge (needs root, nft, tc)" python3 tests/fault/test_fault.py
 	job 5 "the collector on a simulated router, the IPTV test tab in it (needs ucode with uloop)" \
-		env JOBS=32 python3 tests/par.py tests/collector/test_collector.py tests/collector/test_tvtest.py
+		env JOBS=32 python3 tests/par.py tests/collector/test_collector.py tests/collector/test_tvtest.py tests/collector/test_lab.py
+	job 0 "a change tried and taken back, also on a real bridge (needs root, nft, tc)" python3 tests/lab/test_lab.py
 	job 5 "loop test, offload off and on, the port down and up (needs root, nft)" python3 tests/outage/test_run.py
 	job 5 "is the router in order, the picture of an outage (needs root, bridge, nft)" python3 tests/outage/test_netstate.py
 	job 10 "tsmon: tests on synthetic captures (ASan + UBSan)" t_tsmon
