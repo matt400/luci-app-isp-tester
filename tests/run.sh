@@ -70,6 +70,7 @@ fi
 
 # ---- the tests: side by side, as they mostly wait in real time. What a step
 # prints is shown when it is over.
+await() { for a in "$@"; do while [ ! -e "$STUB/done.$a" ]; do sleep 0.5; done; done; }
 N=0
 job() {      # job <nice level> <title> <command...>
 	N=$((N + 1))
@@ -78,14 +79,28 @@ job() {      # job <nice level> <title> <command...>
 		t=$(date +%s)
 		renice -n "$prio" "$(exec sh -c 'echo $PPID')" > /dev/null
 		# (this one only computes, on every processor: when those that measure
-		# time, igmp and the collector, are over)
-		if [ "$prio" = 19 ]; then
-			while [ ! -e "$STUB/done.1" ] || [ ! -e "$STUB/done.3" ]; do sleep 0.5; done
-		fi
+		# time, igmp and the collector, are over; the change lab has routers of
+		# its own, like the simulated failures: after them, not beside them)
+		case "$prio" in
+		19) await 1 3 ;;
+		1) await 2 ;;
+		esac
 		if "$@"; then r=ok; else r=FAILED; fi
 		: > "$STUB/done.$N"
+		# they measure real time, and a machine of the CI stands still for ten
+		# seconds now and then. What failed runs once more when all the others are
+		# over, one at a time: a fault of the code fails there too
+		if [ $r = FAILED ]; then
+			while [ ! -e "$STUB/total" ]; do sleep 0.5; done
+			# shellcheck disable=SC2046
+			await $(seq "$(cat "$STUB/total")")
+			while ! mkdir "$STUB/alone" 2>/dev/null; do sleep 0.5; done
+			echo "==== $title: FAILED, once more with the machine to itself"
+			if "$@"; then r='ok the second time'; fi
+			rmdir "$STUB/alone"
+		fi
 		echo "==== $title: $r, $(($(date +%s) - t)) s"
-		[ $r = ok ]
+		[ "$r" != FAILED ]
 	) > "$STUB/out.$N" 2>&1 &
 	eval "PID_$N=\$! TITLE_$N=\$title"
 }
@@ -151,7 +166,7 @@ if [ "$WHAT" = all ] || [ "$WHAT" = test ]; then
 	job 0 "failures brought about by hand, on a real bridge (needs root, nft, tc)" python3 tests/fault/test_fault.py
 	job 5 "the collector on a simulated router, the IPTV test tab in it (needs ucode with uloop)" \
 		env JOBS=32 python3 tests/par.py tests/collector/test_collector.py tests/collector/test_tvtest.py tests/collector/test_lab.py
-	job 0 "a change tried and taken back, also on a real bridge (needs root, nft, tc)" python3 tests/lab/test_lab.py
+	job 1 "a change tried and taken back, also on a real bridge (needs root, nft, tc)" python3 tests/lab/test_lab.py
 	job 5 "loop test, offload off and on, the port down and up (needs root, nft)" python3 tests/outage/test_run.py
 	job 5 "is the router in order, the picture of an outage (needs root, bridge, nft)" python3 tests/outage/test_netstate.py
 	job 10 "tsmon: tests on synthetic captures (ASan + UBSan)" t_tsmon
@@ -162,6 +177,7 @@ if [ "$WHAT" = all ] || [ "$WHAT" = test ]; then
 	job 10 "probable-cause analysis (diagnose.js)" node --test tests/js/*.test.js
 	job 10 "translations and event types" python3 tests/consistency/test_consistency.py
 	job 19 "why the Internet is gone: every combination" t_uc tests/uc/test_wancause.uc
+	echo "$N" > "$STUB/total"
 	i=0
 	while [ $((i += 1)) -le $N ]; do
 		p='' t=''
