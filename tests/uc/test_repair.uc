@@ -206,7 +206,8 @@ eq('one that works is not forgotten', repair_out().loop_ref, 1);
 
 /* ---- a simulated outage: seen, named, kept nowhere, not repaired */
 fresh(); cfg.outage.repair = true;
-let kept = length(journal.out), days = () => map(values(journal.day), (d) => d.n), day = days(), real = outage_out().last?.since;
+/* (days without an outage left out: at midnight of the simulated time an empty one is added) */
+let kept = length(journal.out), days = () => filter(map(values(journal.day), (d) => d.n), (n) => n > 0), day = days(), real = outage_out().last?.since;
 {
 	repair_request({ op: 'sim', kind: 'net' }); settle();
 	eq('it began', [ repair.said.err, repair_out().run, repair_out().sim.on ], [ null, 'sim', true ]);

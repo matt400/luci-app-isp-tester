@@ -169,6 +169,9 @@ eq('one dead server is no outage', [ outage_now(), types(/outage|silent/) ], [ n
 run(12, 20000, 1200000, true);
 run(12, 0, 1200000, false);
 let n = length(journal.out), id = outage_now().id;
+/* (the writes to flash allowed in a day are not the matter here: before half past eight in the
+ * morning, UTC, all of this test is one day, and it has used them up) */
+journal.w = null;
 outage_exit();
 ok('the open one is on flash', length(filter(json(fs.readfile(`${getenv('ISP_TESTER_ETC')}/outages.json`)).out, (x) => x.id == id && x.to == null)) == 1);
 
