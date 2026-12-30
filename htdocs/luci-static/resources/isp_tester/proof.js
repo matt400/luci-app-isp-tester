@@ -43,6 +43,7 @@ function problem(c, p) {
 	switch (c) {
 	case 'no_port':     return [ _('There is no such port.'), '' ];
 	case 'is_uplink':   return [ _('This is the port towards the ISP.'), _('Choose a free port.') ];
+	case 'same_mac':    return [ _('The port has the same MAC address as the port towards the ISP: the router would take what is meant for it a second time, from the copy.'), _('Network → Interfaces → Devices → %s: enter another MAC address, save.').format(p) ];
 	case 'in_bridge':   return [ _('The port is in the bridge of your home network. With the copy on it, the ISP\'s network and your home would be one.'), _('Network → Interfaces → Devices → the bridge → take %s off its ports, save.').format(p) ];
 	case 'has_vlan':    return [ _('The port belongs to a VLAN.'), _('Network → Interfaces → Devices: remove %s from the bridge\'s VLANs and delete the VLAN devices on it.').format(p) ];
 	case 'has_address': return [ _('The port has an address.'), _('Delete the interface that uses %s, then: ip addr flush dev %s').format(p, p) ];

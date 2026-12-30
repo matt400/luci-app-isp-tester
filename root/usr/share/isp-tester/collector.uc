@@ -2526,7 +2526,7 @@ um_init({ emit, events: () => events, save_events, measured: measured_around });
 proof_init({ cfg, helper: TSMON, emit, chn_name, in_state: () => tsq.r, up: () => vl.upstream, days: days_around,
 	/* what the port itself has lost: frames that did not get here */
 	crc: (p) => { let c = pq_read(p, 5)?.c, n = num(rd(p, 'statistics/rx_dropped'), 0) + num(rd(p, 'statistics/rx_errors'), 0); return n + (c?.crc_rx ?? 0) + (c?.err_rx ?? 0) + (c?.dropb_rx ?? 0); },
-	ask: () => { if (cfg.iptv.capture && tsq.proc) kill_pids('USR1', [ tsq.proc.pid() ]); } });
+	ask: () => { /* (only one that says it captures: an older helper would end) */ if (tsq.r?.cap && tsq.proc) kill_pids('USR1', [ tsq.proc.pid() ]); } });
 ow_init({ cfg, helper: TSMON, emit, watched, chn_name, in_state: () => tsq.r, port_drops: (p) => { let c = pq_read(p, 5)?.c; return c?.dropb_tx ?? null; },
 	/* (the journal is by the wall's clock) */
 	left: (grp, a, b) => { let o = now() - mono(); return length(filter(tsq.jrn ?? [], (e) => e.k == 'L' && e.grp == grp && e.ts - o >= a && e.ts - o <= b)) > 0; } });

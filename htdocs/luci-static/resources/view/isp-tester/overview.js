@@ -722,7 +722,11 @@ function reportFreezes(st, stalls, own, caps, end, x) {
 		return _('sent %s s before').format(num(d.ev.rep, d.ev.rep < 10 ? 1 : 0)) + (d.ev.gq != null ? ' · ' + _('last question of the ISP %s s before').format(num(d.ev.gq, 0)) : '');
 	};
 	var cable = function(e) {
-		var near = own.filter(function(o) { return Math.abs(o.ts - e.ts) <= 30 && ports.indexOf((o.d && o.d.dev) || o.src) >= 0 && [ 'link_down', 'link_flap', 'errors', 'speed_change' ].indexOf(o.type) >= 0; });
+		var mine = own.filter(function(o) { return ports.indexOf((o.d && o.d.dev) || o.src) >= 0; });
+		/* (errors are logged up to a minute after they began to be counted) */
+		var near = mine.filter(function(o) { return [ 'link_down', 'link_flap', 'errors', 'speed_change' ].indexOf(o.type) >= 0 && (o.d && o.d.from != null ? o.d.from : o.ts) <= e.ts + 30 && o.ts >= e.ts - 30; });
+		var last = mine.filter(function(o) { return (o.type === 'link_down' || o.type === 'link_up') && o.ts < e.ts - 30; }).pop();
+		if (last && last.type === 'link_down') return _('no link since %s').format(fmtTime(last.ts));
 		if (near.length) return near.map(function(o) { return o.type === 'errors' ? _('damaged frames: %s').format(o.d.crc != null ? o.d.crc : o.d.err) : o.type === 'speed_change' ? _('the speed changed') : _('the link dropped'); }).join(', ');
 		return !known ? _('not measured') : known.counters && (known.counters.unknown || (known.counters.missing || []).indexOf('crc_rx') >= 0) ? _('link up, damaged frames not counted by this port') : _('link up, no damaged frames');
 	};

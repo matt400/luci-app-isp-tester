@@ -19,17 +19,22 @@ eq('RTP: the same number', side_of(e({ sn: 700, rtp: 1 }), X([ e({ sn: 700, rtp:
 eq('RTP: another number at the same time is another loss', side_of(e({ sn: 700, rtp: 1 }), X([ e({ sn: 650, rtp: 1 }) ]), s), 'between');
 eq('without RTP: at another time', side_of(e({}), X([ e({ m: 98.0 }) ]), s), 'between');
 eq('another channel\'s loss', side_of(e({}), X([ e({ grp: '239.1.1.2' }) ]), s), 'between');
-eq('a pause there is no loss', side_of(e({}), X([ e({ k: 'G' }) ]), s), 'between');
+eq('a pause there, or nothing since then: it proves nothing', [ side_of(e({}), X([ e({ k: 'G' }) ]), s), side_of(e({}), X([], { groups: [ { grp: G, idle: 105 } ] }), s) ], [ 'unknown', 'unknown' ]);
+let H = (m) => ({ ...s, hist: { [G]: [ [ 60, 'null 0' ], ...m ] } });
+eq('it began anew there meanwhile', [ side_of(e({}), X([]), H([])), side_of(e({}), X([], { groups: [ { grp: G, idle: 0, restarts: 1 } ] }), H([])) ], [ 'between', 'unknown' ]);
 eq('a copy that dropped frames then', side_of(e({}), X([]), { ...s, bad: [ [ 99, 101 ] ] }), 'unknown');
 eq('... but the loss is on it all the same', side_of(e({}), X([ e({}) ]), { ...s, bad: [ [ 99, 101 ] ] }), 'before');
 eq('no copy, before it began, the channel not on it', [ side_of(e({}), null, s), side_of(e({ m: 51 }), X([]), s), side_of(e({}), X([], { groups: [] }), s) ], [ 'unknown', 'unknown', 'unknown' ]);
 
 /* ---- a channel that stops at m = 100 (5100 by the wall) */
+s = { ...s, m0: -200 };
 let R = (w, o) => X([], { groups: [ { grp: G, idle: 100 } ], jrn: [ { k: 'R', grp: G, w } ], ...(o ?? {}) });
 eq('it goes on there', stop_of(G, 100, X([]), s), 'between');
 eq('it stops there too, a report had gone out', stop_of(G, 100, R(5060), s), 'isp');
 eq('... the last one long ago', stop_of(G, 100, R(4840), s), 'home');
 eq('... none at all', stop_of(G, 100, R(5060, { jrn: [] }), s), 'home');
+eq('it stopped there too, and came back: a short pause, a long one', [ stop_of(G, 100, R(5060, { groups: [ { grp: G, idle: 0 } ], loss: [ e({ k: 'G', ms: 4000 }) ] }), s), stop_of(G, 100, R(5060, { groups: [ { grp: G, idle: 0, restarts: 1 } ] }), H([])) ], [ 'isp', 'isp' ]);
+eq('not listened for long enough to say "none"', stop_of(G, 100, R(5060, { jrn: [] }), { ...s, m0: 80 }), 'unknown');
 eq('... one after it says nothing', stop_of(G, 100, R(5110), s), 'home');
 eq('only one direction is copied', stop_of(G, 100, R(5060), { ...s, both: false }), 'unknown');
 
@@ -54,6 +59,11 @@ eq('that cannot be read', with_({ addr: null }), [ 'unknown' ]);
 eq('it is in a VLAN', with_({ vlan: '[{"ifname":"lan4","vlans":[{"vlan":1}]}]' }), [ 'has_vlan' ]);
 eq('nothing keeps it from sending', [ with_({ nft: '' }), with_({ nft: replace(NFT_OK, 'lan4', 'lan3') }), with_({ nft: replace(NFT_OK, 'policy drop', 'policy accept') }), with_({ nft: replace(NFT_OK, 'policy drop;\n', 'policy drop;\n\t\tip protocol icmp accept\n') }) ],
 	[ [ 'may_send' ], [ 'may_send' ], [ 'may_send' ], [ 'may_send' ] ]);
+eq('rules that leave a gap', [ with_({ nft: replace(NFT_OK, 'chain out', 'flags dormant\n\tchain out') }), with_({ nft: replace(NFT_OK, 'policy drop;\n', 'policy drop;\n\t\tjump other\n') }), with_({ nft: '', tc: 'filter protocol ip pref 1 matchall chain 0\n\taction order 1: gact action drop\n' }),
+	with_({ nft: '', tc: 'filter protocol all pref 1 matchall chain 0\n\taction order 1: gact action pass\nfilter protocol all pref 2 matchall chain 0\n\taction order 1: gact action drop\n' }) ], [ [ 'may_send' ], [ 'may_send' ], [ 'may_send' ], [ 'may_send' ] ]);
+w(`${P}/address`, '02:00:00:00:00:01'); w(`${SYSNET}/eth1/address`, '02:00:00:00:00:01');
+eq('the MAC of the port to the ISP', copy_check('lan4', run), [ 'same_mac' ]);
+w(`${P}/address`, '02:00:00:00:00:02');
 eq('tc does as well', with_({ nft: '', tc: 'filter protocol all pref 49152 matchall chain 0\n  not_in_hw\n\taction order 1: gact action drop\n' }), []);
 w(`${PROC}/sys/net/ipv6/conf/lan4/disable_ipv6`, 0);
 eq('IPv6 is on', copy_check('lan4', run), [ 'ipv6_on' ]);

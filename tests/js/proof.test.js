@@ -17,7 +17,7 @@ const lib = read('root/usr/share/isp-tester/lib/proof.uc');
 
 test('every refusal and every finding has its words', () => {
 	const codes = new Set([ ...lib.matchAll(/push\(out, '(\w+)'\)/g), ...lib.matchAll(/return \[ '(\w+)' \]/g), ...lib.matchAll(/copy_end\('(\w+)'\)/g), ...lib.matchAll(/return '(\w+)';/g) ].map((m) => m[1]));
-	[ 'before', 'between', 'unknown', 'off', 'stopped' ].forEach((c) => codes.delete(c));
+	[ 'before', 'between', 'unknown', 'off', 'stopped', 'isp' ].forEach((c) => codes.delete(c));
 	assert.ok(codes.size >= 13, [ ...codes ].join());
 	codes.forEach((c) => assert.ok(!/it failed/.test(proof.problem(c, 'lan4')[0]) || c === 'failed', c));
 	// what can be put right says how, for the port chosen
@@ -56,6 +56,9 @@ test('the report: one line for a freeze, "not measured" is never "fine"', () => 
 	assert.match(rows[1], /not known.*not known.*not measured.*the link dropped.*–.*not synchronized/);
 	assert.match(rows[2], /went on arriving.*none seen.*not recorded/);
 	assert.match(rep.reportFreezes({}, [ e[1] ], [], [], () => null, x), /not measured<\/td><td>not measured/);
+	const cable = (own) => rep.reportFreezes(st, [ { ts: 1000, d: {} } ], own, [], () => null, x);
+	assert.match(cable([ { ts: 1050, type: 'errors', src: 'eth1', d: { from: 990, crc: 900 } } ]), /damaged frames: 900/);
+	assert.match(cable([ { ts: 950, type: 'link_down', src: 'eth1', d: {} } ]), /no link since T950/);
 	assert.equal(rep.reportFreezes(st, [], [], [], null, x), '');
 });
 

@@ -77,14 +77,20 @@ function cap_list() {
 /* ----------------------------------------------------- the copy: safe? */
 
 /* the text of `nft list ruleset netdev` or `tc filter show dev P egress`:
- * is all that this port would send thrown away? */
+ * is all that this port would send thrown away? Only the plainest form counts: a
+ * chain with nothing but its policy, or one filter for every protocol. What
+ * else may stand there could let something out */
 function blocks(nft, tc, p) {
-	for (let c in split(nft ?? '', /\n[ \t]*chain /)) {
-		let m = match(c, /type filter hook egress ([^;\n]*)/);
-		if (!m || !match(c, /policy drop/)) continue;
-		if (length(filter(split(m[1], /[^A-Za-z0-9_.-]+/), (w) => w == p)) && !match(c, /\n[^\n]*accept/)) return true;
+	for (let t in split(nft ?? '', /(^|\n)table /)) {
+		if (match(t, /flags [^\n]*dormant/)) continue;
+		for (let c in slice(split(t, /\n[ \t]*chain /), 1)) {
+			let m = match(c, /^[^\n]*\{[ \t]*\n[ \t]*type filter hook egress ([^;\n]*);[ \t]*policy drop;[ \t\n]*\}/);
+			if (m && length(filter(split(m[1], /[^A-Za-z0-9_.-]+/), (w) => w == p))) return true;
+		}
 	}
-	return match(tc ?? '', /matchall/) != null && match(tc, /action [^\n]*(drop|shot)/) != null && !match(tc, /(flower|u32|basic|bpf)/);
+	let f = filter(split(tc ?? '', '\n'), (l) => match(l, /^filter /)), act = filter(split(tc ?? '', '\n'), (l) => match(l, /action order/));
+	return length(f) > 0 && length(act) == 1 && match(act[0], /gact action (drop|shot)/) != null &&
+		!length(filter(f, (l) => !match(l, /protocol all /) || !match(l, /matchall/) || !match(l, /chain 0( |$)/) || match(l, /pref [0-9]+/)?.[0] != match(f[0], /pref [0-9]+/)?.[0]));
 }
 
 /* what speaks against listening on this port, [] = nothing. What cannot be
@@ -94,6 +100,10 @@ function copy_check(p, run) {
 	if (!valid_dev(p) || !fs.stat(`${SYSNET}/${p}`)) return [ 'no_port' ];
 	let out = [], up = C.up();
 	if (p == up || p == C.cfg.wan?.device || index(C.cfg.wan?.device ?? '', `${p}.`) == 0) push(out, 'is_uplink');
+	/* with the address of the port to the ISP, all that comes for this router would
+	 * be taken in a second time, from the copy */
+	let mac = trim(rd(p, 'address') ?? '');
+	for (let d in [ up, C.cfg.wan?.device ]) if (mac != '' && valid_dev(d) && trim(rd(d, 'address') ?? '') == mac && index(out, 'same_mac') < 0) push(out, 'same_mac');
 	if (fs.lstat(`${SYSNET}/${p}/master`)) push(out, 'in_bridge');
 	else if (length(filter(fs.lsdir(`${SYSNET}/${p}`) ?? [], (f) => match(f, /^upper_/)))) push(out, 'has_vlan');
 	else if (BRIDGE) {
@@ -116,6 +126,17 @@ function copy_check(p, run) {
 
 /* ------------------------------------------------- the copy: comparing */
 
+/* has the stream on the copy begun anew since t? (After a longer pause its counters
+ * start over, and no entry tells of the pause.) s.hist: { grp: [ [ mono, mark ] ] },
+ * a mark a reading; without one from before t it is not known: yes */
+function mark(g) { return `${g.id} ${g.restarts ?? 0}`; }
+function began_anew(g, t, s) {
+	if (!s.hist) return false;
+	let was = null;
+	for (let h in s.hist[g.grp] ?? []) if (h[0] <= t) was = h[1];
+	return was != mark(g);
+}
+
 /*
  * What a loss at the router's own input (e) was on the copy. X = the copy's
  * state, s = { m0, bad: [ [ from, to ] ] times in which the copy cannot be trusted }
@@ -124,17 +145,19 @@ function copy_check(p, run) {
  *   unknown  the copy says nothing about that time
  */
 function side_of(e, X, s) {
-	let a = e.m, b = e.m + e.ms / 1000.0;
+	let a = e.m, b = e.m + e.ms / 1000.0, pause = false;
 	if (!X || a < s.m0 + 2 || b > (X.mono ?? 0) - 0.5) return 'unknown';
-	let flows = length(filter(X.groups ?? [], (g) => g.grp == e.grp)) > 0;
 	for (let x in X.loss ?? []) {
-		if (x.k == 'G' || x.grp != e.grp) continue;
+		if (x.grp != e.grp) continue;
+		let near = x.m <= b + SAME_S && x.m + x.ms / 1000.0 >= a - SAME_S;
+		if (x.k == 'G') { pause ||= near; continue; }
 		/* the same number missing: the same packet. Without RTP the time says so */
-		if (x.sn >= 0 && e.sn >= 0 ? x.sn == e.sn : (x.m <= b + SAME_S && x.m + x.ms / 1000.0 >= a - SAME_S)) return 'before';
+		if (x.sn >= 0 && e.sn >= 0 ? x.sn == e.sn : near) return 'before';
 	}
-	/* (a copy that loses packets itself, or did not carry the channel) */
+	/* (a copy that loses packets itself, or was silent then: it proves nothing) */
 	for (let w in s.bad) if (a <= w[1] && b >= w[0]) return 'unknown';
-	return flows ? 'between' : 'unknown';
+	let g = filter(X.groups ?? [], (x) => x.grp == e.grp)[0];
+	return (g && !pause && !began_anew(g, a, s) && X.mono - (g.idle ?? 99) > b) ? 'between' : 'unknown';
 }
 
 /*
@@ -145,14 +168,18 @@ function side_of(e, X, s) {
  */
 function stop_of(grp, m0, X, s) {
 	if (!X || m0 < s.m0 + 2) return 'unknown';
-	let g = filter(X.groups ?? [], (x) => x.grp == grp)[0], rep = null;
 	for (let w in s.bad) if (m0 <= w[1] && m0 + 5 >= w[0]) return 'unknown';
-	if (g && (X.mono - (g.idle ?? 99)) > m0 + 3) return 'between';
+	let g = filter(X.groups ?? [], (x) => x.grp == grp)[0], rep = null;
+	/* it has data now: did it stop as well, and come back? */
+	if (g && (X.mono - (g.idle ?? 99)) > m0 + 3 && !began_anew(g, m0 - 1, s) &&
+	    !length(filter(X.loss ?? [], (x) => x.grp == grp && x.m <= m0 + 2 && x.m + x.ms / 1000.0 >= m0 - 1))) return 'between';
 	/* only the way to the router is copied: nothing is known of the reports */
 	if (!s.both) return 'unknown';
 	let ofs = (X.tsw ?? X.ts) - X.mono;
 	for (let e in X.jrn ?? []) if (e.k == 'R' && e.grp == grp && e.w - ofs <= m0 + 1) rep = e.w - ofs;
-	return (rep != null && m0 - rep <= FRESH_S) ? 'isp' : 'home';
+	if (rep != null && m0 - rep <= FRESH_S) return 'isp';
+	/* "none" takes somebody who has listened for long enough */
+	return m0 - s.m0 >= FRESH_S ? 'home' : 'unknown';
 }
 
 /* one sentence for all of it: the most frequent side, when it is clearly that */
@@ -188,7 +215,7 @@ function copy_start(p) {
 	h = run(C.helper, [ '-i', p, '-v', `${vid}`, '-u', '-m', '-M', '-Q', '-g', '500', '-o', COPY ], getenv(), (code) => { if (M === me) me.gone = code; });
 	if (!h) return 'failed';
 	M = me;
-	for (let k, v in { h, ts: now(), m0: mono(), n: {}, list: [], bad: [], seen: {}, seen_x: {}, both: false, up_n: 0, lost_copy: 0, tx: num(rd(p, 'statistics/tx_packets'), 0), stops: [], ck: mono(), cnt: C.crc(p) }) M[k] = v;
+	for (let k, v in { h, ts: now(), m0: mono(), n: {}, list: [], hist: {}, ch: rd(p, 'carrier_changes'), bad: [], seen: {}, seen_x: {}, both: false, up_n: 0, lost_copy: 0, tx: num(rd(p, 'statistics/tx_packets'), 0), stops: [], ck: mono(), cnt: C.crc(p) }) M[k] = v;
 	err = null;
 	C.emit('info', 'iptv', 'copy', 'copy_test', { op: 'start' });
 	return null;
@@ -215,26 +242,40 @@ function copy_tick() {
 	/* frames lost on the way to this port or in the helper: the copy proves nothing then */
 	let c = C.crc(M.port), dr = X.drops ?? 0;
 	if ((M.dr != null && dr > M.dr) || (c != null && M.cnt != null && c > M.cnt)) { push(M.bad, [ (M.last ?? t) - 1, X.mono ?? t ]); if (length(M.bad) > 50) shift(M.bad); }
+	/* without a cable, too */
+	let ch = rd(M.port, 'carrier_changes');
+	if (trim(rd(M.port, 'carrier') ?? '') != '1' || ch != M.ch) { push(M.bad, [ (M.last ?? t) - 2, (X.mono ?? t) + 2 ]); if (length(M.bad) > 50) shift(M.bad); }
+	M.ch = ch;
 	M.dr = dr; M.cnt = c ?? M.cnt; M.last = X.mono ?? t;
 	/* both ways? A report that goes out by the router's port has to be on the copy */
 	if (length(filter(X.jrn ?? [], (e) => e.k == 'R'))) M.both = true;
 	M.on = length(filter(X.groups, (g) => (g.idle ?? 9) < 2)) ? 'seen' : t - M.m0 > WARM_S && length(filter(I?.groups ?? [], (g) => (g.idle ?? 9) < 2)) ? 'nodata' : null;
+	for (let l in [ M.seen, M.seen_x ]) for (let k in keys(l)) if (l[k] < t - 300) delete l[k];
 	/* losses of the copy alone: made by the copying */
 	for (let x in X.loss ?? []) {
 		if (x.k != 'L' || M.seen_x[x.s] || x.o || (X.mono ?? 0) - (x.m + x.ms / 1000.0) < AGE_S) continue;
-		M.seen_x[x.s] = true;
+		M.seen_x[x.s] = t;
 		if (x.m < M.m0 + 2 || !I || side_of(x, I, { m0: M.m0, bad: [] }) != 'between') continue;
 		M.lost_copy++;
 		push(M.bad, [ x.m - 1, x.m + x.ms / 1000.0 + 1 ]);
 	}
 	for (let e in I?.loss ?? []) {
 		if (e.k != 'L' || M.seen[`${I.pid} ${e.s}`] || e.o || (I.mono ?? 0) - (e.m + e.ms / 1000.0) < AGE_S) continue;
-		M.seen[`${I.pid} ${e.s}`] = true;
+		M.seen[`${I.pid} ${e.s}`] = t;
 		if (e.m < M.m0 + 2) continue;
 		found(side_of(e, X, M), 'loss', e);
 	}
-	for (let st in M.stops) found(stop_of(st.grp, st.m, X, M), 'stop', st);
-	M.stops = [];
+	/* (looked at too early, a channel that goes on there would not show it) */
+	M.stops = filter(M.stops, (st) => {
+		if ((X.mono ?? 0) < st.m + 6 && t - st.m < 60) return true;
+		found(stop_of(st.grp, st.m, X, M), 'stop', st);
+		return false;
+	});
+	for (let g in X.groups) {
+		let l = M.hist[g.grp] ??= [], m = mark(g);
+		if (!length(l) || l[length(l) - 1][1] != m) push(l, [ X.mono - (g.idle ?? 0), m ]);
+		if (length(l) > 20) shift(l);
+	}
 }
 
 /* every entry of the timeline (collector.uc) */

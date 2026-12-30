@@ -1282,6 +1282,21 @@ class TestCapture(unittest.TestCase):
 			return True
 		self.assertTrue(self.capture(frames, read=read))
 
+	def test_nor_one_in_an_odd_place(self):
+		"""IP options, a record's extra data, a record cut in the middle, IGMP nobody knows"""
+		ip, rr = ip4('203.0.113.77'), b'\x07\x07\x08' + ip4('203.0.113.77') + b'\0'
+		q = lambda typ, extra, opts=RA: (1001, eth(mcast_mac('224.0.0.22'), DEC_MAC, ipv4(DEC_IP, '224.0.0.22', 2, igmp(typ, 0, '0.0.0.1', extra), opts=opts), 10))
+		rec = lambda aux=0, ns=0: bytes([4, aux, 0, ns]) + ip4('239.77.77.77')
+		fr = self.lossy() + [q(0x16, b'', rr), q(0x22, rec(aux=1) + ip), q(0x13, ip * 3), q(0x22, rec()[:7]), q(0x22, rec(ns=2) + ip + ip[:3]), q(0x11, b'\0\0\0\5' + ip + ip[:2])]
+
+		def read(d, ids):
+			subprocess.run([TSMON, '-r', d + '/in.pcap', '-W', d + '/out', '-G'], check=True, capture_output=True)
+			raw = self.load(d + '/out')
+			for what in (ip, ip[:3], ip4('239.77.77.77')[:3]):
+				self.assertNotIn(what, raw)
+			return True
+		self.assertTrue(self.capture(sorted(fr, key=lambda x: x[0]), read=read))
+
 	def test_a_channel_that_stops(self):
 		s = Stream()
 		fr = [(1000 + i * 0.01, stream_frame(s.datagram())) for i in range(1500)]

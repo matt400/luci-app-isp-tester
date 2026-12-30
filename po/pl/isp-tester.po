@@ -9015,3 +9015,12 @@ msgstr "dużo uszkodzonych ramek (błędy CRC) w trakcie: %d"
 
 msgid "The setting could not be put back at once. The tester tries again every half minute; restarting the router puts it back too."
 msgstr "Nie udało się od razu przywrócić ustawienia. Tester próbuje co pół minuty; restart routera też je przywraca."
+
+msgid "The port has the same MAC address as the port towards the ISP: the router would take what is meant for it a second time, from the copy."
+msgstr "Port ma ten sam adres MAC co port operatora: router odbierałby z kopii drugi raz to, co jest do niego."
+
+msgid "Network → Interfaces → Devices → %s: enter another MAC address, save."
+msgstr "Sieć → Interfejsy → Urządzenia → %s: wpisz inny adres MAC, zapisz."
+
+msgid "no link since %s"
+msgstr "brak połączenia od %s"

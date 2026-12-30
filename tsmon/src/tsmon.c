@@ -1945,22 +1945,36 @@ static int mask_frame(uint8_t *f, int n)
 	uint32_t dst;
 	memcpy(&dst, h + 16, 4);
 	mask_mac(f, dst); mask_mac(f + 6, 0);
+	/* the options of IP may hold addresses (record route): only "router alert" stays */
+	int keep = ihl >= 24 && h[20] == 0x94 && h[21] == 4 ? 24 : 20;
+	memset(h + keep, 1, ihl - keep);
 	wr16(h + 10, 0);
 	wr16(h + 10, ip_sum(h, ihl));
 	g = h + ihl;
 	if (h[9] == 17) { wr16(g + 6, 0); return 1; }
+	/* what is not known how to read is not passed on */
+	int p = 8;
 	if (g[0] == 0x22) {
-		for (int r = 0, p = 8; r < (int)be16(g + 6) && p + 8 <= len; r++) {
-			int ns = be16(g + p + 2);
+		for (int r = 0; r < (int)be16(g + 6) && p + 8 <= len; r++) {
+			int ns = be16(g + p + 2), aux = 4 * g[p + 1], q = p + 8;
 			mask_at(g + p + 4);
-			for (int s = 0; s < ns && p + 12 + 4 * s <= len; s++) mask_at(g + p + 8 + 4 * s);
-			p += 8 + 4 * ns + 4 * g[p + 1];
+			for (; ns && q + 4 <= len; ns--, q += 4) mask_at(g + q);
+			p = q;
+			if (ns) break;
+			if (aux > len - p) aux = len - p;
+			memset(g + p, 0, aux);
+			p += aux;
 		}
 	}
-	else {
+	else if (g[0] == 0x11 || g[0] == 0x12 || g[0] == 0x16 || g[0] == 0x17) {
 		mask_at(g + 4);
-		if (g[0] == 0x11 && len >= 12) for (int s = 0; s < (int)be16(g + 10) && 16 + 4 * s <= len; s++) mask_at(g + 12 + 4 * s);
+		if (g[0] == 0x11 && len >= 12) {
+			p = 12;
+			for (int n4 = be16(g + 10); n4 && p + 4 <= len; n4--, p += 4) mask_at(g + p);
+		}
 	}
+	else return 0;
+	memset(g + p, 0, len - p);
 	wr16(g + 2, 0);
 	/* (padding behind a short packet is no part of it) */
 	int real = (int)be16(h + 2) - ihl;

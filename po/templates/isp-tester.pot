@@ -8599,8 +8599,6 @@ msgstr ""
 msgid "A port was full"
 msgstr ""
 
-msgid "Check it"
-
 msgid "A few damaged frames were counted on the port towards the ISP (%d). Too few to be the reason."
 msgstr ""
 
@@ -9013,4 +9011,13 @@ msgid "The commands last until the router is restarted: take the cable with the 
 msgstr ""
 
 msgid "or, without it (tc-full):"
+msgstr ""
+
+msgid "The port has the same MAC address as the port towards the ISP: the router would take what is meant for it a second time, from the copy."
+msgstr ""
+
+msgid "Network → Interfaces → Devices → %s: enter another MAC address, save."
+msgstr ""
+
+msgid "no link since %s"
 msgstr ""
