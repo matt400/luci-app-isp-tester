@@ -50,7 +50,7 @@ test('every change, verdict, reason and refusal has a text', () => {
 	assert.equal(CHANGES.length, 8);
 	CHANGES.forEach((id) => { assert.notEqual(lab.change(id)[0], id); assert.ok(lab.change(id)[1].length > 20, id); });
 	const codes = new Set([ ...run.matchAll(/code: '(\w+)'/g), ...cases.matchAll(/code: (?:x\.left \? )?'(\w+)'/g) ].map((m) => m[1]));
-	[ 'ok', 'tv', 'nobody', 'full' ].forEach((c) => codes.delete(c));      // (inside the runner only)
+	[ 'ok', 'tv', 'nobody', 'full', 'zapped', 'answered' ].forEach((c) => codes.delete(c));      // (inside the runner only)
 	[ 'fz_none', 'fz_same', 'fz_better', 'fz_worse', 'little_tv', 'no_ports', 'cap', 'aa_diff', 'uplink_lost', 'snoop_short' ].forEach((c) => codes.add(c));
 	[ 'tv_stop', 'killed', 'restart', 'stopped', 'same', 'better', 'not_same', 'no_return', 'no_data' ].forEach((c) => codes.add(c));
 	[ ...cases.matchAll(/^\t\{ id: '(\w+)'/gm) ].forEach((m) => { codes.add(m[1]); assert.notEqual(lab.metric(m[1]), m[1]); });
@@ -63,6 +63,17 @@ test('every change, verdict, reason and refusal has a text', () => {
 	no.forEach((c) => assert.ok(!/it failed/.test(lab.errText(c)), c));
 	[ ...side.matchAll(/push\(out, '(\w+)'\)/g) ].forEach((m) => assert.notEqual(lab.hint(m[1]), m[1]));
 	[ 'off', 'on', 'wait', 'baseline', 'settle', 'soak', 'rollback', 'recover' ].forEach((p) => assert.notEqual(lab.phase(p), 'Starting'));
+});
+
+test('should IGMP snooping be on: every answer has its words', () => {
+	const src = read('root/usr/share/isp-tester/lib/labsnoop.uc'), secs = (s) => s + ' s';
+	const all = [ ...src.matchAll(/a: '(\w+)', why: '(\w+)'/g) ].map((m) => [ m[1], m[2] ]);
+	assert.ok(all.length >= 9, all.length);
+	all.concat([ [ 'unknown', 'once' ], [ 'unknown', 'early' ] ]).forEach(([ a, why ]) => { assert.ok(lab.answer({ a }).length > 5); assert.notEqual(lab.answerWhy({ a, why }, secs), why, why); });
+	assert.match(lab.answerWhy({ a: 'on', why: 'stops', s: 258, who: 'home' }, secs), /after about 258 s.*nobody asked/);
+	[ ...src.matchAll(/push\(why, '(\w+)'\)/g) ].map((m) => m[1]).concat('wifi', 'others').forEach((c) => assert.notEqual(lab.cast(c), c));
+	src.match(/for \(let k in (\[ 'querier'.*?\])/)[1].match(/\w+/g).forEach((k) => assert.notEqual(lab.redo(k), k));
+	[ 'try', 'rest' ].forEach((p) => assert.notEqual(lab.phase(p), 'Starting'));
 });
 
 test('what a result is worth, in words', () => {

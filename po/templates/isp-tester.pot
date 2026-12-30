@@ -7862,9 +7862,6 @@ msgstr ""
 msgid "This holds for all VLANs of the port, not only for the TV."
 msgstr ""
 
-msgid "The port towards the ISP belongs to the switch chip, which is not told about it: it may go on by its old table for up to 4 minutes, so “no difference” proves little."
-msgstr ""
-
 msgid "A Wi-Fi network is in the same bridge: its speed is not known, so the overload is not checked beforehand."
 msgstr ""
 
@@ -8156,9 +8153,6 @@ msgstr ""
 msgid "Too little data"
 msgstr ""
 
-msgid "No difference, but this test is too short to say so about snooping: when it matters, the TV stops only after about 4 minutes."
-msgstr ""
-
 msgid "this change shows only after about 4 minutes: measure for 5 minutes at least"
 msgstr ""
 
@@ -8430,4 +8424,187 @@ msgid "not set"
 msgstr ""
 
 msgid "Sends the timeline, history, CSV, recorded outages and test results as one .tar.gz over SSH (dropbear's own client, no extra package) to another device in your network, e.g. a PC or a NAS with an SSH server. That device keeps the files, so the long history lives there and not on this router. Also sent after an outage or a long test, at most once an hour. The settings, keys and tokens are never in it."
+msgstr ""
+
+msgid "The port towards the ISP belongs to the switch chip, which is not told about it: it may go on by its old table for up to 4 minutes, so “no difference” proves little. Use the check “Should IGMP snooping be on?” instead."
+msgstr ""
+
+msgid "No difference, but this test is too short to say so about snooping: when it matters, the TV stops only after about 4 minutes. Use the check “Should IGMP snooping be on?” instead."
+msgstr ""
+
+msgid "IGMP snooping is off now: switch it on first, the check compares with that"
+msgstr ""
+
+msgid "the router asks the decoders itself, and nothing keeps its queries from the ISP: choose a mode under Settings → IPTV → IGMP querier"
+msgstr ""
+
+msgid "Without IGMP snooping: does the TV stop?"
+msgstr ""
+
+msgid "With IGMP snooping again: does the TV go on?"
+msgstr ""
+
+msgid "Leave IGMP snooping on"
+msgstr ""
+
+msgid "Better off"
+msgstr ""
+
+msgid "It makes no difference to the freezes"
+msgstr ""
+
+msgid "Without it the TV stops after about %s."
+msgstr ""
+
+msgid "Without it the TV stops."
+msgstr ""
+
+msgid "Without it a TV port fills up or loses packets: the ports cannot carry all channels at once."
+msgstr ""
+
+msgid "The picture froze more often without it than chance explains."
+msgstr ""
+
+msgid "The picture froze less often without it than chance explains. The cause is most likely the list of who watches what: look at who asks (querier) and at the decoders' answers before you switch it off for good."
+msgstr ""
+
+msgid "Enough was watched to notice half as many or twice as many freezes, and there was no such difference. Leave it on: that loads the ports less."
+msgstr ""
+
+msgid "Not one freeze in days, with it or without it. Leave it on: that loads the ports less."
+msgstr ""
+
+msgid "The TV stopped, but not twice after about the same time, or it stopped with snooping on, too. That may be chance. Repeat the check."
+msgstr ""
+
+msgid "The check ended before there was an answer."
+msgstr ""
+
+msgid "No difference that could not be chance."
+msgstr ""
+
+msgid "Keep watching for about %s more."
+msgstr ""
+
+msgid "No answer of a decoder had gone out to the ISP for minutes before that: at home nobody asked, or nobody answered."
+msgstr ""
+
+msgid "The decoders' answers had gone out to the ISP, and he stopped the channel all the same."
+msgstr ""
+
+msgid "The channel still came in from the ISP, but the router did not pass it on."
+msgstr ""
+
+msgid "All channels watched now do not fit on the slowest TV port."
+msgstr ""
+
+msgid "All channels watched now fit on every TV port."
+msgstr ""
+
+msgid "It is not known whether all channels fit on every TV port."
+msgstr ""
+
+msgid "A Wi-Fi network is in the TV's bridge: it would get every channel."
+msgstr ""
+
+msgid "Ports without a decoder are in the TV's network: they would get every channel."
+msgstr ""
+
+msgid "Only the router asks the decoders, and it does so only while snooping is on: the TV will most likely stop after about 4 minutes."
+msgstr ""
+
+msgid "The ISP asks the decoders: that goes on without snooping."
+msgstr ""
+
+msgid "Nobody asks the decoders."
+msgstr ""
+
+msgid "It is not known who asks the decoders."
+msgstr ""
+
+msgid "The decoders' answers go out to the ISP."
+msgstr ""
+
+msgid "No answer of a decoder was seen going out to the ISP."
+msgstr ""
+
+msgid "who asks the decoders"
+msgstr ""
+
+msgid "the ports that are always fed"
+msgstr ""
+
+msgid "the number of decoders"
+msgstr ""
+
+msgid "the TV ports or their speed"
+msgstr ""
+
+msgid "the OpenWrt version"
+msgstr ""
+
+msgid "Should IGMP snooping be on?"
+msgstr ""
+
+msgid "Check again"
+msgstr ""
+
+msgid "To be repeated, this has changed since: %s."
+msgstr ""
+
+msgid "To be expected (not measured): %s"
+msgstr ""
+
+msgid "First snooping is switched off for %s, up to %d times. Keep one channel on: another channel starts that part again."
+msgstr ""
+
+msgid "If nothing stops, it goes on for days, a few hours with snooping and a few without. Watch as usual; while nobody watches it waits, and you can stop it at any time."
+msgstr ""
+
+msgid "When the TV stops, snooping comes back at once. Nothing is saved: Stop, or a restart of the router, puts everything back."
+msgstr ""
+
+msgid "The setting itself is never changed. The answer says what to do."
+msgstr ""
+
+msgid "The TV may stop a few times. I accept that."
+msgstr ""
+
+msgid "Stage %d of 2"
+msgstr ""
+
+msgid "This holds for the setup as it was then. The setting was put back; it is in Network → Interfaces → Devices (the bridge) or in Settings → IPTV → IGMP querier."
+msgstr ""
+
+msgid "trial %d: %s"
+msgstr ""
+
+msgid "went on"
+msgstr ""
+
+msgid "port %s full after %s"
+msgstr ""
+
+msgid "stopped after %s"
+msgstr ""
+
+msgid "stopped with snooping on in between: %d×"
+msgstr ""
+
+msgid "With snooping"
+msgstr ""
+
+msgid "Without"
+msgstr ""
+
+msgid "The channel stopped coming in"
+msgstr ""
+
+msgid "Stopped only at a port at home"
+msgstr ""
+
+msgid "A port was full"
+msgstr ""
+
+msgid "Check it"
 msgstr ""
