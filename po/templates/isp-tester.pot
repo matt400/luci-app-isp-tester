@@ -8254,3 +8254,12 @@ msgstr ""
 
 msgid "interrupted, result until %s"
 msgstr ""
+
+msgid "A change is being tried now"
+msgstr ""
+
+msgid "Saving restarts the monitor. That ends the test: everything is put back, and the result is the one so far."
+msgstr ""
+
+msgid "Save and end the test"
+msgstr ""

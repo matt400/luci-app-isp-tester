@@ -252,6 +252,11 @@ function ended(code) {
 	record(rep);
 	C.emit('info', 'iptv', 'lab', 'change_test', { op: 'end', list: what(r.spec), v: rep.verdict, why: rep.why });
 	state_write();
+	/* the settings of Statistics were changed meanwhile: read now (init script) */
+	if (fs.stat(`${VARDIR}/stats.wait`)) {
+		fs.unlink(`${VARDIR}/stats.wait`);
+		system('/etc/init.d/isp_tester restart </dev/null >/dev/null 2>&1 &');
+	}
 }
 
 /* the runner reads no bridge table: { port: [ groups ] }, and no log: why */

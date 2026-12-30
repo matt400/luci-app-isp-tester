@@ -8257,3 +8257,12 @@ msgstr "Stop cofa wszystko i pokazuje dotychczasowy wynik. Restart routera też 
 
 msgid "interrupted, result until %s"
 msgstr "przerwany, wynik do %s"
+
+msgid "A change is being tried now"
+msgstr "Trwa próba zmiany"
+
+msgid "Saving restarts the monitor. That ends the test: everything is put back, and the result is the one so far."
+msgstr "Zapis restartuje monitor. To kończy test: wszystko zostanie cofnięte, a wynik będzie taki jak do tej chwili."
+
+msgid "Save and end the test"
+msgstr "Zapisz i zakończ test"
