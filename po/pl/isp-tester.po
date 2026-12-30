@@ -8416,3 +8416,6 @@ msgstr "po %d s"
 
 msgid "Fewer than two far ping targets of different operators: one server that is down itself looks like an Internet outage then. Add the ISP gateway and two servers, e.g. 1.1.1.1 and 8.8.8.8 (Statistics → Setup → Network plugins → Ping)."
 msgstr "Mniej niż dwa dalekie cele pinga u różnych operatorów: awaria jednego serwera wygląda wtedy jak zanik Internetu. Dodaj bramę operatora i dwa serwery, np. 1.1.1.1 i 8.8.8.8 (Statystyki → Konfiguracja → Wtyczki sieciowe → Ping)."
+
+msgid "by the tester itself"
+msgstr "przez sam tester"

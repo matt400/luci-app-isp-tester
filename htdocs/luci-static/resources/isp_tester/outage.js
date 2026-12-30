@@ -465,7 +465,7 @@ function cfgText(x) {
 	case 'offload': name = _('offloading'); break;
 	default:        name = _('file');
 	}
-	return name + (x.n ? ' ' + x.n : '') + (x.from != null && x.to != null ? ' ' + x.from + ' → ' + x.to : '');
+	return name + (x.n ? ' ' + x.n : '') + (x.own ? ' (' + _('by the tester itself') + ')' : '') + (x.from != null && x.to != null ? ' ' + x.from + ' → ' + x.to : '');
 }
 
 /* the events of an outage on the timeline; f = the view's formatters */

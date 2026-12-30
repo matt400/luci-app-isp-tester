@@ -731,7 +731,7 @@ function outage_init(ctx) {
 	uplink_init({ cfg: C.cfg, emit: C.emit, tv_bytes: () => C.tv().bytes, tv_there: () => C.tv().there });
 	lease_init({ emit: C.emit, log_since: C.log_since });
 	lan_init({ emit: C.emit, peer_ports: C.peer_ports });
-	journal_init({ emit: C.emit, lease_len: () => lease.len });
+	journal_init({ emit: C.emit, lease_len: () => lease.len, read: C.read });
 	up.k_there = C.helper();
 }
 

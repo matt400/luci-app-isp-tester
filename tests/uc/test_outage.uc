@@ -12,7 +12,7 @@ import { SYSNET, PROC } from '../../root/usr/share/isp-tester/lib/common.uc';
 import { up } from '../../root/usr/share/isp-tester/lib/uplink.uc';
 import { wansess, wanst, targets, wan_init, dns, sample_dns } from '../../root/usr/share/isp-tester/lib/wan.uc';
 import { lease_line } from '../../root/usr/share/isp-tester/lib/wanlease.uc';
-import { journal, patterns, compare, diff, journal_put } from '../../root/usr/share/isp-tester/lib/journal.uc';
+import { journal, patterns, compare, diff, journal_put, changes_tick } from '../../root/usr/share/isp-tester/lib/journal.uc';
 import { outage_init, outage_load, outage_tick, outage_out, outage_exit, outage_now, ostate, crc_sig } from '../../root/usr/share/isp-tester/lib/outage.uc';
 
 if (index(SYSNET, '/tmp/') != 0) { print('outage: skipped (tests/run.sh sets the folders)\n'); exit(0); }
@@ -36,9 +36,10 @@ for (let d in [ 'eth1', 'lan1', 'eth1.10' ]) mk(d);
 let C = { port: 0, wan: 0, lan: 0 };
 
 wan_init({ cfg, emit });
-outage_init({ cfg, emit, events: () => evs, boot: () => false, uptime: () => 900000, ver: () => ({ o: 'x' }), tv: () => tv,
+let ctx = { cfg, emit, events: () => evs, boot: () => false, uptime: () => 900000, ver: () => ({ o: 'x' }), tv: () => tv,
 	sys: () => ({ ct: false, mem: false, cpu: false, clock_bad: false }), own_addrs: () => ({}), log_since: () => 0, busy: () => false, helper: () => true,
-	peer_ports: () => [], ask_peer: () => null, reboot_own: () => null });
+	peer_ports: () => [], ask_peer: () => null, reboot_own: () => null };
+outage_init(ctx);
 outage_load();
 wansess.dev = 'eth1.10'; wansess.up = true; wansess.uptime = 90000; wansess.since = t() - 90000; wansess.ip = '198.51.100.7'; wansess.proto = 'dhcp';
 let ping = (ok) => {
@@ -220,5 +221,28 @@ journal.day = {}; journal.day['2023-11-15'] = { h: 24, n: 1, z: 0 };
 eq('too few days', compare().enough, false);
 eq('what is different', map(diff({ o: '1', f: { '/etc/config/dhcp': 'a' }, pk: { x: '1' }, off: 'sw' }, { o: '1', f: { '/etc/config/dhcp': 'b' }, pk: { x: '2' }, off: 'off' }), (x) => [ x.k, x.n ]),
 	[ [ 'offload', null ], [ 'file', '/etc/config/dhcp' ], [ 'pkgs', 'x' ] ]);
+
+/* ---- F5: files that could not be read are no change */
+{
+	let R = getenv('ISP_TESTER_ROOT'), put = (f, v) => fs.writefile(`${R}${f}`, v), read = null;
+	for (let d in [ '', '/etc', '/etc/config', '/etc/hotplug.d', '/etc/hotplug.d/iface' ]) fs.mkdir(`${R}${d}`);
+	put('/etc/config/network', 'a'); put('/etc/config/dhcp', 'b');
+	ctx.read = (c) => read ? read(c) : fs.popen(c, 'r').read('all');
+	journal.now = null; journal.chg = [];
+	let look = () => { evs = []; changes_tick(true); return map(filter(evs, (e) => e.type == 'cfg_changed')[0]?.d?.list ?? [], (x) => [ x.n, x.to, x.own ]); };
+	eq('the first look', look(), []);
+	read = () => null;
+	eq('md5sum gives nothing', look(), []);
+	read = (c) => split(fs.popen(c, 'r').read('all'), '\n')[0];
+	eq('... or a part', look(), []);
+	read = null;
+	eq('and everything is as it was', look(), []);
+	fs.unlink(`${R}/etc/config/dhcp`);
+	eq('really removed: once', [ look(), look() ], [ [ [ '/etc/config/dhcp', 'gone', null ] ], [] ]);
+	put('/etc/hotplug.d/iface/99-iptv-querier', '# written by isp-tester\n');
+	eq('one the tester wrote', look(), [ [ '/etc/hotplug.d/iface/99-iptv-querier', null, 1 ] ]);
+	put('/etc/hotplug.d/iface/99-iptv-querier', '# mine\n');
+	eq('one of that name by the user', look(), [ [ '/etc/hotplug.d/iface/99-iptv-querier', null, null ] ]);
+}
 
 done('outage');

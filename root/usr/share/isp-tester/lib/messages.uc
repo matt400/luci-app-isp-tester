@@ -493,7 +493,7 @@ function event_text(e, lang) {
 			((d.end && d.fixed_by) ? (i ? '; przywróciło: ' : '; brought back by: ') + word('fixed', d.fixed_by, lang) + (d.maybe ? (i ? ' (możliwe)' : ' (possibly)') : '') : '');
 	}
 	case 'isp_changed': return sprintf(f, join(', ', map(d.what ?? [], (x) => word('isp', x, lang))) || '?');
-	case 'cfg_changed': return sprintf(f, join(', ', map(d.list ?? [], (x) => word('cfg', x.k, lang) + (x.n ? ` ${x.n}` : '') + ((x.from != null && x.to != null) ? ` ${x.from} -> ${x.to}` : ''))) || '?');
+	case 'cfg_changed': return sprintf(f, join(', ', map(d.list ?? [], (x) => word('cfg', x.k, lang) + (x.n ? ` ${x.n}` : '') + (x.own ? ((lang == 'pl') ? ' (zmiana z testera)' : ' (by the tester)') : '') + ((x.from != null && x.to != null) ? ` ${x.from} -> ${x.to}` : ''))) || '?');
 	case 'path_mtu': return sprintf(f, d.mtu ?? '?');
 	case 'offload_stall': return sprintf(f, d.n ?? 0);
 	case 'rogue_dhcp': return sprintf(f, d.port ?? '?');

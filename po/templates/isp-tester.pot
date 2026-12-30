@@ -8413,3 +8413,6 @@ msgstr ""
 
 msgid "Fewer than two far ping targets of different operators: one server that is down itself looks like an Internet outage then. Add the ISP gateway and two servers, e.g. 1.1.1.1 and 8.8.8.8 (Statistics → Setup → Network plugins → Ping)."
 msgstr ""
+
+msgid "by the tester itself"
+msgstr ""
