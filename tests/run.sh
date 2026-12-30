@@ -142,6 +142,11 @@ t_uc() {
 	return 1
 }
 
+t_cases() {
+	gcc -std=gnu99 -O2 -o "$STUB/tsmon-cases" tsmon/src/tsmon.c || return 1
+	env TSMON="$STUB/tsmon-cases" python3 tests/cases/run.py
+}
+
 t_units() {
 	for w in 0 1 2 3 4 5; do
 		(
@@ -178,6 +183,7 @@ if [ "$WHAT" = all ] || [ "$WHAT" = test ]; then
 	job 5 "ucode unit tests" t_units
 	job 10 "probable-cause analysis (diagnose.js)" node --test tests/js/*.test.js
 	job 10 "translations and event types" python3 tests/consistency/test_consistency.py
+	job 10 "cases with a known truth: found, missed, made up" t_cases
 	job 19 "why the Internet is gone: every combination" t_uc tests/uc/test_wancause.uc
 	echo "$N" > "$STUB/total"
 	i=0
