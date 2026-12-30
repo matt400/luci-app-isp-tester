@@ -10,7 +10,10 @@ fails - or --save it, and say why in the PR.
     TSMON=/path/to/isp-tester-tsmon python3 tests/cases/run.py
     ... --root DIR      judge another tree by the same cases
     ... --save          these are the numbers now, the old ones "before"
+    ... --pack          write the captures into the package isp-tester-tsmon, for
+                        the self-check on the router (tsmon/cases)
 """
+import gzip
 import json
 import os
 import subprocess
@@ -99,6 +102,50 @@ CAPTURES = [
 ]
 
 
+PACKED = os.path.join(ROOT, 'tsmon/cases')
+
+
+def capture_bytes(frames):
+	with tempfile.TemporaryDirectory() as d:
+		p = os.path.join(d, 'c.pcap')
+		T.write_pcap(p, frames)
+		with open(p, 'rb') as f:
+			return f.read()
+
+
+def pack():
+	os.makedirs(PACKED, exist_ok=True)
+	index = []
+	for i, (name, frames, truth) in enumerate(CAPTURES):
+		index.append({'f': '%02d.pcap.gz' % (i + 1), 'name': name, 'truth': truth})
+		with open(os.path.join(PACKED, index[-1]['f']), 'wb') as f:
+			f.write(gzip.compress(capture_bytes(frames), 9, mtime=0))
+	with open(os.path.join(PACKED, 'captures.json'), 'w') as f:
+		f.write('[\n' + ',\n'.join('\t' + json.dumps(x) for x in index) + '\n]\n')
+
+
+def packed_differ():
+	"""what the router gets is what is judged here (unpacked: another zlib packs
+	the same data in another way)"""
+	try:
+		with open(os.path.join(PACKED, 'captures.json')) as f:
+			index = json.load(f)
+	except (OSError, ValueError):
+		return ['captures.json']
+	bad = [] if [(x['name'], x['truth']) for x in index] == [(n, t) for n, _, t in CAPTURES] else ['captures.json']
+	if sorted(os.listdir(PACKED)) != sorted([x['f'] for x in index] + ['captures.json']):
+		bad.append('the files')
+	for x, (_, frames, _) in zip(index, CAPTURES):
+		try:
+			with gzip.open(os.path.join(PACKED, x['f'])) as f:
+				same = f.read() == capture_bytes(frames)
+		except (OSError, EOFError):
+			same = False
+		if not same:
+			bad.append(x['f'])
+	return bad
+
+
 def by_capture(tsmon, frames):
 	with tempfile.TemporaryDirectory() as d:
 		p = os.path.join(d, 'c.pcap')
@@ -108,6 +155,8 @@ def by_capture(tsmon, frames):
 
 
 def main():
+	if '--pack' in sys.argv:
+		return pack()
 	root = sys.argv[sys.argv.index('--root') + 1] if '--root' in sys.argv else ROOT
 	n = {'found': 0, 'missed': 0, 'false': 0}
 	bad = []
@@ -140,7 +189,10 @@ def main():
 	worse = [k for k in n if (n[k] < was[k] if k == 'found' else n[k] > was[k])]
 	if worse:
 		print('worse than before: ' + ', '.join(worse))
-	return 1 if worse else 0
+	stale = packed_differ()
+	if stale:
+		print('tsmon/cases is not what the generator makes (run.py --pack): ' + ', '.join(stale))
+	return 1 if worse or stale else 0
 
 
 if __name__ == '__main__':

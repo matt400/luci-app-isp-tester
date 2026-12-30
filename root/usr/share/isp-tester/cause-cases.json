@@ -1,0 +1,15 @@
+[
+	{"name": "link: the ISP's cable is out", "rule": "K1", "sig": {"wan_down": true, "link": false, "others_up": true}},
+	{"name": "port: a dead line, the loop test came back", "rule": "M3", "sig": {"wan_down": true, "link": true, "silent": "all", "lan_rx": true, "wan_rx": false, "tv": false, "stray": 0, "loop": "back"}},
+	{"name": "vlan: the VLAN is gone from the port", "rule": "T8", "sig": {"wan_down": true, "link": true, "vlan_there": false}},
+	{"name": "gateway: the TV goes on, the gateway does not answer", "rule": "T1", "sig": {"wan_down": true, "link": true, "silent": "wan", "tv": true, "wan_rx": false, "lease_ok": true, "gw_arp": false}},
+	{"name": "session: the renewal got no answer, a new request did", "rule": "L1", "sig": {"wan_down": true, "link": true, "renew": "noreply", "discover": "ok"}},
+	{"name": "route: an old route was left", "rule": "L5", "sig": {"wan_down": true, "link": true, "stale_route": true}},
+	{"name": "beyond the gateway: the way ends at the ISP", "rule": "S1", "sig": {"wan_down": true, "link": true, "gw_ok": true, "lost": "all", "trace_end": "isp"}},
+	{"name": "address translation: the firewall lets nothing out", "rule": "R1", "sig": {"wan_down": false, "link": true, "silent": "none", "wan_rx": true, "gw_ok": true, "lost": "none", "v4": true, "lan_fail": "many", "fw": false}},
+	{"name": "forwarding: old connections stop, new ones work", "rule": "R2", "sig": {"wan_down": false, "link": true, "silent": "none", "wan_rx": true, "gw_ok": true, "lost": "none", "v4": true, "lan_fail": "many", "old_stall": true, "new_ok": true}},
+	{"name": "names: the ISP's DNS servers do not answer", "rule": "R6", "sig": {"wan_down": false, "link": true, "silent": "none", "wan_rx": true, "gw_ok": true, "lost": "none", "v4": true, "lan_fail": "many", "by_ip": true, "by_name": false, "dnsmasq": true, "dns_srv": false}},
+	{"name": "home network: a second DHCP server", "rule": "R11", "sig": {"wan_down": false, "link": true, "silent": "none", "wan_rx": true, "gw_ok": true, "lost": "none", "v4": true, "lan_fail": "many", "rogue_dhcp": true}},
+	{"name": "one device: only that one has no Internet", "rule": "R8", "sig": {"wan_down": false, "link": true, "silent": "none", "wan_rx": true, "gw_ok": true, "lost": "none", "v4": true, "lan_fail": "one"}},
+	{"name": "one CRC error does not hide the gateway", "rule": "T1", "sig": {"wan_down": true, "link": true, "silent": "wan", "tv": true, "wan_rx": false, "lease_ok": true, "gw_arp": false, "crc": false, "crc_few": true, "crc_n": 1, "flaps_h": 3, "flap_near": false, "flaps_old": true}}
+]

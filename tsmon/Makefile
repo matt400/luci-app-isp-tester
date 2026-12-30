@@ -33,6 +33,8 @@ define Package/isp-tester-tsmon/description
   brought about by hand it makes the operator ask about the channel watched.
   isp-tester-loop, started only by hand or in a complete silence, puts the
   operator's port into loopback for a moment: the router or what is behind it?
+  /usr/share/isp-tester/cases holds 14 made-up recordings (40 kB) with a known
+  answer, for the self-check of the Tests tab.
   Used by luci-app-isp-tester.
 endef
 
@@ -55,6 +57,8 @@ define Package/isp-tester-tsmon/install
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/isp-tester-tsmon $(1)/usr/sbin/
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/isp-tester-igmp $(1)/usr/sbin/
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/isp-tester-loop $(1)/usr/sbin/
+	$(INSTALL_DIR) $(1)/usr/share/isp-tester/cases
+	$(INSTALL_DATA) ./cases/* $(1)/usr/share/isp-tester/cases/
 endef
 
 $(eval $(call BuildPackage,isp-tester-tsmon))
