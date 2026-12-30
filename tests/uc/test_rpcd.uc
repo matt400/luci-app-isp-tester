@@ -139,4 +139,13 @@ fs.unlink(`${dir}/pid`);
 eq('clear: monitoring off', [ m.clear.call(), fs.stat(`${dir}/clear`), fs.stat(`${dir}/events.json`), fs.stat(`${dir}/samples.csv`) ],
 	[ { result: true, done: true }, null, null, null ]);
 
+/* F3: ping targets of how many operators? */
+{
+	global.ISPT_TEST.route = `${dir}/route`;
+	fs.writefile(`${dir}/route`, 'Iface\tDestination\tGateway\nwan\t00000000\t017100CB\t0003\n');
+	let ops = (h) => { global.UCI_ALL = { 'luci_statistics.collectd_ping': { enable: '1', Hosts: h } }; return m.deps.call().collectd?.ping_ops; };
+	eq('operators of the ping targets', map([ [ '203.0.113.1', '1.1.1.1' ], [ '1.1.1.1', '1.0.0.1' ], [ '203.0.113.1', '1.1.1.1', '8.8.8.8' ], [ '192.168.1.1', '10.0.0.1' ], [ 'example.org', '1.1.1.1' ] ], ops), [ 1, 1, 2, 0, null ]);
+	global.UCI_ALL = null;
+}
+
 done('test_rpcd');

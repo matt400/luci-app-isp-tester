@@ -6,7 +6,7 @@
 
 import * as fs from 'fs';
 import * as uloop from 'uloop';
-import { absf, RUNDIR, VARDIR, SYSNET, NO_UBUS, LOGREAD, MTR, TRACEROUTE, TRACEROUTE6, ETHTOOL, now, mono, num, round, valid_dev, valid_host, write_atomic, kill_pids } from './common.uc';
+import { absf, RUNDIR, VARDIR, SYSNET, NO_UBUS, LOGREAD, MTR, TRACEROUTE, TRACEROUTE6, ETHTOOL, now, mono, num, round, valid_dev, valid_host, write_atomic, kill_pids, far_pick, ping_any } from './common.uc';
 import { trace_parse_mtr, trace_parse_tr, trace_judge, median, sfp_median, uniq_list } from './parsers.uc';
 import { uplink_find } from './uplink.uc';
 import { default_gateway, local_addrs, sfp_read, cd_unixsock, cd_rrd, dnsmasq_pids } from './sysinfo.uc';
@@ -22,7 +22,8 @@ let wansess = { up: null, uptime: null, seen: null, ip: null, since: now(), reco
 /* IPv6 of the WAN (see v6_session): found = a DHCPv6 interface exists */
 let v6s = { iface: null, found: false, up: null, since: now(), prefixes: null, addr: null, route: null,
 	pd_seen: false, route_seen: false, pd_lost: null, route_lost: null, nr_logged: false, reconnects: 0 };
-let wanst = { down: null, v6_down: null };   /* since when: all IPv4 targets lost / IPv6 alone lost */
+let wanst = { down: null, v6_down: null,     /* since when: all IPv4 targets lost / IPv6 alone lost */
+	first: null, alone: null, ask: null };   /* the only far target is silent: since when, and when another address last answered */
 
 /* ------------------------------------------------------------------- WAN */
 
@@ -582,6 +583,32 @@ function fam_count(fam) {
 /* s without a value after which a target is measured no more */
 const PING_GONE = 600;
 
+/*
+ * One far target alone (the gateway is none) says little: its server may be the
+ * one that is down, and with the repair switched on that restarted the WAN. Two
+ * other addresses are asked before anything is said. true = the Internet is gone
+ */
+const LOOK_S = 60;
+let look_again = null;
+function really_down(fam) {
+	let far = [];
+	for (let k, t in targets) if (t.active && !t.own && t.res != null && t.fam == fam && t.label != 'gateway') push(far, t.host);
+	if (length(uniq(far)) >= 2 || wansess.up === false) return true;
+	let a = wanst.ask, m = mono();
+	if (a?.down) return true;
+	if (a && (a.proc || m - a.m < LOOK_S)) return false;
+	a = wanst.ask = { m, proc: null, down: false };
+	let run = C.spawn ?? uloop.process;
+	a.proc = run('/bin/sh', [ '-c', ping_any(far_pick(far, 3, fam)) ], getenv(), (code) => {
+		if (wanst.ask !== a) return;
+		a.proc = null;
+		if (code == 0) wanst.alone = now();
+		/* (no ping at all here, or it was killed: nothing is known) */
+		else if (code == 1) { a.down = true; look_again(); }
+	});
+	return false;
+}
+
 function check_wan_down() {
 	let c4 = fam_count(4), c6 = fam_count(6);
 	let c = c4.all ? c4 : c6;
@@ -600,9 +627,13 @@ function check_wan_down() {
 		wanst.v6_down = wanst.v6_gone = null;
 	}
 	if (c.all) {
-		if (c.failed == c.all && wanst.down == null) {
-			wanst.down = now();
-			C.emit('err', 'wan', 'wan', 'wan_down', {});
+		if (c.failed < c.all) wanst.first = wanst.alone = wanst.ask = null;
+		else wanst.first ??= now();
+		if (c.failed == c.all && wanst.down == null && really_down(c4.all ? 4 : 6)) {
+			/* (from the last answer of another address on, not from the silence of the one) */
+			wanst.down = wanst.ask ? (wanst.alone ?? wanst.first) : now();
+			wanst.alone = null;
+			C.emit('err', 'wan', 'wan', 'wan_down', {}, wanst.down);
 			let tt = trace_target(null, c4.all ? 4 : 6);
 			if (tt) trace_request(tt.host, tt.label, 'wan_down', wanst.down);
 		}
@@ -634,6 +665,8 @@ function check_wan_down() {
 		wanst.v6_down = null;
 	}
 }
+
+look_again = check_wan_down;
 
 /* ------------------------------------------------- ping data from collectd */
 
@@ -1466,7 +1499,7 @@ function wan_shift(by) {
 	}
 	mv(wansess, [ 'since' ]);
 	mv(v6s, [ 'since', 'pd_lost', 'pd_miss', 'route_lost' ]);
-	mv(wanst, [ 'down', 'v6_down', 'v6_gone' ]);
+	mv(wanst, [ 'down', 'v6_down', 'v6_gone', 'first', 'alone' ]);
 	mv(bloat, [ 'since', 'peak_saved' ]);
 	mv(sfp, [ 'los_since', 'drop_since', 'alarm_since', 'gone_since', 'ts' ]);
 	mv(dns, [ 'since', 'dump_ts', 'quiet', 'held', 'first_bad' ]);

@@ -556,6 +556,8 @@ function collectdNote() {
 			wizard.installCmd(DEPS, [ 'luci-app-statistics', 'collectd-mod-ping', 'collectd-mod-unixsock' ]) + '</code>';
 	else if (!c.ping_on || !c.ping_hosts)
 		t = _('The collectd Ping plugin is off or has no hosts: Statistics → Setup → Network plugins → Ping – enable it and add the ISP gateway and 1–2 far hosts (e.g. 1.1.1.1).');
+	else if (c.ping_ops != null && c.ping_ops < 2)
+		t = _('Fewer than two far ping targets of different operators: one server that is down itself looks like an Internet outage then. Add the ISP gateway and two servers, e.g. 1.1.1.1 and 8.8.8.8 (Statistics → Setup → Network plugins → Ping).');
 	else if (!c.unixsock)
 		t = _('Optional: enable the UnixSock plugin of collectd (package collectd-mod-unixsock) for live ping values.');
 	return t ? '<span class="ispt-need">⚠ ' + t + '</span>' : '';

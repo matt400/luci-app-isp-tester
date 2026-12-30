@@ -23,13 +23,13 @@
 
 import * as fs from 'fs';
 import * as uloop from 'uloop';
-import { VARDIR, SYSNET, IPCMD, BRIDGE, find_bin, now, mono, num, valid_dev, valid_ip, write_atomic, kill_pids } from './common.uc';
+import { VARDIR, SYSNET, IPCMD, BRIDGE, find_bin, ping_any, now, mono, num, round, valid_dev, valid_ip, write_atomic, kill_pids } from './common.uc';
 import { up } from './uplink.uc';
 import { lease } from './wanlease.uc';
 import { wansess } from './wan.uc';
 import { ns } from './netstate.uc';
 import { journal, journal_save } from './journal.uc';
-import { outage_now, outage_note, outage_fix, outage_failed, outage_result, outage_sig, outage_clear, outage_real, wire_mark, wire_forget, far_host, ostate } from './outage.uc';
+import { outage_now, outage_note, outage_fix, fix_sure, outage_failed, outage_result, outage_sig, outage_clear, outage_real, wire_mark, wire_forget, far_host, far_hosts, ostate } from './outage.uc';
 
 const LOOP = find_bin('ISP_TESTER_LOOP', [ '/usr/sbin/isp-tester-loop' ]);
 const HERE = replace(sourcepath(0, true) ?? '/usr/share/isp-tester/lib', /\/lib\/?$/, '');
@@ -331,25 +331,42 @@ function command(step, sig) {
 	return null;
 }
 
-/* does the Internet answer? Two pings, not collectd's reading of half a
- * minute ago */
-function check(cb) {
-	let h = far_host();
-	return h ? run('ping', `exec ping -c 2 -W 2 ${h}`, (code) => cb(code == 0)) : false;
-}
+/* does the Internet answer? A ping to two servers, not collectd's reading of
+ * half a minute ago */
+function check(cb) { return run('ping', ping_any(far_hosts()), (code) => cb(code == 0)); }
 
-function step_end(ok) {
-	let c = R.cyc, s = c.step;
-	push(c.done, { step: s, ok: ok ? 1 : 0 });
-	C.emit('info', 'wan', 'fix', 'wan_fix', { step: s, ok: ok ? 1 : 0, n: length(c.done) });
+/* the same again and again from the step on, beside it: when does the first
+ * answer come? Its uptime then is printed */
+let step_done = null;
+function watch(c) {
+	let f = `${VARDIR}/repair.back`, p;
+	fs.unlink(f);
+	let ask = join(' ', map(far_hosts(), (h) => `{ ping -c 1 -W 1 ${h} && cut -d' ' -f1 /proc/uptime >${f}; } >/dev/null 2>&1 &`));
+	p = uloop.process('/bin/sh', [ '-c', `up() { cut -d. -f1 /proc/uptime; }; end=$(($(up) + ${WAIT_S + STEP_S})); while [ $(up) -lt $end ]; do ${ask} wait; [ -s ${f} ] && exit 0; sleep 1; done; exit 1` ], getenv(), (code) => {
+		let up = (code == 0 && c.watch === p) ? num(trim(fs.readfile(f) ?? ''), null) : null;
+		if (c.watch === p) { c.watch = null; fs.unlink(f); }
+		if (up == null || R.cyc !== c || !c.step) return;
+		c.back = max(0, up - c.t0);
+		step_done(true);
+	});
+	c.watch = p;
+}
+function watch_stop(c) { if (c?.watch) kill_pids('TERM', [ c.watch.pid() ]); if (c) c.watch = null; }
+
+step_done = function(ok) {
+	let c = R.cyc, s = c.step, took = ok ? round(c.back ?? mono() - c.t0) : null;
+	let sure = ok ? fix_sure(AS[s], c.from - (outage_now()?.since ?? c.from), c.back ?? took) : null;
+	watch_stop(c);
+	push(c.done, { step: s, ok: ok ? 1 : 0, ...(ok ? { s: took } : {}), ...(sure === false ? { maybe: 1 } : {}) });
+	C.emit('info', 'wan', 'fix', 'wan_fix', { step: s, ok: ok ? 1 : 0, n: length(c.done), ...(ok ? { s: took } : {}), ...(sure === false ? { maybe: 1 } : {}) });
 	ostate.fixing = null;
 	if (ok) {
-		outage_fix(AS[s]);
+		outage_fix(AS[s], c.back ?? took, c.from);
 		R.last = c.done; R.last_ts = now();
 		R.cyc = null;
 	}
 	else c.step = null;
-}
+};
 
 function cycle_next(sig) {
 	let c = R.cyc;
@@ -359,12 +376,15 @@ function cycle_next(sig) {
 		let cmd = command(s, sig);
 		if (!cmd) continue;
 		c.step = s;
-		c.m = mono();
+		c.m = c.t0 = mono();
+		c.from = now();
+		c.back = null;
 		c.ran = false;
 		ostate.fixing = { step: AS[s], t: now() };
 		if (s == 'restart' || (s == 'state' && index(cmd, 'ifup') == 0)) ostate.own_restart = now();
 		if (s == 'port') { let st = stamp(); push(st.port, mono()); write_atomic(STAMP, sprintf('%J', { ...st, port: filter(st.port, (t) => mono() - t < 86400) })); ostate.own_restart = now(); }
 		if (!run('step', cmd, () => { if (R.cyc === c) { c.ran = true; c.m = mono(); } })) { c.step = null; continue; }
+		watch(c);
 		return;
 	}
 	/* nothing helped: said to the cause, which advises the next thing */
@@ -392,13 +412,18 @@ function repair_tick() {
 		let c = R.cyc;
 		if (!O || O.kind != 'down') {
 			/* it came back while a step was measured: that one */
-			if (c.step) step_end(true); else R.cyc = null;
+			if (c.step) step_done(true); else R.cyc = null;
 			return;
 		}
-		if (R.wd || C.maint()) { R.cyc = null; return; }
-		if (!c.step) { cycle_next(sig); return; }
-		if (R.proc || !c.ran) { if (m - c.m > WAIT_S && !R.proc) step_end(false); return; }
-		check((ok) => { if (R.cyc !== c || !c.step) return; if (ok) step_end(true); else if (mono() - c.m >= STEP_S) step_end(false); });
+		if (R.wd || C.maint()) { watch_stop(c); R.cyc = null; return; }
+		if (!c.step) {
+			/* it may have come back by itself since the last look: then nothing is
+			 * touched, and no step gets the credit */
+			if (!R.proc) check((ok) => { if (R.cyc !== c || c.step) return; if (ok) { R.last = c.done; R.last_ts = now(); R.cyc = null; } else cycle_next(outage_sig()); });
+			return;
+		}
+		if (R.proc || !c.ran) { if (m - c.m > WAIT_S && !R.proc) step_done(false); return; }
+		if (m - c.m >= STEP_S) step_done(false);
 		return;
 	}
 	if (!O || O.kind != 'down' || R.wd || C.maint() || blocked()) return;
@@ -411,7 +436,6 @@ function repair_tick() {
 	 * known to work */
 	if (sig.silent == 'all' && !O.looped && journal.now?.loop_ok && !(sig.stray > 0)) { O.looped = true; if (loop_start(true) == null) return; }
 	R.cyc = { todo: [ ...STEPS ], done: [], step: null, m };
-	cycle_next(sig);
 }
 
 /* what the page asked for (rpcd leaves it, outage.uc hands it on) */
@@ -422,7 +446,7 @@ function repair_request(r) {
 	case 'offload': e = ab_start(); break;
 	case 'sim': e = sim_start(r.kind); break;
 	case 'pc': if (r.res === true || r.res === false) outage_note('pc', r.res); break;
-	case 'stop': fs.writefile(`${VARDIR}/outage.stop`, '1'); R.ab = null; R.cyc = null; if (R.sim) R.sim.stopped = true; break;
+	case 'stop': fs.writefile(`${VARDIR}/outage.stop`, '1'); R.ab = null; watch_stop(R.cyc); R.cyc = null; if (R.sim) R.sim.stopped = true; break;
 	default: return;
 	}
 	R.said = { op: r.op, err: e, ts: now() };
@@ -439,6 +463,6 @@ function repair_out() {
 
 /* the monitor ends: a test that has changed something is ended with it (its
  * own process takes it back) */
-function repair_exit() { if (R.what == 'offload' || R.what == 'sim') fs.writefile(`${VARDIR}/outage.stop`, '1'); }
+function repair_exit() { watch_stop(R.cyc); if (R.what == 'offload' || R.what == 'sim') fs.writefile(`${VARDIR}/outage.stop`, '1'); }
 
 export { repair_init, repair_tick, repair_request, repair_out, repair_exit, sim_on, sim_at, other_watchdog, R as repair, STAMP, CYCLE_S, PORT_DAY };

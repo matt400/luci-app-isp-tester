@@ -274,7 +274,11 @@ function noteText(id, sig) {
 	}
 }
 
-function fixedText(f) {
+/* o = where it comes from: a return too early for the step, or when outages end
+ * by themselves anyway, is no proof (fix_sure in outage.uc) */
+function fixedText(f, o) {
+	if (o && (o.fix_sure === 0 || o.maybe))
+		return _('possibly %s, not proven: outages end by themselves then too').format(fixedText(f));
 	switch (f) {
 	case 'wan_restart': return _('a restart of the WAN interface');
 	case 'renew': return _('a renewed address (DHCP)');
@@ -483,7 +487,7 @@ function eventText(e, f) {
 		: d.who === 'netifd' ? _('The router restarted the WAN interface by itself') : _('The WAN interface was restarted');
 	case 'outage_cause':  return (d.end ? _('Cause of the outage: %s') : _('What the router found: %s')).format(answer(d.unknown ? null : { id: d.id })) + ' (' + gradeText(d.unknown ? 'N' : d.g) + ')' +
 		((d.also || []).length ? ' · ' + _('also: %s').format(d.also.map(function(i) { return rule(i)[0]; }).join(' ')) : '') +
-		(d.end && d.fixed_by ? ' · ' + _('what brought it back: %s').format(fixedText(d.fixed_by)) : '');
+		(d.end && d.fixed_by ? ' · ' + _('what brought it back: %s').format(fixedText(d.fixed_by, d)) : '');
 	case 'lan_noinet':    return (d.who === 'wifi' ? _('THE ROUTER HAS INTERNET, DEVICES ON WI-FI DO NOT') : d.who === 'behind' ? _('THE ROUTER HAS INTERNET, DEVICES BEHIND THE SECOND ROUTER DO NOT')
 		: _('THE ROUTER HAS INTERNET, DEVICES AT HOME DO NOT')) + ' · ' + _('%d attempts to %d servers without an answer').format(d.tries || 0, d.hosts || 0) + (d.dns ? ' · ' + _('names do not work either') : '');
 	case 'lan_noinet_ok': return d.all_down ? _('Now the router has no Internet either (after %s): see the Internet outage').format(f.dur(d.dur)) : _('The devices at home have Internet again after %s').format(f.dur(d.dur));
@@ -495,7 +499,7 @@ function eventText(e, f) {
 	case 'offload_stall': return _('Long connections stop after the router speeds them up (offloading): %d').format(d.n || 0);
 	case 'rogue_dhcp':    return _('Another device on port %s gives out addresses too – devices at home may lose the Internet').format(d.port || e.src);
 	case 'dhcp_pool':     return _('No free addresses left for the devices at home');
-	case 'wan_fix':       return _('Automatic repair: %s').format(fixStep(d.step)) + ' · ' + (d.ok == null ? _('result not known') : d.ok ? _('it helped') : _('it did not help'));
+	case 'wan_fix':       return _('Automatic repair: %s').format(fixStep(d.step)) + ' · ' + (d.ok == null ? _('result not known') : d.ok ? (d.maybe ? _('the Internet came back, but perhaps not because of it') : _('it helped')) + (d.s != null ? ' (' + _('after %d s').format(d.s) + ')' : '') : _('it did not help'));
 	case 'loop_test':     return _('Loop test of %s: %s').format(d.dev || e.src, d.res === 'back' ? _('the frame came back, the port works') : d.res === 'lost' ? _('the frame did not come back')
 		: d.res === 'unsup' ? _('this port cannot do it') : _('it could not be done')) + (d.healthy ? ' · ' + _('on a line that works, for comparison') : '');
 	case 'net_sim':       return d.op === 'end' ? _('Simulated Internet outage, over: %s').format(simVerdict(d)[1]) + ' · ' + simVerdict(d)[2]
@@ -643,7 +647,7 @@ function history(data, keep, f) {
 					E('td', {}, f.time(o.from)),
 					E('td', { 'data-l': _('How long') }, o.dur != null ? f.dur(o.dur) : o.to == null && data.running && o === list[0] ? _('still going on') : _('not known')),
 					E('td', { 'data-l': _('Cause') }, answer(o.main) + ' (' + gradeText(o.main ? o.main.g : 'N') + ')' + ((o.phases || []).length > 1 ? ' · ' + _('%d phases').format(o.phases.length) : '')),
-					E('td', { 'data-l': _('What brought it back') }, o.to != null ? fixedText(o.fixed_by) : '–')
+					E('td', { 'data-l': _('What brought it back') }, o.to != null ? fixedText(o.fixed_by, o) : '–')
 				]);
 			}))
 		])) : E('p', {}, _('No outage so far.')),
@@ -880,7 +884,7 @@ function renderCard(o, data, keep, f, redraw) {
 			known && !recent ? E('div', { 'class': 'ispt-muted' }, last ? _('Last outage: %s, %s.').format(f.time(last.since), f.dur(last.dur != null ? last.dur : last.to - last.since)) : data ? _('No outage recorded.') : '') : ''
 		]) ]),
 		recent ? E('div', {}, [
-			E('p', {}, _('Last outage: %s – %s, %s.').format(f.time(l.since), f.time(l.to), f.dur(l.dur != null ? l.dur : l.to - l.since)) + ' ' + _('What brought it back: %s.').format(fixedText(l.fixed_by)) +
+			E('p', {}, _('Last outage: %s – %s, %s.').format(f.time(l.since), f.time(l.to), f.dur(l.dur != null ? l.dur : l.to - l.since)) + ' ' + _('What brought it back: %s.').format(fixedText(l.fixed_by, l)) +
 				(l.back_first === 'tv' ? ' ' + _('TV came back first.') : l.back_first === 'wan' ? ' ' + _('The Internet came back first.') : '')),
 			E('p', { 'class': 'why' }, [ answer(l.main) + ' ', E('span', { 'class': 'ispt-ograde' }, gradeText(l.main ? l.main.g : 'N')) ]),
 			(l.phases || []).length > 1 ? bullets(_('Phases'), phaseList(l.phases, f, now)) : '',
@@ -1048,7 +1052,7 @@ function report(data, from, to, x, row, f) {
 				return row(f.time(p.from) + ' – ' + (p.to != null ? f.time(p.to) : '?'), (t ? t + ' ' : '') + _('Assessment (%s): %s').format(gradeText(p.main ? p.main.g : 'N'), answer(p.main)));
 			}).join('') +
 			(o.stray > 0 ? row(_('Single frames received during the silence'), _('%d×').format(o.stray) + ((o.stray_ts || []).length ? ' · ' + o.stray_ts.map(f.time).join(', ') : '')) : '') +
-			row(_('What brought it back'), o.to != null ? fixedText(o.fixed_by) : '–') +
+			row(_('What brought it back'), o.to != null ? fixedText(o.fixed_by, o) : '–') +
 			((o.isp_changed || []).length ? row(_('Different after the outage'), changedText(o.isp_changed)) : '') + '</table>';
 	});
 	html += '<p>' + x(_('What cannot be told from the router: whether it was a loss of power, a configuration or a device on the ISP\'s side. From inside, all of them look like silence.')) + '</p>';

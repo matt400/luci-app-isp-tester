@@ -266,8 +266,9 @@ function hints(id, t) {
 	return o;
 }
 
+/* (only where it was clearly that, see fix_sure in outage.uc) */
 function same_count(id, fixed) {
-	return length(filter(J.out, (x) => x.fixed_by == fixed && length(filter([ x.main, ...map(x.phases ?? [], (p) => p.main) ], (m) => m && m.id == id))));
+	return length(filter(J.out, (x) => x.fixed_by == fixed && (x.fix_sure == 1 || fixed == 'self') && length(filter([ x.main, ...map(x.phases ?? [], (p) => p.main) ], (m) => m && m.id == id))));
 }
 
 /* worked out here, read by the page (rpcd) */

@@ -490,14 +490,15 @@ function event_text(e, lang) {
 	case 'outage_cause': {
 		let i = (lang == 'pl') ? 1 : 0;
 		return sprintf(f, (CAUSE[d.unknown ? '' : d.id] ?? CAUSE[''])[i]) + (GRADE[d.unknown ? '' : d.g] ? ` (${GRADE[d.g][i]})` : '') +
-			((d.end && d.fixed_by) ? (i ? '; przywróciło: ' : '; brought back by: ') + word('fixed', d.fixed_by, lang) : '');
+			((d.end && d.fixed_by) ? (i ? '; przywróciło: ' : '; brought back by: ') + word('fixed', d.fixed_by, lang) + (d.maybe ? (i ? ' (możliwe)' : ' (possibly)') : '') : '');
 	}
 	case 'isp_changed': return sprintf(f, join(', ', map(d.what ?? [], (x) => word('isp', x, lang))) || '?');
 	case 'cfg_changed': return sprintf(f, join(', ', map(d.list ?? [], (x) => word('cfg', x.k, lang) + (x.n ? ` ${x.n}` : '') + ((x.from != null && x.to != null) ? ` ${x.from} -> ${x.to}` : ''))) || '?');
 	case 'path_mtu': return sprintf(f, d.mtu ?? '?');
 	case 'offload_stall': return sprintf(f, d.n ?? 0);
 	case 'rogue_dhcp': return sprintf(f, d.port ?? '?');
-	case 'wan_fix': return sprintf(f, word('step', d.step, lang), (d.ok == null) ? word('step', null, lang) : d.ok
+	case 'wan_fix': return sprintf(f, word('step', d.step, lang), (d.ok == null) ? word('step', null, lang) : (d.ok && d.maybe)
+		? ((lang == 'pl') ? 'Internet wrócił, ale może nie dzięki temu' : 'the Internet came back, perhaps not because of it') : d.ok
 		? ((lang == 'pl') ? 'pomogło' : 'it helped') : ((lang == 'pl') ? 'nie pomogło' : 'it did not help'));
 	case 'loop_test': return sprintf(f, d.dev ?? e.src, word('loop', d.res, lang)) + (d.healthy ? ((lang == 'pl') ? ' (na sprawnej linii, do porównania)' : ' (on a line that works, for comparison)') : '');
 	case 'offload_test': return sprintf(f, word('offl', d.res, lang));
