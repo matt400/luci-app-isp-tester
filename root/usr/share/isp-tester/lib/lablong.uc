@@ -209,6 +209,43 @@ function fz_compare(a, ta, b, tb) {
 	return 'same';
 }
 
+/* With e episodes expected on each side, a change that ends them all is found in
+ * 4 tests of 5 from e = 8 on, one that halves them from e = 50 on (fz_compare
+ * worked out for every pair of Poisson counts; 4 find the end of all in 21 %) */
+const NEED_ALL = 8, NEED_HALF = 50;
+const CALM_WATCH = 7200;    /* s watched on each side without a freeze that say something */
+
+/* the most (up) or the least part of n episodes that chance still puts b of on
+ * a side: the ends of the 95 % interval (Clopper-Pearson) */
+function part(n, b, up) {
+	if (up ? b == n : b == 0) return up ? 1.0 : 0.0;
+	let lo = 0.0, hi = 1.0;
+	for (let i = 0; i < 40; i++) {
+		let q = (lo + hi) / 2;
+		if ((up ? binom(n, q, 0, b) : binom(n, q, b, n)) < CHANCE == !!up) hi = q; else lo = q;
+	}
+	return (lo + hi) / 2;
+}
+
+/*
+ * What the result is worth. a, b: episodes, ta, tb: s watched
+ * -> { lo, hi: how many times as many an hour with the change as without it (95 %,
+ *   hi null = no limit), can: null | all | half - what would have been noticed,
+ *   all_s, half_s: s still to be watched until it would, null = not known }
+ */
+function fz_worth(a, ta, b, tb) {
+	let o = { lo: null, hi: null, can: null, all_s: null, half_s: null }, n = a + b;
+	if (!(ta > 0 && tb > 0) || !n) return o;
+	let k = b, t = ta * 1.0 / tb, times = (p) => p >= 1 ? null : int(p / (1 - p) * t * 100 + 0.5) / 100.0;
+	if (n > 400) { k = int(b * 400.0 / n); n = 400; }
+	o.lo = times(part(n, k, false)); o.hi = times(part(n, k, true));
+	/* how often it freezes as it is; none there yet: of all */
+	let per = a ? a * 1.0 / ta : (a + b) * 1.0 / (ta + tb), more = (e) => int(max(0, e / per - ta) + max(0, e / per - tb));
+	o.all_s = more(NEED_ALL); o.half_s = more(NEED_HALF);
+	o.can = !o.half_s ? 'half' : !o.all_s ? 'all' : null;
+	return o;
+}
+
 /*
  * R = { end, A, B: all turns without / with the change, n: { a, b } episodes, same,
  * back }, cmp = labcase.uc compare(). Ended early, it is judged by what there
@@ -217,7 +254,8 @@ function fz_compare(a, ta, b, tb) {
 const NEVER = [ 'apply', 'overridden', 'killed' ], CUT = [ 'stopped', 'collector' ];
 function verdict_long(R, cmp) {
 	let why = [], v = 'PASS', tb = R.B?.watch_s ?? 0, ta = R.A?.watch_s ?? 0, code = R.end?.code;
-	let out = () => ({ v, why, cmp, unseen: unseen(R.A, R.B), rule_out: (tb > 0 && !R.n.b) ? int(3 * 36000.0 / tb + 0.5) / 10.0 : null });
+	let worth = fz_worth(R.n.a, ta, R.n.b, tb);
+	let out = () => ({ v, why, cmp, worth, unseen: unseen(R.A, R.B), rule_out: (tb > 0 && !R.n.b) ? int(3 * 36000.0 / tb + 0.5) / 10.0 : null });
 	if (R.same === false) push(why, 'not_same');
 	if (R.back === false) push(why, 'no_return');
 	if (index(NEVER, code) >= 0) { v = 'ABORTED'; push(why, code); return out(); }
@@ -237,8 +275,10 @@ function verdict_long(R, cmp) {
 	if (v == 'PASS' && at_home(R.changes) && !ports_seen(R.A, R.B)) { v = 'ABORTED'; why = [ ...filter(why, (c) => !match(c, /^fz_/)), 'no_ports' ]; return out(); }
 	if (v == 'PASS' && index([ 'none', 'same' ], f) >= 0 && blind_to(R.changes, R.chip)) { v = 'LITTLE'; push(why, 'snoop_short'); }
 	if (v == 'PASS' && (R.same === false || R.back === false)) v = 'DEGRADED';
+	/* "may be chance" is not "no harm", unless half as many would have shown */
+	if (v == 'PASS' && (f == 'same' ? worth.can != 'half' : f == 'none' && (ta < CALM_WATCH || tb < CALM_WATCH))) v = 'LITTLE';
 	if (R.A.cap > 0 || R.B.cap > 0) push(why, 'cap');
 	return out();
 }
 
-export { MIN_WATCH, STRIKES, EPISODE_S, fz_new, fz_look, fz_list, fz_why, turns, fz_compare, verdict_long };
+export { MIN_WATCH, STRIKES, EPISODE_S, fz_new, fz_look, fz_list, fz_why, turns, fz_compare, fz_worth, verdict_long };

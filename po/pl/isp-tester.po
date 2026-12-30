@@ -7775,9 +7775,6 @@ msgstr "Cofam wszystko"
 msgid "Stop and put back"
 msgstr "Zatrzymaj i cofnij"
 
-msgid "Too short to rule out rare freezes: fewer than about %s an hour would not have shown. The setting was put back – change it in the settings if you want to keep it."
-msgstr "Za krótko, by wykluczyć rzadkie zacięcia: mniej niż około %s na godzinę mogło się nie ujawnić. Ustawienie zostało cofnięte – jeśli chcesz je zachować, zmień je w ustawieniach."
-
 msgid "Before and with the change"
 msgstr "Przed zmianą i ze zmianą"
 
@@ -8123,9 +8120,6 @@ msgstr "obejrzano %s z %s"
 msgid "Freezes while it was being switched, not counted: %d."
 msgstr "Zacięcia w chwili przełączania, nieliczone: %d."
 
-msgid "No freeze with the change in %s of watching: only freezes rarer than about one every %s could have been missed. The setting was put back – change it in the settings if you want to keep it."
-msgstr "Ze zmianą bez zacięcia przez %s oglądania: mogły umknąć tylko zacięcia rzadsze niż około raz na %s. Ustawienie zostało cofnięte – jeśli chcesz je zachować, zmień je w ustawieniach."
-
 msgid "No freeze at all, neither with the change nor without it."
 msgstr "Ani jednego zacięcia, ze zmianą i bez niej."
 
@@ -8209,3 +8203,39 @@ msgstr "Twój skrypt pilnujący WAN"
 
 msgid "Freezes with another cause, not compared: %d."
 msgstr "Zacięcia z inną przyczyną, poza porównaniem: %d."
+
+msgid "any number more"
+msgstr "dowolnie więcej"
+
+msgid "none at all"
+msgstr "wcale"
+
+msgid "%s× fewer"
+msgstr "%s× mniej"
+
+msgid "as many"
+msgstr "tyle samo"
+
+msgid "%s× more"
+msgstr "%s× więcej"
+
+msgid "Compared with the time without the change, the freezes may really be anything from “%s” to “%s” (95%% range)."
+msgstr "W porównaniu z czasem bez zmiany zacięć może być naprawdę od „%s” do „%s” (przedział 95%%)."
+
+msgid "Enough was watched to notice a change that halves the freezes."
+msgstr "Oglądania wystarczyło, by zauważyć nawet spadek zacięć o połowę."
+
+msgid "Enough was watched to notice that they stop altogether."
+msgstr "Oglądania wystarczyło, by zauważyć pełne ustąpienie zacięć."
+
+msgid "To notice that they stop altogether: about %s more to watch."
+msgstr "Aby zauważyć pełne ustąpienie: jeszcze ok. %s oglądania."
+
+msgid "To notice that they are halved: about %s more."
+msgstr "Aby zauważyć spadek o połowę: jeszcze ok. %s."
+
+msgid "Too short to rule out rare freezes: fewer than about %s an hour would not have shown, if they come independently of each other. The setting was put back – change it in the settings if you want to keep it."
+msgstr "Za krótko, by wykluczyć rzadkie zacięcia: mniej niż około %s na godzinę mogło się nie ujawnić, o ile są od siebie niezależne. Ustawienie zostało cofnięte – jeśli chcesz je zachować, zmień je w ustawieniach."
+
+msgid "No freeze with the change in %s of watching: only freezes rarer than about one every %s could have been missed, if they come independently of each other. The setting was put back – change it in the settings if you want to keep it."
+msgstr "Ze zmianą bez zacięcia przez %s oglądania: mogły umknąć tylko zacięcia rzadsze niż około raz na %s, o ile są od siebie niezależne. Ustawienie zostało cofnięte – jeśli chcesz je zachować, zmień je w ustawieniach."

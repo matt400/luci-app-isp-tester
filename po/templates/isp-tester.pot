@@ -7772,9 +7772,6 @@ msgstr ""
 msgid "Stop and put back"
 msgstr ""
 
-msgid "Too short to rule out rare freezes: fewer than about %s an hour would not have shown. The setting was put back – change it in the settings if you want to keep it."
-msgstr ""
-
 msgid "Before and with the change"
 msgstr ""
 
@@ -8120,9 +8117,6 @@ msgstr ""
 msgid "Freezes while it was being switched, not counted: %d."
 msgstr ""
 
-msgid "No freeze with the change in %s of watching: only freezes rarer than about one every %s could have been missed. The setting was put back – change it in the settings if you want to keep it."
-msgstr ""
-
 msgid "No freeze at all, neither with the change nor without it."
 msgstr ""
 
@@ -8205,4 +8199,40 @@ msgid "a script of yours that looks after the WAN"
 msgstr ""
 
 msgid "Freezes with another cause, not compared: %d."
+msgstr ""
+
+msgid "any number more"
+msgstr ""
+
+msgid "none at all"
+msgstr ""
+
+msgid "%s× fewer"
+msgstr ""
+
+msgid "as many"
+msgstr ""
+
+msgid "%s× more"
+msgstr ""
+
+msgid "Compared with the time without the change, the freezes may really be anything from “%s” to “%s” (95%% range)."
+msgstr ""
+
+msgid "Enough was watched to notice a change that halves the freezes."
+msgstr ""
+
+msgid "Enough was watched to notice that they stop altogether."
+msgstr ""
+
+msgid "To notice that they stop altogether: about %s more to watch."
+msgstr ""
+
+msgid "To notice that they are halved: about %s more."
+msgstr ""
+
+msgid "Too short to rule out rare freezes: fewer than about %s an hour would not have shown, if they come independently of each other. The setting was put back – change it in the settings if you want to keep it."
+msgstr ""
+
+msgid "No freeze with the change in %s of watching: only freezes rarer than about one every %s could have been missed, if they come independently of each other. The setting was put back – change it in the settings if you want to keep it."
 msgstr ""

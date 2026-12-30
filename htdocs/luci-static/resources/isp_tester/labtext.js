@@ -144,6 +144,19 @@ function metric(id) {
 	}
 }
 
+/* what the result of a long test is worth (fz_worth in lib/lablong.uc). num, secs:
+ * how numbers and durations are written */
+function worth(w, num, secs) {
+	if (!w || (w.lo == null && w.all_s == null)) return [];
+	var times = function(v) {
+		return v == null ? _('any number more') : v === 0 ? _('none at all') : v < 0.95 ? _('%s× fewer').format(num(1 / v, 1 / v < 10 ? 1 : 0)) : v <= 1.05 ? _('as many') : _('%s× more').format(num(v, v < 10 ? 1 : 0));
+	}, out = [ _('Compared with the time without the change, the freezes may really be anything from “%s” to “%s” (95%% range).').format(times(w.lo), times(w.hi)) ];
+	if (w.can === 'half') out.push(_('Enough was watched to notice a change that halves the freezes.'));
+	else out.push((w.can === 'all' ? _('Enough was watched to notice that they stop altogether.') : _('To notice that they stop altogether: about %s more to watch.').format(secs(w.all_s))) + ' ' +
+		_('To notice that they are halved: about %s more.').format(secs(w.half_s)));
+	return out;
+}
+
 /* what else stopped the TV during a long test */
 function cause(k) {
 	return k === 'link' ? _('the link to the ISP dropped') : k === 'net' ? _('an Internet outage') : k === 'wan' ? _('the WAN was restarted')
@@ -161,4 +174,4 @@ function eventText(d) {
 }
 
 return baseclass.extend({ change: change, value: value, changeText: changeText, risk: risk, hint: hint, verdict: verdict, why: why, errText: errText,
-	phase: phase, metric: metric, res: res, cause: cause, eventText: eventText });
+	phase: phase, metric: metric, res: res, worth: worth, cause: cause, eventText: eventText });

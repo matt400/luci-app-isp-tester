@@ -65,6 +65,15 @@ test('every change, verdict, reason and refusal has a text', () => {
 	[ 'off', 'on', 'wait', 'baseline', 'settle', 'soak', 'rollback', 'recover' ].forEach((p) => assert.notEqual(lab.phase(p), 'Starting'));
 });
 
+test('what a result is worth, in words', () => {
+	const w = (o) => lab.worth(Object.assign({ lo: 0.33, hi: 2, can: null, all_s: 36000, half_s: 360000 }, o), (v) => String(Math.round(v * 10) / 10), (s) => s / 3600 + ' h');
+	assert.match(w()[0], /from “3× fewer” to “2× more” \(95% range\)/);
+	assert.match(w()[1], /altogether: about 10 h more to watch\. To notice that they are halved: about 100 h more/);
+	assert.match(w({ lo: 0, hi: null, can: 'all' }).join(), /“none at all” to “any number more”.*Enough was watched to notice that they stop altogether\. To notice that they are halved/);
+	assert.match(w({ can: 'half' })[1], /halves the freezes/);
+	assert.deepEqual(lab.worth({ lo: null, hi: null, all_s: null }), []);
+});
+
 test('the choice: the other value, never the one it has', () => {
 	const a = fill(info(), {});
 	assert.deepEqual([ a.id, a.value, a.base, a.soak, a.why ], [ 'snooping', 0, 120, 120, null ]);

@@ -193,10 +193,13 @@ function compareTable(list) {
 }
 
 /* the long test: what was watched and how often the picture stopped */
+function worthList(l) {
+	return lab.worth(l.worth, tv.num, function(s) { return tv.secs(s >= 3600 ? Math.round(s / 3600) * 3600 : Math.max(60, Math.round(s / 60) * 60)); }).map(function(t) { return E('p', { 'class': 'ispt-sub' }, t); });
+}
 function sideTable(l) {
 	var row = function(name, s) { return E('tr', {}, [ E('td', {}, name), E('td', { 'class': 'n' }, tv.secs(s.watch)), E('td', { 'class': 'n' }, String(s.n)), E('td', { 'class': 'n' }, s.f == null ? '–' : String(s.f)) ]); };
 	return E('div', {}, [ E('table', {}, [ E('tr', {}, [ E('th', {}, ''), E('th', { 'class': 'n' }, _('Watched')), E('th', { 'class': 'n' }, _('Episodes')), E('th', { 'class': 'n' }, _('Freezes')) ]), row(_('Without the change'), l.a), row(_('With the change'), l.b) ]),
-		E('p', { 'class': 'ispt-sub' }, _('Freezes less than 2 minutes apart are one episode: they most likely have one cause. Episodes are compared.')) ]);
+		E('p', { 'class': 'ispt-sub' }, _('Freezes less than 2 minutes apart are one episode: they most likely have one cause. Episodes are compared.')) ].concat(worthList(l)));
 }
 
 /* every TV port in one line, the ones in trouble on top: with ten decoders the
@@ -331,8 +334,8 @@ return view.extend({
 				.filter(function(k, i, a) { return k && a.indexOf(k) === i; }).map(lab.cause).join(', ') : '')) : '',
 			(r.clock || []).length ? E('p', { 'class': 'ispt-sub' }, _('The router\'s clock was set during the test (%s): both sides were kept apart by another clock.').format(r.clock.map(function(c) { return (c.by > 0 ? '+' : '−') + tv.secs(Math.abs(c.by)); }).join(', '))) : '',
 			r.long && r.long.swap ? E('p', { 'class': 'ispt-sub' }, _('Freezes while it was being switched, not counted: %d.').format(r.long.swap)) : '',
-			r.long && r.rule_out && r.verdict !== 'ABORTED' ? E('p', { 'class': 'ispt-sub' }, _('No freeze with the change in %s of watching: only freezes rarer than about one every %s could have been missed. The setting was put back – change it in the settings if you want to keep it.').format(tv.secs(r.long.b.watch), tv.secs(r.long.b.watch / 3))) : '',
-			!r.long && r.verdict === 'PASS' && r.rule_out ? E('p', { 'class': 'ispt-sub' }, _('Too short to rule out rare freezes: fewer than about %s an hour would not have shown. The setting was put back – change it in the settings if you want to keep it.').format(tv.num(r.rule_out, r.rule_out < 10 ? 1 : 0))) : '',
+			r.long && r.rule_out && r.verdict !== 'ABORTED' ? E('p', { 'class': 'ispt-sub' }, _('No freeze with the change in %s of watching: only freezes rarer than about one every %s could have been missed, if they come independently of each other. The setting was put back – change it in the settings if you want to keep it.').format(tv.secs(r.long.b.watch), tv.secs(r.long.b.watch / 3))) : '',
+			!r.long && r.verdict === 'PASS' && r.rule_out ? E('p', { 'class': 'ispt-sub' }, _('Too short to rule out rare freezes: fewer than about %s an hour would not have shown, if they come independently of each other. The setting was put back – change it in the settings if you want to keep it.').format(tv.num(r.rule_out, r.rule_out < 10 ? 1 : 0))) : '',
 			rep ? lanes(rep) : '',
 			E('details', {}, [ E('summary', {}, _('Before and with the change')), compareTable(r.compare) ]),
 			rep ? E('details', {}, [ E('summary', {}, _('TV ports')), portTable(rep) ]) : '',

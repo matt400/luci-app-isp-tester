@@ -5,7 +5,7 @@
 import * as fs from 'fs';
 import { eq, ok, done } from './t.uc';
 import { CHANGES, IDS, LIMITS, spec_clean, spec_secs, spec_most, flood_pct, trip, compare, verdict } from '../../root/usr/share/isp-tester/lib/labcase.uc';
-import { fz_new, fz_look, fz_list, fz_why, turns, fz_compare, verdict_long } from '../../root/usr/share/isp-tester/lib/lablong.uc';
+import { fz_new, fz_look, fz_list, fz_why, turns, fz_compare, fz_worth, verdict_long } from '../../root/usr/share/isp-tester/lib/lablong.uc';
 import { event_text } from '../../root/usr/share/isp-tester/lib/messages.uc';
 
 /* ---- the spec */
@@ -126,8 +126,12 @@ eq('chance or not', [ fz_compare(0, 9, 0, 9), fz_compare(4, 9, 1, 9), fz_compare
 }
 {
 	let VL = (na, nb, a, b, more) => { let A = W({ secs: 9000, watch_s: 9000, ...(a ?? {}) }), B = W({ secs: 9000, watch_s: 9000, ...(b ?? {}) }); let r = verdict_long({ A, B, n: { a: na, b: nb }, same: true, ...(more ?? {}) }, compare(A, B)); return [ r.v, r.why, r.rule_out ]; };
-	eq('the long verdict', [ VL(0, 0), VL(6, 0), VL(1, 3), VL(0, 6) ], [ [ 'PASS', [ 'fz_none' ], 1.2 ], [ 'PASS', [ 'fz_better' ], 1.2 ], [ 'PASS', [ 'fz_same' ], null ], [ 'REGRESS', [ 'fz_worse' ], null ] ]);
+	eq('the long verdict', [ VL(0, 0), VL(6, 0), VL(1, 3), VL(0, 6) ], [ [ 'PASS', [ 'fz_none' ], 1.2 ], [ 'PASS', [ 'fz_better' ], 1.2 ], [ 'LITTLE', [ 'fz_same' ], null ], [ 'REGRESS', [ 'fz_worse' ], null ] ]);
 	eq('stopped: what there is counts', [ VL(6, 0, {}, {}, { end: { code: 'stopped' } }), VL(0, 0, {}, { watch_s: 30 }, { end: { code: 'stopped' } }) ], [ [ 'PASS', [ 'stopped', 'fz_better' ], 1.2 ], [ 'ABORTED', [ 'stopped', 'little_tv' ], 360.0 ] ]);
+	eq('... "may be chance" is a PASS only when half as many would have shown', [ VL(5, 4)[0], VL(60, 52)[0], VL(0, 0, { watch_s: 3600 })[0], VL(5, 4, {}, { short_s: 900 })[0] ], [ 'LITTLE', 'PASS', 'LITTLE', 'DEGRADED' ]);
+	let w = (a, b, ta, tb) => { let r = fz_worth(a, ta ?? 36000, b, tb ?? 36000); return [ r.lo, r.hi, r.can, r.all_s, r.half_s ]; };
+	eq('what a result is worth', [ w(4, 2), w(10, 0), w(0, 0), w(8, 8, 36000, 18000) ],
+		[ [ 0.05, 3.49, null, 72000, 828000 ], [ 0.0, 0.45, 'all', 0, 288000 ], [ null, null, null, null, null ], [ 0.65, 6.11, null, 18000, 396000 ] ]);
 	let N = { short_s: null, drops: null, errors: null, load: null };
 	eq('no port could be judged: no PASS, but a REGRESS stays one', [ VL(0, 0, N, N), VL(9, 0, N, { ...N, cap: 3 }), VL(0, 9, N, N) ], [ [ 'ABORTED', [ 'no_ports' ], 1.2 ], [ 'ABORTED', [ 'no_ports' ], 1.2 ], [ 'REGRESS', [ 'fz_worse' ], null ] ]);
 	eq('ended by a limit, not put back', [ VL(0, 3, {}, {}, { end: { code: 'port_load' } })[0], VL(0, 0, {}, {}, { same: false })[0], VL(0, 0, {}, {}, { end: { code: 'overridden' } })[0] ], [ 'REGRESS', 'DEGRADED', 'ABORTED' ]);
