@@ -41,6 +41,19 @@ function causeSide(id, g) {
 var EVIDENCE = { outage: 1, sfp_los: 1, sfp_drop: 1, sfp_with_wan: 1 };
 var NEUTRAL = { wan_session: 1, stall_with_wan: 1, log_isp_auth: 1 };
 
+/* what shows the fault itself, not only something that came with it */
+var DIRECT = { sfp_los: 1, sfp_drop: 1, wan_errors: 1, wan_link: 1, stall_isp_proof: 1, stall_no_report: 1, port_errors: 1, port_duplex: 1, log_nic: 1 };
+/* The kind of clue a finding is. Two of one kind are one clue seen twice: the
+ * loss at the gateway, its latency and the path snapshot all come from pings */
+var KIND = {};
+[ [ 'ping', 'gw_loss gw_latency gw_jitter far_loss trace_hop trace_first_hop' ], [ 'session', 'wan_session log_ppp_echo log_isp_auth' ], [ 'optics', 'sfp_los sfp_drop sfp_with_wan sfp_alarm sfp_gone' ],
+	[ 'v6', 'v6_down v6_prefix v6_no_ra v6_session v6_loss log_dhcp6' ], [ 'dns', 'dns_fail dns_server' ], [ 'stream', 'ts_errors stream_jitter tr290 stream_dip' ],
+	[ 'igmp', 'stall_isp_proof stall_isp_q stall_zap_q stall_no_query stall_querier_switch stall_no_querier stall_no_report stall_periodic stall_igmp_left stall_upstream_joined stall_router isp_no_queries join_slow no_querier port_stall' ],
+	[ 'dhcp', 'dhcp_change dhcp_bad' ], [ 'proxy', 'proxy_down log_proxy stall_with_proxy' ], [ 'busy', 'router_busy' ], [ 'chip', 'log_nic stall_with_nic' ],
+	[ 'port', 'port_link port_speed port_errors port_drops port_duplex dev_missing stall_with_port stall_with_dev stall_with_pause stall_port_full wan_link wan_errors' ],
+	[ 'outage', 'outage stall_with_wan' ]
+].forEach(function(a) { a[1].split(' ').forEach(function(c) { KIND[c] = a[0]; }); });
+
 /* logged while the router was starting (the collector marks it d.boot = 1;
  * router_reboot's d.boot is its boot time) */
 function startEv(e) {
@@ -604,16 +617,34 @@ return baseclass.extend({
 		});
 
 		var gwOnly = gwLoss.filter(function(e) { return !near(wanDown, e.ts) && !byWanLink(e.ts); });
+		/* The gateway's own answers to pings: often limited, while what passes
+		 * through it arrives. It counts against the ISP only when a target behind
+		 * it suffered in the same reading. behind: yes | no | null = no such target,
+		 * or not measured. (d.far: noted by the router, before it: the events) */
+		var farBad = by(function(e) { return e.area === 'wan' && e.src !== 'gateway' && (e.type === 'target_degraded' || e.type === 'target_fail') && !isV6(e); });
+		var behind = function(e, lag) {
+			var f = e.d && e.d.far;
+			if (f) return !f.n ? null : f.lost > 0 || (lag && f.lag > 0) ? 'yes' : 'no';
+			if (near(farBad.filter(function(x) { return lag || x.d && x.d.loss > 0; }), e.ts, 15)) return 'yes';
+			return ctx.far_targets == null ? null : ctx.far_targets > 0 ? 'no' : null;
+		};
+		var gwSplit = function(list, lag, base, code) {
+			add('isp', base, code, list.filter(function(e) { return behind(e, lag) === 'yes'; }));
+			gwAlone = gwAlone.concat(list.filter(function(e) { return behind(e, lag) === 'no'; }));
+			gwOpen = gwOpen.concat(list.filter(function(e) { return behind(e, lag) === null; }));
+		}, gwAlone = [], gwOpen = [];
 		var gwLat  = gwOnly.filter(function(e) { return e.d && !(e.d.loss > 0); });
 		var gwLost = gwOnly.filter(function(e) { return e.d && e.d.loss > 0; });
-		add('isp', 2, 'gw_loss', gwLost);
+		gwSplit(gwLost, false, 2, 'gw_loss');
 		/* loss while the line was idle: nothing at home filled it */
-		var idleLost = gwLost.concat(farLoss).filter(function(e) { return e.d && e.d.load && e.d.load.idle; });
+		var idleLost = gwLost.filter(function(e) { return behind(e, false) === 'yes'; }).concat(farLoss).filter(function(e) { return e.d && e.d.load && e.d.load.idle; });
 		add('info', 0, 'loss_idle', idleLost);
 		add('home', 1, 'loss_full', fullLoss, { max: Math.max.apply(null, fullLoss.map(function(e) { return e.d.load.max || 0; }).concat([ 0 ])),
 			qdisc: fullLoss.filter(function(e) { return near(qDrops, e.ts, 300); }).length });
-		add('isp', 0.5, 'gw_latency', gwLat);
-		add('isp', 0.5, 'gw_jitter', gwJitter.filter(function(e) { return !near(wanDown, e.ts) && !byWanLink(e.ts); }));
+		gwSplit(gwLat, true, 0.5, 'gw_latency');
+		gwSplit(gwJitter.filter(function(e) { return !near(wanDown, e.ts) && !byWanLink(e.ts); }), true, 0.5, 'gw_jitter');
+		add('info', 0, 'gw_alone', gwAlone);
+		add('info', 0, 'gw_open', gwOpen);
 
 		var farOnly = farLoss.filter(function(e) { return !near(gwLoss, e.ts) && !near(wanDown, e.ts) && !byWanLink(e.ts); });
 		var farHosts = uniq(farOnly, 'src');
@@ -827,6 +858,8 @@ return baseclass.extend({
 		    iq && iq.gen === 0 && iq.never)
 			findings.push({ side: 'isp', code: 'isp_no_queries', n: 1, last: 0, weight: 2, args: { mins: Math.round((iq.seen_for || 0) / 60) } });
 
+		/* freezes nothing shows a reason for */
+		var bare = [], unknown = [];
 		var period = periodicity(lonely.concat(left));
 		var timer = null;
 		if (period) {
@@ -855,7 +888,12 @@ return baseclass.extend({
 				/* still subscribed while the data stopped: stronger hint at the ISP */
 				var joined = gone.filter(function(s) { return igmpJoined.indexOf(s) >= 0; });
 				add('isp', 1.5, 'stall_upstream_joined', joined, { total: stalls.length });
-				add('isp', 1, 'stall_upstream', gone.filter(function(s) { return joined.indexOf(s) < 0; }), { total: stalls.length });
+				/* (the channel stopped on the ISP's port, but nothing says why: no
+				 * IGMP message was seen. Five of these were "the ISP, medium
+				 * confidence") */
+				bare = gone.filter(function(s) { return joined.indexOf(s) < 0; });
+				add('info', 0, 'stall_upstream', bare, { total: stalls.length });
+				unknown = upIs('unknown');
 			}
 		}
 
@@ -1030,7 +1068,20 @@ return baseclass.extend({
 			: (home >= isp * 2) ? 'home'
 			: 'mixed';
 
-		var confidence = (total >= 8) ? 'high' : (total >= 3) ? 'medium' : 'low';
+		/* How sure: by what kind of evidence there is, not by how often the same
+		 * clue came. Four lost pings of the gateway were "high confidence", and so
+		 * was 8 against 15 */
+		var side = function(s) { return findings.filter(function(f) { return f.weight > 0 && (f.side === s || f.side === 'edge'); }); };
+		var won = verdict === 'isp' || verdict === 'home' ? side(verdict) : [];
+		var direct = won.some(function(f) { return DIRECT[f.code] || (f.code === 'outage' && f.args.g === 'P'); });
+		var kinds = {};
+		won.forEach(function(f) { if (KIND[f.code]) kinds[KIND[f.code]] = 1; });
+		var confidence = (total >= 8 && (direct || Object.keys(kinds).length >= 2)) ? 'high' : (total >= 3) ? 'medium' : 'low';
+
+		/* of the freezes: shown whose doing, only a clue, nothing */
+		var proven = withIspProof.filter(function(s) { return s.d.who === 'isp' || s.d.who === 'isp_all'; }).length + withPort.filter(byLink).length +
+			withNoReport.filter(function(s) { return s.d && (s.d.who === 'q_noans' || s.d.who === 'norep'); }).length;
+		var open = withUnsure.length + bare.length + unknown.length;
 
 		findings.sort(function(a, b) { return b.weight - a.weight || b.last - a.last; });
 
@@ -1040,6 +1091,7 @@ return baseclass.extend({
 			isp: isp,
 			home: home,
 			stalls: stalls.length,
+			proof: { direct: proven, clue: Math.max(0, stalls.length - proven - open), open: open },
 			/* the freezes counted (the report adds up their time) */
 			counted: stalls,
 			zaps: zaps.length,
@@ -1086,6 +1138,8 @@ return baseclass.extend({
 		case 'wan_down':        return _('Internet completely down %d× while the WAN link stayed up. What caused it is undetermined: the ISP or the router.').format(f.n);
 		case 'outage':          return _('Internet completely down %d×. %s (%s)').format(f.n, outage.answer(a), outage.gradeText(a.g));
 		case 'gw_loss':         return _('Packet loss already at the ISP gateway (%d×) – problem on the line / ISP access network.').format(f.n);
+		case 'gw_alone':        return _('The ISP gateway left some pings unanswered or answered late (%d×) while everything behind it was reached normally – it limits its answers to pings, no traffic was lost.').format(f.n);
+		case 'gw_open':         return _('The ISP gateway lost pings or answered late (%d×), but no target behind it was measured then: undetermined whether traffic was lost. Add ping targets behind it.').format(f.n);
 		case 'gw_latency':      return _('High latency to the ISP gateway (%d×) – congestion at the ISP (or a busy router).').format(f.n);
 		case 'gw_jitter':       return _('High jitter to the ISP gateway (%d×) – unstable line or congestion at the ISP (or a busy router).').format(f.n);
 		case 'far_loss':        return _('Loss only beyond the gateway (%d×) – ISP backbone / peering.').format(f.n);
@@ -1166,7 +1220,7 @@ return baseclass.extend({
 		case 'trace_hop':       return _('Path snapshots (%d): the loss started at hop %d (%s) and carried on to the destination (%d× there) – inside the ISP\'s network or beyond; the hops before it were fine. Show this to the ISP.').format(f.n, a.hop, a.ip, a.same);
 		case 'trace_first_hop': return _('Path snapshots (%d): the loss started already at the first hop (%s) – the access line or the ISP\'s first router.').format(f.n, a.ip);
 		case 'stall_router':    return _('%d of %d IPTV freezes: the router stopped sending to the decoder while everything else was fine – IGMP snooping/querier on the router.').format(f.n, a.total);
-		case 'stall_upstream':  return _('%d of %d IPTV freezes: multicast stopped arriving from the ISP while Internet and ports were fine – ISP IPTV/multicast side (less often an IGMP issue on the router).').format(f.n, a.total);
+		case 'stall_upstream':  return _('%d of %d IPTV freezes: the channel stopped arriving from the ISP, but nothing shows why (no IGMP messages were seen): undetermined, held against nobody.').format(f.n, a.total);
 		case 'no_querier':      return _('IGMP snooping is on but the querier is off on %s – streams can time out on the switch.').format(a.bridge);
 		case 'stream_dip':      return _('IPTV bitrate dropped sharply %d× – unstable stream from the ISP.').format(f.n);
 		case 'stall_remote_only': return _('%d of %d IPTV freezes seen by %s did not happen here – the stream is lost between the routers (cable, the second router, its Wi-Fi or switch), not at the ISP.').format(f.n, a.total, a.hosts);

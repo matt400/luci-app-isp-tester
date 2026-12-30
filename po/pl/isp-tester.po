@@ -1044,9 +1044,6 @@ msgstr "%d z %d Twoich zgłoszeń bez żadnego pomiaru w pobliżu – problemu n
 msgid "%d of %d IPTV freezes: the router stopped sending to the decoder while everything else was fine – IGMP snooping/querier on the router."
 msgstr "%d z %d zacięć IPTV – router przestał wysyłać kanał do dekodera. Przyczyna: IGMP snooping/querier na routerze."
 
-msgid "%d of %d IPTV freezes: multicast stopped arriving from the ISP while Internet and ports were fine – ISP IPTV/multicast side (less often an IGMP issue on the router)."
-msgstr "%d z %d zacięć IPTV – operator przestał nadawać, a Internet i porty działały. Przyczyna: najpewniej operator."
-
 msgid "IGMP snooping is on but the querier is off on %s – streams can time out on the switch."
 msgstr "IGMP snooping włączony, ale querier wyłączony na %s – strumienie mogą wygasać na switchu."
 
@@ -8293,3 +8290,15 @@ msgstr "dekodery: %d"
 
 msgid "channels: %d without the change, %d with it"
 msgstr "kanały: %d bez zmiany, %d ze zmianą"
+
+msgid "The ISP gateway left some pings unanswered or answered late (%d×) while everything behind it was reached normally – it limits its answers to pings, no traffic was lost."
+msgstr "Brama operatora nie odpowiadała na część pingów albo odpowiadała późno (%d×), a wszystko za nią działało normalnie – ogranicza odpowiedzi na ping, ruch nie ginął."
+
+msgid "The ISP gateway lost pings or answered late (%d×), but no target behind it was measured then: undetermined whether traffic was lost. Add ping targets behind it."
+msgstr "Brama operatora gubiła pingi albo odpowiadała późno (%d×), ale żaden cel za nią nie był wtedy mierzony: nieustalone, czy ginął ruch. Dodaj cele pinga za bramą."
+
+msgid "%d of %d IPTV freezes: the channel stopped arriving from the ISP, but nothing shows why (no IGMP messages were seen): undetermined, held against nobody."
+msgstr "%d z %d zacięć IPTV: kanał przestał przychodzić od operatora, ale nic nie pokazuje dlaczego (nie widziano komunikatów IGMP): nieustalone, nie obciąża nikogo."
+
+msgid "%d with proof, %d with a clue, %d undetermined"
+msgstr "z dowodem: %d, z poszlaką: %d, nieustalone: %d"

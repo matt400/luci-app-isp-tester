@@ -599,6 +599,11 @@ function qualityChips(g) {
 	})) : '';
 }
 
+/* of the freezes: whose doing is shown, hinted at, not known */
+function proofText(p) {
+	return _('%d with proof, %d with a clue, %d undetermined').format(p.direct, p.clue, p.open);
+}
+
 /* report: what the stream itself looked like (needs the picture quality) */
 function reportTv(st, evs, count, x, row) {
 	var t = st.iptv;
@@ -2047,6 +2052,7 @@ return view.extend({
 				]),
 				E('div', { 'class': 'ispt-muted', 'style': 'font-size:.85em;margin-top:.3em' },
 					diagnose.confidenceText(r.confidence) + ' · ' + _('%d problems, %d IPTV freezes').format(r.problems, r.stalls) +
+					(r.stalls ? ' (' + proofText(r.proof) + ')' : '') +
 					(r.zaps ? ' · ' + _('%d channel changes ignored').format(r.zaps) : '') +
 					(r.decoder_stalls ? ' · ' + _('%d during decoder restarts').format(r.decoder_stalls) : '') +
 					(r.decoder_off_stalls ? ' · ' + _('%d when the decoder was switched off').format(r.decoder_off_stalls) : ''))
@@ -2119,6 +2125,8 @@ return view.extend({
 			/* only these hours of every day (report), null = all */
 			inHours: hr ? function(ts) { return inHours(ts, hr); } : null,
 			wan_device: st.wan && st.wan.device,
+			/* ping targets behind the ISP's gateway, null = no pings at all */
+			far_targets: st.wan && st.wan.targets && st.wan.targets.length ? st.wan.targets.filter(function(t) { return t.label !== 'gateway' && !t.own && t.loss != null; }).length : null,
 			/* the ports the Internet really goes through (its device may be a VLAN) */
 			wan_ports: diagnose.wanPorts(st),
 			/* the port the IPTV comes in on: may be another one */
@@ -3473,7 +3481,7 @@ return view.extend({
 			row(_('Problems reported by the user'), _('%d×').format(count(function(e) { return e.type === 'user_mark'; }))) +
 			'</table>' + reportTv(st, evs, count, x, row) + (st.iptv_test ? reportTest(st, x, row) : '') + reportPorts(st, evs, count, x, row) +
 			outage.report(this.outData, w.from, w.to, x, row, Object.assign(this.outFmt(), { time: fmtTime })) +
-			'<h2>' + x(_('Assessment')) + '</h2><p><b>' + x(diagnose.verdictText(r.verdict)) + '</b> (' + x(diagnose.confidenceText(r.confidence)) + ')</p><ul>' +
+			'<h2>' + x(_('Assessment')) + '</h2><p><b>' + x(diagnose.verdictText(r.verdict)) + '</b> (' + x(diagnose.confidenceText(r.confidence)) + ')' + (r.stalls ? ' · ' + x(_('IPTV freezes') + ': ' + proofText(r.proof)) : '') + '</p><ul>' +
 			r.findings.slice().sort(function(a, b) { return (b.last || 0) - (a.last || 0); }).map(function(f) {
 				return '<li>[' + x(diagnose.sideText(f.side)) + '] ' + x(diagnose.findingText(f)) + (f.last ? ' <span class="muted">(' + x(_('last %s').format(fmtShort(f.last))) + ')</span>' : '') + '</li>';
 			}).join('') +

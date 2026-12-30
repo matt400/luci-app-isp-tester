@@ -41,10 +41,47 @@ test('no events: nothing to blame', () => {
 test('repeated loss at the ISP gateway points at the ISP', () => {
 	const e = [];
 	for (let i = 0; i < 6; i++)
-		e.push(ev(i * 300, 'wan', 'target_degraded', { src: 'gateway', d: { loss: 20 } }));
+		e.push(ev(i * 300, 'wan', 'target_degraded', { src: 'gateway', d: { loss: 20, far: { n: 2, lost: 1, lag: 0 } } }));
 	const r = diagnose.analyze(e, T0, T0 + H, { wan_device: 'wan' });
 	assert.equal(r.verdict, 'isp');
 	assert.ok(codes(r).includes('gw_loss'), codes(r).join());
+});
+
+test('the gateway limits its answers to pings: nobody\'s fault', () => {
+	const gw = (far, i, d) => ev(i * 300, 'wan', 'target_degraded', { src: 'gateway', d: { loss: 25, ...d, ...(far ? { far } : {}) } });
+	const run = (l, ctx) => { const r = diagnose.analyze(l, T0, T0 + H, { wan_device: 'wan', ...ctx }); return [ r.verdict, r.isp, codes(r) ]; };
+	const four = (far, d) => [ 0, 1, 2, 3 ].map((i) => gw(far, i, d));
+	assert.deepEqual(run(four({ n: 2, lost: 0, lag: 0 })), [ 'minor', 0, [ 'gw_alone' ] ]);
+	assert.deepEqual(run(four({ n: 2, lost: 2, lag: 0 })).slice(0, 2), [ 'isp', 8 ]);
+	assert.deepEqual(run(four({ n: 0, lost: 0, lag: 0 })), [ 'minor', 0, [ 'gw_open' ] ]);
+	/* late answers alike; a far target that lags proves no loss */
+	assert.deepEqual(run(four({ n: 2, lost: 0, lag: 0 }, { loss: 0, rtt: 300 }))[2], [ 'gw_alone' ]);
+	assert.deepEqual(run(four({ n: 2, lost: 0, lag: 1 }, { loss: 0, rtt: 300 }))[2], [ 'gw_latency' ]);
+	assert.deepEqual(run(four({ n: 2, lost: 0, lag: 1 }))[2], [ 'gw_alone' ]);
+	/* entries from before: by the ones next to them, and what is measured now */
+	assert.deepEqual(run(four(null), { far_targets: 2 })[2], [ 'gw_alone' ]);
+	assert.deepEqual(run(four(null))[2], [ 'gw_open' ]);
+	assert.ok(run([ gw(null, 0), ev(2, 'wan', 'target_degraded', { src: '192.0.2.8', d: { loss: 20 } }) ], { far_targets: 1 })[2].includes('gw_loss'));
+});
+
+test('how sure: the kind of evidence counts, not how often one clue came', () => {
+	const st = (i, d) => ev([ 0, 500, 1900, 2350, 5000 ][i], 'iptv', 'stream_stall', { lvl: 'err', d: { grp: '239.1.1.1', up: 'gone', ...d } });
+	const gw = (i) => ev(i * 300 + 20, 'wan', 'target_degraded', { src: 'gateway', d: { loss: 25, far: { n: 2, lost: 1, lag: 0 } } });
+	const ts = (i) => ev(i * 300 + 150, 'iptv', 'ts_errors', { src: 'quality', d: { grp: '239.1.1.1', cc: 9, lost: 40, win: 10 } });
+	const run = (l) => diagnose.analyze(l, T0, T0 + 4 * H, { wan_device: 'wan', iptv_on: true, iptv_direction: 'rx' });
+	const ten = [ ...Array(10).keys() ];
+	assert.equal(run(ten.map(gw)).confidence, 'medium', 'one clue ten times');
+	assert.equal(run(ten.map(gw).concat(ten.map(ts))).confidence, 'high', 'two kinds');
+	assert.equal(run(ten.slice(0, 5).map((i) => st(i, { who: 'isp_all' }))).confidence, 'high', 'shown on the port');
+	/* five freezes and no IGMP message: held against nobody */
+	const r = run(ten.slice(0, 5).map((i) => st(i, {})));
+	assert.deepEqual([ r.verdict, r.isp, r.proof ], [ 'minor', 0, { direct: 0, clue: 0, open: 5 } ]);
+	const m = run([ st(0, { who: 'isp' }), st(1, { who: 'q_unsure' }), st(2, {}), st(3, { who: 'link', link: 'eth1' }) ]);
+	assert.deepEqual(m.proof, { direct: 2, clue: 0, open: 2 });
+	/* on both sides: never sure whose */
+	const mix = run(ten.map((i) => ev(i * 500 + 40, 'ports', 'link_flap', { src: 'lan2' })).concat(ten.map((i) => ev(i * 500 + 45, 'ports', 'speed_low', { src: 'lan2' })), ten.map(gw), ten.map(ts)));
+	assert.equal(mix.verdict, 'mixed');
+	assert.notEqual(mix.confidence, 'high');
 });
 
 test('LAN port flapping points at the home side', () => {
@@ -358,7 +395,7 @@ test('loss while the line was full is the own traffic, not the ISP', () => {
 test('loss on an idle line stays the ISP', () => {
 	const e = [];
 	for (let i = 0; i < 4; i++)
-		e.push(ev(i * 600, 'wan', 'target_degraded', { src: 'gateway', d: { loss: 10, load: { max: 4, full: false, idle: true, rx_mbit: 3, tx_mbit: 1 } } }));
+		e.push(ev(i * 600, 'wan', 'target_degraded', { src: 'gateway', d: { loss: 10, far: { n: 1, lost: 1, lag: 0 }, load: { max: 4, full: false, idle: true, rx_mbit: 3, tx_mbit: 1 } } }));
 	const r = diagnose.analyze(e, T0, T0 + H, { wan_device: 'wan' });
 	assert.ok(codes(r).includes('gw_loss') && codes(r).includes('loss_idle'), codes(r).join());
 	assert.equal(r.verdict, 'isp');

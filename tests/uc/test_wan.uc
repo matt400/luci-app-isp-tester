@@ -65,6 +65,25 @@ rd(null, 7);
 rd(8, 7);
 ok('one lost ping of one host: back "at the next reading"', evs[1]?.type == 'target_ok' && evs[1]?.d?.read_s == 30);
 
+/* the gateway loses: did the targets behind it, in the same reading? */
+{
+	cfg.wan.ping_per_read = 30;
+	for (let k in keys(targets)) delete targets[k];
+	let all = (g, a, b) => { ts += 30; ping_judge({ '192.0.2.1': { ts, ping: 5, ping_droprate: g, ping_stddev: 0.3 }, '1.1.1.1': { ts, ping: 8, ping_droprate: a, ping_stddev: 0.3 }, '8.8.8.8': { ts, ping: 8, ping_droprate: b, ping_stddev: 0.3 } }); };
+	let far = () => filter(evs, (e) => e.src == 'gateway' && e.type == 'target_degraded')[0]?.d?.far;
+	all(0, 0, 0); evs = [];
+	all(0.2, 0, 0);
+	eq('the gateway alone', far(), { n: 2, lost: 0, lag: 0 });
+	all(0, 0, 0); evs = [];
+	all(0.2, 0.2, 0);
+	eq('and one behind it', far(), { n: 2, lost: 1, lag: 0 });
+	all(0, 0, 0); evs = [];
+	ts += 30; ping_judge({ '192.0.2.1': { ts, ping: 5, ping_droprate: 0.2, ping_stddev: 0.3 } });
+	eq('nothing behind it is measured', far(), { n: 0, lost: 0, lag: 0 });
+	for (let k in keys(targets)) delete targets[k];
+	evs = [];
+}
+
 /* 30 pings per reading, four targets: a loss to one of them is that host */
 cfg.wan.ping_per_read = 30; cfg.wan.loss_warn = 5;
 {

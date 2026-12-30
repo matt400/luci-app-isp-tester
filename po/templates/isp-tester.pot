@@ -1041,9 +1041,6 @@ msgstr ""
 msgid "%d of %d IPTV freezes: the router stopped sending to the decoder while everything else was fine – IGMP snooping/querier on the router."
 msgstr ""
 
-msgid "%d of %d IPTV freezes: multicast stopped arriving from the ISP while Internet and ports were fine – ISP IPTV/multicast side (less often an IGMP issue on the router)."
-msgstr ""
-
 msgid "IGMP snooping is on but the querier is off on %s – streams can time out on the switch."
 msgstr ""
 
@@ -8289,4 +8286,16 @@ msgid "decoders: %d"
 msgstr ""
 
 msgid "channels: %d without the change, %d with it"
+msgstr ""
+
+msgid "The ISP gateway left some pings unanswered or answered late (%d×) while everything behind it was reached normally – it limits its answers to pings, no traffic was lost."
+msgstr ""
+
+msgid "The ISP gateway lost pings or answered late (%d×), but no target behind it was measured then: undetermined whether traffic was lost. Add ping targets behind it."
+msgstr ""
+
+msgid "%d of %d IPTV freezes: the channel stopped arriving from the ISP, but nothing shows why (no IGMP messages were seen): undetermined, held against nobody."
+msgstr ""
+
+msgid "%d with proof, %d with a clue, %d undetermined"
 msgstr ""
