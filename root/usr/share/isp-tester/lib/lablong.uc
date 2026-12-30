@@ -289,7 +289,7 @@ function mixed(A, B) {
  * back }, cmp = labcase.uc compare(). Ended early, it is judged by what there
  * is: a night's result is not thrown away with a press of Stop
  */
-const NEVER = [ 'apply', 'overridden', 'killed' ], CUT = [ 'stopped', 'collector' ];
+const NEVER = [ 'apply', 'overridden', 'killed', 'no_undo' ], CUT = [ 'stopped', 'collector' ];
 function verdict_long(R, cmp) {
 	let why = [], v = 'PASS', tb = R.B?.watch_s ?? 0, ta = R.A?.watch_s ?? 0, code = R.end?.code;
 	let worth = fz_worth(R.n.a, ta, R.n.b, tb);

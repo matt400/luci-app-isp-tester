@@ -646,6 +646,36 @@ def p_ask_killed_in_the_return(new):
 		r.same()
 
 
+def p_bridge_fails_for_a_moment(new):
+	"""a read or a write that fails once is no "somebody else's"; and what stays wrong stays noted"""
+	for fail, back in ((1, True), (99, False)):
+		r = new()
+		st, br = r.dir + '/st', r.dir + '/bridge'
+		with open(st, 'w') as f:
+			f.write('0 1 %d' % fail)
+		with open(br, 'w') as f:
+			f.write('''#!%s
+import sys
+a = sys.argv[1:]
+s, q, bad = map(int, open('%s').read().split())
+if bad:
+	open('%s', 'w').write('%%d %%d %%d' %% (s, q, bad - 1))
+	sys.exit(1)
+if 'show' in a:
+	print('[{"ifname":"br0","vlans":[{"vlan":10,"mcast_snooping":%%d,"mcast_querier":%%d}]}]' %% (s, q))
+elif 'mcast_snooping' in a: s = int(a[-1])
+elif 'mcast_querier' in a: q = int(a[-1])
+open('%s', 'w').write('%%d %%d 0' %% (s, q))
+''' % (sys.executable, st, st, st))
+		os.chmod(br, 0o755)
+		with open(r.dir + '/var/lab.undo', 'w') as f:
+			json.dump({'tag': '1', 'pid': 0, 'S': {'br': 'br0', 'vid': 10, 'per_vlan': True}, 'steps': [{'id': 'snooping', 'value': 0, 'was': 1, 'querier': 1}]}, f)
+		subprocess.run(UCODE + [r.pkg + '/lab-run.uc', 'restore'], env=dict(r.env(), ISP_TESTER_BRIDGE=br), check=True)
+		with open(st) as f:
+			assert (f.read()[:3] == '1 1') == back
+		assert os.path.exists(r.dir + '/var/lab.undo') != back
+
+
 def p_ask_cut_short(new):
 	"""the collector gone, or the runner killed, in every phase"""
 	for ph in ('baseline', 'try', 'rest', 'on'):

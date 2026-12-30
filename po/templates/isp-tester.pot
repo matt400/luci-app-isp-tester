@@ -494,7 +494,6 @@ msgstr ""
 msgid "Up for"
 msgstr ""
 
-
 msgid "Flaps"
 msgstr ""
 
@@ -3792,7 +3791,6 @@ msgstr ""
 msgid "Errors in the structure of the IPTV stream itself (%d×: PAT/PMT missing or PCR gaps, TR 101 290) – made where the stream is made, the operator's side."
 msgstr ""
 
-
 msgid "PAT missing %d×"
 msgstr ""
 
@@ -3880,7 +3878,6 @@ msgstr ""
 msgid "PCR inaccurate %d× (constant-rate stream)"
 msgstr ""
 
-
 msgid "PCR accuracy (TR 101 290)"
 msgstr ""
 
@@ -3898,7 +3895,6 @@ msgstr ""
 
 msgid "ETSI TR 101 290 checks since the channel started: PAT / PMT missing for over 0.5 s (priority 1), PCR more than 100 ms apart and PCR inaccurate (priority 2)."
 msgstr ""
-
 
 msgid "TR 101 290 judges the PCR accuracy only on a constant-rate stream. This channel comes at a variable bitrate (as IPTV usually does), so the check does not apply – it is no fault."
 msgstr ""
@@ -8601,6 +8597,17 @@ msgid "Stopped only at a port at home"
 msgstr ""
 
 msgid "A port was full"
+msgstr ""
+
+msgid "Check it"
+
+msgid "A few damaged frames were counted on the port towards the ISP (%d). Too few to be the reason."
+msgstr ""
+
+msgid "many damaged frames (CRC errors) while it lasts: %d"
+msgstr ""
+
+msgid "The setting could not be put back at once. The tester tries again every half minute; restarting the router puts it back too."
 msgstr ""
 
 msgid "Check it"

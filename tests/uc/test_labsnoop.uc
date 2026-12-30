@@ -25,6 +25,7 @@ eq('... but it stops with snooping on, too', tries_judge(T(255, 262), 1), { next
 eq('at another time: a third trial', tries_judge(T(255, 700), 0), { next: 'try' });
 eq('... that is like one of them', tries_judge(T(255, 700, 240), 0).stop, 247);
 eq('... or not', tries_judge(T(255, 700, 400), 0), { next: 'over', once: true });
+eq('two of different kinds confirm nothing', tries_judge(T({ s: 3, k: 'port', who: 'router' }, { s: 20, k: 'input', who: 'isp' }), 0), { next: 'try' });
 eq('one stop and two without', tries_judge(T(255, null, null), 0), { next: 'over', once: true });
 let F = { s: 5, k: 'full', port: 'lan1' };
 eq('a port that fills up, twice', [ tries_judge([ F ], 0), tries_judge([ F, F ], 0) ], [ { next: 'try' }, { next: 'over', full: true } ]);
