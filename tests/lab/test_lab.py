@@ -157,7 +157,7 @@ class Paper(Common):
 				os.rename(self.dir + '/var/tsmon.new', self.dir + '/var/tsmon.json')
 			# what the collector says about who watches what
 			with open(self.dir + '/var/lab.watch.new', 'w') as f:
-				json.dump({'ts': int(t), 'watch': self.watch}, f)
+				json.dump({'ts': int(t), 'watch': self.watch, 'why': []}, f)
 			os.rename(self.dir + '/var/lab.watch.new', self.dir + '/var/lab.watch')
 			time.sleep(0.2)
 
@@ -383,6 +383,46 @@ def p_long_late_effect(new):
 	rep = r.finish(90)
 	assert rep['long']['a']['f'] == 0 and rep['long']['swap'] >= 1, (rep['long'], rep['freezes'], rep['bands'])
 	r.same()
+
+
+def p_long_cable(new):
+	"""the link to the ISP drops in every turn with the change, and once without it"""
+	r = new()
+	r.go(long())
+	n = 1
+
+	def drop():
+		nonlocal n
+		n += 1
+		r.put('wan1/carrier', 0)
+		r.tv = lambda snoop: {'gone': (A, B)}
+		time.sleep(3.4)
+		n += 1
+		r.put('wan1/carrier', 1)
+		r.put('wan1/carrier_changes', n)
+		r.tv = lambda snoop: {}
+	for ph in ('off', 'on', 'off', 'on'):
+		r.phase(ph)
+		time.sleep(3)
+		drop()
+	rep = r.finish(90)
+	assert rep['long']['other'] >= 3 and rep['long']['a']['f'] == rep['long']['b']['f'] == 0, (rep['long'], rep['freezes'])
+	assert rep['why'][0] == 'fz_none' and {f['why'] for f in rep['freezes']} == {'link'}, rep['freezes']
+	r.same()
+
+
+def p_cable(new):
+	"""the short test: no result, instead of a change that stops the TV"""
+	r = new()
+	r.go(spec(SNOOP, soak=30, tv_stop_s=2))
+	r.phase('soak')
+	r.put('wan1/carrier', 0)
+	r.tv = lambda snoop: {'gone': (A, B)}
+	r.phase('rollback', 'recover')
+	r.put('wan1/carrier', 1)
+	r.tv = lambda snoop: {}
+	rep = r.finish()
+	assert (rep['verdict'], rep['why']) == ('ABORTED', ['uplink_lost']), rep['why']
 
 
 def p_long_nobody_watches(new):

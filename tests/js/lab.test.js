@@ -56,6 +56,7 @@ test('every change, verdict, reason and refusal has a text', () => {
 	[ ...cases.matchAll(/^\t\{ id: '(\w+)'/gm) ].forEach((m) => { codes.add(m[1]); assert.notEqual(lab.metric(m[1]), m[1]); });
 	assert.ok(codes.size > 25, codes.size);
 	codes.forEach((c) => assert.notEqual(lab.why(c, {}), c, c));
+	[ ...side.match(/const CAUSES = .*/)[0].matchAll(/'(\w+)', \d+ \]|'(\w+)' \]/g) ].forEach((m) => assert.notEqual(lab.cause(m[1] || m[2]), m[1] || m[2]));
 	const no = new Set([ ...side.matchAll(/return '(\w+)'/g), ...side.matchAll(/why: '(\w+)'/g), ...cases.matchAll(/no\('(\w+)'\)/g) ].map((m) => m[1]));
 	no.delete('lab'); no.delete('write'); no.delete('failed');
 	assert.ok(no.size > 18, no.size);

@@ -139,7 +139,7 @@ function lanes(rep) {
 	if (rep.long) {
 		/* (hundreds of turns of two minutes would be one grey area) */
 		if ((rep.bands || []).length <= 60) (rep.bands || []).forEach(function(b) { s += '<rect x="' + x(b[0]).toFixed(1) + '" y="0" width="' + Math.max(1, x(b[1]) - x(b[0])).toFixed(1) + '" height="' + (h - B) + '" fill="#f0ad4e" opacity=".18"/>'; });
-		(rep.freezes || []).forEach(function(f) { var fx = x(Math.max(0, Math.min(end, f.ts - rep.ts))).toFixed(1); s += '<line x1="' + fx + '" x2="' + fx + '" y1="0" y2="' + (h - B) + '" stroke="#b3261e" stroke-width="1.5"/>'; });
+		(rep.freezes || []).forEach(function(f) { var fx = x(Math.max(0, Math.min(end, f.ts - rep.ts))).toFixed(1); s += '<line x1="' + fx + '" x2="' + fx + '" y1="0" y2="' + (h - B) + '" stroke="' + (f.why ? '#888' : '#b3261e') + '" stroke-width="1.5"/>'; });
 	}
 	else if (on != null) s += '<rect x="' + x(on).toFixed(1) + '" y="0" width="' + Math.max(2, x(off != null ? off : end) - x(on)).toFixed(1) + '" height="' + (h - B) + '" fill="#f0ad4e" opacity=".18"/>';
 	LANES.forEach(function(l, i) {
@@ -327,6 +327,8 @@ return view.extend({
 		].concat((r.why || []).map(function(w) { return E('p', { 'class': w === 'not_same' || w === 'no_return' ? 'ispt-warn-text' : '' }, lab.why(w, r.end)); }), [
 			(r.unseen || []).length && r.verdict !== 'ABORTED' ? E('p', { 'class': 'ispt-sub' }, _('Not judged, no data from these ports: %s.').format(r.unseen.join(', '))) : '',
 			r.long ? sideTable(r.long) : '',
+			r.long && r.long.other ? E('p', { 'class': 'ispt-sub' }, _('Freezes with another cause, not compared: %d.').format(r.long.other) + (rep && rep.freezes ? ' ' + rep.freezes.map(function(f) { return f.why; })
+				.filter(function(k, i, a) { return k && a.indexOf(k) === i; }).map(lab.cause).join(', ') : '')) : '',
 			(r.clock || []).length ? E('p', { 'class': 'ispt-sub' }, _('The router\'s clock was set during the test (%s): both sides were kept apart by another clock.').format(r.clock.map(function(c) { return (c.by > 0 ? '+' : '−') + tv.secs(Math.abs(c.by)); }).join(', '))) : '',
 			r.long && r.long.swap ? E('p', { 'class': 'ispt-sub' }, _('Freezes while it was being switched, not counted: %d.').format(r.long.swap)) : '',
 			r.long && r.rule_out && r.verdict !== 'ABORTED' ? E('p', { 'class': 'ispt-sub' }, _('No freeze with the change in %s of watching: only freezes rarer than about one every %s could have been missed. The setting was put back – change it in the settings if you want to keep it.').format(tv.secs(r.long.b.watch), tv.secs(r.long.b.watch / 3))) : '',

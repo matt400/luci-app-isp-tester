@@ -228,11 +228,42 @@ function ended(code) {
 	state_write();
 }
 
-/* the runner reads no bridge table: { port: [ groups ] } */
+/* the runner reads no bridge table: { port: [ groups ] }, and no log: why */
 function watch_write() {
 	let o = {};
 	for (let g, l in C.watched()) for (let p in l) push(o[p] ??= [], g);
-	write_atomic(WATCH, sprintf('%J', { ts: now(), watch: o }));
+	write_atomic(WATCH, sprintf('%J', { ts: now(), watch: o, why: L.run?.why ?? [] }));
+}
+
+/*
+ * What stops the TV on its own while a long test runs: an outage, a restart of
+ * the WAN, the automatic repair (it is not kept waiting for a day). Each with
+ * its monotonic times, as the runner counts. [ opens, closes, code, s it began
+ * before its entry at most: an outage is one after the pings of a while ]
+ */
+const CAUSES = [ [ 'wan_down', 'wan_up', 'net', 60 ], [ 'wan_if_down', 'wan_if_up', 'wan' ], [ 'wan_reconnect', null, 'wan' ], [ 'wan_restarted', null, 'wan' ], [ 'wan_fix', null, 'repair' ], [ 'sfp_los', 'sfp_los_ok', 'link' ] ];
+function why_add(ts, k, on, off, early) {
+	let r = L.run, l = r?.why, m = mono() - (now() - ts);
+	if (!r?.spec?.long) return;
+	l ??= r.why = [];
+	for (let c in l) if (c.k == k && c.b == null) { if (off) c.b = m; if (on) return; }
+	if (on) push(l, { a: m - (early ?? 0), b: on == 'open' ? null : m, k });
+	if (length(l) > 50) shift(l);
+	r.watch_m = null;
+}
+/* every entry of the timeline (collector.uc) */
+function lab_event(e) {
+	if (!L.run || e.host) return;
+	for (let c in CAUSES) {
+		if (e.type == c[0]) why_add(e.ts, c[2], c[1] ? 'open' : 'point', false, c[3]);
+		else if (e.type == c[1]) why_add(e.ts, c[2], null, true);
+	}
+}
+/* and every line of the log: scripts of the user that look after the WAN
+ * leave a line there, as a rule under their own name (cron's line says only
+ * that it had a look, every few minutes) */
+function lab_log(l) {
+	if (L.run && l.prog != 'crond' && match(`${l.prog} ${l.msg}`, /wan[-_]?(watchdog|check|restart|reset)/i)) why_add(l.ts, 'script', 'point', false);
 }
 
 /* q.spec = as asked for. null = started, else why not */
@@ -390,4 +421,4 @@ function lab_shift(by) {
 	if (L.err) L.err.ts += by;
 }
 
-export { L, lab_init, lab_boot, lab_poll, lab_exit, lab_shift, lab_at, lab_on, lab_busy, facts, info_out, start as lab_start };
+export { L, lab_event, lab_log, lab_init, lab_boot, lab_poll, lab_exit, lab_shift, lab_at, lab_on, lab_busy, facts, info_out, start as lab_start };

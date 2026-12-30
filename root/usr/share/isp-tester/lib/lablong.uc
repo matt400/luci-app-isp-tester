@@ -33,18 +33,36 @@ const CHANCE = 0.025;       /* on each of the two sides: 5 % together */
 const MIN_WATCH = 600;      /* s watched on each side, else there is no result */
 const STRIKES = 3;          /* turns in a row that had to be cut short */
 
-function nil() { return { a: 0, b: 0, swap: 0 }; }
+const NEAR_S = 10;          /* s around another cause in which a freeze is its doing */
+function nil() { return { a: 0, b: 0, swap: 0, other: 0 }; }
 
 /* flow: grp -> { last, need }, pend: grp -> a stop not decided yet, left:
  * grp -> { host: true }, port: the same as pend for ports. n: episodes, f:
  * freezes, all: the freezes by time, n0 / f0: those no longer in it */
-function fz_new() { return { flow: {}, pend: {}, left: {}, port: {}, n: nil(), f: nil(), n0: nil(), f0: nil(), all: [], busy: null }; }
+function fz_new() { return { flow: {}, pend: {}, left: {}, port: {}, n: nil(), f: nil(), n0: nil(), f0: nil(), all: [], why: [], busy: null }; }
 
-/* freezes (by time) into episodes. One that goes on over a switch belongs to
+/* why: [ { a, b, k } ], what else stops the TV: from when to when (b = null: still
+ * going on). -> its code, null = none */
+function other_cause(why, x) {
+	for (let c in why)
+		if (x.t0 + (x.dur ?? 0) >= c.a - NEAR_S && (c.b == null || x.t0 <= c.b + NEAR_S)) return c.k;
+	return null;
+}
+
+/* freezes (by time) into episodes. What had another cause is neither for nor
+ * against the change, on whichever side it happened. One that goes on over a switch belongs to
  * the side it began on: the other one did not bring it about */
-function episodes(all, n, f) {
-	let ep = null;
+function episodes(all, why, n, f) {
+	let ep = null, was = null;
 	for (let x in all) {
+		x.why = other_cause(why, x);
+		if (x.why) {
+			x.in = 'other';
+			f.other++;
+			if (was == null || x.t0 - was > EPISODE_S) n.other++;
+			was = x.t0 + (x.dur ?? 0);
+			continue;
+		}
 		if (!ep || x.t0 - ep.end > EPISODE_S) { ep = { side: x.side, end: x.t0 }; n[ep.side]++; }
 		ep.end = max(ep.end, x.t0 + (x.dur ?? 0));
 		f[x.in = ep.side]++;
@@ -53,7 +71,13 @@ function episodes(all, n, f) {
 /* counted anew every time: one may be found minutes late, or grow longer */
 function tally(D) {
 	D.n = { ...D.n0 }; D.f = { ...D.f0 };
-	episodes(D.all, D.n, D.f);
+	episodes(D.all, D.why, D.n, D.f);
+}
+/* found out later, as a rule: the outage is logged when it has lasted a while */
+function fz_why(D, why) {
+	if (sprintf('%J', why) == sprintf('%J', D.why)) return;
+	D.why = why;
+	tally(D);
 }
 
 function count(D, p, dur) {
@@ -69,7 +93,7 @@ function count(D, p, dur) {
 	while (i > 0 && l[i - 1].t0 > p.t0) i--;
 	splice(l, i, 0, p.item);
 	if (length(l) > KEEP_MAX) {
-		episodes(slice(l, 0, KEEP_MAX / 2), D.n0, D.f0);
+		episodes(slice(l, 0, KEEP_MAX / 2), D.why, D.n0, D.f0);
 		D.all = slice(l, KEEP_MAX / 2);
 	}
 	tally(D);
@@ -78,7 +102,7 @@ function count(D, p, dur) {
 
 /* the last ones for the report. s: since the start, side: that of the episode */
 function fz_list(D, m0, ts) {
-	return map(slice(D.all, -LIST_MAX), (x) => ({ ts: int(ts + x.t0 - m0), side: x.in, port: x.port, dur: x.dur }));
+	return map(slice(D.all, -LIST_MAX), (x) => ({ ts: int(ts + x.t0 - m0), side: x.in, why: x.why, port: x.port, dur: x.dur }));
 }
 
 /*
@@ -217,4 +241,4 @@ function verdict_long(R, cmp) {
 	return out();
 }
 
-export { MIN_WATCH, STRIKES, EPISODE_S, fz_new, fz_look, fz_list, turns, fz_compare, verdict_long };
+export { MIN_WATCH, STRIKES, EPISODE_S, fz_new, fz_look, fz_list, fz_why, turns, fz_compare, verdict_long };

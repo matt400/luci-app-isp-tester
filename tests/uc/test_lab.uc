@@ -5,7 +5,7 @@
 import * as fs from 'fs';
 import { eq, ok, done } from './t.uc';
 import { CHANGES, IDS, LIMITS, spec_clean, spec_secs, spec_most, flood_pct, trip, compare, verdict } from '../../root/usr/share/isp-tester/lib/labcase.uc';
-import { fz_new, fz_look, fz_list, turns, fz_compare, verdict_long } from '../../root/usr/share/isp-tester/lib/lablong.uc';
+import { fz_new, fz_look, fz_list, fz_why, turns, fz_compare, verdict_long } from '../../root/usr/share/isp-tester/lib/lablong.uc';
 import { event_text } from '../../root/usr/share/isp-tester/lib/messages.uc';
 
 /* ---- the spec */
@@ -113,6 +113,16 @@ eq('chance or not', [ fz_compare(0, 9, 0, 9), fz_compare(4, 9, 1, 9), fz_compare
 	eq('the port\'s counter lags behind the channel: one freeze', play(100, { on: hole(20, 30), short: (s) => s >= 30 && s < 35 ? [ 'lan1' ] : [] }), [ 1, 0, [ 11 ] ]);
 	eq('three in a row over the switch are one episode of the side it began on', play5(400, { on: (s) => index([ 41, 42, 43, 44, 81, 82, 83, 84, 141, 142, 143, 144, 300, 301, 302, 303 ], s) < 0 }), [ 3, 1, [ 5, 5, 5, 5 ], 1, 1 ]);
 	eq('a second of it, and for good', [ play(100, { short: (s) => s == 60 ? [ 'lan2' ] : [] }), play(400, { short: (s) => s >= 60 ? [ 'lan2' ] : [] }) ], [ [ 0, 0, [] ], [ 0, 0, [] ] ]);
+}
+{
+	/* what had another cause: seen, counted for neither side, on any of them */
+	let D = fz_new(), one = (t) => { for (let s = t - 9; s <= t + 6; s++) fz_look(D, { t: s, groups: { g: (s > t && s < t + 4) ? s - t : 0 }, jrn: [], exp: { lan1: [ 'g' ] }, short: [], side: (t) => t < 5000 ? 'a' : 'b' }); };
+	for (let t in [ 1000, 2000, 6000, 7000 ]) one(t);
+	eq('without another cause', [ D.n, D.f.other ], [ { a: 2, b: 2, swap: 0, other: 0 }, 0 ]);
+	fz_why(D, [ { a: 2012, b: 2030, k: 'link' }, { a: 5900, b: 5985, k: 'repair' }, { a: 7100, b: null, k: 'net' } ]);
+	eq('... found out later', [ D.n, D.f, map(fz_list(D, 0, 0), (x) => x.why) ], [ { a: 1, b: 2, swap: 0, other: 1 }, { a: 1, b: 2, swap: 0, other: 1 }, [ null, 'link', null, null ] ]);
+	fz_why(D, [ { a: 990, b: 1005, k: 'link' }, { a: 5995, b: null, k: 'net' } ]);
+	eq('... on both sides alike', D.n, { a: 1, b: 0, swap: 0, other: 3 });
 }
 {
 	let VL = (na, nb, a, b, more) => { let A = W({ secs: 9000, watch_s: 9000, ...(a ?? {}) }), B = W({ secs: 9000, watch_s: 9000, ...(b ?? {}) }); let r = verdict_long({ A, B, n: { a: na, b: nb }, same: true, ...(more ?? {}) }, compare(A, B)); return [ r.v, r.why, r.rule_out ]; };

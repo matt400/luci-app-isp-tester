@@ -8185,3 +8185,24 @@ msgstr ""
 
 msgid "this change shows only after about 4 minutes: measure for 5 minutes at least"
 msgstr ""
+
+msgid "The link to the ISP dropped just then: that stops the TV with any setting. Repeat the test."
+msgstr ""
+
+msgid "the link to the ISP dropped"
+msgstr ""
+
+msgid "an Internet outage"
+msgstr ""
+
+msgid "the WAN was restarted"
+msgstr ""
+
+msgid "the automatic repair"
+msgstr ""
+
+msgid "a script of yours that looks after the WAN"
+msgstr ""
+
+msgid "Freezes with another cause, not compared: %d."
+msgstr ""

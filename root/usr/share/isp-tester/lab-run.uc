@@ -21,7 +21,7 @@ import { rd, read_cpus, is_switch_port } from './lib/sysinfo.uc';
 import { pq_read } from './lib/portq.uc';
 import { qdisc_tick } from './lib/qdisc.uc';
 import { CHANGES, spec_wash, SETTLE_S, RECOVER_S, SLACK_S, LONG_WALL, spec_clean, spec_secs, spec_most, trip, compare, verdict } from './lib/labcase.uc';
-import { STRIKES, fz_new, fz_look, fz_list, turns, verdict_long } from './lib/lablong.uc';
+import { STRIKES, fz_new, fz_look, fz_list, fz_why, turns, verdict_long } from './lib/lablong.uc';
 import { quote, tool, lab_read, lab_set, lab_snapshot } from './lib/labadapt.uc';
 
 const UNDO = `${VARDIR}/lab.undo`, OUT = `${VARDIR}/lab.run`, TSMON = `${VARDIR}/tsmon.json`, WATCH = `${VARDIR}/lab.watch`;
@@ -88,7 +88,7 @@ function restore(tag) {
 /* ---------------------------------------------------------------- measuring */
 
 /* M: what the last look saw. W: the window that is filled now */
-let M = { grp: {}, exp: {}, left: {}, seen: {}, port: {}, js: null, jw: null }, W = null, rows = [];
+let M = { link: [], grp: {}, exp: {}, left: {}, seen: {}, port: {}, js: null, jw: null }, W = null, rows = [];
 
 function window_new() { return { secs: 0, blind_s: 0, watch_s: 0, cc: null, gaps: null, cap: 0, short_s: null, drops: null, errors: null, links: null, qdrops: null, softnet: null, cpu: null, sirq: null, load: null, n: {}, ports: {} }; }
 function add(k, v) { if (W && v != null) W[k] = (W[k] ?? 0) + v; }
@@ -120,6 +120,8 @@ function exp_more() {
 	M.exp_m = mono();
 	let j;
 	try { j = json(fs.readfile(WATCH) || 'null'); } catch (e) { j = null; }
+	M.why = type(j?.why) == 'array' ? j.why : M.why;
+	fz_why(D, [ ...M.link, ...(M.why ?? []) ]);
 	if (type(j?.watch) != 'object' || now() - (j.ts ?? 0) > 15 || (R.changed && length(filter(P.changes, (c) => c.id == 'snooping' && !c.value)))) return;
 	for (let p, l in j.watch)
 		if (index(S.ports, p) >= 0 && type(l) == 'array')
@@ -154,6 +156,18 @@ function clock_look(t) {
 	push(R.clock ??= [], { s: int(t - R.m0), by: int(by + (by < 0 ? -0.5 : 0.5)) });
 	if (length(R.clock) <= 20) note('clock', { by: R.clock[length(R.clock) - 1].by });
 }
+
+/* the cable to the ISP: a link that drops stops the TV whatever is tried here */
+function look_link(t) {
+	let ch = num(rd(S.up, 'carrier_changes'), null), down = rd(S.up, 'carrier') === '0', l = M.link, c = l[length(l) - 1];
+	if (ch != null && M.ch != null && ch != M.ch && !(c && c.b == null)) push(l, c = { a: t - 1, b: null, k: 'link' });
+	M.ch = ch ?? M.ch;
+	if (down && !(c && c.b == null)) push(l, c = { a: t - 1, b: null, k: 'link' });
+	if (!down && c && c.b == null) c.b = t;
+	if (length(l) > 50) shift(l);
+}
+/* did it drop in the last seconds? */
+function link_lost() { let c = M.link[length(M.link) - 1]; return !!c && (c.b == null || mono() - c.b <= 15); }
 
 /* the picture as it comes from the ISP. x.tv = null: the helper says nothing now */
 function look_tv(x, dt) {
@@ -258,6 +272,7 @@ function look() {
 	let x = { tv: null, short: null, ports: S.ports, load: {}, drops: {}, cpu: null, out: 0 };
 	M.m = t;
 	clock_look(t);
+	look_link(t);
 	add('secs', dt);
 	look_tv(x, dt);
 	for (let p in S.ports) look_port(p, x, dt);
@@ -290,7 +305,7 @@ function look() {
 /* both sides of a long test so far */
 function sums() {
 	let w = (x) => int((x?.watch_s ?? 0) + 0.5);
-	return { a: { watch: w(R.A), n: D.n.a, f: D.f.a }, b: { watch: w(R.B), n: D.n.b, f: D.f.b }, swap: D.f.swap, turns: R.turns };
+	return { a: { watch: w(R.A), n: D.n.a, f: D.f.a }, b: { watch: w(R.B), n: D.n.b, f: D.f.b }, swap: D.f.swap, other: D.f.other, turns: R.turns };
 }
 function put() {
 	M.put_m = mono();
@@ -459,6 +474,9 @@ function thin(l) {
 /* the end of a long test: everything is back already */
 function finish_long(before, end) {
 	phase('rollback');
+	/* (what the collector has found out since) */
+	M.exp_m = null;
+	exp_more();
 	/* only what was changed here: in a day somebody may have changed the rest */
 	let after = lab_snapshot(S, S.ports), diff = [];
 	for (let c in P.changes) if (R.turns && lab_read(S, c) === c.value) push(diff, c.port ? `${c.id} ${c.port}` : c.id);
@@ -538,6 +556,7 @@ function run(file) {
 			W = null;
 		}
 		if (R.end) note('limit', R.end);
+		if (index([ 'tv_stop', 'port_short' ], R.end?.code) >= 0 && link_lost()) R.end = { code: 'uplink_lost' };
 	}
 
 	phase('rollback');

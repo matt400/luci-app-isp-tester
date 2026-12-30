@@ -63,7 +63,7 @@ import { querier_init, querier_tick, querier_out, querier_shift, querier_none, q
 import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, boot_resume, restated, restate_on, full_dur, left_open, boot_step, prev_step, start_event, boot_shift, STARTUP_MAX } from './lib/boot.uc';
 import { tvport_init, tvport_tick, tvport_out } from './lib/tvport.uc';
 import { fault_at, fault_on, peer_ports } from './lib/tvfault.uc';
-import { lab_init, lab_boot, lab_poll, lab_exit, lab_shift, lab_at, lab_on, lab_busy } from './lib/lab.uc';
+import { lab_event, lab_log, lab_init, lab_boot, lab_poll, lab_exit, lab_shift, lab_at, lab_on, lab_busy } from './lib/lab.uc';
 import { watched, home_ports, tvtest_init, tvtest_start, tvtest_poll, tvtest_entry, tvtest_exit, tvtest_shift, tvtest_out, tvtest_mark, tvtest_busy, test_chan, test_mac } from './lib/tvtest.uc';
 import { RECOVERY, notify_init, notify_known, notify_queue, notify_flush, notify_test, notify_status, notify_save, notify_load } from './lib/notify.uc';
 
@@ -295,6 +295,7 @@ function store_event(e) {
 	if (i == n) push(events, e);
 	else splice(events, i, 0, e);
 	events = cut_events(events);
+	lab_event(e);
 	notify_queue(e);
 }
 
@@ -1564,6 +1565,7 @@ function read_log() {
 		if (!outage_on) {}
 		else if (l.prog == 'udhcpc' && l.iface == cfg.wan.interface) lease_line(l, false);
 		else if (l.prog == 'netifd' || l.prog == 'crond') wan_who(l);
+		lab_log(l);
 		if (l.prog == 'dnsmasq' && cfg.dns.enabled && dns_log_line(l)) continue;
 		if (outage_on && outage_log(l)) continue;
 		if (l.prog == 'dnsmasq-dhcp' && cfg.iptv.dhcp && dhcp_log_line(l)) continue;

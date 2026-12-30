@@ -232,7 +232,7 @@ function ports_seen(A, B) {
 }
 
 /* reasons that say nothing about the change: it was never judged */
-const NO_RESULT = [ 'stopped', 'collector', 'viewer_left', 'no_tv', 'no_data', 'apply', 'overridden', 'killed', 'zapped' ];
+const NO_RESULT = [ 'stopped', 'collector', 'viewer_left', 'no_tv', 'no_data', 'apply', 'overridden', 'killed', 'zapped', 'uplink_lost' ];
 
 /*
  * R = { end: why it ended early (trip()'s, or one of NO_RESULT), A, B: the

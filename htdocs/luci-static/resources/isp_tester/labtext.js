@@ -69,6 +69,7 @@ function why(c, e) {
 	case 'viewer_left': return _('The decoders were switched off or changed the channel.');
 	case 'no_tv':       return _('No channel arrived the whole time.');
 	case 'no_data':     return _('Too little could be measured.');
+	case 'uplink_lost': return _('The link to the ISP dropped just then: that stops the TV with any setting. Repeat the test.');
 	case 'no_ports':    return _('The TV ports could not be seen: none of them has counters that say whether its channel got through.');
 	case 'cap':         return _('The tester itself was too slow for some packets, so picture errors from the ISP were not judged.');
 	case 'apply':       return e && e.why === 'already' ? _('The setting had this value already.') : _('The router did not accept the change.');
@@ -143,6 +144,12 @@ function metric(id) {
 	}
 }
 
+/* what else stopped the TV during a long test */
+function cause(k) {
+	return k === 'link' ? _('the link to the ISP dropped') : k === 'net' ? _('an Internet outage') : k === 'wan' ? _('the WAN was restarted')
+		: k === 'repair' ? _('the automatic repair') : k === 'script' ? _('a script of yours that looks after the WAN') : k;
+}
+
 function res(r) {
 	return r === 'bad' ? _('much worse') : r === 'worse' ? _('worse') : r === 'better' ? _('better') : r === 'same' ? _('same') : _('no data');
 }
@@ -154,4 +161,4 @@ function eventText(d) {
 }
 
 return baseclass.extend({ change: change, value: value, changeText: changeText, risk: risk, hint: hint, verdict: verdict, why: why, errText: errText,
-	phase: phase, metric: metric, res: res, eventText: eventText });
+	phase: phase, metric: metric, res: res, cause: cause, eventText: eventText });

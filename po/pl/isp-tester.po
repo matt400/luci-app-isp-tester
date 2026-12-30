@@ -8188,3 +8188,24 @@ msgstr "Bez różnicy, ale ten test jest za krótki, żeby to stwierdzić o snoo
 
 msgid "this change shows only after about 4 minutes: measure for 5 minutes at least"
 msgstr "skutek tej zmiany widać dopiero po ok. 4 minutach: mierz co najmniej 5 minut"
+
+msgid "The link to the ISP dropped just then: that stops the TV with any setting. Repeat the test."
+msgstr "W tej chwili padł link do operatora: to zatrzymuje TV przy każdym ustawieniu. Powtórz test."
+
+msgid "the link to the ISP dropped"
+msgstr "zanik linku do operatora"
+
+msgid "an Internet outage"
+msgstr "zanik Internetu"
+
+msgid "the WAN was restarted"
+msgstr "restart WAN"
+
+msgid "the automatic repair"
+msgstr "automatyczna naprawa"
+
+msgid "a script of yours that looks after the WAN"
+msgstr "Twój skrypt pilnujący WAN"
+
+msgid "Freezes with another cause, not compared: %d."
+msgstr "Zacięcia z inną przyczyną, poza porównaniem: %d."

@@ -7,7 +7,7 @@ import * as fs from 'fs';
 import { eq, done } from './t.uc';
 import { VARDIR, mono, now } from '../../root/usr/share/isp-tester/lib/common.uc';
 import { clk } from '../../root/usr/share/isp-tester/lib/clock.uc';
-import { L, lab_init, lab_boot, lab_poll, lab_at, lab_on, lab_shift } from '../../root/usr/share/isp-tester/lib/lab.uc';
+import { L, lab_event, lab_log, lab_init, lab_boot, lab_poll, lab_at, lab_on, lab_shift } from '../../root/usr/share/isp-tester/lib/lab.uc';
 
 let log = [];
 lab_init({ emit: (l, a, s, t, d, ts) => push(log, { d, ts }), watched: () => ({}) });
@@ -45,6 +45,13 @@ run({ long: { by: 'clock', secs: 86400 } });
 st({ on_m: m - 500, off_m: null, turn: 1 }); lab_poll();
 st({ on_m: m - 500, off_m: m - 100, turn: 1 }); lab_poll();
 eq('its traces are left out as long', [ lab_at(t, 'iptv'), lab_at(t + 160, 'iptv'), lab_at(t + 180, 'iptv') ], [ 'lab', 'lab', null ]);
+
+/* ---- what else stops the TV meanwhile: handed to the runner */
+L.run.why = null;
+for (let e in [ { type: 'wan_down', ts: t - 40 }, { type: 'wan_down', ts: t - 30, host: 'B' }, { type: 'wan_up', ts: t - 10 }, { type: 'wan_fix', ts: t - 5 }, { type: 'stream_stall', ts: t } ]) lab_event(e);
+lab_log({ prog: 'wan-watchdog.sh', msg: 'no Internet, eth1 reset', ts: t });
+lab_log({ prog: 'crond', msg: 'USER root cmd /root/wan-watchdog.sh', ts: t });
+eq('an outage, a repair, a script of the user', map(L.run.why, (c) => [ c.k, near(c.a, m - (c.k == 'net' ? 100 : c.k == 'repair' ? 5 : 0)), c.b != null ]), [ [ 'net', true, true ], [ 'repair', true, true ], [ 'script', true, true ] ]);
 
 /* ---- the monitor is started again */
 let boot = (o, wins) => {
