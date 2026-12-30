@@ -8323,3 +8323,69 @@ msgstr ""
 
 msgid "%s%% of the time watched (%s of the last 24 h); the rest: packets the router itself did not keep up with, or a channel change"
 msgstr ""
+
+msgid "Packets of %s came in whole and did not go out to %s (%d×): lost inside the router (bridge, queue), not at the ISP"
+msgstr ""
+
+msgid "the port itself dropped %d packets"
+msgstr ""
+
+msgid "%d× TV packets came in whole from the ISP and were missing in what the router sent to a port (%s) – lost inside the router: the bridge, a full queue or the processor. Not the ISP."
+msgstr ""
+
+msgid "After a freeze, also check what goes out to the decoders"
+msgstr ""
+
+msgid "For 10 minutes after a freeze or a loss, and while a change is tried, the picture is counted at the decoders' ports too. That tells a loss inside the router from one before it."
+msgstr ""
+
+msgid "Sent to the decoders"
+msgstr ""
+
+msgid "After a freeze the stream is also counted where it goes out to a decoder: as the router hands it over, not as it leaves on the cable."
+msgstr ""
+
+msgid "no data – the switch chip forwards it by itself"
+msgstr ""
+
+msgid "listening…"
+msgstr ""
+
+msgid "%d losses inside the router"
+msgstr ""
+
+msgid "the same as came in"
+msgstr ""
+
+msgid "TV froze now"
+msgstr ""
+
+msgid "One click, nothing to choose: the TV picture stands still at this moment."
+msgstr ""
+
+msgid "Logged. In a minute the timeline says what was measured then."
+msgstr ""
+
+msgid "Did the picture freeze at %s?"
+msgstr ""
+
+msgid "I was not watching"
+msgstr ""
+
+msgid "found %d, missed %d, wrongly reported %d (of %d)"
+msgstr ""
+
+msgid "too few cases to judge the tester by them"
+msgstr ""
+
+msgid "measured at that time, too"
+msgstr ""
+
+msgid "not visible on the router: look at the decoder, HDMI and the cable behind the port"
+msgstr ""
+
+msgid "a minute before and after: at least %s, %d losses"
+msgstr ""
+
+msgid "The tester against the viewer"
+msgstr ""

@@ -585,7 +585,7 @@ var RESET = {
 	iptv: [
 		{ sid: 'iptv', set: { dec_silence: '40', dec_off: '600', min_kbps: '500', sample_interval: '1',
 			stall_after: '2', idle_after: '60', off_after: '15', dip_pct: '40', svc_kbps: '3000',
-			q_warn: '1', q_fail: '30', q_gap: '500', q_repeat: '3', df_warn: '100' },
+			q_warn: '1', q_fail: '30', q_gap: '500', q_repeat: '3', df_warn: '100', out_check: '1' },
 		  keep: [ 'enabled', 'vlan', 'upstream', 'device', 'direction', 'bridge', 'igmp_device', 'quality',
 			'decoders', 'dhcp', 'igmp', 'igmp_query', 'names' ] }
 	],
@@ -1101,6 +1101,13 @@ return view.extend({
 			_('Delay Factor (MDI, RFC 4445): how late and bunched the IPTV packets arrive against the stream\'s own rate. This many milliseconds in at least two seconds of an interval, with no packet lost, is logged as delivery jitter. 0 = not judged.'));
 		o.datatype = 'or(\'0\',range(20,5000))';
 		o.placeholder = '100';
+		o.depends({ quality: '1' });
+		adv(o);
+
+		o = s.option(form.Flag, 'out_check', _('After a freeze, also check what goes out to the decoders'),
+			_('For 10 minutes after a freeze or a loss, and while a change is tried, the picture is counted at the decoders\' ports too. That tells a loss inside the router from one before it.'));
+		o.default = '1';
+		o.rmempty = false;
 		o.depends({ quality: '1' });
 		adv(o);
 

@@ -23,7 +23,7 @@ const STARTUP_MAX = 300;
 const BOOT_TYPES = { link_down: 1, link_up: 1, link_flap: 1, speed_change: 1, dev_missing: 1, dev_present: 1,
 	wan_down: 1, wan_up: 1, wan_if_down: 1, wan_if_up: 1, wan_reconnect: 1, target_fail: 1, target_degraded: 1, trace: 1,
 	v6_down: 1, v6_up: 1, igmp_querier: 1, igmp_no_querier: 1, igmp_no_querier_ok: 1, igmp_noquery: 1, igmp_noanswer: 1,
-	stream_stall: 1, stream_resume: 1, stream_lost: 1, stream_dip: 1, port_stall: 1, port_resume: 1, errors: 1, drops: 1,
+	stream_stall: 1, stream_resume: 1, stream_lost: 1, stream_dip: 1, port_stall: 1, port_resume: 1, out_loss: 1, errors: 1, drops: 1,
 	/* every service starts at once: the CPU is busy; the multicast proxy is
 	 * started again by each interface that comes up; the DNS servers and the
 	 * IPv6 session answer only once the WAN is there */

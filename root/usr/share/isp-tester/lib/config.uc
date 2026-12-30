@@ -105,6 +105,8 @@ function default_config() {
 			quality: false, q_warn: 1, q_fail: 30, q_gap: 500, q_repeat: 3,
 			/* Delay Factor (MDI, ms) that makes delivery jitter, 0 = not judged */
 			df_warn: 100,
+			/* what goes out of a decoder's port, after a freeze (outwatch.uc) */
+			out_check: true,
 			names: true, channels: {},
 			/* decoder restarts: bridge MAC table (bridged VLAN) + port link; decoders = { mac: label } */
 			decoders: true, dec_silence: 40, dec_off: 600, dec_labels: {},
@@ -314,6 +316,7 @@ function load_config() {
 		c.iptv.q_gap      = num(t.q_gap, c.iptv.q_gap);
 		c.iptv.q_repeat   = num(t.q_repeat, c.iptv.q_repeat);
 		c.iptv.df_warn    = num(t.df_warn, c.iptv.df_warn);
+		c.iptv.out_check  = bool(t.out_check, true);
 		c.iptv.names      = bool(t.names, true);
 
 		/* channel names set by hand (they win over the names in the stream) */

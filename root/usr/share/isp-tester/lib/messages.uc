@@ -36,6 +36,7 @@ const MSG = {
 		log: '%s: %s',
 		stream_stall: 'IPTV STREAM STOPPED', stream_stall_zap: 'IPTV: the new channel did not start after a channel change', stream_resume: 'IPTV stream resumed after %s', stream_lost: 'IPTV stream did not come back within %s', stream_lost_zap: 'IPTV: the channel switched to did not start within %s', stream_off: 'IPTV stream ended: decoder switched off (no channel subscribed)', stream_unwatched: 'IPTV stream ended - this router passed it to no device at home (not an outage)', stream_uplink: 'IPTV stream ended - the link towards the ISP went down (%s)', stream_svc: 'Decoders fetched data in standby (guide or update) for %s', stream_svc_start: 'Decoders began fetching data in standby (guide or update)',
 		stream_dip: 'IPTV bitrate dropped to %d kbit/s',
+		out_loss: 'IPTV: packets of %s came in whole and did not go out of %s (%d times) - lost inside the router',
 		port_stall: 'IPTV: the router stopped passing %s to %s (the channel still arrives)', port_resume: 'IPTV: %s is passed to %s again after %s',
 		ts_gap: '%s: the IPTV stream paused for up to %d ms, no packet lost - possible short freeze',
 		ts_gap_ask: '%s: the stream paused for %d ms and went on elsewhere - a channel change or a loss, the main router judges',
@@ -117,6 +118,7 @@ const MSG = {
 		log: '%s: %s',
 		stream_stall: 'STRUMIEŃ IPTV ZATRZYMANY', stream_stall_zap: 'IPTV: nowy kanał nie ruszył po zmianie kanału', stream_resume: 'Strumień IPTV wrócił po %s', stream_lost: 'Strumień IPTV nie wrócił w ciągu %s', stream_lost_zap: 'IPTV: kanał po przełączeniu nie ruszył w ciągu %s', stream_off: 'Strumień IPTV zakończony: dekoder wyłączony (brak subskrybowanego kanału)', stream_unwatched: 'Strumień IPTV zakończony - ten router nie przekazywał go do żadnego urządzenia w domu (nie awaria)', stream_uplink: 'Strumień IPTV zakończony - zanikło łącze w stronę operatora (%s)', stream_svc: 'Dekodery pobrały dane w czuwaniu (EPG lub aktualizacja) przez %s', stream_svc_start: 'Dekodery zaczęły pobierać dane w czuwaniu (EPG lub aktualizacja)',
 		stream_dip: 'Bitrate IPTV spadł do %d kbit/s',
+		out_loss: 'IPTV: pakiety %s przyszły w całości, a na port %s nie wyszły (%d razy) - zginęły w routerze',
 		port_stall: 'IPTV: router przestał podawać kanał %s na %s (kanał nadal przychodzi)', port_resume: 'IPTV: kanał %s znów jest podawany na %s, po %s',
 		ts_gap: '%s: przerwa w strumieniu IPTV do %d ms, bez zgubionych pakietów - możliwe krótkie zacięcie',
 		ts_gap_ask: '%s: strumień stanął na %d ms i wrócił w innym miejscu - zmiana kanału albo strata, ocenia router główny',
@@ -435,6 +437,7 @@ function event_text(e, lang) {
 	case 'wan_ip_change': return sprintf(f, d.from, d.to);
 	case 'log': return sprintf(f, d.prog, d.msg) + ((d.n > 1) ? ` (${d.n}x)` : '');
 	case 'stream_dip': return sprintf(f, d.kbps);
+	case 'out_loss': return sprintf(f, d.ch ?? d.grp ?? '?', d.port ?? '?', d.times ?? 1);
 	case 'port_stall': return sprintf(f, d.ch ?? d.grp ?? '?', d.port ?? '?') + (d.expired
 		? ((lang == 'pl') ? ' - z tego portu nie przyszedł raport IGMP, członkostwo wygasło' : ' - no IGMP report came from that port, its membership ran out') : '');
 	case 'port_resume': return sprintf(f, d.ch ?? d.grp ?? '?', d.port ?? '?', dur_txt(d.dur));
@@ -546,7 +549,7 @@ function event_text(e, lang) {
 }
 
 /* the texts that name the channel themselves: it stood there twice */
-const NAMES_CH = { ts_errors: 1, ts_order: 1, ts_maybe: 1, df_rise: 1, stream_jitter: 1, tr290: 1, port_stall: 1, port_resume: 1, igmp_noanswer: 1, join_slow: 1, igmp_foreign: 1 };
+const NAMES_CH = { ts_errors: 1, out_loss: 1, ts_order: 1, ts_maybe: 1, df_rise: 1, stream_jitter: 1, tr290: 1, port_stall: 1, port_resume: 1, igmp_noanswer: 1, join_slow: 1, igmp_foreign: 1 };
 
 function event_msg(e, lang) {
 	let s = event_text(e, lang), d = e.d ?? {};

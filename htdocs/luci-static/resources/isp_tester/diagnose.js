@@ -42,13 +42,13 @@ var EVIDENCE = { outage: 1, sfp_los: 1, sfp_drop: 1, sfp_with_wan: 1 };
 var NEUTRAL = { wan_session: 1, stall_with_wan: 1, log_isp_auth: 1 };
 
 /* what shows the fault itself, not only something that came with it */
-var DIRECT = { sfp_los: 1, sfp_drop: 1, wan_errors: 1, wan_link: 1, stall_isp_proof: 1, stall_no_report: 1, port_errors: 1, port_duplex: 1, log_nic: 1 };
+var DIRECT = { sfp_los: 1, sfp_drop: 1, wan_errors: 1, wan_link: 1, stall_isp_proof: 1, stall_no_report: 1, port_errors: 1, port_duplex: 1, log_nic: 1, out_loss: 1 };
 /* The kind of clue a finding is. Two of one kind are one clue seen twice: the
  * loss at the gateway, its latency and the path snapshot all come from pings */
 var KIND = {};
 [ [ 'ping', 'gw_loss gw_latency gw_jitter far_loss trace_hop trace_first_hop' ], [ 'session', 'wan_session log_ppp_echo log_isp_auth' ], [ 'optics', 'sfp_los sfp_drop sfp_with_wan sfp_alarm sfp_gone' ],
 	[ 'v6', 'v6_down v6_prefix v6_no_ra v6_session v6_loss log_dhcp6' ], [ 'dns', 'dns_fail dns_server' ], [ 'stream', 'ts_errors stream_jitter tr290 stream_dip' ],
-	[ 'igmp', 'stall_isp_proof stall_isp_q stall_zap_q stall_no_query stall_querier_switch stall_no_querier stall_no_report stall_periodic stall_igmp_left stall_upstream_joined stall_router isp_no_queries join_slow no_querier port_stall' ],
+	[ 'igmp', 'stall_isp_proof stall_isp_q stall_zap_q stall_no_query stall_querier_switch stall_no_querier stall_no_report stall_periodic stall_igmp_left stall_upstream_joined stall_router isp_no_queries join_slow no_querier port_stall' ], [ 'inside', 'out_loss' ],
 	[ 'dhcp', 'dhcp_change dhcp_bad' ], [ 'proxy', 'proxy_down log_proxy stall_with_proxy' ], [ 'busy', 'router_busy' ], [ 'chip', 'log_nic stall_with_nic' ],
 	[ 'port', 'port_link port_speed port_errors port_drops port_duplex dev_missing stall_with_port stall_with_dev stall_with_pause stall_port_full wan_link wan_errors' ],
 	[ 'outage', 'outage stall_with_wan' ]
@@ -950,6 +950,8 @@ return baseclass.extend({
 		}
 		/* one port lost a channel that kept arriving and kept going to another port */
 		add('home', 2, 'port_stall', portStalls, { ports: uniq(portStalls, 'src').join(', ') });
+		var outLoss = by(function(e) { return e.type === 'out_loss'; });
+		add('home', 2, 'out_loss', outLoss, { ports: uniq(outLoss, 'src').join(', ') });
 		add('home', 1, 'peer_lost', peerLost, { hosts: uniq(peerLost, 'src').join(', ') });
 
 		/* ---- path snapshots: the most common hop where the loss started */
@@ -1234,6 +1236,7 @@ return baseclass.extend({
 		case 'no_querier':      return _('IGMP snooping is on but the querier is off on %s – streams can time out on the switch.').format(a.bridge);
 		case 'stream_dip':      return _('IPTV bitrate dropped sharply %d× – unstable stream from the ISP.').format(f.n);
 		case 'stall_remote_only': return _('%d of %d IPTV freezes seen by %s did not happen here – the stream is lost between the routers (cable, the second router, its Wi-Fi or switch), not at the ISP.').format(f.n, a.total, a.hosts);
+		case 'out_loss':        return _('%d× TV packets came in whole from the ISP and were missing in what the router sent to a port (%s) – lost inside the router: the bridge, a full queue or the processor. Not the ISP.').format(f.n, a.ports);
 		case 'port_stall':      return _('%d× the router stopped passing a channel to one port (%s) while the channel kept arriving and another port got it – IGMP snooping on the router, typically report suppression between two IGMPv2 decoders. Fix: Settings → IPTV → “Always feed TV to this port” for that port. Not the ISP.').format(f.n, a.ports);
 		case 'peer_lost':       return _('Router %s stopped reporting %d× – switched off, rebooted or the cable between the routers.').format(a.hosts, f.n);
 		case 'ts_errors':       return _('Lost packets were counted in the IPTV stream (%d×) – the picture glitches come with the stream itself: ISP IPTV/multicast side, not your home network.').format(f.n);

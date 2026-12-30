@@ -152,6 +152,10 @@ config iptv 'iptv'
 	# two seconds of an interval, with no packet lost, is delivery jitter;
 	# 0 = not judged (needs the picture quality on)
 	option df_warn '100'
+	# after a freeze or a loss, and while a change is tried: for 10 minutes also
+	# look at what goes out to the decoders' ports (a second isp-tester-tsmon, up
+	# to 3 ports), to tell a loss inside the router from one before it
+	option out_check '1'
 	# channel names: read from the streams themselves (DVB SDT table) by the
 	# same helper (isp-tester-tsmon). Names can also be set by hand in
 	# 'channel' sections, which win over the stream.
