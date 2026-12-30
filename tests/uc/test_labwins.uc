@@ -18,7 +18,7 @@ let t = now(), m = mono();
 let near = (a, b) => a != null && b != null && a - b <= 1 && b - a <= 1;
 
 /* ---- on, off, on: a window each, TV only */
-run({ long: { by: 'clock', secs: 86400 } });
+run({ changes: [ { id: 'port_flood', port: 'lan1', value: 0 } ], long: { by: 'clock', secs: 86400 } });
 st({ on_m: m - 500, off_m: null, turn: 1 }); lab_poll();
 eq('on: the TV is left out, the Internet is not', [ lab_at(t, 'iptv'), lab_at(t, 'wan'), lab_on() ], [ 'lab', null, false ]);
 st({ on_m: m - 500, off_m: m - 300, turn: 1 }); lab_poll();
@@ -38,6 +38,13 @@ lab_shift(3600);
 eq('not trusted yet: the log of this boot moves, the windows with it', near(L.tests[0].wins[0][0], t - 500 + 3600), true);
 lab_shift(-3600);
 clk.on = false;
+
+/* ---- a querier's change may show for 270 s after it is back */
+L.tests = [];
+run({ long: { by: 'clock', secs: 86400 } });
+st({ on_m: m - 500, off_m: null, turn: 1 }); lab_poll();
+st({ on_m: m - 500, off_m: m - 100, turn: 1 }); lab_poll();
+eq('its traces are left out as long', [ lab_at(t, 'iptv'), lab_at(t + 160, 'iptv'), lab_at(t + 180, 'iptv') ], [ 'lab', 'lab', null ]);
 
 /* ---- the monitor is started again */
 let boot = (o, wins) => {

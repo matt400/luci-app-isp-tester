@@ -18,6 +18,7 @@ import { valid_dev } from './common.uc';
 
 const MIN_S = 30, MAX_S = 900;      /* s: a window is never shorter / longer */
 const SETTLE_S = 10;                /* s after the change that are not compared */
+const WASH_S = 270;                 /* the same after it was taken back, where it acts by entries running out (260 s) */
 const RECOVER_S = 20;               /* s the TV is watched after everything is back */
 const SLACK_S = 25;                 /* s after the planned end until the guard steps in */
 const MAX_CHANGES = 2;
@@ -83,6 +84,11 @@ function spec_most(s) {
 }
 /* s a change has to last before it can show */
 function least(c) { let l = CHANGES[c.id].least; return (l && index(l.vals, c.value) >= 0) ? l.s : 0; }
+
+/* s after everything is back in which the change may still show. What comes
+ * then belongs to neither side: a querier switched off for an hour stopped the
+ * TV 4 minutes into the time without the change */
+function spec_wash(s) { return length(filter(s.changes, (c) => least(c) > 0)) ? WASH_S : SETTLE_S; }
 
 /* a spec as asked for -> { spec }, or { err }. Checked by the collector and by
  * the runner again: rpcd is not trusted with it */
@@ -268,4 +274,4 @@ function verdict(R) {
 	return out();
 }
 
-export { least, blind_to, at_home, unseen, ports_seen, MIN_S, MAX_S, LONG, LONG_WALL, spec_most, SETTLE_S, RECOVER_S, SLACK_S, CHANGES, IDS, LIMITS, METRICS, NO_RESULT, change_clean, spec_clean, spec_secs, flood_pct, trip, compare, verdict };
+export { spec_wash, least, blind_to, at_home, unseen, ports_seen, MIN_S, MAX_S, LONG, LONG_WALL, spec_most, SETTLE_S, RECOVER_S, SLACK_S, CHANGES, IDS, LIMITS, METRICS, NO_RESULT, change_clean, spec_clean, spec_secs, flood_pct, trip, compare, verdict };

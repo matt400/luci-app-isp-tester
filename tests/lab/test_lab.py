@@ -33,7 +33,7 @@ import test_fault as F  # noqa: E402
 UCODE = shlex.split(os.environ.get('UCODE', 'ucode'))
 A, B = '239.0.0.1', '239.0.0.2'
 SHORT = (('lib/labcase.uc', 'const MIN_S = 30,', 'const MIN_S = 2,'), ('lib/labcase.uc', 'least: { vals: [ 0, 1 ], s: 300 }', 'least: { vals: [ 0, 1 ], s: 3 }'), ('lib/labcase.uc', 'const SETTLE_S = 10;', 'const SETTLE_S = 2;'),
-	('lib/labcase.uc', 'const RECOVER_S = 20;', 'const RECOVER_S = 3;'), ('lib/labcase.uc', 'const SLACK_S = 25;', 'const SLACK_S = 6;'),
+	('lib/labcase.uc', 'const WASH_S = 270;', 'const WASH_S = 7;'), ('lib/labcase.uc', 'const RECOVER_S = 20;', 'const RECOVER_S = 3;'), ('lib/labcase.uc', 'const SLACK_S = 25;', 'const SLACK_S = 6;'),
 	('lab-run.uc', 'const RETURN_S = 130;', 'const RETURN_S = 8;'),
 	('lib/labcase.uc', 'const LONG = [ 10800,', 'const LONG = [ 60, 120, 10800,'), ('lib/lablong.uc', 'max(300, min(3600, int(secs / 8)))', 'max(5, min(3600, int(secs / 8)))'), ('lib/lablong.uc', 'max(on, 135)', 'max(on, 5)'),
 	('lib/lablong.uc', 'const EPISODE_S = 120;', 'const EPISODE_S = 3;'), ('lib/lablong.uc', 'const MIN_WATCH = 600;', 'const MIN_WATCH = 5;'), ('lab-run.uc', 'const NOBODY_S = 10;', 'const NOBODY_S = 6;'), ('lab-run.uc', 'const ROW_S = 300;', 'const ROW_S = 2;'))
@@ -365,6 +365,23 @@ def p_long_freezes_with_it(new):
 	rep = r.finish(150)
 	assert rep['verdict'] == 'REGRESS' and rep['why'] == ['tv_stop'], (rep['why'], rep['long'], rep['freezes'], rep['log'])
 	assert rep['long']['turns'] == 3 and rep['long']['b']['n'] == 3 and rep['long']['a']['n'] == 0, rep['long']
+	r.same()
+
+
+def p_long_late_effect(new):
+	"""what comes of the change after it was taken back is not held against the time without it"""
+	r = new()
+	t = {'was': '1', 'at': 0}
+
+	def tv(snoop):
+		q = r.get('br0/bridge/multicast_querier')
+		if q != t['was']:
+			t.update(was=q, at=time.time())
+		return {'gone': (A, B)} if q == '1' and 2 < time.time() - t['at'] < 5.4 and t['at'] else {}
+	r.tv = tv
+	r.go(dict(spec({'id': 'querier', 'value': 0}), long={'by': 'clock', 'secs': 60}))
+	rep = r.finish(90)
+	assert rep['long']['a']['f'] == 0 and rep['long']['swap'] >= 1, (rep['long'], rep['freezes'], rep['bands'])
 	r.same()
 
 

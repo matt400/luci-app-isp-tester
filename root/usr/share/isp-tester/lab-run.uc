@@ -20,7 +20,7 @@ import { VARDIR, SYSNET, PROC, now, mono, num, absf, valid_dev, valid_group, wri
 import { rd, read_cpus, is_switch_port } from './lib/sysinfo.uc';
 import { pq_read } from './lib/portq.uc';
 import { qdisc_tick } from './lib/qdisc.uc';
-import { CHANGES, SETTLE_S, RECOVER_S, SLACK_S, LONG_WALL, spec_clean, spec_secs, spec_most, trip, compare, verdict } from './lib/labcase.uc';
+import { CHANGES, spec_wash, SETTLE_S, RECOVER_S, SLACK_S, LONG_WALL, spec_clean, spec_secs, spec_most, trip, compare, verdict } from './lib/labcase.uc';
 import { STRIKES, fz_new, fz_look, fz_list, turns, verdict_long } from './lib/lablong.uc';
 import { quote, tool, lab_read, lab_set, lab_snapshot } from './lib/labadapt.uc';
 
@@ -358,7 +358,7 @@ function guard(tag, secs) {
  * and not without the change, the test is.
  */
 function long_run() {
-	let turn = turns(P.long.secs, spec_most(P)), wall = P.long.by == 'clock' ? P.long.secs : LONG_WALL, pol = P.rollback_policy;
+	let turn = turns(P.long.secs, spec_most(P)), wash = spec_wash(P), wall = P.long.by == 'clock' ? P.long.secs : LONG_WALL, pol = P.rollback_policy;
 	let last = null, back_m = null, hit = null, strikes = 0, over = 0, base = {}, waited = false, tv = 0;
 	R.A = window_new(); R.B = window_new();
 	R.turns = 0; R.bands = [];
@@ -379,12 +379,13 @@ function long_run() {
 			tv = 0; waited = true;
 			continue;
 		}
-		let on = last != null && (back_m == null || mono() - back_m >= turn.off) && (last == 'a' ? R.B.watch_s <= R.A.watch_s : false);
+		let on = last != null && (back_m == null || mono() - back_m >= turn.off + wash) && (last == 'a' ? R.B.watch_s <= R.A.watch_s : false);
 		if (!on) {
 			phase('off');
-			if (last == 'b' || waited) {
+			let rest = back_m != null ? back_m + wash - mono() : 0;
+			if (rest > 0 || waited) {
 				side('swap');
-				let e = during(SETTLE_S, none);
+				let e = during(max(SETTLE_S, rest), none);
 				if (e && index([ 'nobody', 'full' ], e.code) < 0) return e;
 			}
 			waited = false; last = 'a';

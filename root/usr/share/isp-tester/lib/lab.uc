@@ -19,7 +19,7 @@ import { rd, is_switch_port, versions } from './sysinfo.uc';
 import { tsq, vl, dec, chn_name, hwp } from './iptv.uc';
 import { querier_out } from './querier.uc';
 import { clk } from './clock.uc';
-import { CHANGES, IDS, LIMITS, MIN_S, MAX_S, LONG, SETTLE_S, RECOVER_S, spec_clean, spec_secs, flood_pct } from './labcase.uc';
+import { CHANGES, IDS, LIMITS, MIN_S, MAX_S, LONG, SETTLE_S, RECOVER_S, spec_wash, spec_clean, spec_secs, flood_pct } from './labcase.uc';
 import { quote, lab_read } from './labadapt.uc';
 
 const ETC = getenv('ISP_TESTER_ETC') || '/etc/isp-tester';
@@ -45,7 +45,7 @@ function lab_at(ts, area) {
 		if (t.tv && area != 'iptv') continue;
 		for (let i = length(t.wins) - 1; i >= 0; i--) {
 			let w = t.wins[i];
-			if (ts >= w[0] - 1 && (w[1] == null || ts <= w[1] + TRAIL)) return 'lab';
+			if (ts >= w[0] - 1 && (w[1] == null || ts <= w[1] + (t.trail ?? TRAIL))) return 'lab';
 		}
 	}
 	return null;
@@ -304,7 +304,7 @@ function lab_poll() {
 			let from = wall(r.st.on_m), w = win_open(r.test);
 			if (w) w[1] = from;
 			if (!r.test) {
-				push(L.tests, r.test = { ts: r.ts, tv: long_tv(), what: what(r.spec), wins: [] });
+				push(L.tests, r.test = { ts: r.ts, tv: long_tv(), trail: max(TRAIL, spec_wash(r.spec)), what: what(r.spec), wins: [] });
 				L.tests = slice(L.tests, -TESTS);
 				C.emit('info', 'iptv', 'lab', 'change_test', { op: 'start', id: r.ts, list: what(r.spec) }, from);
 			}
