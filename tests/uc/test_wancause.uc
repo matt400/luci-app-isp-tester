@@ -27,8 +27,12 @@ const M2 = mix(M, { stray: 0 });
 const S = mix(DOWN, { silent: 'wan', tv: true, wan_rx: false, lease_ok: true, gw_arp: false });
 const UP = { wan_down: false, link: true, silent: 'none', wan_rx: true, gw_ok: true, lost: 'none', v4: true };
 const LAN = mix(UP, { lan_fail: 'many' });
+/* (one of every layer is what the self-check of the router tries, too: kept
+ * there, with the grade here) */
+const SHARED = json(fs.readfile('root/usr/share/isp-tester/cause-cases.json'));
+function shared(rule) { return filter(SHARED, (c) => c.rule == rule)[0].sig; }
 const EACH = {
-	K1: [ 'P', { wan_down: true, link: false, others_up: true } ],
+	K1: [ 'P', shared('K1') ],
 	K2: [ 'PR', mix(DOWN, { flap_near: true }) ],
 	K3: [ 'PR', mix(DOWN, { crc: true }) ],
 	K4: [ 'PR', mix(UP, { speed_from: 1000, speed: 100, crc: false }) ],
@@ -36,7 +40,7 @@ const EACH = {
 	K6: [ 'PR', { wan_down: true, link: false, links_many: true, rebooted: false } ],
 	M1: [ 'PR', mix(M, { stray: 20 }) ],
 	M2: [ 'N', M2 ],
-	M3: [ 'P', mix(M2, { loop: 'back' }) ],
+	M3: [ 'P', shared('M3') ],
 	M4: [ 'P', mix(M2, { loop: 'lost', loop_ref: true }) ],
 	M5: [ 'PR', mix(M2, { pc: false }) ],
 	M6: [ 'PR', mix(M2, { pc: true }) ],
@@ -44,47 +48,53 @@ const EACH = {
 	M8: [ 'P', mix(DOWN, { tx_timeout: true }) ],
 	M9: [ 'PR', mix(M, { stray: 3, outside: 'gw' }) ],
 	M10: [ 'PR', mix(M, { stray: 3, outside: 'before', gw_out_usual: true }) ],
-	T1: [ 'PR', S ],
+	T1: [ 'PR', shared('T1') ],
 	T2: [ 'PR', mix(S, { fixed_by: 'wan_restart' }) ],
 	T3: [ 'PR', mix(S, { prev: 'M2' }) ],
 	T4: [ 'PR', mix(UP, { silent: 'tv', tv: false, igmp_q: false }) ],
 	T5: [ 'P', mix(UP, { ch_up: true, ch_dec: false }) ],
 	T6: [ 'PR', mix(UP, { tv_bad: true, tv_load: true }) ],
 	T7: [ 'PR', mix(UP, { blink_both: true }) ],
-	T8: [ 'P', mix(DOWN, { vlan_there: false }) ],
-	L1: [ 'P', mix(DOWN, { renew: 'noreply', discover: 'ok' }) ],
+	T8: [ 'P', shared('T8') ],
+	L1: [ 'P', shared('L1') ],
 	L2: [ 'PR', mix(DOWN, { renew: 'notry' }) ],
 	L3: [ 'PR', mix(DOWN, { renew: 'noreply', discover: 'noreply', wan_rx: true }) ],
 	L4: [ 'P', mix(UP, { ip_moves: true }) ],
-	L5: [ 'P', mix(DOWN, { stale_route: true }) ],
+	L5: [ 'P', shared('L5') ],
 	L6: [ 'PR', mix(DOWN, { ip_odd: true, web: false }) ],
 	L7: [ 'P', mix(DOWN, { ppp: 'auth' }) ],
 	L8: [ 'PR', mix(DOWN, { ppp: 'noresp', wan_rx: true }) ],
 	L9: [ 'P', mix(DOWN, { gw_lan: true }) ],
 	L10: [ 'PR', mix(DOWN, { mac_dup: true }) ],
-	S1: [ 'PR', mix(DOWN, { gw_ok: true, lost: 'all', trace_end: 'isp' }) ],
+	S1: [ 'PR', shared('S1') ],
 	S2: [ 'P', mix(UP, { lost: 'one' }) ],
 	S3: [ 'PR', mix(DOWN, { gw_ok: true, lost: 'all', trace_end: 'beyond' }) ],
 	S4: [ 'PR', mix(UP, { loss: true, loss_hours: true, line: 'idle' }) ],
 	S5: [ 'P', mix(UP, { loss: true, line: 'full' }) ],
 	S6: [ 'P', mix(UP, { mtu_bad: true }) ],
 	S7: [ 'P', mix(UP, { v6: false }) ],
-	R1: [ 'P', mix(LAN, { fw: false }) ],
-	R2: [ 'PR', mix(LAN, { old_stall: true, new_ok: true }) ],
+	R1: [ 'P', shared('R1') ],
+	R2: [ 'PR', shared('R2') ],
 	R3: [ 'P', mix(LAN, { old_stall: true, new_ok: true, offload_ab: 2 }) ],
 	R4: [ 'P', mix(LAN, { new_ok: false, ct_full: true }) ],
 	R5: [ 'P', mix(LAN, { by_ip: true, by_name: false, dnsmasq: false }) ],
-	R6: [ 'P', mix(LAN, { by_ip: true, by_name: false, dnsmasq: true, dns_srv: false }) ],
+	R6: [ 'P', shared('R6') ],
 	R7: [ 'P', mix(LAN, { by_ip: true, by_name: false, dnsmasq: true, dns_srv: false, web: false, clock_bad: true }) ],
-	R8: [ 'PR', mix(LAN, { lan_fail: 'one' }) ],
+	R8: [ 'PR', shared('R8') ],
 	R9: [ 'PR', mix(LAN, { lan_fail: 'wifi' }) ],
 	R10: [ 'PR', mix(LAN, { lan_fail: 'behind' }) ],
-	R11: [ 'P', mix(LAN, { rogue_dhcp: true }) ],
+	R11: [ 'P', shared('R11') ],
 	R12: [ 'P', mix(LAN, { pool_full: true }) ],
 	R13: [ 'N', LAN ]
 };
 /* (M11 only adds to what was found: below) */
 eq('a case for every rule', filter(map(RULES, (r) => r.id), (x) => !EACH[x]), [ 'M11' ]);
+for (let c in SHARED) eq(c.name, cause(c.sig).main?.id, c.rule);
+{
+	let l = {};
+	for (let c in SHARED) l[RULE[c.rule].layer] = true;
+	eq('one of every layer', filter(map(LAYERS, (x) => x.id), (x) => !l[x]), []);
+}
 for (let k in EACH) {
 	let c = cause(EACH[k][1]);
 	eq(`${k}`, c.main ? [ c.main.id, c.main.g, c.unknown ] : null, [ k, EACH[k][0], false ]);
@@ -130,6 +140,7 @@ eq('confirmed before probable', id(mix(DOWN, { crc: true, tv: false, flap_near: 
 	let line = [ mix(S, { crc: true }), mix(M, { stray: 20, crc: true }), mix(DOWN, { renew: 'noreply', discover: 'ok', crc: true, tv: true }) ];
 	eq('damaged frames, and the TV on the same cable loses nothing: beside it', map([ line[0], line[2] ], (x) => [ id(x), also(x) ]), [ [ 'T1 PR', [ 'K3' ] ], [ 'L1 P', [ 'K3' ] ] ]);
 	eq('... both suffer: the cable', [ id(line[1]), id(mix(S, { crc: true, tv_loss: true })) ], [ 'K3 P', 'K3 P' ]);
+	/* (its signals: the self-check has the first of the three) */
 	let few = { crc: false, crc_few: true, crc_n: 1, flaps_h: 3, flap_near: false, flaps_old: true };
 	eq('one damaged frame, three flaps an hour ago: notes', map([ mix(S, few), mix(M, { stray: 20 }, few), mix(DOWN, { renew: 'noreply', discover: 'ok' }, few) ], (x) => [ id(x), cause(x).notes ]),
 		[ [ 'T1 PR', [ 'Z7', 'Z8' ] ], [ 'M1 PR', [ 'Z7', 'Z8' ] ], [ 'L1 P', [ 'Z7', 'Z8' ] ] ]);

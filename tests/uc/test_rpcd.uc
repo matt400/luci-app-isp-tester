@@ -8,7 +8,7 @@ import { eq, ok, done } from './t.uc';
 
 let dir = `/tmp/ispt-rpcd-${time()}`;
 fs.mkdir(dir);
-global.ISPT_TEST = { rundir: dir, vardir: dir, pidfile: `${dir}/pid`, capout: `${dir}/out.pcap`, tsmon: `${dir}/mask` };
+global.ISPT_TEST = { rundir: dir, vardir: dir, pidfile: `${dir}/pid`, capout: `${dir}/out.pcap`, tsmon: `${dir}/mask`, www: `${dir}/www`, selfcheck: `${dir}/check` };
 let plugin = loadfile('root/usr/share/rpcd/ucode/luci.isp_tester')();
 let m = plugin['luci.isp_tester'];
 
@@ -170,6 +170,39 @@ eq('clear: monitoring off', [ m.clear.call(), fs.stat(`${dir}/clear`), fs.stat(`
 	eq('secrets: set or not', d.secrets, { notify_url: false, notify_token: true, peer_key: true, witness_url: false });
 	ok('and never what they are', index(sprintf('%J', d), 'TOPSECRET') < 0);
 	global.UCI_GET = null;
+}
+
+/* the self-check: its own process, one at a time, not while something is interrupted */
+{
+	let sc = (n) => m[n].call(), started = () => fs.stat(`${dir}/started`) != null;
+	fs.mkdir(`${dir}/www`);
+	fs.writefile(`${dir}/www/cases.js`, 'abc');
+	eq('nothing yet; the sums of the installed files', [ sc('selfcheck_status').last, sc('selfcheck_status').sum.cases, sc('selfcheck_status').sum.diagnose ], [ null, trim(split(fs.popen('printf abc | sha256sum', 'r').read('all'), ' ')[0]), null ]);
+	fs.writefile(`${dir}/lab.undo`, '');
+	eq('not while a change is tried', [ sc('selfcheck_start'), sc('selfcheck_status').way ], [ { result: false, error: 'busy', what: 'change' }, 'change' ]);
+	fs.unlink(`${dir}/lab.undo`);
+	fs.writefile(`${dir}/tvfault.undo`, '');
+	eq('nor in a simulated fault', sc('selfcheck_start').what, 'fault');
+	fs.unlink(`${dir}/tvfault.undo`);
+	fs.writefile(`${dir}/outage.undo`, '');
+	eq('nor in a simulated outage', sc('selfcheck_start').what, 'outage');
+	fs.unlink(`${dir}/outage.undo`);
+	fs.writefile(`${dir}/pid`, `${fs.readlink('/proc/self')}\n`);
+	fs.writefile(`${dir}/tvtest.json`, '{ "run": { "what": "active" } }');
+	eq('nor in a test of the TV', sc('selfcheck_start').what, 'tv');
+	fs.unlink(`${dir}/tvtest.json`); fs.unlink(`${dir}/pid`);
+	/* (the collector does not run: it has to work all the same) */
+	fs.writefile(`${dir}/check`, `#!/bin/sh\necho "$1" > ${dir}/started\n`); fs.chmod(`${dir}/check`, 0755);
+	eq('started', sc('selfcheck_start').result, true);
+	system(`for i in 1 2 3 4 5 6 7 8 9 10; do [ -s ${dir}/started ] && break; sleep 0.1; done`);
+	eq('as "run"', trim(fs.readfile(`${dir}/started`) ?? ''), 'run');
+	eq('with what is installed for the ping', type(json(fs.readfile(`${dir}/selfcheck.req`)).deps?.collectd), 'object');
+	eq('and no second one', [ sc('selfcheck_status').last.state, sc('selfcheck_start').error, sc('selfcheck_start').what ], [ 'running', 'busy', null ]);
+	fs.writefile(`${dir}/selfcheck.json`, sprintf('%J', { ts: time(), pid: 99999999, state: 'running', list: [] }));
+	eq('its process is gone: over, not running for ever', sc('selfcheck_status').last.state, 'failed');
+	fs.writefile(`${dir}/selfcheck.json`, '{ "ts"');
+	eq('a damaged result', sc('selfcheck_status').last, null);
+	system(`rm -rf ${dir}/www ${dir}/check ${dir}/started ${dir}/selfcheck.*`);
 }
 
 done('test_rpcd');

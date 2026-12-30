@@ -9021,3 +9021,768 @@ msgstr ""
 
 msgid "no link since %s"
 msgstr ""
+
+msgid "The service"
+msgstr ""
+
+msgid "Its data is up to date"
+msgstr ""
+
+msgid "The watchdog"
+msgstr ""
+
+msgid "The helper isp-tester-tsmon"
+msgstr ""
+
+msgid "Both packages have the same version"
+msgstr ""
+
+msgid "The source of the ping"
+msgstr ""
+
+msgid "Its files"
+msgstr ""
+
+msgid "The data folder"
+msgstr ""
+
+msgid "The clock"
+msgstr ""
+
+msgid "Program errors in the log"
+msgstr ""
+
+msgid "Link and speed of the ports"
+msgstr ""
+
+msgid "Traffic on the ports"
+msgstr ""
+
+msgid "Does the Internet answer"
+msgstr ""
+
+msgid "Internet interface and gateway"
+msgstr ""
+
+msgid "Ports of the IPTV VLAN"
+msgstr ""
+
+msgid "TV channels"
+msgstr ""
+
+msgid "Bitrate of the TV"
+msgstr ""
+
+msgid "IGMP querier setting"
+msgstr ""
+
+msgid "“Always feed TV” setting"
+msgstr ""
+
+msgid "Lost packets in a stream"
+msgstr ""
+
+msgid "Why the Internet is gone"
+msgstr ""
+
+msgid "Whose fault it was"
+msgstr ""
+
+msgid "Runs"
+msgstr ""
+
+msgid "Measures"
+msgstr ""
+
+msgid "Judges"
+msgstr ""
+
+msgid "a clean stream"
+msgstr ""
+
+msgid "a clean stream, RTP"
+msgstr ""
+
+msgid "two datagrams change places"
+msgstr ""
+
+msgid "two datagrams change places, RTP"
+msgstr ""
+
+msgid "one comes three later"
+msgstr ""
+
+msgid "one comes twice"
+msgstr ""
+
+msgid "one comes twice, RTP"
+msgstr ""
+
+msgid "a channel left and chosen again"
+msgstr ""
+
+msgid "the same with another decoder watching on: a loss"
+msgstr ""
+
+msgid "one datagram lost"
+msgstr ""
+
+msgid "two lost, RTP"
+msgstr ""
+
+msgid "a loss beside a change of order"
+msgstr ""
+
+msgid "16 datagrams lost, the counters stand where they stood"
+msgstr ""
+
+msgid "a clean stream with its clock"
+msgstr ""
+
+msgid "link: the ISP's cable is out"
+msgstr ""
+
+msgid "port: a dead line, the loop test came back"
+msgstr ""
+
+msgid "vlan: the VLAN is gone from the port"
+msgstr ""
+
+msgid "gateway: the TV goes on, the gateway does not answer"
+msgstr ""
+
+msgid "session: the renewal got no answer, a new request did"
+msgstr ""
+
+msgid "route: an old route was left"
+msgstr ""
+
+msgid "beyond the gateway: the way ends at the ISP"
+msgstr ""
+
+msgid "address translation: the firewall lets nothing out"
+msgstr ""
+
+msgid "forwarding: old connections stop, new ones work"
+msgstr ""
+
+msgid "names: the ISP's DNS servers do not answer"
+msgstr ""
+
+msgid "home network: a second DHCP server"
+msgstr ""
+
+msgid "one device: only that one has no Internet"
+msgstr ""
+
+msgid "one CRC error does not hide the gateway"
+msgstr ""
+
+msgid "the gateway limits its answers to pings"
+msgstr ""
+
+msgid "the line loses, all of it"
+msgstr ""
+
+msgid "freezes with no trace of a reason"
+msgstr ""
+
+msgid "the ISP stops every channel although all are asked for"
+msgstr ""
+
+msgid "a channel change"
+msgstr ""
+
+msgid "the only decoder is switched off"
+msgstr ""
+
+msgid "two decoders on one channel, the router feeds one port no more"
+msgstr ""
+
+msgid "the plug on the ISP's port is loose"
+msgstr ""
+
+msgid "packets lost with CRC errors of the ISP's port"
+msgstr ""
+
+msgid "packets lost, the port had an error a minute before"
+msgstr ""
+
+msgid "lost inside the router"
+msgstr ""
+
+msgid "a port at home drops its link"
+msgstr ""
+
+msgid "nothing lost"
+msgstr ""
+
+msgid "the home network"
+msgstr ""
+
+msgid "the line between them"
+msgstr ""
+
+msgid "rule %s"
+msgstr ""
+
+msgid "%s – really: %s, the tester says: %s"
+msgstr ""
+
+msgid "the entries are not in order"
+msgstr ""
+
+msgid "an entry is dated in the future"
+msgstr ""
+
+msgid "%d rows have another number of columns than the header (the first is line %d)"
+msgstr ""
+
+msgid "the filter of the queries"
+msgstr ""
+
+msgid "snooping per VLAN"
+msgstr ""
+
+msgid "the IGMP version"
+msgstr ""
+
+msgid "the port towards the ISP"
+msgstr ""
+
+msgid "Restart it: /etc/init.d/isp_tester restart. If that does not help, copy the result and report it."
+msgstr ""
+
+msgid "Copy the result and report it."
+msgstr ""
+
+msgid "Repeat the check in a moment."
+msgstr ""
+
+msgid "Open the settings of the tester, save them again and repeat the check."
+msgstr ""
+
+msgid "Monitoring is switched off."
+msgstr ""
+
+msgid "The tester has no current data to compare with."
+msgstr ""
+
+msgid "The check itself broke off."
+msgstr ""
+
+msgid "The check took too long and was ended."
+msgstr ""
+
+msgid "A test was started meanwhile, so the comparison says nothing."
+msgstr ""
+
+msgid "Something was changing just then."
+msgstr ""
+
+msgid "The measuring interval (%d s) is too long to see it change within a minute."
+msgstr ""
+
+msgid "IPTV is switched off in the settings."
+msgstr ""
+
+msgid "Monitoring of the Internet is switched off in the settings."
+msgstr ""
+
+msgid "This router is set up as an access point: the main router measures this."
+msgstr ""
+
+msgid "Nobody is watching. Switch the TV on and repeat the check."
+msgstr ""
+
+msgid "The package isp-tester-tsmon is not installed or gives no data."
+msgstr ""
+
+msgid "The cases with a known answer are not there."
+msgstr ""
+
+msgid "Install both packages in the same version."
+msgstr ""
+
+msgid "%d of %d recognized. Wrong: %s"
+msgstr ""
+
+msgid "%d of %d recognized. Could not be tried: %s"
+msgstr ""
+
+msgid "Install the package again."
+msgstr ""
+
+msgid "%d of %d recognized."
+msgstr ""
+
+msgid "It runs, exactly once."
+msgstr ""
+
+msgid "It is switched on but does not run."
+msgstr ""
+
+msgid "It runs %d times at once: every event would be counted twice."
+msgstr ""
+
+msgid "It runs, but was not started by the system: nobody restarts it when it hangs."
+msgstr ""
+
+msgid "The data is written again every %d s."
+msgstr ""
+
+msgid "The tester has not written any data."
+msgstr ""
+
+msgid "The last data is %d s old."
+msgstr ""
+
+msgid "The data did not change for %d s: the tester hangs."
+msgstr ""
+
+msgid "The system accepts its reports. No restart after a hang or a crash in the last 24 h."
+msgstr ""
+
+msgid "The system does not accept its reports: it would not be restarted if it hangs, or restarted for no reason."
+msgstr ""
+
+msgid "Restarts after a hang or a crash in the last 24 h: %d, the last one %s."
+msgstr ""
+
+msgid "It has not reported to the system yet."
+msgstr ""
+
+msgid "The timeline could not be read."
+msgstr ""
+
+msgid "It runs and writes its data."
+msgstr ""
+
+msgid "No setting needs it."
+msgstr ""
+
+msgid "Picture quality is switched on, but the package is not installed."
+msgstr ""
+
+msgid "Install isp-tester-tsmon or switch the picture quality off."
+msgstr ""
+
+msgid "Not installed. It is optional: without it there are no picture quality and no channel names."
+msgstr ""
+
+msgid "It should run, but does not."
+msgstr ""
+
+msgid "It runs, but writes no data."
+msgstr ""
+
+msgid "The port towards the ISP is not known, so it has nothing to listen on."
+msgstr ""
+
+msgid "Check the IPTV VLAN in the settings."
+msgstr ""
+
+msgid "Both have version %s."
+msgstr ""
+
+msgid "luci-app-isp-tester has %s, isp-tester-tsmon has %s."
+msgstr ""
+
+msgid "Install both from the same release."
+msgstr ""
+
+msgid "The package manager does not know their versions."
+msgstr ""
+
+msgid "collectd answers: %d targets, the last value is %d s old."
+msgstr ""
+
+msgid "The ping comes from the files of the graphs, with a delay. With UnixSock it would be live."
+msgstr ""
+
+msgid "The settings of collectd could not be read."
+msgstr ""
+
+msgid "collectd or its Ping plugin is not installed: the Internet is not measured."
+msgstr ""
+
+msgid "Install luci-app-statistics and collectd-mod-ping."
+msgstr ""
+
+msgid "The Ping plugin is off or has no targets: the Internet is not measured."
+msgstr ""
+
+msgid "Statistics → Setup → Network plugins → Ping: switch it on and add the ISP's gateway and 1.1.1.1."
+msgstr ""
+
+msgid "The package ucode-mod-socket is missing."
+msgstr ""
+
+msgid "collectd does not answer on its socket."
+msgstr ""
+
+msgid "Restart it: /etc/init.d/collectd restart"
+msgstr ""
+
+msgid "collectd answers, but has no ping values."
+msgstr ""
+
+msgid "The last ping value is %d s old."
+msgstr ""
+
+msgid "The tester gets no ping: there is neither a socket nor files with values."
+msgstr ""
+
+msgid "Statistics → Setup → Output plugins → UnixSock: switch it on."
+msgstr ""
+
+msgid "%d files can be read, %d events in order."
+msgstr ""
+
+msgid "Nothing has been written yet."
+msgstr ""
+
+msgid "Download what you need, then use “Clear logs” on the Overview."
+msgstr ""
+
+msgid "Could not be read to the end: %s."
+msgstr ""
+
+msgid "The timeline is not there although the tester has been running for a while."
+msgstr ""
+
+msgid "Check the data folder: is there space, can it be written?"
+msgstr ""
+
+msgid "In RAM, writing works, %s MB free. A restart of the router deletes the data."
+msgstr ""
+
+msgid "%s: mounted, writing works, %s MB free."
+msgstr ""
+
+msgid "The folder is not there: the data cannot be saved."
+msgstr ""
+
+msgid "Is the USB stick plugged in? Then restart the tester: /etc/init.d/isp_tester restart"
+msgstr ""
+
+msgid "%s is set, but the data goes to RAM."
+msgstr ""
+
+msgid "Nothing is mounted at %s: the data goes to the internal flash."
+msgstr ""
+
+msgid "Nothing can be written there."
+msgstr ""
+
+msgid "The storage may be full, damaged or read-only."
+msgstr ""
+
+msgid "Only %s MB free: too little for the data."
+msgstr ""
+
+msgid "Free some space or keep the data for a shorter time."
+msgstr ""
+
+msgid "Writing works, but the free space is not known."
+msgstr ""
+
+msgid "Synchronized (NTP)."
+msgstr ""
+
+msgid "Not synchronized: the times in the log cannot be trusted."
+msgstr ""
+
+msgid "System → System → Time synchronization: check the servers."
+msgstr ""
+
+msgid "No NTP client is running: the times in the log cannot be trusted."
+msgstr ""
+
+msgid "System → System → Time synchronization: switch it on."
+msgstr ""
+
+msgid "The NTP client has not reported since the start."
+msgstr ""
+
+msgid "None in the last 24 h."
+msgstr ""
+
+msgid "None. The log goes back only %d h."
+msgstr ""
+
+msgid "None. The log goes back less than an hour."
+msgstr ""
+
+msgid "%d in the last 24 h. The first, %s: %s"
+msgstr ""
+
+msgid "The system log could not be read."
+msgstr ""
+
+msgid "The same as in the system on %d ports."
+msgstr ""
+
+msgid "No port is watched."
+msgstr ""
+
+msgid "%s: the tester says %d Mbit/s, the system %d"
+msgstr ""
+
+msgid "%s: the tester says %s, the system %s"
+msgstr ""
+
+msgid "there"
+msgstr ""
+
+msgid "%s: the tester says link %s, the system %s"
+msgstr ""
+
+msgid "The same as from the counters of the system on %d ports."
+msgstr ""
+
+msgid "%s %s: the tester says %s Mbit/s, the counters %s"
+msgstr ""
+
+msgid "in"
+msgstr ""
+
+msgid "out"
+msgstr ""
+
+msgid "Too little traffic to compare."
+msgstr ""
+
+msgid "Start a download or a film and repeat the check."
+msgstr ""
+
+msgid "The traffic was too uneven to compare."
+msgstr ""
+
+msgid "A counter started again from zero meanwhile."
+msgstr ""
+
+msgid "The switch chip passes this traffic on by itself, so the system's counters do not see it."
+msgstr ""
+
+msgid "%d of %d targets answer, and the tester says the same."
+msgstr ""
+
+msgid "All %d targets answer, and the tester says the same."
+msgstr ""
+
+msgid "%s answers, but the tester says it does not"
+msgstr ""
+
+msgid "%s does not answer, but the tester says it does"
+msgstr ""
+
+msgid "Check the Ping plugin of collectd, then restart it: /etc/init.d/collectd restart"
+msgstr ""
+
+msgid "The tester has no ping values to compare."
+msgstr ""
+
+msgid "The ping command did not work."
+msgstr ""
+
+msgid "%s and the gateway are the same as in the system."
+msgstr ""
+
+msgid "The interface is down, and the tester says the same."
+msgstr ""
+
+msgid "the tester says the interface is %s, the system %s"
+msgstr ""
+
+msgid "interface: the tester has %s, the system %s"
+msgstr ""
+
+msgid "gateway: the tester has %s, the system %s"
+msgstr ""
+
+msgid "Check the interface of the Internet in the settings."
+msgstr ""
+
+msgid "%s is the same, but the system names no gateway."
+msgstr ""
+
+msgid "The system gives no status of this interface."
+msgstr ""
+
+msgid "The tester does not know the interface of the Internet."
+msgstr ""
+
+msgid "The same %d ports as in the bridge."
+msgstr ""
+
+msgid "The VLAN is on no port of the bridge, and the tester says the same."
+msgstr ""
+
+msgid "No IPTV VLAN is set."
+msgstr ""
+
+msgid "The bridge could not be read."
+msgstr ""
+
+msgid "The tester and the bridge do not agree on: %s."
+msgstr ""
+
+msgid "The same %d channels as in the bridge's table."
+msgstr ""
+
+msgid "The TV plays, but there is no channel in the bridge's table."
+msgstr ""
+
+msgid "There is no table of the bridge to compare with."
+msgstr ""
+
+msgid "IGMP snooping is off, so the bridge has no table of channels."
+msgstr ""
+
+msgid "only the tester has: %s"
+msgstr ""
+
+msgid "only the bridge has: %s"
+msgstr ""
+
+msgid "%s Mbit/s in the channels, %s on the ISP's port."
+msgstr ""
+
+msgid "%s Mbit/s in the channels, but only %s on the ISP's port."
+msgstr ""
+
+msgid "%s Mbit/s in the channels, %s on the ISP's port: there is other traffic, too."
+msgstr ""
+
+msgid "The port has no counter for this VLAN."
+msgstr ""
+
+msgid "The outgoing traffic of a port is measured, not the ISP's."
+msgstr ""
+
+msgid "In the system as chosen."
+msgstr ""
+
+msgid "Not managed by the tester."
+msgstr ""
+
+msgid "Not as chosen: %s."
+msgstr ""
+
+msgid "The setting could not be applied (%s)."
+msgstr ""
+
+msgid "The bridge does not show this setting."
+msgstr ""
+
+msgid "In the system as chosen, on %d ports."
+msgstr ""
+
+msgid "Not used."
+msgstr ""
+
+msgid "Not set in the system: %s."
+msgstr ""
+
+msgid "It has no effect: the bridge does not snoop per VLAN."
+msgstr ""
+
+msgid "Choose “The ISP, the router as a backup” or “Only the router” under “IGMP querier”."
+msgstr ""
+
+msgid "This page is not of the installed version, so it was not tried."
+msgstr ""
+
+msgid "Reload the page with Ctrl+F5."
+msgstr ""
+
+msgid "It could not be found out whether this page is of the installed version."
+msgstr ""
+
+msgid "waiting"
+msgstr ""
+
+msgid "The tester does not work properly"
+msgstr ""
+
+msgid "Monitoring is switched off: only a part could be checked"
+msgstr ""
+
+msgid "It works, but %d things could not be checked"
+msgstr ""
+
+msgid "All checks passed"
+msgstr ""
+
+msgid "Self-check"
+msgstr ""
+
+msgid "Copied."
+msgstr ""
+
+msgid "The browser did not allow copying. Select the text below and copy it."
+msgstr ""
+
+msgid "the test of the TV"
+msgstr ""
+
+msgid "a simulated fault"
+msgstr ""
+
+msgid "“Try a change”"
+msgstr ""
+
+msgid "a test of the Internet"
+msgstr ""
+
+msgid "Not started: %s is running. Wait until it is over."
+msgstr ""
+
+msgid "The check is running already."
+msgstr ""
+
+msgid "The check could not be started."
+msgstr ""
+
+msgid "The check could not be started: %s"
+msgstr ""
+
+msgid "Both read the same counters of the system. This checks what the tester reads and calculates, not the counters themselves: a driver that counts wrongly is not found."
+msgstr ""
+
+msgid "Does the tester itself work properly on this router? Takes up to a minute, changes nothing and interrupts nothing."
+msgstr ""
+
+msgid "The router does not answer (%s). After an update, log out and in again; if that does not help, restart rpcd: /etc/init.d/rpcd restart"
+msgstr ""
+
+msgid "This page is from another version than the package on the router. Reload it with Ctrl+F5."
+msgstr ""
+
+msgid "Check the tester"
+msgstr ""
+
+msgid "Copy the result"
+msgstr ""
+
+msgid "This account may only read: it sees the result, but cannot start the check."
+msgstr ""
+
+msgid "Not possible now: %s is running."
+msgstr ""
+
+msgid "Checking: %d of %d done…"
+msgstr ""
+
+msgid "The last check did not come to its end. Start it again; if that happens every time, report it."
+msgstr ""
+
+msgid "What the viewers saw:"
+msgstr ""
+
+msgid "no answers yet. When the picture freezes, press “TV froze now” on the Overview."
+msgstr ""
+
+msgid "Checks whether the tester works as it was meant to. It will not find a mistake nobody has thought of."
+msgstr ""

@@ -325,20 +325,21 @@ function is_switch_port(dev) {
 	return i != null && l != null && i != l && !fs.stat(`${SYSNET}/${dev}/bridge`) && !fs.stat(`${SYSNET}/${dev}/wireless`);
 }
 
+/* the version of an installed package, null = not installed by the package
+ * manager. opkg (24.10) keeps one control file per package, apk (25.x) one database */
+const PKG_ROOT = getenv('ISP_TESTER_PKGROOT') || '';
+function pkg_version(name) {
+	let c = match(fs.readfile(`${PKG_ROOT}/usr/lib/opkg/info/${name}.control`) ?? '', /(^|\n)Version: ([^\n]+)/);
+	if (c) return c[2];
+	let db = '\n' + (fs.readfile(`${PKG_ROOT}/lib/apk/db/installed`) ?? ''), i = index(db, `\nP:${name}\n`);
+	return (i >= 0) ? match(substr(db, i, 400), /\nV:([^\n]+)/)?.[1] ?? null : null;
+}
+
 /* what this router runs: { o: OpenWrt, k: kernel, p: this package } (a result of
  * the TV tests says with what it was measured) */
 function versions() {
 	let o = match(fs.readfile('/etc/openwrt_release') ?? '', /DISTRIB_RELEASE='([^']+)'/);
-	let name = 'luci-app-isp-tester', p = null;
-	/* opkg (24.10) keeps one control file per package, apk (25.x) one database */
-	let c = match(fs.readfile(`/usr/lib/opkg/info/${name}.control`) ?? '', /(^|\n)Version: ([^\n]+)/);
-	if (c) p = c[2];
-	else {
-		let db = fs.readfile('/lib/apk/db/installed') ?? '', i = index(db, `\nP:${name}\n`);
-		let v = (i >= 0) ? match(substr(db, i, 400), /\nV:([^\n]+)/) : null;
-		if (v) p = v[1];
-	}
-	return { o: o ? o[1] : null, k: trim(fs.readfile(`${PROC}/sys/kernel/osrelease`) ?? '') || null, p };
+	return { o: o ? o[1] : null, k: trim(fs.readfile(`${PROC}/sys/kernel/osrelease`) ?? '') || null, p: pkg_version('luci-app-isp-tester') };
 }
 
-export { versions, is_switch_port, rd, read_dev, big_endian, default_gateway, local_addrs, sfp_read, cd_unixsock, rrd_last, cd_rrd, pid_usage, bridge_mdb, read_cpus, meminfo, dnsmasq_pids, base, is_uplink, bridge_json };
+export { versions, pkg_version, is_switch_port, rd, read_dev, big_endian, default_gateway, local_addrs, sfp_read, cd_unixsock, rrd_last, cd_rrd, pid_usage, bridge_mdb, read_cpus, meminfo, dnsmasq_pids, base, is_uplink, bridge_json };

@@ -123,7 +123,7 @@ t_uc() {
 	*[!0-9]*|''|[01]*) ;;
 	*) sleep "$(awk -v n="$ns" 'BEGIN { printf "%.3f", 1.005 - n / 1e9 }')" ;;
 	esac
-	case "$1" in */test_outage.uc|*/test_repair.uc|*/test_proof.uc)
+	case "$1" in */test_outage.uc|*/test_repair.uc|*/test_proof.uc|*/test_trace.uc)
 		# (a router of its own made of files: the outage goes through all of it)
 		mkdir -p "$d/sys" "$d/etc" "$d/proc/net"
 		# (called udhcpc, the program the repair looks for; the stand-ins come
@@ -145,6 +145,11 @@ t_uc() {
 t_cases() {
 	gcc -std=gnu99 -O2 -o "$STUB/tsmon-cases" tsmon/src/tsmon.c || return 1
 	env TSMON="$STUB/tsmon-cases" python3 tests/cases/run.py
+}
+
+t_selfcheck() {
+	gcc -std=gnu99 -O2 -o "$STUB/tsmon-self" tsmon/src/tsmon.c || return 1
+	env TSMON="$STUB/tsmon-self" JOBS=8 python3 tests/par.py tests/selfcheck/test_selfcheck.py
 }
 
 t_units() {
@@ -176,6 +181,7 @@ if [ "$WHAT" = all ] || [ "$WHAT" = test ]; then
 	job 1 "a change tried and taken back, also on a real bridge (needs root, nft, tc)" python3 tests/lab/test_lab.py
 	job 5 "loop test, offload off and on, the port down and up (needs root, nft)" python3 tests/outage/test_run.py
 	job 5 "is the router in order, the picture of an outage (needs root, bridge, nft)" python3 tests/outage/test_netstate.py
+	job 5 "the self-check: every check in order, broken and without data" t_selfcheck
 	job 10 "tsmon: tests on synthetic captures (ASan + UBSan)" t_tsmon
 	job 5 "init script: the data folder" sh tests/init/test_data_dir.sh
 	job 5 "querier-gen" sh tests/querier/test_querier_gen.sh

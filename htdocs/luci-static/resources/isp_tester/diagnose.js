@@ -276,7 +276,24 @@ function periodicity(list) {
 	return Math.round(hit.reduce(function(a, b) { return a + b; }, 0) / hit.length);
 }
 
+/* The tester against the viewer: freezes measured that were seen (hit) or not
+ * (wrong), and reports of a frozen picture with nothing measured (missed) */
+function viewerSum(events, from, to) {
+	var o = { hit: 0, wrong: 0, missed: 0 };
+	events.forEach(function(e) {
+		if (e.host || e.m || e.ts < from || e.ts > to || !e.d) return;
+		if (e.type === 'stream_stall') { if (e.d.seen === 'yes') o.hit++; else if (e.d.seen === 'no') o.wrong++; }
+		else if (e.type === 'user_mark' && (e.d.what === 'tv_freeze' || e.d.what === 'tv_pixel') && e.d.found != null) { if (e.d.found) o.hit++; else o.missed++; }
+	});
+	o.n = o.hit + o.wrong + o.missed;
+	return o;
+}
+function viewerText(o) {
+	return _('found %d, missed %d, wrongly reported %d (of %d)').format(o.hit, o.missed, o.wrong, o.n) + (o.n < 10 ? ' · ' + _('too few cases to judge the tester by them') : '');
+}
+
 return baseclass.extend({
+	viewerSum: viewerSum, viewerText: viewerText,
 	/* the view counts problems per hour with the same list */
 	recovery: RECOVERY,
 	causeSide: causeSide,

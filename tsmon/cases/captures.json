@@ -1,0 +1,16 @@
+[
+	{"f": "01.pcap.gz", "name": "a clean stream", "truth": null},
+	{"f": "02.pcap.gz", "name": "a clean stream, RTP", "truth": null},
+	{"f": "03.pcap.gz", "name": "two datagrams change places", "truth": null},
+	{"f": "04.pcap.gz", "name": "two datagrams change places, RTP", "truth": null},
+	{"f": "05.pcap.gz", "name": "one comes three later", "truth": null},
+	{"f": "06.pcap.gz", "name": "one comes twice", "truth": null},
+	{"f": "07.pcap.gz", "name": "one comes twice, RTP", "truth": null},
+	{"f": "08.pcap.gz", "name": "a channel left and chosen again", "truth": null},
+	{"f": "09.pcap.gz", "name": "the same with another decoder watching on: a loss", "truth": "loss"},
+	{"f": "10.pcap.gz", "name": "one datagram lost", "truth": "loss"},
+	{"f": "11.pcap.gz", "name": "two lost, RTP", "truth": "loss"},
+	{"f": "12.pcap.gz", "name": "a loss beside a change of order", "truth": "loss"},
+	{"f": "13.pcap.gz", "name": "16 datagrams lost, the counters stand where they stood", "truth": "loss"},
+	{"f": "14.pcap.gz", "name": "a clean stream with its clock", "truth": null}
+]

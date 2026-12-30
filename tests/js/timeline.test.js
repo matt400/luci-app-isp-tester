@@ -9,8 +9,9 @@ const path = require('node:path');
 
 String.prototype.format = function() { let i = 0; const a = arguments; return this.replace(/%[ds]/g, () => String(a[i++])); };
 const src = fs.readFileSync(path.join(__dirname, '../../htdocs/luci-static/resources/view/isp-tester/overview.js'), 'utf8');
-function fn(name) {
-	const m = src.match(new RegExp('^function ' + name + '\\([^]*?^}', 'm'));
+const DIAG = fs.readFileSync(path.join(__dirname, '../../htdocs/luci-static/resources/isp_tester/diagnose.js'), 'utf8');
+function fn(name, from) {
+	const m = (from || src).match(new RegExp('^function ' + name + '\\([^]*?^}', 'm'));
 	return m ? m[0] : '';
 }
 const { mergeEvents } = new Function(fn('evKey') + fn('evId') + fn('mergeEvents') + 'return { mergeEvents };')();
@@ -62,7 +63,7 @@ test('a band that began before the window does not cover the axis labels', () =>
 });
 
 test('the tester against the viewer: found, missed, wrongly reported, with the number of cases', () => {
-	const f = new Function('_', 'fmtRate', fn('viewerSum') + fn('viewerText') + fn('markFound') + 'return { viewerSum, viewerText, markFound };')((s) => s, (v) => v + ' kbit/s');
+	const f = new Function('_', 'fmtRate', fn('viewerSum', DIAG) + fn('viewerText', DIAG) + fn('markFound') + 'return { viewerSum, viewerText, markFound };')((s) => s, (v) => v + ' kbit/s');
 	const l = [ ev(10, 'stream_stall', { seen: 'yes' }), ev(20, 'stream_stall', { seen: 'no' }), ev(30, 'stream_stall', { seen: 'away' }), ev(40, 'stream_stall'),
 		ev(50, 'user_mark', { what: 'tv_freeze', found: 0 }), ev(60, 'user_mark', { what: 'tv_pixel', found: 2 }), ev(70, 'user_mark', { what: 'net_down' }), ev(80, 'stream_stall', { seen: 'yes' }, { m: 1 }), ev(999, 'stream_stall', { seen: 'yes' }) ];
 	const o = f.viewerSum(l, 0, 100);

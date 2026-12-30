@@ -443,6 +443,30 @@ function sha256(path) {
 	return match(t, /^[0-9a-f]{64}/)?.[0] ?? null;
 }
 
+/* ------------------------------------------------------------ self-check */
+
+/* selfcheck.uc looks whether the tester itself works, as a process of its own:
+ * the collector may be what does not */
+const SC_UC = '/usr/share/isp-tester/selfcheck.uc', SC_JSON = `${VARDIR}/selfcheck.json`;
+const WWW = global.ISPT_TEST?.www ?? '/www/luci-static/resources/isp_tester';
+
+/* what runs that interrupts something, or would be measured instead: null = nothing */
+function in_the_way() {
+	let s = service_running() ? read_json('state.json', null, VARDIR) : null, t = service_running() ? tv_state().run : null;
+	if (stat(`${VARDIR}/lab.undo`) || (service_running() && read_json('lab.json', null, VARDIR)?.run)) return 'change';
+	if (stat(`${VARDIR}/tvfault.undo`) || t?.what == 'fault') return 'fault';
+	if (t) return 'tv';
+	return stat(`${VARDIR}/outage.undo`) || s?.outage?.repair?.run ? 'outage' : null;
+}
+
+/* the last self-check; one whose process is gone did not come to its end */
+function sc_last() {
+	let r = read_json('selfcheck.json', null, VARDIR);
+	if (type(r) != 'object') return null;
+	if (r.state == 'running' && !(r.pid ? index(readfile(`/proc/${r.pid}/cmdline`) ?? '', 'selfcheck.uc') >= 0 : recent(r.ts, 10))) r.state = 'failed';
+	return r;
+}
+
 /* for the unit test */
 if (global.ISPT_TEST) {
 	global.ISPT_TEST.ct_command = ct_command;
@@ -1045,6 +1069,31 @@ return {
 				/* an address nobody outside can reach */
 				let cgnat = !!p && (a == 10 || (a == 100 && b >= 64 && b <= 127) || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168));
 				return { ip: ip ?? null, gw: gw ?? null, cgnat };
+			}
+		},
+
+		/* does the tester itself do what it should? (selfcheck.uc, up to a minute) */
+		selfcheck_start: {
+			call: function() {
+				if (sc_last()?.state == 'running') return { result: false, error: 'busy' };
+				let w = in_the_way();
+				if (w) return { result: false, error: 'busy', what: w };
+				mkdir(VARDIR);
+				let ts = time();
+				if (writefile(`${VARDIR}/selfcheck.req`, sprintf('%J', { ts, enabled: is_enabled(), deps: deps() })) == null ||
+				    writefile(SC_JSON, sprintf('%J', { v: 1, ts, state: 'running', list: [] })) == null) return { result: false, error: 'write' };
+				system(`N=; command -v nice >/dev/null 2>&1 && N='nice -n 15'; $N ${global.ISPT_TEST?.selfcheck ?? `/usr/bin/ucode ${SC_UC}`} run </dev/null >/dev/null 2>'${VARDIR}/selfcheck.err' &`);
+				return { result: true, ts };
+			}
+		},
+
+		/* the result, growing while it runs. sum: of the page's files as they are
+		 * installed, for a browser that still has older ones */
+		selfcheck_status: {
+			call: function() {
+				let sum = {};
+				for (let f in [ 'diagnose', 'cases', 'selftest' ]) sum[f] = sha256(`${WWW}/${f}.js`);
+				return { now: time(), tz: router_tz(), enabled: is_enabled(), running: service_running(), way: in_the_way(), last: sc_last(), sum };
 			}
 		},
 

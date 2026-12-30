@@ -9024,3 +9024,768 @@ msgstr "Sieć → Interfejsy → Urządzenia → %s: wpisz inny adres MAC, zapis
 
 msgid "no link since %s"
 msgstr "brak połączenia od %s"
+
+msgid "The service"
+msgstr "Usługa"
+
+msgid "Its data is up to date"
+msgstr "Dane są aktualne"
+
+msgid "The watchdog"
+msgstr "Watchdog"
+
+msgid "The helper isp-tester-tsmon"
+msgstr "Program isp-tester-tsmon"
+
+msgid "Both packages have the same version"
+msgstr "Oba pakiety mają tę samą wersję"
+
+msgid "The source of the ping"
+msgstr "Źródło pingu"
+
+msgid "Its files"
+msgstr "Pliki"
+
+msgid "The data folder"
+msgstr "Folder danych"
+
+msgid "The clock"
+msgstr "Zegar"
+
+msgid "Program errors in the log"
+msgstr "Błędy programu w logu"
+
+msgid "Link and speed of the ports"
+msgstr "Link i prędkość portów"
+
+msgid "Traffic on the ports"
+msgstr "Ruch na portach"
+
+msgid "Does the Internet answer"
+msgstr "Czy Internet odpowiada"
+
+msgid "Internet interface and gateway"
+msgstr "Interfejs Internetu i brama"
+
+msgid "Ports of the IPTV VLAN"
+msgstr "Porty VLAN-u IPTV"
+
+msgid "TV channels"
+msgstr "Kanały TV"
+
+msgid "Bitrate of the TV"
+msgstr "Przepływność TV"
+
+msgid "IGMP querier setting"
+msgstr "Ustawienie queriera IGMP"
+
+msgid "“Always feed TV” setting"
+msgstr "Ustawienie „Zawsze podawaj TV”"
+
+msgid "Lost packets in a stream"
+msgstr "Straty pakietów w strumieniu"
+
+msgid "Why the Internet is gone"
+msgstr "Przyczyna zaniku Internetu"
+
+msgid "Whose fault it was"
+msgstr "Kto jest winny"
+
+msgid "Runs"
+msgstr "Działa"
+
+msgid "Measures"
+msgstr "Mierzy"
+
+msgid "Judges"
+msgstr "Ocenia"
+
+msgid "a clean stream"
+msgstr "czysty strumień"
+
+msgid "a clean stream, RTP"
+msgstr "czysty strumień, RTP"
+
+msgid "two datagrams change places"
+msgstr "dwa datagramy zamieniają się miejscami"
+
+msgid "two datagrams change places, RTP"
+msgstr "dwa datagramy zamieniają się miejscami, RTP"
+
+msgid "one comes three later"
+msgstr "jeden przychodzi trzy miejsca później"
+
+msgid "one comes twice"
+msgstr "jeden przychodzi dwa razy"
+
+msgid "one comes twice, RTP"
+msgstr "jeden przychodzi dwa razy, RTP"
+
+msgid "a channel left and chosen again"
+msgstr "kanał opuszczony i wybrany ponownie"
+
+msgid "the same with another decoder watching on: a loss"
+msgstr "to samo, gdy drugi dekoder ogląda dalej: strata"
+
+msgid "one datagram lost"
+msgstr "zgubiony jeden datagram"
+
+msgid "two lost, RTP"
+msgstr "zgubione dwa, RTP"
+
+msgid "a loss beside a change of order"
+msgstr "strata obok zmiany kolejności"
+
+msgid "16 datagrams lost, the counters stand where they stood"
+msgstr "zgubione 16 datagramów, liczniki stoją tam, gdzie stały"
+
+msgid "a clean stream with its clock"
+msgstr "czysty strumień z zegarem"
+
+msgid "link: the ISP's cable is out"
+msgstr "link: kabel operatora wypięty"
+
+msgid "port: a dead line, the loop test came back"
+msgstr "port: martwa linia, test pętli wrócił"
+
+msgid "vlan: the VLAN is gone from the port"
+msgstr "vlan: VLAN zniknął z portu"
+
+msgid "gateway: the TV goes on, the gateway does not answer"
+msgstr "brama: TV działa, brama nie odpowiada"
+
+msgid "session: the renewal got no answer, a new request did"
+msgstr "sesja: odnowienie bez odpowiedzi, nowe zapytanie z odpowiedzią"
+
+msgid "route: an old route was left"
+msgstr "trasa: została stara trasa"
+
+msgid "beyond the gateway: the way ends at the ISP"
+msgstr "za bramą: droga kończy się u operatora"
+
+msgid "address translation: the firewall lets nothing out"
+msgstr "translacja adresów: firewall nic nie wypuszcza"
+
+msgid "forwarding: old connections stop, new ones work"
+msgstr "przekazywanie: stare połączenia stają, nowe działają"
+
+msgid "names: the ISP's DNS servers do not answer"
+msgstr "nazwy: serwery DNS operatora nie odpowiadają"
+
+msgid "home network: a second DHCP server"
+msgstr "sieć domowa: drugi serwer DHCP"
+
+msgid "one device: only that one has no Internet"
+msgstr "jedno urządzenie: tylko ono nie ma Internetu"
+
+msgid "one CRC error does not hide the gateway"
+msgstr "jeden błąd CRC nie przesłania bramy"
+
+msgid "the gateway limits its answers to pings"
+msgstr "brama ogranicza odpowiedzi na ping"
+
+msgid "the line loses, all of it"
+msgstr "linia gubi wszystko po trochu"
+
+msgid "freezes with no trace of a reason"
+msgstr "zacięcia bez śladu przyczyny"
+
+msgid "the ISP stops every channel although all are asked for"
+msgstr "operator zatrzymuje wszystkie kanały, choć o wszystkie poproszono"
+
+msgid "a channel change"
+msgstr "zmiana kanału"
+
+msgid "the only decoder is switched off"
+msgstr "jedyny dekoder został wyłączony"
+
+msgid "two decoders on one channel, the router feeds one port no more"
+msgstr "dwa dekodery na jednym kanale, router przestaje podawać jednemu portowi"
+
+msgid "the plug on the ISP's port is loose"
+msgstr "luźna wtyczka w porcie operatora"
+
+msgid "packets lost with CRC errors of the ISP's port"
+msgstr "straty pakietów z błędami CRC na porcie operatora"
+
+msgid "packets lost, the port had an error a minute before"
+msgstr "straty pakietów, port miał błąd minutę wcześniej"
+
+msgid "lost inside the router"
+msgstr "zgubione wewnątrz routera"
+
+msgid "a port at home drops its link"
+msgstr "port w domu traci link"
+
+msgid "nothing lost"
+msgstr "nic nie zginęło"
+
+msgid "the home network"
+msgstr "sieć domowa"
+
+msgid "the line between them"
+msgstr "linia między nimi"
+
+msgid "rule %s"
+msgstr "reguła %s"
+
+msgid "%s – really: %s, the tester says: %s"
+msgstr "%s – naprawdę: %s, tester mówi: %s"
+
+msgid "the entries are not in order"
+msgstr "wpisy nie są po kolei"
+
+msgid "an entry is dated in the future"
+msgstr "wpis ma datę z przyszłości"
+
+msgid "%d rows have another number of columns than the header (the first is line %d)"
+msgstr "%d wierszy ma inną liczbę kolumn niż nagłówek (pierwszy to linia %d)"
+
+msgid "the filter of the queries"
+msgstr "filtr zapytań"
+
+msgid "snooping per VLAN"
+msgstr "snooping osobno dla VLAN-ów"
+
+msgid "the IGMP version"
+msgstr "wersja IGMP"
+
+msgid "the port towards the ISP"
+msgstr "port w stronę operatora"
+
+msgid "Restart it: /etc/init.d/isp_tester restart. If that does not help, copy the result and report it."
+msgstr "Uruchom tester ponownie: /etc/init.d/isp_tester restart. Jeśli to nie pomoże, skopiuj wynik i zgłoś go."
+
+msgid "Copy the result and report it."
+msgstr "Skopiuj wynik i zgłoś go."
+
+msgid "Repeat the check in a moment."
+msgstr "Powtórz sprawdzenie za chwilę."
+
+msgid "Open the settings of the tester, save them again and repeat the check."
+msgstr "Otwórz ustawienia testera, zapisz je jeszcze raz i powtórz sprawdzenie."
+
+msgid "Monitoring is switched off."
+msgstr "Monitorowanie jest wyłączone."
+
+msgid "The tester has no current data to compare with."
+msgstr "Tester nie ma aktualnych danych do porównania."
+
+msgid "The check itself broke off."
+msgstr "Samo sprawdzenie zostało przerwane błędem."
+
+msgid "The check took too long and was ended."
+msgstr "Sprawdzenie trwało za długo i zostało przerwane."
+
+msgid "A test was started meanwhile, so the comparison says nothing."
+msgstr "W międzyczasie ruszył test, więc porównanie nic nie mówi."
+
+msgid "Something was changing just then."
+msgstr "Coś się właśnie zmieniało."
+
+msgid "The measuring interval (%d s) is too long to see it change within a minute."
+msgstr "Odstęp pomiarów (%d s) jest za długi, żeby zobaczyć zmianę w ciągu minuty."
+
+msgid "IPTV is switched off in the settings."
+msgstr "IPTV jest wyłączone w ustawieniach."
+
+msgid "Monitoring of the Internet is switched off in the settings."
+msgstr "Monitorowanie Internetu jest wyłączone w ustawieniach."
+
+msgid "This router is set up as an access point: the main router measures this."
+msgstr "Ten router jest ustawiony jako access point: mierzy to router główny."
+
+msgid "Nobody is watching. Switch the TV on and repeat the check."
+msgstr "Nikt nie ogląda. Włącz TV i powtórz sprawdzenie."
+
+msgid "The package isp-tester-tsmon is not installed or gives no data."
+msgstr "Pakiet isp-tester-tsmon nie jest zainstalowany albo nie podaje danych."
+
+msgid "The cases with a known answer are not there."
+msgstr "Brakuje przypadków o znanym wyniku."
+
+msgid "Install both packages in the same version."
+msgstr "Zainstaluj oba pakiety w tej samej wersji."
+
+msgid "%d of %d recognized. Wrong: %s"
+msgstr "Rozpoznane: %d z %d. Źle: %s"
+
+msgid "%d of %d recognized. Could not be tried: %s"
+msgstr "Rozpoznane: %d z %d. Nie dało się sprawdzić: %s"
+
+msgid "Install the package again."
+msgstr "Zainstaluj pakiet jeszcze raz."
+
+msgid "%d of %d recognized."
+msgstr "Rozpoznane: %d z %d."
+
+msgid "It runs, exactly once."
+msgstr "Działa, dokładnie jeden raz."
+
+msgid "It is switched on but does not run."
+msgstr "Jest włączona, ale nie działa."
+
+msgid "It runs %d times at once: every event would be counted twice."
+msgstr "Działa %d razy naraz: każde zdarzenie byłoby liczone podwójnie."
+
+msgid "It runs, but was not started by the system: nobody restarts it when it hangs."
+msgstr "Działa, ale nie uruchomił jej system: gdy się zawiesi, nikt jej nie zrestartuje."
+
+msgid "The data is written again every %d s."
+msgstr "Dane są zapisywane na nowo co %d s."
+
+msgid "The tester has not written any data."
+msgstr "Tester nie zapisał żadnych danych."
+
+msgid "The last data is %d s old."
+msgstr "Ostatnie dane są sprzed %d s."
+
+msgid "The data did not change for %d s: the tester hangs."
+msgstr "Dane nie zmieniły się przez %d s: tester wisi."
+
+msgid "The system accepts its reports. No restart after a hang or a crash in the last 24 h."
+msgstr "System przyjmuje jego zgłoszenia. W ostatnich 24 h nie było restartu po zawieszeniu ani awarii."
+
+msgid "The system does not accept its reports: it would not be restarted if it hangs, or restarted for no reason."
+msgstr "System nie przyjmuje jego zgłoszeń: po zawieszeniu nie zostałby zrestartowany albo byłby restartowany bez powodu."
+
+msgid "Restarts after a hang or a crash in the last 24 h: %d, the last one %s."
+msgstr "Restarty po zawieszeniu lub awarii w ostatnich 24 h: %d, ostatni %s."
+
+msgid "It has not reported to the system yet."
+msgstr "Nie zgłosił się jeszcze do systemu."
+
+msgid "The timeline could not be read."
+msgstr "Nie udało się odczytać osi czasu."
+
+msgid "It runs and writes its data."
+msgstr "Działa i zapisuje dane."
+
+msgid "No setting needs it."
+msgstr "Żadne ustawienie go nie potrzebuje."
+
+msgid "Picture quality is switched on, but the package is not installed."
+msgstr "Jakość obrazu jest włączona, ale pakiet nie jest zainstalowany."
+
+msgid "Install isp-tester-tsmon or switch the picture quality off."
+msgstr "Zainstaluj isp-tester-tsmon albo wyłącz jakość obrazu."
+
+msgid "Not installed. It is optional: without it there are no picture quality and no channel names."
+msgstr "Nie jest zainstalowany. Jest opcjonalny: bez niego nie ma jakości obrazu ani nazw kanałów."
+
+msgid "It should run, but does not."
+msgstr "Powinien działać, a nie działa."
+
+msgid "It runs, but writes no data."
+msgstr "Działa, ale nie zapisuje danych."
+
+msgid "The port towards the ISP is not known, so it has nothing to listen on."
+msgstr "Port w stronę operatora nie jest znany, więc nie ma czego słuchać."
+
+msgid "Check the IPTV VLAN in the settings."
+msgstr "Sprawdź VLAN IPTV w ustawieniach."
+
+msgid "Both have version %s."
+msgstr "Oba mają wersję %s."
+
+msgid "luci-app-isp-tester has %s, isp-tester-tsmon has %s."
+msgstr "luci-app-isp-tester ma %s, isp-tester-tsmon ma %s."
+
+msgid "Install both from the same release."
+msgstr "Zainstaluj oba z tego samego wydania."
+
+msgid "The package manager does not know their versions."
+msgstr "Menedżer pakietów nie zna ich wersji."
+
+msgid "collectd answers: %d targets, the last value is %d s old."
+msgstr "collectd odpowiada: %d celów, ostatnia wartość sprzed %d s."
+
+msgid "The ping comes from the files of the graphs, with a delay. With UnixSock it would be live."
+msgstr "Ping pochodzi z plików wykresów, z opóźnieniem. Z UnixSock byłby na żywo."
+
+msgid "The settings of collectd could not be read."
+msgstr "Nie udało się odczytać ustawień collectd."
+
+msgid "collectd or its Ping plugin is not installed: the Internet is not measured."
+msgstr "collectd albo jego wtyczka Ping nie jest zainstalowana: Internet nie jest mierzony."
+
+msgid "Install luci-app-statistics and collectd-mod-ping."
+msgstr "Zainstaluj luci-app-statistics i collectd-mod-ping."
+
+msgid "The Ping plugin is off or has no targets: the Internet is not measured."
+msgstr "Wtyczka Ping jest wyłączona albo nie ma celów: Internet nie jest mierzony."
+
+msgid "Statistics → Setup → Network plugins → Ping: switch it on and add the ISP's gateway and 1.1.1.1."
+msgstr "Statystyki → Konfiguracja → Wtyczki sieciowe → Ping: włącz ją i dodaj bramę operatora oraz 1.1.1.1."
+
+msgid "The package ucode-mod-socket is missing."
+msgstr "Brakuje pakietu ucode-mod-socket."
+
+msgid "collectd does not answer on its socket."
+msgstr "collectd nie odpowiada na swoim gnieździe."
+
+msgid "Restart it: /etc/init.d/collectd restart"
+msgstr "Uruchom go ponownie: /etc/init.d/collectd restart"
+
+msgid "collectd answers, but has no ping values."
+msgstr "collectd odpowiada, ale nie ma wartości pingu."
+
+msgid "The last ping value is %d s old."
+msgstr "Ostatnia wartość pingu jest sprzed %d s."
+
+msgid "The tester gets no ping: there is neither a socket nor files with values."
+msgstr "Tester nie dostaje pingu: nie ma ani gniazda, ani plików z wartościami."
+
+msgid "Statistics → Setup → Output plugins → UnixSock: switch it on."
+msgstr "Statystyki → Konfiguracja → Wtyczki wyjściowe → UnixSock: włącz ją."
+
+msgid "%d files can be read, %d events in order."
+msgstr "Plików, które dają się odczytać: %d, zdarzeń po kolei: %d."
+
+msgid "Nothing has been written yet."
+msgstr "Nic jeszcze nie zapisano."
+
+msgid "Download what you need, then use “Clear logs” on the Overview."
+msgstr "Pobierz to, czego potrzebujesz, a potem użyj „Wyczyść logi” w Przeglądzie."
+
+msgid "Could not be read to the end: %s."
+msgstr "Nie udało się odczytać do końca: %s."
+
+msgid "The timeline is not there although the tester has been running for a while."
+msgstr "Nie ma osi czasu, choć tester działa już od jakiegoś czasu."
+
+msgid "Check the data folder: is there space, can it be written?"
+msgstr "Sprawdź folder danych: czy jest miejsce i czy da się w nim zapisać?"
+
+msgid "In RAM, writing works, %s MB free. A restart of the router deletes the data."
+msgstr "W RAM, zapis działa, wolne %s MB. Restart routera kasuje dane."
+
+msgid "%s: mounted, writing works, %s MB free."
+msgstr "%s: zamontowany, zapis działa, wolne %s MB."
+
+msgid "The folder is not there: the data cannot be saved."
+msgstr "Folderu nie ma: danych nie da się zapisać."
+
+msgid "Is the USB stick plugged in? Then restart the tester: /etc/init.d/isp_tester restart"
+msgstr "Czy pendrive jest włożony? Jeśli tak, uruchom tester ponownie: /etc/init.d/isp_tester restart"
+
+msgid "%s is set, but the data goes to RAM."
+msgstr "Ustawiono %s, ale dane trafiają do RAM."
+
+msgid "Nothing is mounted at %s: the data goes to the internal flash."
+msgstr "Pod %s nic nie jest zamontowane: dane trafiają do pamięci wewnętrznej."
+
+msgid "Nothing can be written there."
+msgstr "Nie da się tam nic zapisać."
+
+msgid "The storage may be full, damaged or read-only."
+msgstr "Nośnik może być pełny, uszkodzony albo tylko do odczytu."
+
+msgid "Only %s MB free: too little for the data."
+msgstr "Wolne tylko %s MB: za mało na dane."
+
+msgid "Free some space or keep the data for a shorter time."
+msgstr "Zwolnij miejsce albo przechowuj dane krócej."
+
+msgid "Writing works, but the free space is not known."
+msgstr "Zapis działa, ale nie wiadomo, ile jest miejsca."
+
+msgid "Synchronized (NTP)."
+msgstr "Zsynchronizowany (NTP)."
+
+msgid "Not synchronized: the times in the log cannot be trusted."
+msgstr "Niezsynchronizowany: czasom w logu nie można ufać."
+
+msgid "System → System → Time synchronization: check the servers."
+msgstr "System → System → Synchronizacja czasu: sprawdź serwery."
+
+msgid "No NTP client is running: the times in the log cannot be trusted."
+msgstr "Nie działa żaden klient NTP: czasom w logu nie można ufać."
+
+msgid "System → System → Time synchronization: switch it on."
+msgstr "System → System → Synchronizacja czasu: włącz ją."
+
+msgid "The NTP client has not reported since the start."
+msgstr "Klient NTP nie zgłosił się od startu."
+
+msgid "None in the last 24 h."
+msgstr "Brak w ostatnich 24 h."
+
+msgid "None. The log goes back only %d h."
+msgstr "Brak. Log sięga tylko %d h wstecz."
+
+msgid "None. The log goes back less than an hour."
+msgstr "Brak. Log sięga mniej niż godzinę wstecz."
+
+msgid "%d in the last 24 h. The first, %s: %s"
+msgstr "%d w ostatnich 24 h. Pierwszy, %s: %s"
+
+msgid "The system log could not be read."
+msgstr "Nie udało się odczytać logu systemowego."
+
+msgid "The same as in the system on %d ports."
+msgstr "Tak samo jak w systemie, portów: %d."
+
+msgid "No port is watched."
+msgstr "Żaden port nie jest obserwowany."
+
+msgid "%s: the tester says %d Mbit/s, the system %d"
+msgstr "%s: tester podaje %d Mbit/s, system %d"
+
+msgid "%s: the tester says %s, the system %s"
+msgstr "%s: tester podaje %s, system %s"
+
+msgid "there"
+msgstr "jest"
+
+msgid "%s: the tester says link %s, the system %s"
+msgstr "%s: tester podaje link %s, system %s"
+
+msgid "The same as from the counters of the system on %d ports."
+msgstr "Tak samo jak z liczników systemu, portów: %d."
+
+msgid "%s %s: the tester says %s Mbit/s, the counters %s"
+msgstr "%s %s: tester podaje %s Mbit/s, liczniki %s"
+
+msgid "in"
+msgstr "do routera"
+
+msgid "out"
+msgstr "z routera"
+
+msgid "Too little traffic to compare."
+msgstr "Za mały ruch, żeby porównać."
+
+msgid "Start a download or a film and repeat the check."
+msgstr "Włącz pobieranie albo film i powtórz sprawdzenie."
+
+msgid "The traffic was too uneven to compare."
+msgstr "Ruch był zbyt nierówny, żeby porównać."
+
+msgid "A counter started again from zero meanwhile."
+msgstr "Licznik zaczął w międzyczasie od zera."
+
+msgid "The switch chip passes this traffic on by itself, so the system's counters do not see it."
+msgstr "Ten ruch układ switcha przekazuje sam, więc liczniki systemu go nie widzą."
+
+msgid "%d of %d targets answer, and the tester says the same."
+msgstr "Odpowiada %d z %d celów i tester podaje to samo."
+
+msgid "All %d targets answer, and the tester says the same."
+msgstr "Odpowiadają wszystkie cele (%d) i tester podaje to samo."
+
+msgid "%s answers, but the tester says it does not"
+msgstr "%s odpowiada, a tester podaje, że nie"
+
+msgid "%s does not answer, but the tester says it does"
+msgstr "%s nie odpowiada, a tester podaje, że tak"
+
+msgid "Check the Ping plugin of collectd, then restart it: /etc/init.d/collectd restart"
+msgstr "Sprawdź wtyczkę Ping w collectd, potem uruchom go ponownie: /etc/init.d/collectd restart"
+
+msgid "The tester has no ping values to compare."
+msgstr "Tester nie ma wartości pingu do porównania."
+
+msgid "The ping command did not work."
+msgstr "Polecenie ping nie zadziałało."
+
+msgid "%s and the gateway are the same as in the system."
+msgstr "%s i brama są takie same jak w systemie."
+
+msgid "The interface is down, and the tester says the same."
+msgstr "Interfejs nie działa i tester podaje to samo."
+
+msgid "the tester says the interface is %s, the system %s"
+msgstr "tester podaje interfejs %s, system %s"
+
+msgid "interface: the tester has %s, the system %s"
+msgstr "interfejs: tester ma %s, system %s"
+
+msgid "gateway: the tester has %s, the system %s"
+msgstr "brama: tester ma %s, system %s"
+
+msgid "Check the interface of the Internet in the settings."
+msgstr "Sprawdź interfejs Internetu w ustawieniach."
+
+msgid "%s is the same, but the system names no gateway."
+msgstr "%s jest taki sam, ale system nie podaje bramy."
+
+msgid "The system gives no status of this interface."
+msgstr "System nie podaje stanu tego interfejsu."
+
+msgid "The tester does not know the interface of the Internet."
+msgstr "Tester nie zna interfejsu Internetu."
+
+msgid "The same %d ports as in the bridge."
+msgstr "Te same porty co w mostku: %d."
+
+msgid "The VLAN is on no port of the bridge, and the tester says the same."
+msgstr "VLAN-u nie ma na żadnym porcie mostka i tester podaje to samo."
+
+msgid "No IPTV VLAN is set."
+msgstr "Nie ustawiono VLAN-u IPTV."
+
+msgid "The bridge could not be read."
+msgstr "Nie udało się odczytać mostka."
+
+msgid "The tester and the bridge do not agree on: %s."
+msgstr "Tester i mostek nie zgadzają się co do: %s."
+
+msgid "The same %d channels as in the bridge's table."
+msgstr "Te same kanały co w tabeli mostka: %d."
+
+msgid "The TV plays, but there is no channel in the bridge's table."
+msgstr "TV gra, ale w tabeli mostka nie ma żadnego kanału."
+
+msgid "There is no table of the bridge to compare with."
+msgstr "Nie ma tabeli mostka do porównania."
+
+msgid "IGMP snooping is off, so the bridge has no table of channels."
+msgstr "IGMP snooping jest wyłączony, więc mostek nie ma tabeli kanałów."
+
+msgid "only the tester has: %s"
+msgstr "tylko tester ma: %s"
+
+msgid "only the bridge has: %s"
+msgstr "tylko mostek ma: %s"
+
+msgid "%s Mbit/s in the channels, %s on the ISP's port."
+msgstr "%s Mbit/s w kanałach, %s na porcie operatora."
+
+msgid "%s Mbit/s in the channels, but only %s on the ISP's port."
+msgstr "%s Mbit/s w kanałach, a na porcie operatora tylko %s."
+
+msgid "%s Mbit/s in the channels, %s on the ISP's port: there is other traffic, too."
+msgstr "%s Mbit/s w kanałach, %s na porcie operatora: jest tam też inny ruch."
+
+msgid "The port has no counter for this VLAN."
+msgstr "Port nie ma licznika dla tego VLAN-u."
+
+msgid "The outgoing traffic of a port is measured, not the ISP's."
+msgstr "Mierzony jest ruch wychodzący z portu, a nie ruch od operatora."
+
+msgid "In the system as chosen."
+msgstr "W systemie jest tak, jak wybrano."
+
+msgid "Not managed by the tester."
+msgstr "Tester tym nie zarządza."
+
+msgid "Not as chosen: %s."
+msgstr "Nie tak, jak wybrano: %s."
+
+msgid "The setting could not be applied (%s)."
+msgstr "Nie udało się wprowadzić ustawienia (%s)."
+
+msgid "The bridge does not show this setting."
+msgstr "Mostek nie pokazuje tego ustawienia."
+
+msgid "In the system as chosen, on %d ports."
+msgstr "W systemie jest tak, jak wybrano, portów: %d."
+
+msgid "Not used."
+msgstr "Nieużywane."
+
+msgid "Not set in the system: %s."
+msgstr "Nie ustawiono w systemie: %s."
+
+msgid "It has no effect: the bridge does not snoop per VLAN."
+msgstr "Nie ma wpływu: mostek nie robi snoopingu osobno dla VLAN-ów."
+
+msgid "Choose “The ISP, the router as a backup” or “Only the router” under “IGMP querier”."
+msgstr "Wybierz „Operator, router jako rezerwa” albo „Tylko router” w „Querier IGMP”."
+
+msgid "This page is not of the installed version, so it was not tried."
+msgstr "Ta strona nie pochodzi z zainstalowanej wersji, więc tego nie sprawdzono."
+
+msgid "Reload the page with Ctrl+F5."
+msgstr "Przeładuj stronę przez Ctrl+F5."
+
+msgid "It could not be found out whether this page is of the installed version."
+msgstr "Nie udało się ustalić, czy ta strona pochodzi z zainstalowanej wersji."
+
+msgid "waiting"
+msgstr "czeka"
+
+msgid "The tester does not work properly"
+msgstr "Tester nie działa prawidłowo"
+
+msgid "Monitoring is switched off: only a part could be checked"
+msgstr "Monitorowanie jest wyłączone: dało się sprawdzić tylko część"
+
+msgid "It works, but %d things could not be checked"
+msgstr "Działa, ale %d rzeczy nie dało się sprawdzić"
+
+msgid "All checks passed"
+msgstr "Wszystkie sprawdzenia przeszły"
+
+msgid "Self-check"
+msgstr "Samodiagnoza"
+
+msgid "Copied."
+msgstr "Skopiowano."
+
+msgid "The browser did not allow copying. Select the text below and copy it."
+msgstr "Przeglądarka nie pozwoliła skopiować. Zaznacz tekst poniżej i skopiuj go."
+
+msgid "the test of the TV"
+msgstr "test TV"
+
+msgid "a simulated fault"
+msgstr "symulacja usterki"
+
+msgid "“Try a change”"
+msgstr "„Wypróbuj zmianę”"
+
+msgid "a test of the Internet"
+msgstr "test Internetu"
+
+msgid "Not started: %s is running. Wait until it is over."
+msgstr "Nie uruchomiono, trwa: %s. Poczekaj, aż się skończy."
+
+msgid "The check is running already."
+msgstr "Sprawdzenie już trwa."
+
+msgid "The check could not be started."
+msgstr "Nie udało się uruchomić sprawdzenia."
+
+msgid "The check could not be started: %s"
+msgstr "Nie udało się uruchomić sprawdzenia: %s"
+
+msgid "Both read the same counters of the system. This checks what the tester reads and calculates, not the counters themselves: a driver that counts wrongly is not found."
+msgstr "Oba odczyty pochodzą z tych samych liczników systemu. To sprawdza odczyt i przeliczenia testera, a nie same liczniki: sterownika, który źle liczy, nie wykryje."
+
+msgid "Does the tester itself work properly on this router? Takes up to a minute, changes nothing and interrupts nothing."
+msgstr "Czy sam tester działa na tym routerze prawidłowo? Trwa do minuty, niczego nie zmienia i nie przerywa."
+
+msgid "The router does not answer (%s). After an update, log out and in again; if that does not help, restart rpcd: /etc/init.d/rpcd restart"
+msgstr "Router nie odpowiada (%s). Po aktualizacji wyloguj się i zaloguj ponownie, a jeśli to nie pomoże, uruchom ponownie rpcd: /etc/init.d/rpcd restart"
+
+msgid "This page is from another version than the package on the router. Reload it with Ctrl+F5."
+msgstr "Ta strona jest z innej wersji niż pakiet na routerze. Przeładuj ją przez Ctrl+F5."
+
+msgid "Check the tester"
+msgstr "Sprawdź tester"
+
+msgid "Copy the result"
+msgstr "Kopiuj wynik"
+
+msgid "This account may only read: it sees the result, but cannot start the check."
+msgstr "To konto może tylko czytać: widzi wynik, ale nie uruchomi sprawdzenia."
+
+msgid "Not possible now: %s is running."
+msgstr "Teraz nie można, trwa: %s."
+
+msgid "Checking: %d of %d done…"
+msgstr "Sprawdzanie: gotowe %d z %d…"
+
+msgid "The last check did not come to its end. Start it again; if that happens every time, report it."
+msgstr "Ostatnie sprawdzenie nie dobiegło do końca. Uruchom je ponownie, a jeśli dzieje się tak za każdym razem, zgłoś to."
+
+msgid "What the viewers saw:"
+msgstr "Co widzieli oglądający:"
+
+msgid "no answers yet. When the picture freezes, press “TV froze now” on the Overview."
+msgstr "brak odpowiedzi. Gdy obraz się zatnie, naciśnij „Zacięło się teraz” w Przeglądzie."
+
+msgid "Checks whether the tester works as it was meant to. It will not find a mistake nobody has thought of."
+msgstr "Sprawdza, czy tester działa zgodnie z założeniami. Nie wykryje błędu, którego nikt nie przewidział."
