@@ -529,8 +529,19 @@ return {
 		/* "problem now" report from the user; logged on the collector's next tick
 		 * with the time of the click */
 		mark: {
-			args: { what: '', note: '', ago: 0 },
+			args: { what: '', note: '', ago: 0, ref: 0, seen: '' },
 			call: function(req) {
+				/* the answer to a measured freeze (ref = its time): did the picture stop? */
+				let ref = req.args.ref, seen = req.args.seen;
+				if (type(ref) == 'int' && ref > 0) {
+					if (index([ 'yes', 'no', 'away' ], seen) < 0) return { result: false, error: 'bad_answer' };
+					if (!service_running()) return { result: false, error: 'not_running' };
+					let f = open(`${VARDIR}/marks.pending`, 'a');
+					if (!f) return { result: false };
+					f.write(sprintf('%J\n', { ref, seen }));
+					f.close();
+					return { result: true, running: true };
+				}
 				let what = `${req.args.what ?? ''}`;
 				if (!match(what, /^[a-z_]{1,20}$/)) what = 'other';
 				let note = cut_text(req.args.note, 200);

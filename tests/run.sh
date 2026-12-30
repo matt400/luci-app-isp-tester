@@ -108,6 +108,8 @@ job() {      # job <nice level> <title> <command...>
 t_tsmon() {
 	gcc -std=gnu99 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined \
 		-fno-omit-frame-pointer -o "$STUB/isp-tester-tsmon" tsmon/src/tsmon.c || return 1
+	gcc -std=gnu99 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined \
+		-o "$STUB/tsmon-unit" tests/tsmon/unit.c && "$STUB/tsmon-unit" || return 1
 	env TSMON="$STUB/isp-tester-tsmon" JOBS=16 python3 tests/par.py tests/tsmon/test_tsmon.py
 }
 
@@ -138,6 +140,11 @@ t_uc() {
 	esac
 	echo "FAILED: $1"
 	return 1
+}
+
+t_cases() {
+	gcc -std=gnu99 -O2 -o "$STUB/tsmon-cases" tsmon/src/tsmon.c || return 1
+	env TSMON="$STUB/tsmon-cases" python3 tests/cases/run.py
 }
 
 t_units() {
@@ -176,6 +183,7 @@ if [ "$WHAT" = all ] || [ "$WHAT" = test ]; then
 	job 5 "ucode unit tests" t_units
 	job 10 "probable-cause analysis (diagnose.js)" node --test tests/js/*.test.js
 	job 10 "translations and event types" python3 tests/consistency/test_consistency.py
+	job 10 "cases with a known truth: found, missed, made up" t_cases
 	job 19 "why the Internet is gone: every combination" t_uc tests/uc/test_wancause.uc
 	echo "$N" > "$STUB/total"
 	i=0

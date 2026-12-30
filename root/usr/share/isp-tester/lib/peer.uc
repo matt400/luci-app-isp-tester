@@ -295,11 +295,19 @@ function peer_load() {
  * timeline showed each one twice. The second router's copy of an entry this
  * router already has (same type, device, address, <= 15 s apart) is dropped.
  */
+const SAME_S = 2;            /* s the clocks of two routers with NTP may differ, and the way between them */
 /* the same packets of the same channel lost at the same time (each router
  * reads its counters once an interval): x here, e on the second router */
 function same_loss(e, x) {
 	if (x.type != 'ts_errors' || e.type != 'ts_errors' || x.d?.grp == null || x.d.grp != e.d?.grp ||
 	    absf(x.ts - e.ts) > max(10, C.cfg.interval ?? 10) + 2) return false;
+	/* when both know it: by the time and the numbers. The sums alone were alike for
+	 * two losses that had nothing to do with each other (4 bit counters: 21 lost
+	 * is 5) - or unlike for one */
+	if (length(x.d.at) && length(e.d.at)) {
+		if (x.d.rtp > 0 && e.d.rtp > 0) return x.d.sn === e.d.sn && x.d.rtp == e.d.rtp;
+		if (!length(filter(x.d.at, (p) => length(filter(e.d.at, (q) => absf(p - q) <= SAME_S)) > 0))) return false;
+	}
 	let a = (x.d.lost ?? 0) + (x.d.tei ?? 0), b = (e.d.lost ?? 0) + (e.d.tei ?? 0);
 	/* (much more of it there: lost on the way between them, two faults) */
 	return absf(a - b) <= max(2, (a > b ? a : b) / 2);

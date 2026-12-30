@@ -95,6 +95,17 @@
 #define PSI_MISS     0.5     /* s: PAT / PMT missing longer is a TR 101 290 error */
 #define PCR_GAP      (27000000ULL / 10)  /* 100 ms in 27 MHz units */
 #define PCR_AC_NS    500.0
+/* datagrams that overtake each other: one that does not go on where the stream
+ * stood waits for the missing one - this many datagrams or this long. Then it
+ * is lost. Without RTP numbers there is only the 4 bit counter: with 7 packets
+ * a datagram it fits again by itself after 6 to 15 of them, so fewer wait */
+#define HOLD_RTP     32
+#define HOLD_UDP     5
+#define HOLD_S       0.1
+#define PR_N         16      /* PCR intervals the usual rate is taken from */
+/* the same datagram twice within this time is a repetition */
+#define DUP_N        8
+#define DUP_S        0.5
 enum { PCRM_UNKNOWN, PCRM_CBR, PCRM_VBR };
 
 struct psibuf {
@@ -126,6 +137,21 @@ struct group {
 	int rtp_seq;
 	int rtp_back;            /* "older" packets in a row: the sender started a new sequence */
 	uint64_t rtp_lost;
+	/* what waits for a datagram that was overtaken (see hold_add), by arrival */
+	struct held { uint8_t *ts; int len, seq; double t; } hold[HOLD_RTP];
+	int nhold;
+	uint64_t reordered, duplicates;
+	/* the losses with their time (loss_note), and how much really went missing */
+	double t_done;           /* arrival of the last datagram that had its turn */
+	unsigned ev;             /* the loss since the last PCR, 0 = none */
+	struct { uint64_t d; unsigned n; } pr[PR_N];   /* PCR ticks and packets between two PCRs */
+	unsigned npr;
+	uint64_t pr_pos, pe_d, pe_n;     /* pe: the two PCRs around a loss */
+	double ia_max;           /* the longest pause between two datagrams since the last PCR */
+	uint64_t est_lo, est_hi;
+	/* the last datagrams, to know one that comes twice */
+	struct { uint64_t h; double t; } seen[DUP_N];
+	unsigned nseen;
 	/* bitrate since the last report */
 	uint64_t rep_bytes, rep_pkts;
 	double rep_t;
@@ -650,6 +676,9 @@ static void cc_reset(struct group *g)
 	g->rtp_back = 0;
 	g->tei_open = 0;
 	g->npcr = 0;             /* a new time base: its first PCR has none before it */
+	g->npr = 0;
+	g->pe_d = g->pe_n = 0;
+	g->ev = 0;
 }
 
 /* the last report sent towards the ISP per group, kept apart from the
@@ -686,12 +715,13 @@ static struct group *group_get(uint32_t addr, double t)
 		if (g->used && (!oldest || g->t_last < oldest->t_last)) oldest = g;
 	}
 	struct group *g = free_g ? free_g : oldest;
+	while (g->nhold) free(g->hold[--g->nhold].ts);
 	memset(g, 0, sizeof(*g));
 	g->used = 1;
 	g->addr = addr;
 	g->id = next_id++;
 	g->t_first = g->t_psi = g->rep_t = t;
-	g->t_last = -1;             /* no datagram yet */
+	g->t_last = g->t_done = -1; /* no datagram yet */
 	g->t_frep = g->q_t = g->q_dl = -1;
 	g->t_rep = rep_last(addr);
 	g->t_pat = g->t_pmt = -1;
@@ -1030,10 +1060,47 @@ static double wall_now(void)
 	return ts.tv_sec + ts.tv_nsec / 1e9;
 }
 
+/*
+ * When a datagram came: the kernel's stamp of each one (SO_TIMESTAMPNS), not the
+ * moment it was read. Up to RX_BATCH were read at once and all got that one time:
+ * on a busy router a pause and a DF that were not there, and an answer to a
+ * query that looked faster than it was.
+ * The stamps are of the wall clock, which may be set at any time; the rest here
+ * counts by the monotonic one. off = wall - monotonic now, off_was = before the
+ * last step, step_t = when that was noticed.
+ */
+#define STEP_S 0.005         /* s: more than this between two readings is a step, not NTP's slewing */
+#define STAMP_OLD 5.0        /* s a datagram may have waited to be read */
+static struct { int on; double off, off_was, step_t, delay; } rx = { .step_t = -1 };
+
+static void rx_clock(double mono, double wall)
+{
+	double off = wall - mono, d = off - rx.off;
+	if (rx.on && (d > STEP_S || d < -STEP_S)) { rx.off_was = rx.off; rx.step_t = mono; }
+	rx.off = off;
+	rx.on = 1;
+}
+
+/* the monotonic time of a stamp, now = when it was read. One from before a step
+ * fits the offset of before: of two that are possible the later one (the other
+ * would lie the whole step back) */
+static double rx_time(double stamp, double now)
+{
+	double t = stamp - rx.off, u;
+	int ok = t <= now + 0.001 && t >= now - STAMP_OLD;
+	if (rx.step_t >= 0 && now - rx.step_t < STAMP_OLD) {
+		u = stamp - rx.off_was;
+		if (u <= now + 0.001 && u >= now - STAMP_OLD && (!ok || u > t)) { t = u; ok = 1; }
+	}
+	if (!ok || t > now) return now;
+	if (now - t > rx.delay) rx.delay = now - t;
+	return t;
+}
+
 /* in a capture the frame's own time is all there is (its wall clock too) */
 static double jrn_wall(double t)
 {
-	return pcap_mode ? t : wall_now();
+	return pcap_mode ? t : rx.on ? t + rx.off : wall_now();
 }
 
 static int host_num(const uint8_t *mac)
@@ -1285,6 +1352,121 @@ static void igmp_frame(const uint8_t *g, int n, const uint8_t *src, double t)
 	ans_query(t, igmpq.max_resp_ds ? igmpq.max_resp_ds / 10.0 : 10.0);
 }
 
+/* ------------------------------------------------------- the losses */
+
+/*
+ * Every loss and pause with its own time, for the collector: it saw only that
+ * the counters had grown since its last reading, up to 10 s late, and matched
+ * that with a CRC error or a busy processor of half a minute around.
+ *   L lost packets   G a pause   S possibly a loss the counters do not show
+ * What follows within LOSS_JOIN s in the same stream is one loss.
+ */
+#define LOSS_RING 64
+#define LOSS_KEEP 180.0
+#define LOSS_JOIN 0.25
+struct loss_ev {
+	unsigned seq;
+	char k;
+	uint32_t grp;
+	double t, t_end;         /* the last datagram before it, the first after it */
+	unsigned n, rtp;         /* packets by the 4 bit counters, datagrams by the RTP numbers */
+	int sn;                  /* the first RTP number that is missing, -1 = none */
+	unsigned lo, hi;         /* packets by the stream's clock and usual rate, 0 = not known */
+	unsigned n_est;          /* of n: already in lo and hi */
+	int pid[8], npid;        /* where the counters jumped */
+	unsigned delay_ms;       /* how late it was read */
+};
+static struct loss_ev losses[LOSS_RING];
+static unsigned loss_seq;
+
+static struct loss_ev *loss_get(unsigned seq)
+{
+	struct loss_ev *e = &losses[seq % LOSS_RING];
+	return seq && e->seq == seq ? e : NULL;
+}
+
+static struct loss_ev *loss_note(struct group *g, char k, double from, double to)
+{
+	for (unsigned s = loss_seq; s && s + 8 > loss_seq; s--) {
+		struct loss_ev *e = loss_get(s);
+		if (!e || e->grp != g->addr || e->k != k || from - e->t_end > LOSS_JOIN) continue;
+		if (to > e->t_end) e->t_end = to;
+		return e;
+	}
+	struct loss_ev *e = &losses[++loss_seq % LOSS_RING];
+	*e = (struct loss_ev){ .seq = loss_seq, .k = k, .grp = g->addr, .sn = -1, .t = from, .t_end = to, .delay_ms = (unsigned)(rx.delay * 1000 + 0.5) };
+	return e;
+}
+
+static void loss_pid(struct group *g, int pid, unsigned n, double t)
+{
+	struct loss_ev *e = loss_note(g, 'L', g->t_done, t);
+	int i;
+	for (i = 0; i < e->npid && e->pid[i] != pid; i++);
+	if (i == e->npid && i < 8) e->pid[e->npid++] = pid;
+	e->n += n;
+	g->ev = e->seq;
+}
+
+/*
+ * How much is missing between two PCRs (d ticks apart, n packets came): what the
+ * intervals before carried in that time. The counters have 4 bits: 21 packets
+ * lost showed as 5, 112 as none. On a variable rate this is a range.
+ */
+static int loss_range(const struct group *g, uint64_t d, uint64_t n, unsigned *lo, unsigned *hi)
+{
+	double a = 0, b = 0;
+	if (g->npr < PR_N / 2 || !d || d > 10ULL * 27000000) return 0;
+	for (unsigned i = 0; i < PR_N && i < g->npr; i++) {
+		double x = (double)g->pr[i].n / (double)g->pr[i].d;
+		if (!i || x < a) a = x;
+		if (!i || x > b) b = x;
+	}
+	a = a * (double)d - (double)n; b = b * (double)d - (double)n;
+	*lo = a > 0 ? (unsigned)(a + 0.5) : 0;
+	*hi = b > 0 ? (unsigned)(b + 0.5) : 0;
+	return 1;
+}
+
+/* a PCR has come, d ticks after the last one */
+static void loss_pcr(struct group *g, uint64_t d, uint64_t pos, double t, int lossy)
+{
+	uint64_t n = pos - g->pr_pos;
+	unsigned lo, hi;
+	double ia = g->ia_max;
+	g->pr_pos = pos;
+	g->ia_max = 0;
+	/* (the loss right before this packet is found after it) */
+	if (lossy) { g->pe_d += d; g->pe_n += n; return; }
+	if (g->pe_d || !d || d > 10ULL * 27000000) { g->pe_d = g->pe_n = 0; return; }
+	/* no counter shows a loss of 16 datagrams (or 32): the stream's clock went
+	 * on, not half of the least that ever came in such a time did, and it was
+	 * silent for as long. Possible, not proven: a quiet scene is like it */
+	if (g->npr >= PR_N && loss_range(g, d, n, &lo, &hi) && lo >= 2 * 7 && n < lo && ia * 27e6 >= 0.5 * (double)d) {
+		struct loss_ev *e = loss_note(g, 'S', t - ia, t);
+		e->lo += lo; e->hi += hi;
+	}
+	g->pr[g->npr % PR_N].d = d;
+	g->pr[g->npr++ % PR_N].n = (unsigned)n;
+}
+
+/* the datagram with the PCR after a loss is through: what was missing? */
+static void loss_settle(struct group *g)
+{
+	unsigned lo, hi;
+	struct loss_ev *e = loss_get(g->ev);
+	if (e && loss_range(g, g->pe_d, g->pe_n, &lo, &hi)) {
+		/* never less than the counters say */
+		if (lo < e->n - e->n_est) lo = e->n - e->n_est;
+		if (hi < lo) hi = lo;
+		e->n_est = e->n;
+		e->lo += lo; e->hi += hi;
+		g->est_lo += lo; g->est_hi += hi;
+	}
+	g->pe_d = g->pe_n = 0;
+	g->ev = 0;
+}
+
 /*
  * A PCR of the group's programme (TR 101 290 P2): the gap to the previous
  * one in stream time (> 100 ms: PCR_repetition), and the accuracy
@@ -1395,6 +1577,7 @@ static void pcr_note(struct group *g, const uint8_t *q, int pid, double t)
 		if (d > PCR_GAP && d < PCR_WRAP / 2 && !lossy) g->tr_pcr_gap++;
 		/* (lossy: also packets lost right before this one - a constant-rate
 		 * stream still being learned was called variable-rate) */
+		loss_pcr(g, d < PCR_WRAP / 2 ? d : 0, pos, t, lossy);
 		if (lossy || !d || d >= PCR_WRAP / 2 || pos <= g->ac_pos) pcr_anchor(g, pos);
 		else pcr_accuracy(g, d, pos);
 		/* (a step of more than 10 s, or backwards: another time base) */
@@ -1403,6 +1586,7 @@ static void pcr_note(struct group *g, const uint8_t *q, int pid, double t)
 	else {
 		pcr_anchor(g, pos);
 		pcr_arrival(g, 0, 1, t);
+		g->pr_pos = pos;
 	}
 	g->pcr_last = pcr;
 	g->pcr_lost = g->lost;
@@ -1517,6 +1701,183 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 	ts_datagram(addr, ts, plen, 0, 0, wirelen, t);
 }
 
+static void ts_content(struct group *g, const uint8_t *ts, int tlen, double t);
+
+/* ------------------------------------------- order and repetitions */
+
+static uint64_t ts_hash(const uint8_t *p, int n)
+{
+	uint64_t h = 0x9e3779b97f4a7c15ULL ^ (uint64_t)n, v;
+	for (; n >= 8; p += 8, n -= 8) {
+		memcpy(&v, p, 8);
+		h = (h ^ v) * 0xff51afd7ed558ccdULL;
+		h ^= h >> 32;
+	}
+	for (; n > 0; p++, n--) h = (h ^ *p) * 0x100000001b3ULL;
+	return h;
+}
+
+/* nothing but padding: such datagrams are all the same */
+static int ts_null_only(const uint8_t *ts, int n)
+{
+	for (; n >= 188; ts += 188, n -= 188)
+		if ((ts[1] & 0x1f) != 0x1f || ts[2] != 0xff) return 0;
+	return 1;
+}
+
+/* did this very datagram come a moment ago? The whole of it is compared: a table
+ * sent again has another counter, and a repeated TS packet is allowed */
+static int dup_seen(struct group *g, const uint8_t *ts, int tlen, int seq, double t)
+{
+	uint64_t h = ts_hash(ts, tlen) + (uint64_t)(unsigned)seq;
+	for (unsigned i = 0; i < DUP_N; i++)
+		if (g->seen[i].h == h && g->seen[i].t > 0 && t - g->seen[i].t <= DUP_S) return !ts_null_only(ts, tlen);
+	g->seen[g->nseen % DUP_N].h = h;
+	g->seen[g->nseen++ % DUP_N].t = t;
+	return 0;
+}
+
+/* the counters as they would stand after some datagrams more */
+struct ccs { int n, pid[16]; uint8_t cc[16]; };
+
+/* without RTP: does the datagram go on where the counters of its PIDs stand (over:
+ * after those in it)? rep: a packet sent twice, which is allowed, may be its first */
+static int ts_fits(const struct group *g, const struct ccs *over, const uint8_t *ts, int tlen, int rep)
+{
+	int first[16], n = 0;
+	if (g->tei_open) return 1;
+	for (const uint8_t *q = ts; q + 188 <= ts + tlen; q += 188) {
+		if (q[0] != 0x47 || (q[1] & 0x80)) return 1;
+		int pid = ((q[1] & 0x1f) << 8) | q[2], afc = (q[3] >> 4) & 3, cc = q[3] & 15, i;
+		if (pid == 0x1fff || !(afc & 1)) continue;
+		for (i = 0; i < n && first[i] != pid; i++);
+		if (i < n) continue;
+		if (n < 16) first[n++] = pid;
+		if ((afc & 2) && q[4] > 0 && (q[5] & 0x80)) continue;     /* the counter may jump here */
+		int lc = g->last_cc[pid];
+		for (i = 0; over && i < over->n; i++) if (over->pid[i] == pid) lc = over->cc[i];
+		if (lc != CC_NONE && cc != ((lc + 1) & 15) && !(rep && cc == lc && !g->dup[pid])) return 0;
+	}
+	return 1;
+}
+
+static void ts_step(struct ccs *o, const uint8_t *ts, int tlen)
+{
+	for (const uint8_t *q = ts; q + 188 <= ts + tlen; q += 188) {
+		int pid = ((q[1] & 0x1f) << 8) | q[2], i;
+		if (pid == 0x1fff || !(q[3] & 0x10)) continue;
+		for (i = 0; i < o->n && o->pid[i] != pid; i++);
+		if (i == o->n) { if (o->n == 16) continue; o->pid[o->n++] = pid; }
+		o->cc[i] = q[3] & 15;
+	}
+}
+
+static void hold_drop(struct group *g, int i)
+{
+	free(g->hold[i].ts);
+	g->nhold--;
+	memmove(&g->hold[i], &g->hold[i + 1], sizeof(g->hold[0]) * (size_t)(g->nhold - i));
+}
+
+static void hold_clear(struct group *g) { while (g->nhold) hold_drop(g, g->nhold - 1); }
+
+/* a datagram in its turn: what is missing before it is lost now */
+static void ts_next(struct group *g, const uint8_t *ts, int tlen, int seq, double t)
+{
+	if (g->rtp && seq >= 0) {
+		unsigned d = g->rtp_seq >= 0 ? (unsigned)(seq - g->rtp_seq) & 0xffff : 1;
+		if (!d || d > 0x8000) return;    /* (its place is taken: no memory to wait) */
+		if (d > 1) {
+			struct loss_ev *e = loss_note(g, 'L', g->t_done, t);
+			g->rtp_lost += d - 1;
+			if (e->sn < 0) e->sn = (g->rtp_seq + 1) & 0xffff;
+			e->rtp += d - 1;
+			g->ev = e->seq;
+		}
+		g->rtp_seq = seq;
+	}
+	if (g->t_done >= 0 && t - g->t_done > g->ia_max) g->ia_max = t - g->t_done;
+	ts_content(g, ts, tlen, t);
+	g->t_done = t;
+}
+
+/*
+ * An order in which all that wait go on without a gap -> 1. All of them: a counter
+ * of 4 bits fits by chance as well (2 packets lost: the third datagram after it),
+ * but then the first one after the loss does not fit behind it
+ */
+static int hold_order(const struct group *g, int *ord)
+{
+	struct ccs over = { .n = 0 };
+	int used[HOLD_RTP] = { 0 };
+	for (int k = 0; k < g->nhold; k++) {
+		int i;
+		for (i = 0; i < g->nhold; i++)
+			if (!used[i] && ts_fits(g, &over, g->hold[i].ts, g->hold[i].len, 0)) break;
+		if (i == g->nhold) return 0;
+		used[i] = 1;
+		ord[k] = i;
+		ts_step(&over, g->hold[i].ts, g->hold[i].len);
+	}
+	return 1;
+}
+
+static void hold_take(struct group *g, int i)
+{
+	struct held h = g->hold[i];
+	g->hold[i].ts = NULL;
+	/* others came before it: it was overtaken, not lost */
+	if (i > 0) g->reordered++;
+	hold_drop(g, i);
+	ts_next(g, h.ts, h.len, h.seq, h.t);
+	free(h.ts);
+}
+
+/* all that can go on does; those that have waited long enough (all: every one)
+ * go on with a loss before them, the earliest one first */
+static void hold_run(struct group *g, double t, int all)
+{
+	int ord[HOLD_RTP];
+	while (g->nhold) {
+		int late = all || g->nhold >= (g->rtp ? HOLD_RTP : HOLD_UDP) || t - g->hold[0].t >= HOLD_S, i = 0;
+		if (!g->rtp) {
+			if (hold_order(g, ord)) {
+				/* (the places move up as they are taken) */
+				for (int k = 0, n = g->nhold; k < n; k++) {
+					int at = ord[k];
+					for (int m = 0; m < k; m++) if (ord[m] < ord[k]) at--;
+					hold_take(g, at);
+				}
+				return;
+			}
+		}
+		else {
+			for (int k = 1; k < g->nhold; k++)
+				if (((unsigned)(g->hold[k].seq - g->rtp_seq) & 0xffff) < ((unsigned)(g->hold[i].seq - g->rtp_seq) & 0xffff)) i = k;
+			if (((unsigned)(g->hold[i].seq - g->rtp_seq) & 0xffff) == 1) late = 1;
+		}
+		if (!late) return;
+		hold_take(g, i);
+	}
+}
+
+/* not its turn yet: kept. 0 = no memory, it goes on as it is */
+static int hold_add(struct group *g, const uint8_t *ts, int tlen, int seq, double t)
+{
+	uint8_t *c = malloc((size_t)tlen);
+	if (!c) return 0;
+	memcpy(c, ts, (size_t)tlen);
+	g->hold[g->nhold++] = (struct held){ c, tlen, seq, t };
+	return 1;
+}
+
+/* once a second, and at the end: what waits when nothing more comes */
+static void hold_expire(double t, int all)
+{
+	for (int i = 0; i < MAX_GROUPS; i++)
+		if (groups[i].used && groups[i].nhold && (all || t - groups[i].hold[0].t >= HOLD_S)) hold_run(&groups[i], t, 1);
+}
+
 /* one datagram of the stream addr: tlen bytes of TS, from an RTP packet with
  * the number seq (rtp); wirelen = the length of its frame */
 static void ts_datagram(uint32_t addr, const uint8_t *ts, int tlen, int rtp, int seq, int wirelen, double t)
@@ -1541,6 +1902,7 @@ static void ts_datagram(uint32_t addr, const uint8_t *ts, int tlen, int rtp, int
 	}
 	if (gap >= 0) {
 		if (gap >= GAP_RESET || rejoined(addr, g->t_last, t)) {
+			hold_run(g, t, 1);
 			g->mdi_n = 0;    /* the delivery of the stream before */
 			g->restarts++;
 			cc_reset(g);
@@ -1555,25 +1917,32 @@ static void ts_datagram(uint32_t addr, const uint8_t *ts, int tlen, int rtp, int
 		else if (gap > 0) {
 			unsigned ms = (unsigned)(gap * 1000 + 0.5);
 			if (ms > g->gap_max_ms) g->gap_max_ms = ms;
-			if (gap_ms && ms >= gap_ms) { g->gaps++; g->gap_last_ms = ms; }
+			if (gap_ms && ms >= gap_ms) { g->gaps++; g->gap_last_ms = ms; loss_note(g, 'G', g->t_last, t); }
 		}
 	}
 
+	/*
+	 * Its turn? One that came twice is dropped, one that was overtaken is put
+	 * back in its place (hold_run). Counted as it came, two datagrams that
+	 * changed places were "16 packets lost" without RTP
+	 */
+	int again = dup_seen(g, ts, tlen, rtp ? seq : -1, t);
 	if (rtp) {
 		g->rtp = 1;
 		if (g->rtp_seq >= 0) {
 			unsigned d = (seq - g->rtp_seq) & 0xffff;
-			/* repeated or reordered packet: not a loss - unless it goes on:
-			 * a sender that restarts its sequence (another server, a restart
-			 * without a 5 s pause) would otherwise have every packet of the
-			 * next ~32768 skipped as "old" and the stream look dead */
+			/* repeated, or too late even for its place: not a loss again - unless
+			 * it goes on: a sender that restarts its sequence (another server, a
+			 * restart without a 5 s pause) would otherwise have every packet of
+			 * the next ~32768 skipped as "old" and the stream look dead */
 			if (d == 0 || d > 0x8000) {
 				g->t_last = t;
+				if (again) { g->duplicates++; return; }
 				if (d == 0 || ++g->rtp_back < 32) return;
+				hold_clear(g);
 				cc_reset(g);
 				psi_reset(g);
 				g->restarts++;
-				d = 1;
 			}
 			/* a jump ahead by thousands within a second is no loss either: that
 			 * many lost packets take seconds of stream (4096 RTP packets are
@@ -1581,16 +1950,17 @@ static void ts_datagram(uint32_t addr, const uint8_t *ts, int tlen, int rtp, int
 			 * (GAP_RESET) - it is a sender that started a new sequence, which
 			 * was counted as up to 32767 lost packets at once */
 			else if (d > RTP_JUMP && gap >= 0 && gap < 1.0) {
+				hold_run(g, t, 1);
 				cc_reset(g);
 				psi_reset(g);
 				g->restarts++;
-				d = 1;
 			}
+			else if (again) { g->duplicates++; g->t_last = t; return; }
 			g->rtp_back = 0;
-			g->rtp_lost += d - 1;
 		}
-		g->rtp_seq = seq;
 	}
+	/* (one that goes on where the stream stands is wanted, whatever it looks like) */
+	else if (again && !ts_fits(g, NULL, ts, tlen, 1)) { g->duplicates++; g->t_last = t; return; }
 
 	/* MDI: the window's bytes before and after this datagram, per slot (the
 	 * drain is applied when the window closes, see mdi_close) */
@@ -1619,6 +1989,14 @@ static void ts_datagram(uint32_t addr, const uint8_t *ts, int tlen, int rtp, int
 	g->pkts++;
 	g->bytes += wirelen;
 
+	int turn = rtp ? g->rtp_seq < 0 || ((unsigned)(seq - g->rtp_seq) & 0xffff) == 1 : ts_fits(g, NULL, ts, tlen, 1);
+	if ((g->nhold || !turn) && hold_add(g, ts, tlen, rtp ? seq : -1, t)) hold_run(g, t, 0);
+	else ts_next(g, ts, tlen, rtp ? seq : -1, t);
+}
+
+/* the TS packets of a datagram, in the order the ISP sent them; t = when it came */
+static void ts_content(struct group *g, const uint8_t *ts, int tlen, double t)
+{
 	if (g->psi_done && t - g->t_psi > PSI_REFRESH) {
 		g->t_psi = t;
 		psi_reset(g);
@@ -1686,12 +2064,14 @@ static void ts_datagram(uint32_t addr, const uint8_t *ts, int tlen, int rtp, int
 				if (d > k) {
 					g->cc_err++;
 					g->lost += d - k;
+					loss_pid(g, pid, d - k, t);
 				}
 				g->dup[pid] = 0;
 			}
 		}
 		g->last_cc[pid] = cc;
 	}
+	if (g->pe_d && g->ev) loss_settle(g);
 	/* P1: the stream flows, its PAT / PMT does not come */
 	if (g->t_pat >= 0 && !g->pat_miss && t - g->t_pat > PSI_MISS) { g->tr_pat++; g->pat_miss = 1; }
 	if (g->t_pmt >= 0 && !g->pmt_miss && t - g->t_pmt > PSI_MISS) {
@@ -1726,8 +2106,8 @@ static void write_json(FILE *o, double t, double up, const char *dev, int vid, t
 	fprintf(o, "{\"v\":1,\"pid\":%d,\"ts\":%lld,\"tsw\":%.3f,\"mono\":%.3f,\"up\":%.1f,", (int)getpid(), (long long)wall, pcap_mode ? t : wall_now(), pcap_mode ? t : mono_now(), up);
 	fputs("\"dev\":", o);
 	json_str(o, dev ? dev : "");
-	fprintf(o, ",\"vid\":%d,\"gap_ms\":%u,\"drops\":%llu,\"other\":%llu,\"groups\":[",
-		vid, gap_ms, (unsigned long long)sock_drops, (unsigned long long)other);
+	fprintf(o, ",\"vid\":%d,\"gap_ms\":%u,\"drops\":%llu,\"other\":%llu,\"delay_ms\":%u,\"groups\":[",
+		vid, gap_ms, (unsigned long long)sock_drops, (unsigned long long)other, (unsigned)(rx.delay * 1000 + 0.5));
 
 	for (int i = 0; i < MAX_GROUPS; i++) {
 		struct group *g = &groups[i];
@@ -1736,7 +2116,7 @@ static void write_json(FILE *o, double t, double up, const char *dev, int vid, t
 		fprintf(o, "%s{\"grp\":\"%s\",\"id\":%u,\"age\":%.1f,\"idle\":%.1f,\"kbps\":%u,\"pps\":%u,"
 			"\"pkts\":%llu,\"ts_pkts\":%llu,\"cc\":%llu,\"lost\":%llu,\"tei\":%llu,\"sync\":%llu,"
 			"\"gaps\":%llu,\"gap_last_ms\":%u,\"gap_max_ms\":%u,\"restarts\":%llu,"
-			"\"rtp\":%s,\"rtp_lost\":%llu,\"psi\":{\"pat\":%s,\"sdt\":%s,\"pmt\":%s},\"av\":%s,\"rep_age\":%.1f,\"frep_age\":%.1f",
+			"\"rtp\":%s,\"rtp_lost\":%llu,\"reord\":%llu,\"dup\":%llu,\"est\":[%llu,%llu],\"psi\":{\"pat\":%s,\"sdt\":%s,\"pmt\":%s},\"av\":%s,\"rep_age\":%.1f,\"frep_age\":%.1f",
 			first ? "" : ",", ip, g->id, t - g->t_first, g->t_last >= 0 ? t - g->t_last : 0.0,
 			g->kbps, g->pps,
 			(unsigned long long)g->pkts, (unsigned long long)g->ts_pkts,
@@ -1745,6 +2125,7 @@ static void write_json(FILE *o, double t, double up, const char *dev, int vid, t
 			(unsigned long long)g->gaps, g->gap_last_ms, g->gap_max_ms,
 			(unsigned long long)g->restarts,
 			g->rtp ? "true" : "false", (unsigned long long)g->rtp_lost,
+			(unsigned long long)g->reordered, (unsigned long long)g->duplicates, (unsigned long long)g->est_lo, (unsigned long long)g->est_hi,
 			g->pat_seen ? "true" : "false", g->sdt_seen ? "true" : "false", g->pmt_seen ? "true" : "false",
 			!g->pmt_seen ? "null" : g->has_video ? "\"video\"" : g->has_audio ? "\"audio\"" : "\"none\"",
 			g->t_rep >= 0 ? t - g->t_rep : -1.0, g->t_frep >= 0 ? t - g->t_frep : -1.0);
@@ -1771,6 +2152,22 @@ static void write_json(FILE *o, double t, double up, const char *dev, int vid, t
 		else
 			fputs(",\"svc\":null", o);
 		fputc('}', o);
+		first = 0;
+	}
+	fputs("]", o);
+
+	/* o: not over yet, more of it may come (one still held back is not in it) */
+	fprintf(o, ",\"loss_seq\":%u,\"loss\":[", loss_seq);
+	first = 1;
+	for (unsigned q = loss_seq > LOSS_RING ? loss_seq - LOSS_RING + 1 : 1; q <= loss_seq; q++) {
+		const struct loss_ev *e = loss_get(q);
+		if (!e || (!pcap_mode && t - e->t_end > LOSS_KEEP)) continue;
+		inet_ntop(AF_INET, &e->grp, ip, sizeof(ip));
+		fprintf(o, "%s{\"s\":%u,\"k\":\"%c\",\"grp\":\"%s\",\"w\":%.3f,\"m\":%.3f,\"ms\":%u,\"n\":%u,\"rtp\":%u,\"sn\":%d,\"lo\":%u,\"hi\":%u,\"delay\":%u%s,\"pids\":[",
+			first ? "" : ",", e->seq, e->k, ip, jrn_wall(e->t), e->t, (unsigned)((e->t_end - e->t) * 1000 + 0.5), e->n, e->rtp, e->sn, e->lo, e->hi, e->delay_ms,
+			!pcap_mode && t - e->t_end < LOSS_JOIN + HOLD_S + 0.1 ? ",\"o\":1" : "");
+		for (int i = 0; i < e->npid; i++) fprintf(o, "%s%d", i ? "," : "", e->pid[i]);
+		fputs("]}", o);
 		first = 0;
 	}
 	fputs("]", o);
@@ -2600,6 +2997,7 @@ static int run_pcap(const char *file)
 	/* rates over the whole file */
 	for (int i = 0; i < MAX_GROUPS; i++)
 		if (groups[i].used) groups[i].rep_t = groups[i].t_first;
+	hold_expire(t, 1);
 	members_expire(t);
 	ans_expire(t);
 	join_expire(t);
@@ -2867,6 +3265,19 @@ static uint8_t rx_buf[RX_BATCH][RX_SNAP];
 static struct iovec rx_iov[RX_BATCH];
 static struct sockaddr_ll rx_from[RX_BATCH];
 static struct mmsghdr rx_mm[RX_BATCH];
+static union { char b[CMSG_SPACE(sizeof(struct timespec)) + 64]; struct cmsghdr align; } rx_ctl[RX_BATCH];
+
+/* the kernel's stamp of a message, -1 = none */
+static double rx_stamp(struct msghdr *m)
+{
+	for (struct cmsghdr *c = CMSG_FIRSTHDR(m); c; c = CMSG_NXTHDR(m, c))
+		if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_TIMESTAMPNS && c->cmsg_len >= CMSG_LEN(sizeof(struct timespec))) {
+			struct timespec ts;
+			memcpy(&ts, CMSG_DATA(c), sizeof(ts));
+			return ts.tv_sec + ts.tv_nsec / 1e9;
+		}
+	return -1;
+}
 
 static int run_live(const char *dev, int vid, int dir_out, const char *state)
 {
@@ -2892,6 +3303,9 @@ static int run_live(const char *dev, int vid, int dir_out, const char *state)
 	if (setsockopt(fd, SOL_SOCKET, SO_RCVBUFFORCE, &rcv, sizeof(rcv)) < 0)
 		setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &rcv, sizeof(rcv));
 
+	int one = 1;
+	setsockopt(fd, SOL_SOCKET, SO_TIMESTAMPNS, &one, sizeof(one));
+
 	struct sockaddr_ll sll = { .sll_family = AF_PACKET, .sll_protocol = htons(ETH_P_ALL), .sll_ifindex = ifindex };
 	if (bind(fd, (struct sockaddr *)&sll, sizeof(sll)) < 0)
 		die(4, "bind %s: %s", dev, strerror(errno));
@@ -2911,8 +3325,9 @@ static int run_live(const char *dev, int vid, int dir_out, const char *state)
 	}
 
 	double t_start = mono_now(), next_rep = t_start + 1.0;
-	/* packets are stamped with the monotonic clock when read, so a clock
-	 * step (NTP) is never taken for a pause */
+	/* (packets are counted by the monotonic clock, see rx_time: a clock step
+	 * (NTP) is never taken for a pause) */
+	rx_clock(t_start, wall_now());
 	write_state(state, t_start, 0, dev, vid);
 
 	while (!stop) {
@@ -2945,14 +3360,14 @@ static int run_live(const char *dev, int vid, int dir_out, const char *state)
 		}
 
 		/* read what is queued, but report at least once a second: up to
-		 * RX_BATCH datagrams per system call (recvmmsg), one clock read per
-		 * batch - at 20 Mbit/s about 1900 datagrams a second, one syscall
+		 * RX_BATCH datagrams per system call (recvmmsg), the clocks read once
+		 * per batch - at 20 Mbit/s about 1900 datagrams a second, one syscall
 		 * and one clock_gettime each before */
 		for (int burst = 0; r > 0 && burst < 4096 / RX_BATCH; burst++) {
 			for (int i = 0; i < RX_BATCH; i++) {
 				rx_iov[i] = (struct iovec){ rx_buf[i], sizeof(rx_buf[i]) };
 				rx_mm[i].msg_hdr = (struct msghdr){ .msg_name = &rx_from[i], .msg_namelen = sizeof(rx_from[i]),
-					.msg_iov = &rx_iov[i], .msg_iovlen = 1 };
+					.msg_iov = &rx_iov[i], .msg_iovlen = 1, .msg_control = &rx_ctl[i], .msg_controllen = sizeof(rx_ctl[i]) };
 				rx_mm[i].msg_len = 0;
 			}
 			int got = recvmmsg(fd, rx_mm, RX_BATCH, MSG_DONTWAIT | MSG_TRUNC, NULL);
@@ -2961,8 +3376,10 @@ static int run_live(const char *dev, int vid, int dir_out, const char *state)
 				if (errno == ENETDOWN) { usleep(200000); break; }
 				die(6, "recv: %s", strerror(errno));
 			}
-			double tnow = mono_now();
+			double tread = mono_now();
+			rx_clock(tread, wall_now());
 			for (int i = 0; i < got; i++) {
+				double stamp = rx_stamp(&rx_mm[i].msg_hdr), tnow = stamp >= 0 ? rx_time(stamp, tread) : tread;
 				/* MSG_TRUNC: msg_len is the frame's real length */
 				ssize_t n = rx_mm[i].msg_len;
 				int outgoing = rx_from[i].sll_pkttype == PACKET_OUTGOING;
@@ -2983,6 +3400,7 @@ static int run_live(const char *dev, int vid, int dir_out, const char *state)
 			socklen_t pl = sizeof(ps);
 			if (getsockopt(fd, SOL_PACKET, PACKET_STATISTICS, &ps, &pl) == 0)
 				sock_drops += ps.tp_drops;
+			hold_expire(nowm, 0);
 			ans_expire(nowm);
 			join_expire(nowm);
 			groups_expire(nowm);
@@ -2996,6 +3414,7 @@ static int run_live(const char *dev, int vid, int dir_out, const char *state)
 				die(6, "%s: device went away", dev);
 			if (write_state(state, nowm, nowm - t_start, dev, vid) < 0)
 				die(7, "cannot write %s: %s", state, strerror(errno));
+			rx.delay = 0;
 			if (vs_path) vs_write();
 			next_rep += 1.0;
 			if (next_rep < nowm) next_rep = nowm + 1.0;

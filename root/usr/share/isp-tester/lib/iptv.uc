@@ -1241,7 +1241,7 @@ const TSQ_DROP_SHOW = 600;   /* s: how long packets the router dropped are shown
 function tsq_out() {
 	return { error: tsq.err, running: tsq.proc != null, since: tsq.proc ? tsq.started : null,
 		window: TSQ_WIN, warn: C.cfg.iptv.q_warn, fail: C.cfg.iptv.q_fail, last: tsq.last,
-		dropped: tsq.dropped, drop_ts: tsq.drop_ts || null, zap_skip: tsq.zap_skip ?? 0 };
+		dropped: tsq.dropped, drop_ts: tsq.drop_ts || null, delay_ms: tsq.r?.delay_ms ?? null, zap_skip: tsq.zap_skip ?? 0 };
 }
 
 function iptv_on() {
@@ -3990,6 +3990,72 @@ function tsm_start(tg) {
 	tsq.drops = 0;
 }
 
+/*
+ * The helper's own list of losses and pauses, each with its time to the
+ * millisecond, its PIDs and the packets that were really missing (tsmon.c,
+ * loss_note). The counters say only that something came since the last read, up
+ * to an interval ago, and 4 bits of them at that.
+ */
+const LOSS_KEEP = 300;
+function loss_ingest(r, t) {
+	let old = {}, l = [];
+	for (let x in (tsq.loss ?? [])) if (t - x.w < LOSS_KEEP && x.w <= t + 5) old[x.id] = x;
+	for (let e in (type(r.loss) == 'array' ? r.loss : [])) {
+		if (!valid_group(e?.grp) || !(+e.w > 0) || test_chan(e.grp, +e.w)) continue;
+		let id = `${r.pid}:${e.s}`;
+		/* (its time as first told: a step of the clock moves it with the rest) */
+		old[id] = { id, told: old[id]?.told, k: e.k, grp: e.grp, w: old[id]?.w ?? +e.w, ms: e.ms, n: e.n, rtp: e.rtp, sn: e.sn ?? -1, lo: e.lo, hi: e.hi, pids: length(e.pids), delay: e.delay };
+	}
+	for (let id, x in old) push(l, x);
+	tsq.loss = sort(l, (a, b) => a.w - b.w);
+}
+/* of a channel between two times */
+function loss_of(grp, a, b) { return filter(tsq.loss ?? [], (x) => x.grp == grp && x.w >= a && x.w <= b); }
+
+/* what an entry says of them: at (when each began, 0.1 s), rtp (datagrams
+ * missing by their numbers, exact), sn (the first of them), lo / hi (packets, by
+ * the stream's own clock), pids (counters that jumped at once), late (ms the
+ * router was behind with reading) */
+function loss_fields(l, rtp) {
+	let o = {}, L = filter(l, (x) => x.k == 'L'), sum = (k) => { let n = 0; for (let x in L) n += x[k] ?? 0; return n; };
+	if (length(l)) o.at = map(slice(filter(l, (x) => x.k != 'S'), 0, 8), (x) => round(x.w, 1));
+	if (rtp && length(L)) { o.rtp = sum('rtp'); o.sn = L[0].sn; }
+	else if (length(L) && sum('hi') > 0) { o.lo = sum('lo'); o.hi = sum('hi'); }
+	let p = max(0, ...map(L, (x) => x.pids ?? 0)), d = max(0, ...map(l, (x) => x.delay ?? 0));
+	if (p > 1) o.pids = p;
+	if (d >= 50) o.late = d;
+	return o;
+}
+
+/*
+ * A channel joined since `from` (others: such groups): does it explain errors of
+ * grp? Only when the decoder that joined it had grp before - its zap stops grp
+ * and starts it again. Told by its own IGMP messages; where they are not known,
+ * by any zap. Two decoders: one that zapped hid the losses of the other one
+ */
+function zap_mutes(grp, others, from, t) {
+	if (!length(others)) return false;
+	if (!jrn_fresh() || !jrn_whole(from, t)) return true;
+	let who = {}, mine = false;
+	for (let e in tsq.jrn) if (e.k == 'R' && e.ts >= from - 2 && e.ts <= t + 1 && index(others, e.grp) >= 0) {
+		if (e.h == null) return true;
+		who[e.h] = true;
+	}
+	if (!length(who)) return true;
+	/* (what it watched may be asked for only every two minutes) */
+	for (let e in tsq.jrn) if ((e.k == 'L' && e.ts >= from - 2 || e.k == 'R' && e.ts < from) && e.grp == grp && (e.h == null || who[e.h])) mine = true;
+	return mine;
+}
+
+/* s of watching in which the picture quality was measured, and was not (this
+ * tick): the errors of a read whose helper lost packets itself are left out,
+ * and that was seen nowhere */
+function known_add(secs, known) {
+	let a = tsq.known ??= { all: 0, un: 0 };
+	a.all += secs;
+	if (!known) a.un += secs;
+}
+
 /* level of one group from its errors in the last minute */
 function tsq_level(s) {
 	let bad = s.cc + s.tei;
@@ -4104,6 +4170,36 @@ function df_trend(g, t) {
 	s.usual = (s.usual == null) ? med : (med < s.usual) ? s.usual * 0.8 + med * 0.2 : s.usual * 0.998 + med * 0.002;
 }
 
+/* datagrams that overtook each other or came twice (the helper puts them right):
+ * no loss, but a decoder without a buffer for it may show it as one, and it has
+ * another reason - two ways through the ISP's network. At most one entry per
+ * channel every 10 min, with what came since */
+function order_note(g, d, t) {
+	if (!(d.reord > 0 || d.dup > 0)) return;
+	let a = (tsq.ord ??= {})[g.grp] ??= { reord: 0, dup: 0, ts: null };
+	a.reord += d.reord; a.dup += d.dup;
+	if (a.ts != null && t >= a.ts && t - a.ts < QM_EVERY) return;
+	let f = ch_fields(g.grp);
+	C.emit('info', 'iptv', 'quality', 'ts_order', { ch: f.ch, grp: f.grp, n: a.reord, dup: a.dup }, t);
+	tsq.ord[g.grp] = { reord: 0, dup: 0, ts: t };
+}
+/* 16 datagrams lost at once leave the counters where they stood: only the
+ * stream's own clock says that something is missing. Possible, no proof */
+function maybe_note(t) {
+	for (let x in (tsq.loss ?? [])) {
+		if (x.k != 'S' || x.told || t - x.w < 2) continue;
+		x.told = true;
+		let a = (tsq.may ??= {})[x.grp] ??= { lo: 0, hi: 0, n: 0, ts: null };
+		a.lo += x.lo; a.hi += x.hi; a.n++;
+	}
+	for (let grp, a in (tsq.may ?? {})) {
+		if (!a.n || (a.ts != null && t >= a.ts && t - a.ts < QM_EVERY)) continue;
+		let f = ch_fields(grp);
+		C.emit('info', 'iptv', 'quality', 'ts_maybe', { ch: f.ch, grp: f.grp, lo: a.lo, hi: a.hi, n: a.n }, t);
+		tsq.may[grp] = { lo: 0, hi: 0, n: 0, ts: t };
+	}
+}
+
 function tsm_read() {
 	let r;
 	tsq.read_m = mono();
@@ -4153,6 +4249,10 @@ function tsm_read() {
 		tsq.dropped += ddrop;
 		tsq.drop_ts = t;
 	}
+	loss_ingest(r, t);
+	/* the datagrams were read late: the pauses and the DF of this second may be
+	 * the router's own (the kernel stamps them, but it was behind as well) */
+	let behind = (r.delay_ms ?? 0) >= 100;
 
 	/* the last reports for each group sent towards the ISP: a decoder that
 	 * joins again after a freeze sends a new one, and the one before the
@@ -4192,7 +4292,7 @@ function tsm_read() {
 	let zj = {}, zfrom = (tsq.read_t ?? t) - 5;
 	/* since when new errors are: the last read (with a long interval the helper
 	 * is read more often than once a tick: 10 s of errors were "in 5 min") */
-	let from = max(tsq.read_t ?? t - C.cfg.interval, tsq.started);
+	let from = max(tsq.read_t ?? t - C.cfg.interval, tsq.started), watched = false, blurred = ddrop > 0;
 	for (let h in igmp.hist)
 		if (h.ts >= zfrom && h.ts <= t)
 			for (let x in (h.after ?? [])) if (index(h.before ?? [], x) < 0) zj[x] = true;
@@ -4202,9 +4302,9 @@ function tsm_read() {
 		let key = `${r.pid}:${g.id}`;
 		let p = tsq.seen[key] ?? { cc: 0, lost: 0, tei: 0, gaps: 0, rtp_lost: 0, pat: 0, pmt: 0, pcr_gap: 0, pcr_ac: 0 };
 		let d = {}, c = {};
-		for (let k in [ 'cc', 'lost', 'tei', 'gaps', 'rtp_lost' ]) {
+		for (let k in [ 'cc', 'lost', 'tei', 'gaps', 'rtp_lost', 'reord', 'dup' ]) {
 			c[k] = g[k] ?? 0;
-			d[k] = max(0, c[k] - p[k]);
+			d[k] = max(0, c[k] - (p[k] ?? 0));
 		}
 		/* TR 101 290 counters (a helper from before them: none) */
 		for (let k in [ 'pat', 'pmt', 'pcr_gap', 'pcr_ac' ]) {
@@ -4226,8 +4326,10 @@ function tsm_read() {
 		 * first seconds or while a channel was just joined, and not for a
 		 * decoder's data fetch */
 		let tv = !is_data(g.grp) && (is_av(g.grp) || chn_name(g.grp) != null);
-		let settled = tsq.seen[key] != null && (g.age ?? 0) >= C.cfg.interval + 5 && !length(filter(keys(zj), (x) => x != g.grp));
-		if (tv && settled && ddrop == 0) { quality_more(g, d, t); df_trend(g, t); }
+		let muted = zap_mutes(g.grp, filter(keys(zj), (x) => x != g.grp), zfrom, t);
+		let settled = tsq.seen[key] != null && (g.age ?? 0) >= C.cfg.interval + 5 && !muted;
+		if (tv && (g.idle ?? 0) < 2) { watched = true; if (muted) blurred = true; }
+		if (tv && settled && ddrop == 0) { if (!behind) { quality_more(g, d, t); df_trend(g, t); } order_note(g, d, t); }
 		let bad = d.cc + d.tei + (C.cfg.iptv.q_gap > 0 ? d.gaps : 0);
 		/* the first read of a group that just began to flow: the start of a
 		 * channel just switched to comes in bursts and pauses for a few
@@ -4236,7 +4338,7 @@ function tsm_read() {
 		 * one together) - the switch, not the operator's fault. The same
 		 * group's next reads count as usual */
 		let young = tsq.seen[key] == null && (g.age ?? 0) < C.cfg.interval + 5;
-		if (bad > 0 && (young || length(filter(keys(zj), (x) => x != g.grp)))) {
+		if (bad > 0 && (young || muted)) {
 			tsq.zap_skip = (tsq.zap_skip ?? 0) + bad;
 			continue;
 		}
@@ -4247,6 +4349,8 @@ function tsm_read() {
 			tsq.cc_acc = (tsq.cc_acc ?? 0) + d.cc + d.tei;
 		}
 	}
+	if (C.cfg.iptv.quality) maybe_note(t);
+	if (watched && C.cfg.iptv.quality) known_add(max(0, min(t - from, 60)), !blurred);
 	/* the test channel's counters are only kept: a decoder that switches to it
 	 * starts from them, not from zero */
 	for (let g in (r.test ?? []))
@@ -4297,6 +4401,8 @@ function tsm_read() {
 		p.tei += d.tei;
 		p.lost += d.lost;
 		p.gaps += d.gaps;
+		p.rtp = !!g.rtp;
+		p.end = t;
 		if (s.gap > p.gap) p.gap = s.gap;
 		/* (the pending part alone may be under the limit of a minute) */
 		let pl = (lvl == 'warn') ? ts_level(p, t, false, g.grp) : lvl;
@@ -4309,7 +4415,11 @@ function tsm_read() {
 			continue;
 		/* the event's own level comes from what it reports (the minute's
 		 * level only decides when it is written) */
-		let el = ts_level(p, t, false, grp);
+		/* dated by the first loss, not by when it was read: what came with it (a
+		 * CRC error, a link that dropped) is looked for at that time. A helper
+		 * from before says nothing of it */
+		let own = () => loss_of(grp, p.since - 2, p.end ?? t), L = own(), at = length(L) ? int(L[0].w) : t;
+		let el = ts_level(p, at, false, grp);
 		if (el == 'ok') el = 'warn';
 		/* a second router whose switch passes the leaves by itself sees only the
 		 * pause and the counters of a zap away and back, the same as of a real
@@ -4317,7 +4427,9 @@ function tsm_read() {
 		let ask = C.cfg.peer?.role == 'send' && p.gaps > 0 && !jrn_out_seen();
 		if (ask) el = 'info';
 		C.emit(el, 'iptv', 'quality', 'ts_errors', { ...(ask ? { ask: 1 } : {}), grp, ch: chn_name(grp), cc: p.cc, lost: p.lost, tei: p.tei,
-			gap: p.gap, win: max(1, round(t - p.since, 0)), kbps: p.kbps }, t);
+			gap: p.gap, win: max(1, length(L) ? int(L[length(L) - 1].w - L[0].w + 1) : round(t - p.since, 0)), kbps: p.kbps, ...loss_fields(L, p.rtp) }, at);
+		/* (the end of the last one may not have been told yet) */
+		if (length(L)) late_add('ts_errors', at, LATE_S, (e) => { if (e.d.grp == grp) e.d = { ...e.d, ...loss_fields(own(), p.rtp) }; });
 		if (el != 'info') tsq_seen('ts_errors', t);
 		tsq.last_ev[grp] = t;
 		tsq.last_lvl[grp] = p.lvl;
@@ -4394,10 +4506,12 @@ function iptv_shift(by) {
 	mv(dhl, [ 'from', 'read_t' ]);
 	for (let mac, s in dhl.mac) mv(s, [ 'offer_t', 'last_ack', 'boot_t' ]);
 	for (let e in tsq.win) e.ts += by;
+	for (let e in (tsq.loss ?? [])) e.w += by;
+	for (let g, a in (tsq.ord ?? {})) if (a.ts != null) a.ts += by;
 	mv(tsq, [ 'read_t' ]);
 	for (let g, t in tsq.last_ev) tsq.last_ev[g] = t + by;
 	for (let g, l in tsq.reps) tsq.reps[g] = map(l, (x) => x + by);
-	for (let g, p in tsq.pend) mv(p, [ 'since' ]);
+	for (let g, p in tsq.pend) mv(p, [ 'since', 'end' ]);
 	if (tsq.flow) mv(tsq.flow, [ 'ts' ]);
 	/* the quality events shown as the reason and their 10 min pause; the IGMP
 	 * journal, by which a freeze is judged */
@@ -4410,4 +4524,4 @@ function iptv_shift(by) {
 	for (let z in (tsq.zaps ?? [])) z.ts += by;
 }
 
-export { jrn_out_seen, tsq_json, zap_back, df_trend, dec_off_now, ts_level, jrn_slice, resume_by, late_run, dec_alone, dec_off_logged, leave_with_stop, lv_rejoined, dec_is_quiet, dec_quiet_proof, from_isp, quality_more, tsq_recent_reason, JIT_SETTLE, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_dev, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_whole, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igq_expired, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_gone, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };
+export { loss_ingest, loss_of, loss_fields, zap_mutes, jrn_out_seen, tsq_json, zap_back, df_trend, dec_off_now, ts_level, jrn_slice, resume_by, late_run, dec_alone, dec_off_logged, leave_with_stop, lv_rejoined, dec_is_quiet, dec_quiet_proof, from_isp, quality_more, tsq_recent_reason, JIT_SETTLE, zap_stats, pct, vsr, vs_read, vs_want, TSQ_VLAN, mdbw, mdb_read, mdb_listen, MDB_TIMERS, MDB_RESYNC, fdbr, fdb_rtnl, link_mark, link_bad, uplink_dev, uplink_fields, uplink_trouble, jrn_ingest, jrn_fresh, jrn_whole, jrn_zap, stall_ev, JOIN_SLOW_MS, home_held, port_tx, port_sent, hwp, port_hw, dec_on_port, port_how, port_timers, stall_rep, blind, port_blind, uplink_state, sup, sup_uplink, pw, port_watch, grp_kind, is_data, is_av, chn_kinds, data_kbps, svc_late, iptv_init, iptv_shift, iptv, vl, igmp, igq, tsq, chn, dhl, dec, mem, mem_ingest, mem_host, mem_active, mem_left, mem_want, dec_watches, IGQ_RING, TSQ_STATE, TSQ_WIN, TSQ_DROP_SHOW, CHN_MAX, igmp_groups, igmp_poll, igmp_classify, proxy_process, sample_proxy, dhcp_src, dhcp_seen, dhcp_ingest, dhcp_log_line, dhcp_tick, vlan_sample, dec_fdb, dec_stream_hit, dec_poll, tsq_out, iptv_on, iptv_fast, tsq_target, chn_load, chn_save, chn_name, chn_label, chn_playing, ch_fields, chn_now, chn_current, zap_seen, tsm_peek, min_note, svc_stream, PEEK_S, ZAP_MAX, chn_learn, chn_missing, chn_out, handle_chn_forget, igmpq_ingest, igmpq_expected, igmpq_limit, igq_expired, igmpq_check, igmpq_out, iptv_out, nobody_subscribed, unwatched, fw_blind, iptv_flag_stall, iptv_update, iptv_counters, iptv_fast_sample, sample_iptv, tsm_stream, igq_want, tsm_want, tsm_args, tsm_gone, tsm_stop, tsm_start, tsq_level, tsm_read, tsm_poll };

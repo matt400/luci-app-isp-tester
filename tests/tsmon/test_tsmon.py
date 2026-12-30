@@ -9,6 +9,7 @@ locally administered ones, nothing from a real network.
 """
 import array
 import fcntl
+import itertools
 import json
 import os
 import socket
@@ -66,6 +67,10 @@ def udp(sport, dport, payload):
 	return struct.pack('!HHHH', sport, dport, 8 + len(payload), 0) + payload
 
 
+# (no two packets of a real stream carry the same: neither do these)
+serial = itertools.count()
+
+
 def ts_packet(pid, cc, payload=True, tei=False, disc=False):
 	afc = (3 if disc else 1) if payload else 2
 	b1 = (0x80 if tei else 0) | 0x40 | (pid >> 8)
@@ -75,7 +80,7 @@ def ts_packet(pid, cc, payload=True, tei=False, disc=False):
 	elif not payload:
 		body = bytes([183]) + b'\0' + b'\xff' * 182
 	else:
-		body = b'\xff' * 184
+		body = struct.pack('!Q', next(serial)) + b'\xff' * 176
 	return hdr + body
 
 
@@ -293,13 +298,122 @@ class TestStream(unittest.TestCase):
 		self.assertTrue(g['rtp'])
 		self.assertEqual(g['rtp_lost'], 2)
 
-	def test_rtp_reordered_packet_is_not_loss(self):
-		s = Stream(use_rtp=True)
-		dg = [s.datagram() for _ in range(20)]
-		dg[10], dg[11] = dg[11], dg[10]
-		fr = [(1000 + i * 0.02, stream_frame(d)) for i, d in enumerate(dg)]
-		g = one_group(run(fr))
-		self.assertEqual(g['rtp_lost'], 1, 'the skipped one is counted once, the late one not again')
+	def counted(self, dg, *keys, dt=0.0005):
+		g = one_group(run([(1000 + i * dt, stream_frame(d)) for i, d in enumerate(dg)]))
+		return tuple(g[k] for k in keys)
+
+	def test_reordered_datagrams_are_not_lost(self):
+		"""two that change places, one that comes three later: nothing is lost"""
+		for use_rtp in (False, True):
+			for a, b in ((10, 11), (10, 13)):
+				s = Stream(use_rtp=use_rtp)
+				dg = [s.datagram() for _ in range(40)]
+				dg.insert(b, dg.pop(a))
+				with self.subTest(use_rtp=use_rtp, late_by=b - a):
+					self.assertEqual(self.counted(dg, 'cc', 'lost', 'rtp_lost', 'reord', 'dup', 'ts_pkts'), (0, 0, 0, 1, 0, 280))
+
+	def test_reordered_datagrams_beside_a_real_loss(self):
+		for use_rtp in (False, True):
+			s = Stream(use_rtp=use_rtp)
+			dg = [s.datagram() for _ in range(60)]
+			del dg[30]
+			dg[10], dg[11] = dg[11], dg[10]
+			with self.subTest(use_rtp=use_rtp):
+				self.assertEqual(self.counted(dg, 'cc', 'lost', 'rtp_lost', 'reord'), (1, 7, 1 if use_rtp else 0, 1))
+
+	def test_later_than_the_window_is_lost(self):
+		"""by 33 datagrams, or by 0.2 s: the picture has gone on without it"""
+		for n, dt in ((33, 0.0005), (3, 0.07)):
+			s = Stream(use_rtp=True)
+			dg = [s.datagram() for _ in range(80)]
+			dg.insert(10 + n, dg.pop(10))
+			with self.subTest(n=n):
+				self.assertEqual(self.counted(dg, 'lost', 'rtp_lost', 'reord', dt=dt), (7, 1, 0))
+
+	def test_the_last_datagrams_do_not_stay_behind(self):
+		"""a loss just before the stream ends, and before it is left for good"""
+		for use_rtp in (False, True):
+			s = Stream(use_rtp=use_rtp)
+			dg = [s.datagram() for _ in range(20)]
+			del dg[17]
+			with self.subTest(use_rtp=use_rtp):
+				self.assertEqual(self.counted(dg, 'cc', 'lost', 'ts_pkts'), (1, 7, 133))
+
+	def test_a_datagram_that_comes_twice(self):
+		for use_rtp in (False, True):
+			for at in (11, 13):
+				s = Stream(use_rtp=use_rtp)
+				dg = [s.datagram() for _ in range(40)]
+				dg.insert(at, dg[10])
+				with self.subTest(use_rtp=use_rtp, at=at):
+					self.assertEqual(self.counted(dg, 'cc', 'lost', 'rtp_lost', 'reord', 'dup', 'ts_pkts'), (0, 0, 0, 0, 1, 280))
+
+	def test_padding_and_tables_sent_again_are_no_repetition(self):
+		s, null = Stream(), bytes([0x47, 0x1f, 0xff, 0x10]) + b'\xff' * 184
+		dg = []
+		for i in range(30):
+			dg += [s.datagram(), null * 7, psi_ts(0, pat(), i) + null * 6]
+		self.assertEqual(self.counted(dg, 'cc', 'lost', 'dup'), (0, 0, 0))
+
+	def clocked(self, lose=0, at=61, n=140, rate=lambda i: 7, pids=(0x100,), use_rtp=False):
+		"""datagrams 1 ms apart, a PCR in every 4th; lose = datagrams lost before number at"""
+		s, dg, cc, sent = Stream(use_rtp=use_rtp), [], {}, 0
+		for i in range(n + lose):
+			d = b''
+			for k in range(7):
+				if i % 20 == 0 and k < 2:
+					pid, body = ((0, pat()), (0x1000, pmt([(0x1b, 0x100, b''), (0x03, 0x101, b'')])))[k]
+					d += psi_ts(pid, body, i // 20)
+					continue
+				pid = pids[(i * 7 + k) % len(pids)] if k else 0x100
+				cc[pid] = (cc.get(pid, -1) + 1) & 15
+				if i % 4 == 0 and k == 2 and pid == 0x100:
+					base = int(i * 0.001 * 90000)
+					d += bytes([0x47, 1, 0, 0x30 | cc[pid], 7, 0x10]) + struct.pack('!IBB', base >> 1, ((base & 1) << 7) | 0x7e, 0) + struct.pack('!Q', next(serial)) + b'\xff' * 168
+				else:
+					d += ts_packet(pid, cc[pid])
+			if not at <= i < at + lose:
+				dg.append((1000 + i * 0.001, stream_frame(rtp(i, d) if use_rtp else d)))
+		return run(dg, '-g', '200')
+
+	def test_a_loss_larger_than_the_counter(self):
+		"""3, 5 and 16 datagrams of a stream with one PID: the counters say 5, 3 and nothing"""
+		for lose, cc in ((3, 5), (5, 3)):
+			j = self.clocked(lose)
+			g, e = one_group(j), j['loss']
+			with self.subTest(lose=lose):
+				self.assertEqual((g['lost'], len(e), e[0]['k'], e[0]['n']), (cc, 1, 'L', cc), j['loss'])
+				self.assertTrue(e[0]['lo'] - 2 <= lose * 7 <= e[0]['hi'] + 2 and e[0]['hi'] - e[0]['lo'] <= 14, e)
+		j = self.clocked(16, at=101, n=180)
+		self.assertEqual((one_group(j)['lost'], [e['k'] for e in j['loss']]), (0, ['S']), j['loss'])
+		self.assertTrue(j['loss'][0]['lo'] <= 114 and j['loss'][0]['hi'] >= 98, j['loss'])
+		# with numbers there is nothing to guess
+		j = self.clocked(16, at=101, n=180, use_rtp=True)
+		self.assertEqual((one_group(j)['rtp_lost'], j['loss'][0]['rtp'], j['loss'][0]['sn']), (16, 16, 101))
+
+	def test_several_pids_at_once_are_one_loss(self):
+		j = self.clocked(2, pids=(0x100, 0x100, 0x101))
+		self.assertEqual((len(j['loss']), j['loss'][0]['pids']), (1, [0x100, 0x101]), j['loss'])
+
+	def test_nothing_lost_no_guess(self):
+		for pids in ((0x100,), (0x100, 0x101)):
+			j = self.clocked(0, n=600, pids=pids)
+			g = one_group(j)
+			self.assertEqual((g['lost'], g['est'], g['reord'], g['dup'], j['loss']), (0, [0, 0], 0, 0, []))
+
+	def test_the_time_of_a_loss(self):
+		"""to 0.1 s, and a pause is one entry of its own"""
+		s = Stream()
+		fr, t = [], 1000.0
+		for i in range(60):
+			t += 0.45 if i == 40 else 0.01
+			fr.append((t, stream_frame(s.datagram(skip_ts=3 if i == 20 else 0))))
+		j = run(fr, '-g', '200')
+		a, b = j['loss']
+		self.assertEqual((a['k'], a['n'], b['k']), ('L', 3, 'G'))
+		self.assertAlmostEqual(a['w'], 1000.20, delta=0.02)
+		self.assertAlmostEqual(b['w'], 1000.40, delta=0.02)
+		self.assertAlmostEqual(b['ms'], 450, delta=5)
 
 	def test_vlan_tagged_stream(self):
 		s = Stream()

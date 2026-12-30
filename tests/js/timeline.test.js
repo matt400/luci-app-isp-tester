@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
+String.prototype.format = function() { let i = 0; const a = arguments; return this.replace(/%[ds]/g, () => String(a[i++])); };
 const src = fs.readFileSync(path.join(__dirname, '../../htdocs/luci-static/resources/view/isp-tester/overview.js'), 'utf8');
 function fn(name) {
 	const m = src.match(new RegExp('^function ' + name + '\\([^]*?^}', 'm'));
@@ -58,4 +59,17 @@ test('a band that began before the window does not cover the axis labels', () =>
 	const r = [ ...s.matchAll(/<rect x="([\d.-]+)" y="\d+" width="([\d.]+)"/g) ].map((m) => [ +m[1], +m[2] ]);
 	assert.equal(r.length, 2, 'the one wholly outside is left out');
 	for (const [ x, w ] of r) assert.ok(x >= 46 && x + w <= 792, x + ' + ' + w);
+});
+
+test('the tester against the viewer: found, missed, wrongly reported, with the number of cases', () => {
+	const f = new Function('_', 'fmtRate', fn('viewerSum') + fn('viewerText') + fn('markFound') + 'return { viewerSum, viewerText, markFound };')((s) => s, (v) => v + ' kbit/s');
+	const l = [ ev(10, 'stream_stall', { seen: 'yes' }), ev(20, 'stream_stall', { seen: 'no' }), ev(30, 'stream_stall', { seen: 'away' }), ev(40, 'stream_stall'),
+		ev(50, 'user_mark', { what: 'tv_freeze', found: 0 }), ev(60, 'user_mark', { what: 'tv_pixel', found: 2 }), ev(70, 'user_mark', { what: 'net_down' }), ev(80, 'stream_stall', { seen: 'yes' }, { m: 1 }), ev(999, 'stream_stall', { seen: 'yes' }) ];
+	const o = f.viewerSum(l, 0, 100);
+	assert.deepEqual(o, { hit: 2, wrong: 1, missed: 1, n: 4 });
+	assert.match(f.viewerText(o), /too few cases/);
+	assert.doesNotMatch(f.viewerText({ hit: 9, wrong: 1, missed: 0, n: 10 }), /too few/);
+	assert.match(f.markFound({ found: 0, cut: { min: [ null, 7000, 8000 ], loss: [ [ 1, 'L', 5 ], [ 2, 'G', 0 ] ] } }), /not visible on the router.*at least/);
+	assert.match(f.markFound({ found: 1 }), /measured at that time/);
+	assert.equal(f.markFound({}), '');
 });

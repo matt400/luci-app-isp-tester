@@ -1044,9 +1044,6 @@ msgstr "%d z %d Twoich zgłoszeń bez żadnego pomiaru w pobliżu – problemu n
 msgid "%d of %d IPTV freezes: the router stopped sending to the decoder while everything else was fine – IGMP snooping/querier on the router."
 msgstr "%d z %d zacięć IPTV – router przestał wysyłać kanał do dekodera. Przyczyna: IGMP snooping/querier na routerze."
 
-msgid "%d of %d IPTV freezes: multicast stopped arriving from the ISP while Internet and ports were fine – ISP IPTV/multicast side (less often an IGMP issue on the router)."
-msgstr "%d z %d zacięć IPTV – operator przestał nadawać, a Internet i porty działały. Przyczyna: najpewniej operator."
-
 msgid "IGMP snooping is on but the querier is off on %s – streams can time out on the switch."
 msgstr "IGMP snooping włączony, ale querier wyłączony na %s – strumienie mogą wygasać na switchu."
 
@@ -1202,9 +1199,6 @@ msgstr "Liczy zgubione pakiety (błędy ciągłości MPEG-TS) w strumieniu IPTV 
 
 msgid "Fault from (errors per minute)"
 msgstr "Awaria od (błędów na minutę)"
-
-msgid "%s: ~%d IPTV packets lost in %s (%d gaps) – possible picture glitch"
-msgstr "%s: zgubione pakiety IPTV ~%d w %s (przerw: %d) – możliwe zakłócenie obrazu"
 
 msgid "Lost packets were counted in the IPTV stream (%d×) – the picture glitches come with the stream itself: ISP IPTV/multicast side, not your home network."
 msgstr "Zgubione pakiety w strumieniu IPTV (%d×) – przyszły już od operatora, nie z sieci domowej."
@@ -8293,3 +8287,108 @@ msgstr "dekodery: %d"
 
 msgid "channels: %d without the change, %d with it"
 msgstr "kanały: %d bez zmiany, %d ze zmianą"
+
+msgid "The ISP gateway left some pings unanswered or answered late (%d×) while everything behind it was reached normally – it limits its answers to pings, no traffic was lost."
+msgstr "Brama operatora nie odpowiadała na część pingów albo odpowiadała późno (%d×), a wszystko za nią działało normalnie – ogranicza odpowiedzi na ping, ruch nie ginął."
+
+msgid "The ISP gateway lost pings or answered late (%d×), but no target behind it was measured then: undetermined whether traffic was lost. Add ping targets behind it."
+msgstr "Brama operatora gubiła pingi albo odpowiadała późno (%d×), ale żaden cel za nią nie był wtedy mierzony: nieustalone, czy ginął ruch. Dodaj cele pinga za bramą."
+
+msgid "%d of %d IPTV freezes: the channel stopped arriving from the ISP, but nothing shows why (no IGMP messages were seen): undetermined, held against nobody."
+msgstr "%d z %d zacięć IPTV: kanał przestał przychodzić od operatora, ale nic nie pokazuje dlaczego (nie widziano komunikatów IGMP): nieustalone, nie obciąża nikogo."
+
+msgid "%d with proof, %d with a clue, %d undetermined"
+msgstr "z dowodem: %d, z poszlaką: %d, nieustalone: %d"
+
+msgid "%s: %d IPTV datagrams lost in %s, counted by their numbers – possible picture glitch"
+msgstr "%s: zgubione datagramy IPTV: %d w %s, policzone po numerach – możliwe zakłócenie obrazu"
+
+msgid "%s: at least %d IPTV packets lost in %s (%d gaps) – possible picture glitch"
+msgstr "%s: zgubione pakiety IPTV: co najmniej %d w %s (przerw: %d) – możliwe zakłócenie obrazu"
+
+msgid "by the stream's own clock up to %d"
+msgstr "według zegara strumienia nawet %d"
+
+msgid "picture, sound and tables at once: one larger loss"
+msgstr "obraz, dźwięk i tablice naraz: jedna większa strata"
+
+msgid "the router read it %d ms late: pauses are uncertain"
+msgstr "router odczytał to %d ms za późno: przerwy są niepewne"
+
+msgid "%s: IPTV datagrams arrived in the wrong order (%d×) or twice (%d×). Nothing was lost; some decoders cope badly with it – it comes from two ways through the ISP's network"
+msgstr "%s: datagramy IPTV przyszły w złej kolejności (%d×) albo podwójnie (%d×). Nic nie zginęło; część dekoderów źle to znosi – bierze się to z dwóch dróg przez sieć operatora"
+
+msgid "%s: possibly %d–%d IPTV packets lost at once (%d×). The counters start over after 16 datagrams and show nothing; the stream's own clock says so. No proof"
+msgstr "%s: możliwe, że naraz zginęło %d–%d pakietów IPTV (%d×). Liczniki zawijają się po 16 datagramach i nic nie pokazują; mówi o tym zegar strumienia. To nie dowód"
+
+msgid "Picture quality known"
+msgstr "Jakość obrazu znana"
+
+msgid "%s%% of the time watched (%s of the last 24 h); the rest: packets the router itself did not keep up with, or a channel change"
+msgstr "przez %s%% czasu oglądania (%s z ostatnich 24 h); reszta: pakiety, z którymi nie nadążył sam router, albo zmiana kanału"
+
+msgid "Packets of %s came in whole and did not go out to %s (%d×): lost inside the router (bridge, queue), not at the ISP"
+msgstr "Pakiety kanału %s przyszły w całości, a na port %s nie wyszły (%d×): zginęły w routerze (most, kolejka), nie u operatora"
+
+msgid "the port itself dropped %d packets"
+msgstr "sam port odrzucił pakietów: %d"
+
+msgid "%d× TV packets came in whole from the ISP and were missing in what the router sent to a port (%s) – lost inside the router: the bridge, a full queue or the processor. Not the ISP."
+msgstr "%d× pakiety TV przyszły od operatora w całości, a brakowało ich w tym, co router wysłał na port (%s) – zginęły w routerze: most, pełna kolejka albo procesor. Nie operator."
+
+msgid "After a freeze, also check what goes out to the decoders"
+msgstr "Po zacięciu sprawdzaj też, co wychodzi do dekoderów"
+
+msgid "For 10 minutes after a freeze or a loss, and while a change is tried, the picture is counted at the decoders' ports too. That tells a loss inside the router from one before it."
+msgstr "Przez 10 minut po zacięciu lub stracie oraz podczas próby zmiany obraz jest liczony także na portach dekoderów. Tak widać, czy strata powstała w routerze, czy przed nim."
+
+msgid "Sent to the decoders"
+msgstr "Wysłane do dekoderów"
+
+msgid "After a freeze the stream is also counted where it goes out to a decoder: as the router hands it over, not as it leaves on the cable."
+msgstr "Po zacięciu strumień jest liczony także na wyjściu do dekodera: tak, jak router go przekazuje, a nie jak wychodzi na kabel."
+
+msgid "no data – the switch chip forwards it by itself"
+msgstr "brak danych – układ switcha przekazuje to sam"
+
+msgid "listening…"
+msgstr "nasłuch…"
+
+msgid "%d losses inside the router"
+msgstr "straty w routerze: %d"
+
+msgid "the same as came in"
+msgstr "to samo, co przyszło"
+
+msgid "TV froze now"
+msgstr "Zacięło się teraz"
+
+msgid "One click, nothing to choose: the TV picture stands still at this moment."
+msgstr "Jedno kliknięcie, bez wybierania: obraz TV właśnie stoi."
+
+msgid "Logged. In a minute the timeline says what was measured then."
+msgstr "Zapisane. Za minutę oś czasu pokaże, co wtedy zmierzono."
+
+msgid "Did the picture freeze at %s?"
+msgstr "Czy obraz się zaciął o %s?"
+
+msgid "I was not watching"
+msgstr "Nie patrzyłem"
+
+msgid "found %d, missed %d, wrongly reported %d (of %d)"
+msgstr "wykryte: %d, przeoczone: %d, zgłoszone fałszywie: %d (z %d)"
+
+msgid "too few cases to judge the tester by them"
+msgstr "za mało danych, by oceniać tester"
+
+msgid "measured at that time, too"
+msgstr "w tej chwili widoczne też w pomiarach"
+
+msgid "not visible on the router: look at the decoder, HDMI and the cable behind the port"
+msgstr "nie widać na routerze: sprawdź dekoder, HDMI i kabel za portem"
+
+msgid "a minute before and after: at least %s, %d losses"
+msgstr "minutę przed i po: co najmniej %s, strat: %d"
+
+msgid "The tester against the viewer"
+msgstr "Tester a widz"

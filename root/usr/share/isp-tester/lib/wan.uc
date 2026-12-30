@@ -783,6 +783,20 @@ function ping_judge(hosts) {
 		}
 		return n;
 	};
+	/* the ISP's gateway: did the targets behind it lose (or lag) in the same
+	 * reading, too? What passes through a router without loss is not hurt by it
+	 * being too busy to answer pings itself */
+	let behind = (t, v) => {
+		let o = { n: 0, lost: 0, lag: 0 };
+		for (let k, y in targets) {
+			if (y == t || !y.active || y.own || y.label == 'gateway' || y.fam != t.fam || !y.res) continue;
+			if (absf(y.res.ts - v.ts) > max(10, (C.cfg.wan.ping_read_s ?? 30) / 2)) continue;
+			o.n++;
+			if (y.res.loss > 0) o.lost++;
+			else if ((y.new_lvl ?? y.state) != 'ok') o.lag++;
+		}
+		return o;
+	};
 	for (let x in changed) {
 		let t = x.t, lvl = x.lvl, res = x.res, v = x.v;
 		let single = (lvl != 'ok' && res.loss > 0) ? alone(t, v) : 0;
@@ -816,6 +830,7 @@ function ping_judge(hosts) {
 				C.emit((lvl == 'fail' && !lone) ? 'err' : 'warn', 'wan', t.bad_src ?? t.label, lvl == 'fail' ? 'target_fail' : 'target_degraded',
 					{ host: t.host, loss: res.loss, rtt: res.rtt, jitter: res.jitter, why: target_why(res), fam,
 						...((lone || t.lone) ? { others_ok: others } : {}),
+						...((t.label == 'gateway') ? { far: behind(t, v) } : {}),
 						/* (some of the others lost a ping too: the line may have a part in it) */
 						...((lone && !t.lone) ? { multi: 1 } : {}),
 						...(res.one ? { one: true, read_s: C.cfg.wan.ping_read_s ?? 30 } : {}),

@@ -50,7 +50,7 @@ import { standby_init, sb_clear, sb_up, sb_down, sb_flap, sb_folds, sb_pause, sb
 import { ls, ls_start, ls_tick, ls_take, ls_stop } from './lib/logstream.uc';
 import { load_config } from './lib/config.uc';
 import { tstamp_off } from './lib/messages.uc';
-import { zap_back, dec_off_now, late_run, iptv, zap_stats, link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_now, handle_chn_forget, iptv_fast_sample, igmp, igq, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
+import { zap_back, dec_off_now, late_run, iptv, zap_stats, link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_name, chn_now, handle_chn_forget, iptv_fast_sample, igmp, igq, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
 import { up, uplink_second } from './lib/uplink.uc';
 import { lease_line } from './lib/wanlease.uc';
 import { outage_init, outage_load, outage_tick, outage_out, outage_log, outage_exit, outage_shift, outage_result, ostate } from './lib/outage.uc';
@@ -63,6 +63,8 @@ import { querier_init, querier_tick, querier_out, querier_shift, querier_none, q
 import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, boot_resume, restated, restate_on, full_dur, left_open, boot_step, prev_step, start_event, boot_shift, STARTUP_MAX } from './lib/boot.uc';
 import { tvport_init, tvport_tick, tvport_out } from './lib/tvport.uc';
 import { fault_at, fault_on, peer_ports } from './lib/tvfault.uc';
+import { um_init, um_take, um_tick, um_shift } from './lib/usermark.uc';
+import { ow_init, ow_event, ow_tick, ow_out, ow_shift, ow_exit } from './lib/outwatch.uc';
 import { lab_event, lab_log, lab_init, lab_boot, lab_poll, lab_exit, lab_shift, lab_at, lab_on, lab_busy } from './lib/lab.uc';
 import { watched, home_ports, tvtest_init, tvtest_start, tvtest_poll, tvtest_entry, tvtest_exit, tvtest_shift, tvtest_out, tvtest_mark, tvtest_busy, test_chan, test_mac } from './lib/tvtest.uc';
 import { RECOVERY, notify_init, notify_known, notify_queue, notify_flush, notify_test, notify_status, notify_save, notify_load } from './lib/notify.uc';
@@ -296,6 +298,7 @@ function store_event(e) {
 	else splice(events, i, 0, e);
 	events = cut_events(events);
 	lab_event(e);
+	ow_event(e);
 	notify_queue(e);
 }
 
@@ -639,7 +642,7 @@ function hist_add(h, t, vals, max) {
 
 /* 1-minute aggregates for the long (24 h) history */
 const AGG_MODE = { rtt: 'avg', rttmax: 'max', loss: 'max', jit: 'max',
-	'iptv:kbps': 'avg', 'iptv:min': 'min', 'iptv:cc': 'sum', 'iptv:df': 'max', 'iptv:mlr': 'max', err: 'sum', drop: 'sum', lvl: 'max', maint: 'max', 'self:cpu': 'max',
+	'iptv:kbps': 'avg', 'iptv:min': 'min', 'iptv:cc': 'sum', 'iptv:w': 'sum', 'iptv:u': 'sum', 'iptv:df': 'max', 'iptv:mlr': 'max', err: 'sum', drop: 'sum', lvl: 'max', maint: 'max', 'self:cpu': 'max',
 	'sfp:rx': 'min', 'sfp:tx': 'min', 'sfp:temp': 'max', use: 'max', qdrop: 'sum' };
 
 let agg = null;
@@ -1401,16 +1404,24 @@ function handle_marks() {
 	for (let line in split(trim(data), '\n')) {
 		let m;
 		try { m = json(line); } catch (e) { continue; }
-		if (type(m) != 'object') continue;
-		/* a time that is no number (a hand-made or damaged line) made int()
-		 * NaN: an event without a valid time, which every reader that stops
-		 * at the first old event treated as older than everything */
-		let ts = (type(m.ts) == 'int') ? m.ts : t;
-		if (ts > t || ts < t - 3600) ts = t;
-		let what = match(`${m.what ?? ''}`, /^[a-z_]{1,20}$/) ? m.what : 'other';
-		emit('warn', 'user', 'user', 'user_mark', { what, /* (as the maintenance's: a line break split the row of the CSV) */
-			note: cut_text(trim(replace(`${m.note ?? ''}`, /[[:cntrl:]]+/g, ' ')), 200) }, ts);
+		um_take(m, t);
 	}
+}
+
+/* what was measured between two times, for a report of the user: the samples of
+ * the charts, the losses, the decoders' IGMP messages (s from its middle) */
+function measured_around(from, to) {
+	let o = { kbps: [], min: [], df: null, cc: 0 }, mid = int((from + to) / 2);
+	for (let i = length(history.t) - 1; i >= 0 && history.t[i] >= from; i--) {
+		if (history.t[i] > to) continue;
+		let v = (k) => history.s[k]?.[i];
+		unshift(o.kbps, v('iptv:kbps')); unshift(o.min, v('iptv:min'));
+		if (v('iptv:df') != null) o.df = max(o.df ?? 0, v('iptv:df'));
+		o.cc += v('iptv:cc') ?? 0;
+	}
+	o.loss = map(filter(tsq.loss ?? [], (x) => x.w >= from && x.w <= to), (x) => [ int(x.w - mid), x.k, x.n, x.ms ]);
+	o.jrn = map(slice(filter(tsq.jrn ?? [], (e) => e.ts >= from && e.ts <= to && index([ 'R', 'L', 'Q' ], e.k) >= 0), -20), (e) => [ int(e.ts - mid), e.k ]);
+	return o;
 }
 
 /* request from the web UI: start, extend or end the maintenance */
@@ -1966,9 +1977,11 @@ function tick() {
 	ctest_tick();
 	push_tick();
 	handle_marks();
+	um_tick(false);
 	handle_maint();
 	notify_test();
 	handle_chn_forget();
+	try { ow_tick(lab_busy()); } catch (e) { warn(`isp-tester: the port's stream: ${e}\n`); }
 	refresh_wan_device();
 	refresh_wan6();
 	sample_proxy();
@@ -2135,6 +2148,8 @@ function tick() {
 		}
 		/* "always feed TV to these ports": what the ports have now */
 		tvport_tick(vl, qo?.conf);
+		let going = ow_out();
+		if (going) iptv_res.out = going;
 		let tv = tvport_out();
 		if (tv) {
 			iptv_res.tvport = tv;
@@ -2251,6 +2266,8 @@ function tick() {
 				if (tsq.df_acc != null) { hv['iptv:df'] = tsq.df_acc; hv['iptv:mlr'] = tsq.mlr_acc; }
 				mdi_row = { df: tsq.df_acc, mlr: tsq.mlr_acc };
 				tsq.df_acc = tsq.mlr_acc = null;
+				/* s watched, and those of them without a measured quality */
+				if (tsq.known) { hv['iptv:w'] = tsq.known.all; hv['iptv:u'] = tsq.known.un; tsq.known = null; }
 			}
 		}
 		for (let d in devs) {
@@ -2374,6 +2391,8 @@ function shift_state(by) {
 	querier_shift(by);
 	tvtest_shift(by);
 	lab_shift(by);
+	ow_shift(by);
+	um_shift(by);
 	if (outage_on) outage_shift(by);
 	for (let k in [ 'cron', 'link' ]) if (who[k] != null) who[k] += by;
 	boot_shift(by);
@@ -2482,6 +2501,10 @@ tvport_init({ cfg });
 tvtest_init({ cfg, emit, events: () => events, peer_tv, peers: peer_list, lab_busy });
 lab_init({ cfg, emit, watched, home_ports, wan_dev: () => wansess.dev, maint: maint_on,
 	busy: () => tvtest_busy() || fs.stat(`${VARDIR}/outage.undo`) != null });
+um_init({ emit, events: () => events, save_events, measured: measured_around });
+ow_init({ cfg, helper: TSMON, emit, watched, chn_name, in_state: () => tsq.r, port_drops: (p) => { let c = pq_read(p, 5)?.c; return c?.dropb_tx ?? null; },
+	/* (the journal is by the wall's clock) */
+	left: (grp, a, b) => { let o = now() - mono(); return length(filter(tsq.jrn ?? [], (e) => e.k == 'L' && e.grp == grp && e.ts - o >= a && e.ts - o <= b)) > 0; } });
 wan_init({ cfg, emit, left_open: open_before, ubus: () => (ubus_conn ??= require('ubus').connect()), ubus_drop: () => { ubus_conn = null; }, ubus_objects });
 if (outage_on) {
 	let ver = versions(), tv_c = { m: null };
@@ -2604,6 +2627,8 @@ function flush_waiting() {
 }
 try { tvtest_exit(); } catch (e) {}
 try { lab_exit(); } catch (e) {}
+try { ow_exit(); } catch (e) {}
+try { um_tick(true); } catch (e) {}
 if (outage_on) try { repair_exit(); outage_exit(); } catch (e) {}
 try { flush_waiting(); } catch (e) {}
 try { notify_save(); } catch (e) {}

@@ -93,7 +93,7 @@ var callClear = rpc.declare({
 var callMark = rpc.declare({
 	object: 'luci.isp_tester',
 	method: 'mark',
-	params: [ 'what', 'note', 'ago' ],
+	params: [ 'what', 'note', 'ago', 'ref', 'seen' ],
 	expect: { '': {} }
 });
 
@@ -599,8 +599,53 @@ function qualityChips(g) {
 	})) : '';
 }
 
+/* what goes out of a decoder's port against what came in (outwatch.uc) */
+function outText(o) {
+	return o.res === 'nodata' ? _('no data – the switch chip forwards it by itself')
+		: o.res !== 'seen' ? _('listening…')
+		: o.lost ? _('%d losses inside the router').format(o.lost) : _('the same as came in');
+}
+
+/* The tester against the viewer: freezes measured that were seen (hit) or not
+ * (wrong), and reports of a frozen picture with nothing measured (missed) */
+function viewerSum(events, from, to) {
+	var o = { hit: 0, wrong: 0, missed: 0 };
+	events.forEach(function(e) {
+		if (e.host || e.m || e.ts < from || e.ts > to || !e.d) return;
+		if (e.type === 'stream_stall') { if (e.d.seen === 'yes') o.hit++; else if (e.d.seen === 'no') o.wrong++; }
+		else if (e.type === 'user_mark' && (e.d.what === 'tv_freeze' || e.d.what === 'tv_pixel') && e.d.found != null) { if (e.d.found) o.hit++; else o.missed++; }
+	});
+	o.n = o.hit + o.wrong + o.missed;
+	return o;
+}
+function viewerText(o) {
+	return _('found %d, missed %d, wrongly reported %d (of %d)').format(o.hit, o.missed, o.wrong, o.n) + (o.n < 10 ? ' · ' + _('too few cases to judge the tester by them') : '');
+}
+
+/* a report of the user: what the router saw then */
+function markFound(d) {
+	if (d.found == null) return '';
+	if (d.found) return ' · ' + _('measured at that time, too');
+	var c = d.cut || {}, low = (c.min || []).filter(function(v) { return v != null; });
+	return ' · ' + _('not visible on the router: look at the decoder, HDMI and the cable behind the port') +
+		(low.length ? ' (' + _('a minute before and after: at least %s, %d losses').format(fmtRate(Math.min.apply(null, low)), (c.loss || []).filter(function(l) { return l[1] === 'L'; }).length) + ')' : '');
+}
+
+/* of the freezes: whose doing is shown, hinted at, not known */
+function proofText(p) {
+	return _('%d with proof, %d with a clue, %d undetermined').format(p.direct, p.clue, p.open);
+}
+
+/* how much of the time watched the picture quality was measured, by the 1-minute
+ * history (24 h at most); hist: { t, s } */
+function knownIn(hist, from, to) {
+	var w = hist && hist.s && hist.s['iptv:w'], u = hist && hist.s && hist.s['iptv:u'], all = 0, un = 0;
+	(w || []).forEach(function(v, i) { if (v > 0 && hist.t[i] >= from && hist.t[i] <= to) { all += v; un += (u && u[i]) || 0; } });
+	return all > 0 ? { all: all, pct: 100 - un * 100 / all } : null;
+}
+
 /* report: what the stream itself looked like (needs the picture quality) */
-function reportTv(st, evs, count, x, row) {
+function reportTv(st, evs, count, x, row, known) {
 	var t = st.iptv;
 	if (!t) return '';
 	var q = t.quality, rows = '';
@@ -627,6 +672,7 @@ function reportTv(st, evs, count, x, row) {
 		rows += row(_('Channel change time (median, 95th percentile)'), _('%s to the first packet, %s to the picture, %d changes').format(
 			msPair(t.zap.med, t.zap.p95), t.zap.pmt_n ? msPair(t.zap.pmt_med, t.zap.pmt_p95) : '–', t.zap.n));
 	rows += row(_('Channel started slowly at the ISP (over 3 s)'), _('%d×').format(n('join_slow')));
+	if (known) rows += row(_('Picture quality known'), _('%s%% of the time watched (%s of the last 24 h); the rest: packets the router itself did not keep up with, or a channel change').format(num(known.pct, known.pct >= 99.95 ? 0 : 1), fmtDur(known.all)));
 	if (!q) rows += row(_('Picture quality'), _('not measured (needs the isp-tester-tsmon package and the option)'));
 	return '<h2>' + x(_('TV stream quality')) + '</h2><table>' + rows + '</table>';
 }
@@ -904,6 +950,8 @@ function eventText0(e) {
 	case 'stream_jitter':   return _('%s: uneven delivery – the decoder needed up to %d ms of buffer to play it smoothly (in %d of %d seconds), no packet was lost (Delay Factor, MDI)').format(d.ch || d.grp || '?', d.df, d.secs, d.of) +
 		' · ' + _('if the picture froze then, the network between the operator\'s source and the router delivers unevenly');
 	/* below the limit, but far above what the channel usually has */
+	case 'ts_order':        return _('%s: IPTV datagrams arrived in the wrong order (%d×) or twice (%d×). Nothing was lost; some decoders cope badly with it – it comes from two ways through the ISP\'s network').format(d.ch || d.grp || '?', d.n || 0, d.dup || 0);
+	case 'ts_maybe':        return _('%s: possibly %d–%d IPTV packets lost at once (%d×). The counters start over after 16 datagrams and show nothing; the stream\'s own clock says so. No proof').format(d.ch || d.grp || '?', d.lo || 0, d.hi || 0, d.n || 1);
 	case 'df_rise':         return _('%s: the delivery is getting less even – the decoder needed %d ms of buffer in the last %d min, usually %d ms (Delay Factor, MDI); no packet was lost').format(d.ch || d.grp || '?', d.df, d.min, d.usual);
 	case 'tr290':           return _('%s: stream structure error (TR 101 290, priority %d): PAT missing %d×, PMT missing %d×, PCR more than 100 ms apart %d×').format(d.ch || d.grp || '?', d.prio, d.pat || 0, d.pmt || 0, d.pcr_gap || 0) +
 		(d.pcr_ac ? ' · ' + _('PCR inaccurate %d× (constant-rate stream)').format(d.pcr_ac) : '') +
@@ -981,6 +1029,8 @@ function eventText0(e) {
 		? _('IPTV stream did not come back within %s (channel still subscribed: outage)').format(fmtDur(d.dur))
 		: _('IPTV stream did not come back within %s (decoder off or outage)').format(fmtDur(d.dur))) + chNote(d.ch) + mainNote(d.main) + endNote(d);
 	case 'stream_dip':      return _('IPTV bitrate dropped to %s (usual %s)').format(fmtRate(d.kbps), fmtRate(d.avg)) + chNote(d.ch) + mainNote(d.main);
+	case 'out_loss':        return _('Packets of %s came in whole and did not go out to %s (%d×): lost inside the router (bridge, queue), not at the ISP').format(d.ch || d.grp || '?', d.port || '?', d.times || 1) +
+		(d.drops ? ' · ' + _('the port itself dropped %d packets').format(d.drops) : '');
 	case 'port_stall':      return _('The router stopped passing the channel to %s (%s) – it still arrives from the uplink and goes to %s').format(d.port, d.ch || d.grp || '?', (d.others || []).join(', ')) +
 		(d.expired ? ' · ' + _('no IGMP report came from that port, its membership ran out') : '');
 	case 'igmp_foreign':    return _('Another decoder reported watching %s (the report came in through %s) – a decoder behind this router may skip its own report because of it. No matter if the main router has “Always feed TV to this port” on its port towards this router').format(d.ch || d.grp || '?', d.port || '?');
@@ -991,8 +1041,12 @@ function eventText0(e) {
 		? _('%s: the stream paused for %d ms and went on elsewhere – a channel change or a loss; the main router judges it').format(d.ch ? '%s (%s)'.format(d.ch, d.grp) : (d.grp || '?'), d.gap || 0)
 		: (!d.cc && !d.tei && d.gap)
 		? _('%s: the IPTV stream paused for up to %d ms, no packet lost – possible short freeze').format(d.ch ? '%s (%s)'.format(d.ch, d.grp) : (d.grp || '?'), d.gap)
-		: _('%s: ~%d IPTV packets lost in %s (%d gaps) – possible picture glitch').format(
-			d.ch ? '%s (%s)'.format(d.ch, d.grp) : (d.grp || '?'), d.lost, fmtDur(d.win), d.cc + (d.tei || 0)) +
+		: (d.rtp > 0 ? _('%s: %d IPTV datagrams lost in %s, counted by their numbers – possible picture glitch').format(d.ch ? '%s (%s)'.format(d.ch, d.grp) : (d.grp || '?'), d.rtp, fmtDur(d.win))
+		: _('%s: at least %d IPTV packets lost in %s (%d gaps) – possible picture glitch').format(
+			d.ch ? '%s (%s)'.format(d.ch, d.grp) : (d.grp || '?'), Math.max(d.lost, d.lo || 0), fmtDur(d.win), d.cc + (d.tei || 0)) +
+			(d.hi > Math.max(d.lost, d.lo || 0) ? ' · ' + _('by the stream\'s own clock up to %d').format(d.hi) : '')) +
+		(d.pids > 1 ? ' · ' + _('picture, sound and tables at once: one larger loss') : '') +
+		(d.late ? ' · ' + _('the router read it %d ms late: pauses are uncertain').format(d.late) : '') +
 		(d.gap >= 100 ? ' · ' + _('longest pause %d ms').format(d.gap) : '') +
 		(d.both ? ' · ' + _('both routers saw it: lost before the main router or at its input') : '');
 	case 'wan_if_down':     return _('WAN interface %s DOWN (PPPoE/DHCP session lost)').format(d.iface);
@@ -1031,7 +1085,7 @@ function eventText0(e) {
 	case 'lan_noinet': case 'lan_noinet_ok': case 'isp_changed': case 'cfg_changed': case 'path_mtu': case 'path_mtu_ok':
 	case 'offload_stall': case 'rogue_dhcp': case 'dhcp_pool': case 'wan_fix': case 'loop_test': case 'offload_test': case 'net_sim':
 		return outage.eventText(e, { dur: fmtDur, time: fmtShort });
-	case 'user_mark':       return _('You reported: %s').format(markText(d.what)) + (d.note ? ' – „' + d.note + '”' : '');
+	case 'user_mark':       return _('You reported: %s').format(markText(d.what)) + (d.note ? ' – „' + d.note + '”' : '') + markFound(d);
 	case 'log':             return logText(d.kind) + ' – ' + d.prog + ': „' + d.msg + '”' + (d.n > 1 ? ' (%d×)'.format(d.n) : '');
 	case 'trace':           return traceText(e);
 	case 'sfp_rx_drop':     return _('OPTICAL SIGNAL WEAKER: RX %s dBm, usually %s dBm (%s dB less) on %s').format(dnum(d.rx), dnum(d.base),
@@ -2047,6 +2101,7 @@ return view.extend({
 				]),
 				E('div', { 'class': 'ispt-muted', 'style': 'font-size:.85em;margin-top:.3em' },
 					diagnose.confidenceText(r.confidence) + ' · ' + _('%d problems, %d IPTV freezes').format(r.problems, r.stalls) +
+					(r.stalls ? ' (' + proofText(r.proof) + ')' : '') +
 					(r.zaps ? ' · ' + _('%d channel changes ignored').format(r.zaps) : '') +
 					(r.decoder_stalls ? ' · ' + _('%d during decoder restarts').format(r.decoder_stalls) : '') +
 					(r.decoder_off_stalls ? ' · ' + _('%d when the decoder was switched off').format(r.decoder_off_stalls) : ''))
@@ -2119,6 +2174,8 @@ return view.extend({
 			/* only these hours of every day (report), null = all */
 			inHours: hr ? function(ts) { return inHours(ts, hr); } : null,
 			wan_device: st.wan && st.wan.device,
+			/* ping targets behind the ISP's gateway, null = no pings at all */
+			far_targets: st.wan && st.wan.targets && st.wan.targets.length ? st.wan.targets.filter(function(t) { return t.label !== 'gateway' && !t.own && t.loss != null; }).length : null,
 			/* the ports the Internet really goes through (its device may be a VLAN) */
 			wan_ports: diagnose.wanPorts(st),
 			/* the port the IPTV comes in on: may be another one */
@@ -2240,10 +2297,43 @@ return view.extend({
 				E('button', { 'class': 'cbi-button cbi-button-action ispt-markbtn', 'style': 'margin-top:.4em',
 					'title': _('Click the moment you notice a problem (TV freezes, Internet slow). It is logged and compared with the measurements.'),
 					'click': ui.createHandlerFn(this, 'showMark') }, _('⚑ Problem now')),
+				st.iptv ? E('button', { 'class': 'cbi-button cbi-button-action', 'style': 'margin-top:.4em;margin-left:.4em',
+					'title': _('One click, nothing to choose: the TV picture stands still at this moment.'),
+					'click': ui.createHandlerFn(this, 'froze') }, _('TV froze now')) : '',
 				E('button', { 'class': 'cbi-button', 'style': 'margin-top:.4em;margin-left:.4em',
 					'title': _('You are about to re-plug cables or change settings: the next minutes are not counted as faults and send no notifications.'),
 					'click': ui.createHandlerFn(this, 'showMaint') }, _('🔧 Working on the network'))
 			])
+		]);
+	},
+
+	froze: function() {
+		var self = this;
+		return callMark('tv_freeze', '', 0).then(function(r) {
+			ui.addNotification(null, E('p', r && r.result ? _('Logged. In a minute the timeline says what was measured then.') : _('Could not log the report.')), r && r.result ? 'info' : 'error');
+			setTimeout(function() { self.refreshNow(); }, 12000);
+		}).catch(function(e) { ui.addNotification(null, E('p', _('Could not log the report.') + ' ' + e.message), 'error'); });
+	},
+
+	/* a freeze was measured in the last half hour: did anybody see it? One at a
+	 * time, the newest first, and none that nobody could see (a channel change) */
+	renderAsk: function(st) {
+		var self = this, t = rnow(), done = this.asked || (this.asked = {});
+		if (!st.iptv) return '';
+		var s = this.events().filter(function(e) {
+			return !e.host && !e.m && e.type === 'stream_stall' && e.lvl === 'err' && e.ts > t - 1800 && e.d && !e.d.seen && e.d.who !== 'left' && !e.d.zap && !done[e.ts];
+		})[0];
+		if (!s) return '';
+		var say = function(v, text) {
+			return E('button', { 'class': 'cbi-button', 'style': 'margin-left:.4em', 'click': function() {
+				done[s.ts] = 1;
+				callMark('', '', 0, s.ts, v).catch(function() { delete done[s.ts]; });
+				self.redraw();
+			} }, text);
+		};
+		return E('div', { 'class': 'ispt-banner ispt-bg-maint', 'style': 'padding:.5em 1em' }, [
+			E('div', {}, [ E('strong', {}, _('Did the picture freeze at %s?').format(fmtTime(s.ts).slice(-8))), ' ', s.d.ch ? '(' + s.d.ch + ') ' : '',
+				say('yes', _('Yes')), say('no', _('No')), say('away', _('I was not watching')) ])
 		]);
 	},
 
@@ -2734,6 +2824,9 @@ return view.extend({
 			if (q.drop_ts && rnow() - q.drop_ts < 600)
 				kv.push(E('span', { 'class': 'k' }, _('Not counted')),
 					E('span', {}, [ dot('warn'), ' ', _('%d packets the router was too busy to count (last %s ago) – errors at that time are not logged').format(q.dropped, fmtDur(rnow() - q.drop_ts)) ]));
+			if (t.out)
+				kv.push(kk(_('Sent to the decoders'), _('After a freeze the stream is also counted where it goes out to a decoder: as the router hands it over, not as it leaves on the cable.')),
+					E('span', {}, t.out.map(function(o) { return o.port + ': ' + outText(o); }).join(' · ')));
 			if (t.zap && t.zap.n)
 				kv.push(kk(_('Channel change time'), _('From a decoder asking for a channel (IGMP join) to its first packet from the ISP, and to the first PMT (the picture can start then): median and 95th percentile of the channel changes since the monitor started.')),
 					vv(_('%s to the first packet, %s to the picture').format(msPair(t.zap.med, t.zap.p95), t.zap.pmt_n ? msPair(t.zap.pmt_med, t.zap.pmt_p95) : '–'),
@@ -3471,9 +3564,10 @@ return view.extend({
 			(st.wan && st.wan.sfp && (st.wan.sfp.ok || st.wan.sfp.gone || own.some(function(e) { return e.src === 'sfp'; })) ? row(_('Optical signal (SFP)'), _('weaker %d×, no light %d×').format(count(function(e) { return e.type === 'sfp_rx_drop'; }), count(function(e) { return e.type === 'sfp_los'; })) +
 				(st.wan.sfp.gone ? ' · ' + _('the module does not answer now') : st.wan.sfp.rx != null ? ' · ' + _('now RX %s dBm, usually %s dBm, weakest %s dBm since start').format(dnum(st.wan.sfp.rx), dnum(st.wan.sfp.base), dnum(st.wan.sfp.min_rx)) : '')) : '') +
 			row(_('Problems reported by the user'), _('%d×').format(count(function(e) { return e.type === 'user_mark'; }))) +
-			'</table>' + reportTv(st, evs, count, x, row) + (st.iptv_test ? reportTest(st, x, row) : '') + reportPorts(st, evs, count, x, row) +
+			(function() { var v = viewerSum(allEv, w.from, w.to); return v.n ? row(_('The tester against the viewer'), viewerText(v)) : ''; })() +
+			'</table>' + reportTv(st, evs, count, x, row, knownIn(this.minHist, w.from, w.to)) + (st.iptv_test ? reportTest(st, x, row) : '') + reportPorts(st, evs, count, x, row) +
 			outage.report(this.outData, w.from, w.to, x, row, Object.assign(this.outFmt(), { time: fmtTime })) +
-			'<h2>' + x(_('Assessment')) + '</h2><p><b>' + x(diagnose.verdictText(r.verdict)) + '</b> (' + x(diagnose.confidenceText(r.confidence)) + ')</p><ul>' +
+			'<h2>' + x(_('Assessment')) + '</h2><p><b>' + x(diagnose.verdictText(r.verdict)) + '</b> (' + x(diagnose.confidenceText(r.confidence)) + ')' + (r.stalls ? ' · ' + x(_('IPTV freezes') + ': ' + proofText(r.proof)) : '') + '</p><ul>' +
 			r.findings.slice().sort(function(a, b) { return (b.last || 0) - (a.last || 0); }).map(function(f) {
 				return '<li>[' + x(diagnose.sideText(f.side)) + '] ' + x(diagnose.findingText(f)) + (f.last ? ' <span class="muted">(' + x(_('last %s').format(fmtShort(f.last))) + ')</span>' : '') + '</li>';
 			}).join('') +
@@ -3732,7 +3826,7 @@ return view.extend({
 		var w = this.win();
 
 		var parts = [ this.renderBanner(res) ];
-		if (st) parts.push(this.renderMaint(st), this.renderClock(st), this.renderRestarts(st));
+		if (st) parts.push(this.renderMaint(st), this.renderClock(st), this.renderRestarts(st), this.renderAsk(st));
 
 		if (st) {
 			parts.splice(1, 0, this.renderOutage(st));
