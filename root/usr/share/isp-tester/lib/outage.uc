@@ -51,6 +51,28 @@ function wired() {
 		!fs.stat(`${SYSNET}/${d}/wireless`) && !fs.stat(`${SYSNET}/${d}/dsa`));
 }
 
+const FLAP_S = 60;          /* s before an outage in which a flap may be its reason */
+const LINK_SETTLE = 15;     /* s after the link changed that say nothing about the cable */
+const CRC_PPM = 100;        /* damaged frames in a million; a good cable has none for days */
+const CRC_READS = 3;        /* readings in a row in which they grew */
+const CRC_MIN = 10;
+
+/*
+ * l = [ [ ts, damaged frames, collisions, frames ] ] of the last minutes, since = when
+ * the outage began. crc: a bad cable - many of them, again and again, and while it
+ * goes on; crc_n / crc_ppm: how many; crc_few: some, which is a note and no reason
+ */
+function crc_sig(sig, l, since) {
+	let w = since != null ? filter(l, (x) => x[0] >= since - 5) : l;
+	if (length(w) < 2) { if (since == null) sig.crc = false; return; }
+	let a = w[0], b = w[length(w) - 1], run = 0, best = 0;
+	let n = max(0, b[1] - a[1]), f = (a[3] != null && b[3] != null) ? max(0, b[3] - a[3]) : null;
+	for (let i = 1; i < length(w); i++) { run = w[i][1] > w[i - 1][1] ? run + 1 : 0; best = max(best, run); }
+	let ppm = f != null ? int(n * 1000000.0 / max(1, f + n)) : null;
+	sig.crc = n >= CRC_MIN && best >= CRC_READS && (ppm == null || ppm >= CRC_PPM);
+	if (n > 0) { sig.crc_n = n; sig.crc_ppm = ppm; if (!sig.crc) sig.crc_few = true; }
+}
+
 function port_sig(sig, port, t) {
 	let others = null, lost = 0, lrx = 0, nrx = 0;
 	for (let d in wired()) {
@@ -78,6 +100,11 @@ function port_sig(sig, port, t) {
 		if (!length(S.cc) || S.cc[length(S.cc) - 1][1] != cc) push(S.cc, [ t, cc ]);
 		while (length(S.cc) > 1 && t - S.cc[1][0] >= 3600) shift(S.cc);
 		sig.flaps_h = int(max(0, cc - S.cc[0][1]) / 2);
+		/* just before it began, or since then: only such a flap is its reason. (Not
+		 * one the tester made itself, see repair.uc) */
+		let from = (O?.since ?? t) - FLAP_S, own = S.own_restart;
+		sig.flap_near = length(filter(slice(S.cc, 1), (x) => x[0] >= from && !(own != null && absf(x[0] - own) <= 40))) > 0;
+		if (sig.flaps_h >= 3 && !sig.flap_near) sig.flaps_old = true;
 	}
 	let sp = num(rd(port, 'speed'), -1);
 	if (sig.link && sp > 0) {
@@ -87,11 +114,15 @@ function port_sig(sig, port, t) {
 		else S.good.speed = sp;
 		sig.half = rd(port, 'duplex') == 'half';
 	}
-	let q = pq_read(port)?.c;
+	let pr = pq_read(port), q = pr?.c;
 	if (q?.crc_rx != null) {
-		push(S.crc, [ t, q.crc_rx, q.coll ]);
+		/* (a link that comes or goes leaves some damaged frames by itself: counted
+		 * anew from then on) */
+		if (length(S.cc) > 1 && t - S.cc[length(S.cc) - 1][0] < LINK_SETTLE) S.crc = [];
+		if (!length(S.crc) || pr.crc_m == null || pr.crc_m != S.crc_m) push(S.crc, [ t, q.crc_rx, q.coll, num(rd(port, 'statistics/rx_packets'), null) ]);
+		S.crc_m = pr.crc_m;
 		while (length(S.crc) > 1 && t - S.crc[0][0] > 300) shift(S.crc);
-		sig.crc = q.crc_rx > S.crc[0][1];
+		crc_sig(sig, S.crc, O?.since);
 		if (q.coll != null && S.crc[0][2] != null) sig.coll = q.coll > S.crc[0][2];
 	}
 }
@@ -171,7 +202,7 @@ function collect(t) {
 
 	/* the TV */
 	for (let k in [ 'igmp_q', 'ch_up', 'ch_dec' ]) if (tv[k] != null) sig[k] = tv[k];
-	if (tv.there) sig.tv_bad = tv.bad;
+	if (tv.there) { sig.tv_bad = tv.bad; sig.tv_loss = tv.loss; }
 	if (S.blink != null && t - S.blink < 600) sig.blink_both = true;
 
 	/* the router's own load and services */
@@ -738,9 +769,10 @@ function outage_shift(by) {
 	}
 	for (let p in values(S.ports)) if (p.lost != null) p.lost += by;
 	S.cc = map(S.cc, (x) => [ x[0] + by, x[1] ]);
-	S.crc = map(S.crc, (x) => [ x[0] + by, x[1], x[2] ]);
+	S.crc = map(S.crc, (x) => [ x[0] + by, x[1], x[2], x[3] ]);
+	if (S.own_restart != null) S.own_restart += by;
 	if (S.pool != null) S.pool += by;
 	if (S.blink != null) S.blink += by;
 }
 
-export { outage_init, outage_load, outage_ring, outage_tick, outage_out, outage_log, outage_exit, outage_shift, outage_note, outage_fix, outage_failed, outage_result, outage_now, outage_sig, outage_clear, outage_real, wire_mark, wire_forget, snap, probe, far_host, S as ostate };
+export { crc_sig, outage_init, outage_load, outage_ring, outage_tick, outage_out, outage_log, outage_exit, outage_shift, outage_note, outage_fix, outage_failed, outage_result, outage_now, outage_sig, outage_clear, outage_real, wire_mark, wire_forget, snap, probe, far_host, S as ostate };

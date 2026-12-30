@@ -6308,12 +6308,6 @@ msgstr "router właśnie się zrestartował"
 msgid "the link dropped %d× in the last hour"
 msgstr "łącze zanikło %d× w ostatniej godzinie"
 
-msgid "no damaged frames"
-msgstr "brak uszkodzonych ramek"
-
-msgid "damaged frames (CRC errors) are being counted"
-msgstr "przybywa uszkodzonych ramek (błędy CRC)"
-
 msgid "the link fell from %d to %d Mbit/s"
 msgstr "prędkość łącza spadła z %d do %d Mbit/s"
 
@@ -8392,3 +8386,21 @@ msgstr "minutę przed i po: co najmniej %s, strat: %d"
 
 msgid "The tester against the viewer"
 msgstr "Tester a widz"
+
+msgid "A few damaged frames were counted on the port towards the ISP (%d, %d in a million). Too few to be the reason."
+msgstr "Na porcie w stronę operatora policzono kilka uszkodzonych ramek (%d, czyli %d na milion). To za mało, żeby były przyczyną."
+
+msgid "The link dropped %d× in the hour before, but not when this began."
+msgstr "Połączenie portu zrywało się %d× w ciągu ostatniej godziny, ale nie wtedy, gdy to się zaczęło."
+
+msgid "the link did not drop then"
+msgstr "połączenie portu się wtedy nie zerwało"
+
+msgid "the link dropped just before it or while it lasted"
+msgstr "połączenie portu zerwało się tuż przed tym lub w trakcie"
+
+msgid "no damaged frames, or too few to matter"
+msgstr "brak uszkodzonych ramek albo za mało, żeby miały znaczenie"
+
+msgid "many damaged frames (CRC errors) while it lasts: %d in a million"
+msgstr "dużo uszkodzonych ramek (błędy CRC) w trakcie: %d na milion"

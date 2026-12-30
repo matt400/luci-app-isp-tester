@@ -29,8 +29,8 @@ const UP = { wan_down: false, link: true, silent: 'none', wan_rx: true, gw_ok: t
 const LAN = mix(UP, { lan_fail: 'many' });
 const EACH = {
 	K1: [ 'P', { wan_down: true, link: false, others_up: true } ],
-	K2: [ 'PR', mix(DOWN, { flaps_h: 3 }) ],
-	K3: [ 'P', mix(DOWN, { crc: true }) ],
+	K2: [ 'PR', mix(DOWN, { flap_near: true }) ],
+	K3: [ 'PR', mix(DOWN, { crc: true }) ],
 	K4: [ 'PR', mix(UP, { speed_from: 1000, speed: 100, crc: false }) ],
 	K5: [ 'P', mix(UP, { half: true, coll: true }) ],
 	K6: [ 'PR', { wan_down: true, link: false, links_many: true, rebooted: false } ],
@@ -123,9 +123,21 @@ eq('what changed at the ISP is added', also(mix(S, { fixed_by: 'wan_restart', is
 eq('nothing changed', also(mix(S, { fixed_by: 'wan_restart', isp_changed: [] })), []);
 
 /* ---- the choice */
-eq('confirmed before probable', id(mix(DOWN, { crc: true, flaps_h: 5 })), 'K3 P');
+eq('confirmed before probable', id(mix(DOWN, { crc: true, tv: false, flap_near: true })), 'K3 P');
+
+/* ---- F1, F2: what the cable is not the reason for */
+{
+	let line = [ mix(S, { crc: true }), mix(M, { stray: 20, crc: true }), mix(DOWN, { renew: 'noreply', discover: 'ok', crc: true, tv: true }) ];
+	eq('damaged frames, and the TV on the same cable loses nothing: beside it', map([ line[0], line[2] ], (x) => [ id(x), also(x) ]), [ [ 'T1 PR', [ 'K3' ] ], [ 'L1 P', [ 'K3' ] ] ]);
+	eq('... both suffer: the cable', [ id(line[1]), id(mix(S, { crc: true, tv_loss: true })) ], [ 'K3 P', 'K3 P' ]);
+	let few = { crc: false, crc_few: true, crc_n: 1, flaps_h: 3, flap_near: false, flaps_old: true };
+	eq('one damaged frame, three flaps an hour ago: notes', map([ mix(S, few), mix(M, { stray: 20 }, few), mix(DOWN, { renew: 'noreply', discover: 'ok' }, few) ], (x) => [ id(x), cause(x).notes ]),
+		[ [ 'T1 PR', [ 'Z7', 'Z8' ] ], [ 'M1 PR', [ 'Z7', 'Z8' ] ], [ 'L1 P', [ 'Z7', 'Z8' ] ] ]);
+	eq('a flap just before, and nothing else is known', id(mix(DOWN, { flap_near: true, flaps_h: 1 })), 'K2 PR');
+	eq('... the TV is back without a loss: the session is the reason, the flap beside it', [ id(mix(S, { flap_near: true })), also(mix(S, { flap_near: true })) ], [ 'T1 PR', [ 'K2' ] ]);
+}
 eq('the same grade: the lower layer', id(mix(DOWN, { gw_lan: true, ppp: 'auth' })), 'L9 P');
-c = cause(mix(LAN, { crc: true, by_ip: true, by_name: false, dnsmasq: true, dns_srv: false }));
+c = cause(mix(LAN, { crc: true, tv: false, by_ip: true, by_name: false, dnsmasq: true, dns_srv: false }));
 eq('two independent faults are two', [ c.main.id, map(c.also, (x) => x.id) ], [ 'K3', [ 'R6' ] ]);
 c = cause({ wan_down: true, link: false, others_up: true, by_ip: true, by_name: false, dnsmasq: true, dns_srv: false, v4: true, v6: false,
 	renew: 'noreply', discover: 'ok', trace_end: 'isp', gw_ok: true, lost: 'all' });
@@ -146,7 +158,7 @@ eq('the router has no Internet: not the firewall at home', id(mix(DOWN, { nat: f
 eq('once: as before', cause(mix(S, { failed: { T1: 1 } })).main, { id: 'T1', g: 'PR', layer: 'gw' });
 eq('twice: one grade less', cause(mix(S, { failed: { T1: 2 } })).main, { id: 'T1', g: 'N', layer: 'gw', low: 1 });
 eq('twice, a confirmed one', cause({ link: false, others_up: true, failed: { K1: 3 } }).main, { id: 'K1', g: 'PR', layer: 'link', low: 1 });
-eq('then another one of that grade comes first', id(mix(DOWN, { crc: true, flaps_h: 5, failed: { K2: 2 } })), 'K3 P');
+eq('then another one of that grade comes first', id(mix(DOWN, { crc: true, tv: false, flap_near: true, failed: { K2: 2 } })), 'K3 P');
 
 /* ---- nothing known, nothing wrong */
 eq('no signals', id({}), 'fine');
@@ -185,6 +197,11 @@ function walk(i, sig, bad) {
 	if (!m) { seen.unknown = true; return; }
 	seen[m.id] = true;
 	if (st(c, m.layer) != 'bad') miss(`${m.id}: its layer works`, sig);
+	/* the cable, with signs of a bad one, while the TV comes through it whole */
+	if (sig.tv === true && sig.link !== false) {
+		let k = cause({ ...sig, crc: true, flap_near: true, half: true, coll: true, tv_bad: false }).main;
+		if (k && k.layer == 'link') miss('the cable, though the TV on it loses nothing', sig);
+	}
 	for (let x in c.also) if (x.id == m.id || st(c, x.layer) != 'bad') miss('the second cause', sig);
 	/* the evidence is there, and nothing dead lies before it */
 	for (let s in c.pro) if (sig[s] == null) miss('evidence without data', sig);

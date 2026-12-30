@@ -6305,12 +6305,6 @@ msgstr ""
 msgid "the link dropped %d× in the last hour"
 msgstr ""
 
-msgid "no damaged frames"
-msgstr ""
-
-msgid "damaged frames (CRC errors) are being counted"
-msgstr ""
-
 msgid "the link fell from %d to %d Mbit/s"
 msgstr ""
 
@@ -8388,4 +8382,22 @@ msgid "a minute before and after: at least %s, %d losses"
 msgstr ""
 
 msgid "The tester against the viewer"
+msgstr ""
+
+msgid "A few damaged frames were counted on the port towards the ISP (%d, %d in a million). Too few to be the reason."
+msgstr ""
+
+msgid "The link dropped %d× in the hour before, but not when this began."
+msgstr ""
+
+msgid "the link did not drop then"
+msgstr ""
+
+msgid "the link dropped just before it or while it lasted"
+msgstr ""
+
+msgid "no damaged frames, or too few to matter"
+msgstr ""
+
+msgid "many damaged frames (CRC errors) while it lasts: %d in a million"
 msgstr ""

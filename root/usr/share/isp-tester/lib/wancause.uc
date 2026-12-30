@@ -14,7 +14,7 @@
 /* bad: any of them = does not work; ok: any of them = works (bad goes first);
  * unless: then the bad ones say nothing */
 const LAYERS = [
-	{ id: 'link', bad: [ [ 'link', false ], [ 'links_many', true ], [ 'crc', true ], [ 'half', true ], [ 'flaps_h', '>=', 3 ], [ 'speed_from', '>=', 1 ] ],
+	{ id: 'link', bad: [ [ 'link', false ], [ 'links_many', true ], [ 'crc', true ], [ 'half', true ], [ 'flap_near', true ], [ 'speed_from', '>=', 1 ] ],
 		ok: [ [ 'link', true ] ] },
 	{ id: 'port', bad: [ [ 'silent', 'all' ], [ 'cpu_rx_dead', true ], [ 'tx_timeout', true ], [ [ 'loop', 'lost' ], [ 'loop_ref', true ] ],
 		[ 'blink_both', true ], [ 'tv_load', true ] ], ok: [ [ 'silent', 'in', [ 'none', 'wan', 'tv' ] ], [ 'wan_rx', true ], [ 'tv', true ] ] },
@@ -52,14 +52,20 @@ const AFTER = [ 'M1', 'M2', 'M3', 'M5', 'M9', 'M10' ];
  *   wan_ok  the router itself has Internet then: no reason while it has none
  *   own   cannot be the result of a fault in an earlier layer: shown beside it
  *   after 'line' / 'net'  the result of a dead line / of any outage of the router
- *   up3   confirmed from the third time on */
+ *   up3   confirmed from the third time on
+ *   cable the whole cable is bad then, and the TV comes by the same one: never
+ *         the reason while the TV flows and loses nothing (it is shown beside it);
+ *         with sure: one grade less until the TV is seen to suffer, too */
 const RULES = [
 	{ id: 'K1', layer: 'link', g: 'P', own: 1, need: [ [ 'link', false ], [ 'others_up', true ] ], not: [ [ 'links_many', true ] ] },
-	{ id: 'K2', layer: 'link', g: 'PR', own: 1, need: [ [ 'flaps_h', '>=', 3 ] ], not: [ [ 'links_many', true ] ], want: [ 'crc' ] },
-	{ id: 'K3', layer: 'link', g: 'P', own: 1, need: [ [ 'crc', true ] ], not: [ [ 'link', false ] ] },
-	{ id: 'K4', layer: 'link', g: 'PR', own: 1, slow: 1, need: [ [ 'speed_from', '>=', 1000 ], [ 'speed', '<=', 100 ] ], not: [ [ 'crc', true ], [ 'link', false ] ] },
-	{ id: 'K5', layer: 'link', g: 'P', own: 1, need: [ [ 'half', true ], [ 'coll', true ] ], not: [ [ 'link', false ] ] },
-	{ id: 'K6', layer: 'link', g: 'PR', own: 1, need: [ [ 'links_many', true ] ], not: [ [ 'rebooted', true ] ] },
+	/* crc: many damaged frames while it goes on, flap_near: it dropped just before
+	 * the outage or in it (outage.uc). One bad frame in five minutes, or three
+	 * flaps an hour ago, took the place of every other reason */
+	{ id: 'K2', layer: 'link', g: 'PR', own: 1, cable: 1, need: [ [ 'flap_near', true ] ], not: [ [ 'links_many', true ] ], want: [ 'crc' ] },
+	{ id: 'K3', layer: 'link', g: 'P', own: 1, cable: 1, sure: 1, need: [ [ 'crc', true ] ], not: [ [ 'link', false ] ] },
+	{ id: 'K4', layer: 'link', g: 'PR', own: 1, cable: 1, slow: 1, need: [ [ 'speed_from', '>=', 1000 ], [ 'speed', '<=', 100 ] ], not: [ [ 'crc', true ], [ 'link', false ] ] },
+	{ id: 'K5', layer: 'link', g: 'P', own: 1, cable: 1, need: [ [ 'half', true ], [ 'coll', true ] ], not: [ [ 'link', false ] ] },
+	{ id: 'K6', layer: 'link', g: 'PR', own: 1, cable: 1, need: [ [ 'links_many', true ] ], not: [ [ 'rebooted', true ] ] },
 
 	{ id: 'M1', layer: 'port', g: 'PR', need: [ [ 'stray', '>=', 1 ], ...QUIET ], not: [ LOOP_DEAD, [ 'pc', true ], [ 'outside', 'router' ] ],
 		con: [ [ 'loop', 'lost' ] ], want: [ 'loop', 'pc', 'outside' ] },
@@ -126,7 +132,8 @@ const RULES = [
 /* additions, never a cause of their own. over: says more than these */
 const NOTES = [
 	{ id: 'Z1', sig: 'z_upgrade' }, { id: 'Z2', sig: 'z_change' }, { id: 'Z3', sig: 'z_back', over: [ 'Z1', 'Z2' ] },
-	{ id: 'Z4', sig: 'z_lease' }, { id: 'Z5', sig: 'z_hour' }, { id: 'Z6', sig: 'rebooted_own' }
+	{ id: 'Z4', sig: 'z_lease' }, { id: 'Z5', sig: 'z_hour' }, { id: 'Z6', sig: 'rebooted_own' },
+	{ id: 'Z7', sig: 'crc_few' }, { id: 'Z8', sig: 'flaps_old' }
 ];
 
 const GRADE = { P: 0, PR: 1, N: 2 };
@@ -249,6 +256,8 @@ function cause(sig) {
 	let lan_bad = (sig.lan_fail != null && sig.lan_fail != 'no'), out = (sig.wan_down === true);
 	let line = (sig.link === false || sig.silent == 'all');
 	let trouble = out || lan_bad;
+	/* the TV on the same cable: suffers as well, or loses nothing */
+	let tv_hurt = sig.tv === false || sig.tv_bad === true || sig.tv_loss === true, tv_fine = sig.tv === true && !tv_hurt;
 	for (let l in ls) if (l.st == 'bad') { trouble = true; break; }
 	let res = { main: null, also: [], notes: [], unknown: false, layers: ls, pro: [], con: [], miss: [] };
 	if (!trouble) return res;
@@ -262,6 +271,7 @@ function cause(sig) {
 			if (r.after && (line || (r.after == 'net' && out))) continue;
 			let g = r.g, low = ((sig.failed?.[r.id] ?? 0) >= 2);
 			if (r.up3 && g == 'PR' && (sig.same_n ?? 0) >= 3) g = 'P';
+			if (r.sure && !tv_hurt) g = LOWER[g];
 			if (low) g = LOWER[g];
 			push(found, { r, g, low });
 		}
@@ -274,7 +284,7 @@ function cause(sig) {
 
 	let main = null;
 	for (let x in kept) {
-		if ((x.r.slow && (out || lan_bad)) || (x.r.wan_ok && out)) continue;
+		if ((x.r.slow && (out || lan_bad)) || (x.r.wan_ok && out) || (x.r.cable && tv_fine)) continue;
 		/* nothing beyond the port can be the reason while the port gets nothing */
 		if (line && ORDER[x.r.layer] > ORDER.port) continue;
 		main = x;

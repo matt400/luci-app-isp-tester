@@ -45,7 +45,7 @@ test('every rule, layer, note and signal of the table has its words', () => {
 		assert.ok(outage.rule(id).every((t) => t.length > 10), id);
 	}
 	for (const l of LAYERS) assert.ok(outage.layerName(l) !== l && outage.layerHelp(l), l);
-	for (const z of [ 'Z1', 'Z2', 'Z3', 'Z4', 'Z5', 'Z6' ]) assert.notEqual(outage.noteText(z, {}), z);
+	for (const z of [ 'Z1', 'Z2', 'Z3', 'Z4', 'Z5', 'Z6', 'Z7', 'Z8' ]) assert.notEqual(outage.noteText(z, {}), z);
 	const sigs = new Set([ ...table.slice(table.indexOf('const LAYERS'), table.indexOf('const NOTES')).matchAll(/\[ '([a-z0-9_]+)', /g) ].map((m) => m[1]));
 	for (const s of [ 'back', 'in', 'wan' ]) sigs.delete(s);
 	const bare = [ ...sigs ].filter((s) => outage.sigText(s, {}) === s && !/^[A-Z]/.test(s));

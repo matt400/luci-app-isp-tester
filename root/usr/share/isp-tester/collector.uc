@@ -1913,6 +1913,8 @@ function tv_view() {
 	}
 	return { there, bytes, wanted: length(keys(igmp.joined ?? {})) > 0 || iptv.state == 'stalled',
 		bad: iptv.state == 'stalled' ? true : iptv.state == 'playing' ? false : null,
+		/* packets of the picture lost in the last minute (null = not measured) */
+		loss: (cfg.iptv.quality && tsq.last && now() - tsq.last.ts < 90 && length(tsq.last.groups)) ? length(filter(tsq.win, (e) => e.lost > 0 || e.cc > 0)) > 0 : null,
 		ch_up: stuck ? true : null, ch_dec: stuck ? false : null,
 		igmp_q: (cfg.iptv.igmp_query && igq.on && igq.ever) ? !igq.silent : null, querier: igq.src };
 }
