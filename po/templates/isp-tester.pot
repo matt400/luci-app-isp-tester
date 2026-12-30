@@ -8158,3 +8158,18 @@ msgstr ""
 
 msgid "Freezes less than 2 minutes apart are one episode: they most likely have one cause. Episodes are compared."
 msgstr ""
+
+msgid "Trying a change (the TV is not counted)"
+msgstr ""
+
+msgid "Trying a change (not counted)"
+msgstr ""
+
+msgid "Trying a change of the settings"
+msgstr ""
+
+msgid "%s left out of the TV count (%d times with the change on); the Internet is counted all the time"
+msgstr ""
+
+msgid "%s left out of every count (%d times with the change on)"
+msgstr ""

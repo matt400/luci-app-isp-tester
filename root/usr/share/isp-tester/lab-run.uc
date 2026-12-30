@@ -20,7 +20,7 @@ import { VARDIR, SYSNET, PROC, now, mono, num, valid_dev, valid_group, write_ato
 import { rd, read_cpus, is_switch_port } from './lib/sysinfo.uc';
 import { pq_read } from './lib/portq.uc';
 import { qdisc_tick } from './lib/qdisc.uc';
-import { SETTLE_S, RECOVER_S, SLACK_S, LONG_WALL, spec_clean, spec_secs, spec_most, trip, compare, verdict } from './lib/labcase.uc';
+import { CHANGES, SETTLE_S, RECOVER_S, SLACK_S, LONG_WALL, spec_clean, spec_secs, spec_most, trip, compare, verdict } from './lib/labcase.uc';
 import { STRIKES, fz_new, fz_look, fz_list, turns, verdict_long } from './lib/lablong.uc';
 import { quote, tool, lab_read, lab_set, lab_snapshot } from './lib/labadapt.uc';
 
@@ -265,6 +265,9 @@ function put() {
 	M.put_m = mono();
 	write_atomic(OUT, sprintf('%J', { v: 1, tag: R.tag, pid: R.pid, phase: R.phase, ts: R.ts, on: R.on, off: R.off, end: R.end, log: R.log, upd: now(),
 		left: R.until != null ? max(0, int(R.until - mono() + 0.5)) : null, live: R.live, total: spec_secs(P),
+		/* the collector's windows are made of these: monotonic, so a step of the
+		 * clock does not make two of one */
+		id: int(S.tag), on_m: R.on_m, off_m: R.off_m, turn: R.wn, tv: R.tv, what: map(P.changes, (c) => ({ id: c.id, port: c.port, value: c.value })),
 		long: D ? sums() : null }));
 }
 function note(what, more) { push(R.log, { t: int((mono() - R.m0) * 10) / 10.0, what, ...(more ?? {}) }); }
@@ -373,7 +376,8 @@ function long_run() {
 		undo = { ...undo, tag: `${S.tag}${R.turns}`, steps: [] };
 		if (!write_atomic(UNDO, sprintf('%J', undo))) return { code: 'apply', why: 'note' };
 		guard(undo.tag, SETTLE_S + turn.on + SLACK_S);
-		R.on = now(); R.off = null;
+		R.on = now(); R.on_m = mono(); R.off = R.off_m = null;
+		R.wn = (R.wn ?? 0) + 1;
 		phase('on');
 		side('swap');
 		let e = apply(), st = {}, m0 = mono(), n0 = D.f.b;
@@ -392,7 +396,7 @@ function long_run() {
 		undo_all(undo);
 		R.changed = false;
 		fs.unlink(UNDO);
-		R.off = now(); back_m = mono(); last = 'b';
+		R.off = now(); R.off_m = back_m = mono(); last = 'b';
 		if (length(R.bands) < 400) push(R.bands, [ int(m0 - R.m0), int(back_m - R.m0) ]);
 		put();
 		if (!e || e.code == 'nobody' || e.code == 'full' || e.code == 'viewer_left') { strikes = over = 0; continue; }
@@ -455,6 +459,8 @@ function run(file) {
 	signal('SIGTERM', () => { stop ??= 'stopped'; });
 	signal('SIGINT', () => { stop ??= 'stopped'; });
 
+	/* a long test that touches nothing but the TV network explains the TV only */
+	R.tv = !!P.long && !length(filter(P.changes, (c) => CHANGES[c.id].via == 'service'));
 	if (P.long) D = fz_new();
 	let before = lab_snapshot(S, S.ports), A = null, B = null, st = {}, pol = P.rollback_policy;
 	undo = { tag: S.tag, pid: R.pid, S: { br: S.br, vid: S.vid, per_vlan: S.per_vlan, me: S.me, dir: S.dir, pid: S.pid, secs: S.secs }, steps: [] };
@@ -482,7 +488,7 @@ function run(file) {
 	}
 
 	if (!R.end) {
-		R.on = now();
+		R.on = now(); R.on_m = mono(); R.wn = 1;
 		phase('settle', SETTLE_S);
 		R.end = apply();
 		st = {};
@@ -507,7 +513,7 @@ function run(file) {
 	undo_all(undo);
 	let after = lab_snapshot(S, S.ports), diff = filter(keys(before), (k) => sprintf('%J', after[k]) != sprintf('%J', before[k]));
 	fs.unlink(UNDO);
-	if (R.on != null) R.off = now();
+	if (R.on != null) { R.off = now(); R.off_m = mono(); }
 	for (let k in diff) note('not_same', { at: k });
 
 	/* is the TV there again, on every port? */

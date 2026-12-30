@@ -8161,3 +8161,18 @@ msgstr "Epizody"
 
 msgid "Freezes less than 2 minutes apart are one episode: they most likely have one cause. Episodes are compared."
 msgstr "Zacięcia w odstępie krótszym niż 2 minuty to jeden epizod: najpewniej mają jedną przyczynę. Porównywane są epizody."
+
+msgid "Trying a change (the TV is not counted)"
+msgstr "Próba zmiany (TV się nie liczy)"
+
+msgid "Trying a change (not counted)"
+msgstr "Próba zmiany (nie liczy się)"
+
+msgid "Trying a change of the settings"
+msgstr "Próba zmiany ustawień"
+
+msgid "%s left out of the TV count (%d times with the change on); the Internet is counted all the time"
+msgstr "%s wyłączone z liczenia TV (fazy ze zmianą: %d); Internet liczony cały czas"
+
+msgid "%s left out of every count (%d times with the change on)"
+msgstr "%s wyłączone z całego liczenia (fazy ze zmianą: %d)"

@@ -14,10 +14,11 @@
 
 import * as fs from 'fs';
 import * as uloop from 'uloop';
-import { RUNDIR, VARDIR, SYSNET, BRIDGE, now, mono, num, absf, valid_dev, write_atomic, kill_pids } from './common.uc';
+import { RUNDIR, VARDIR, SYSNET, BRIDGE, PROC, now, mono, num, absf, valid_dev, write_atomic, kill_pids } from './common.uc';
 import { rd, is_switch_port, versions } from './sysinfo.uc';
 import { tsq, vl, dec, chn_name, hwp } from './iptv.uc';
 import { querier_out } from './querier.uc';
+import { clk } from './clock.uc';
 import { CHANGES, IDS, LIMITS, MIN_S, MAX_S, LONG, SETTLE_S, RECOVER_S, spec_clean, spec_secs, flood_pct } from './labcase.uc';
 import { quote, lab_read } from './labadapt.uc';
 
@@ -26,24 +27,40 @@ const REQ = `${VARDIR}/lab.req`, STATE = `${VARDIR}/lab.json`, PAGE = `${VARDIR}
 const SPEC = `${VARDIR}/lab.spec`, OUT = `${VARDIR}/lab.run`, UNDO = `${VARDIR}/lab.undo`;
 const WATCH = `${VARDIR}/lab.watch`;    /* who watches what now, for a long test */
 const RES = `${ETC}/lab.json`, DIR = `${RUNDIR}/lab`;
+const WINS = `${RUNDIR}/lab.wins.json`; /* when a change was on: for this module, the timeline and the report */
 const KEEP = 8;             /* results kept */
+const TESTS = 20;           /* tests whose windows are kept */
 const TRAIL = 15;           /* s after everything is back in which its traces are still logged */
+const CLEAN_S = 30;         /* s until what a run cut short has left is taken back */
 const FLOOD_MAX = 60;       /* % of the slowest TV port all channels together may need */
 
-let C = null, L = { run: null, wins: [], res: [], err: null, info: null, info_m: 0, page: 0, wrote: null };
+/* tests: [ { ts, end, tv (it explains the TV only), what, wins: [ [ from, to ] ] } ],
+ * to = null: on now */
+let C = null, L = { run: null, tests: [], res: [], err: null, info: null, info_m: 0, page: 0, wrote: null };
 
 /* a change was on at ts (null = none). area: of the entry. In a day an Internet
  * outage is an outage: a long test of the TV network explains the TV only */
 function lab_at(ts, area) {
-	for (let w in L.wins) if (ts >= w.from - 1 && (w.to == null || ts <= w.to) && (!w.tv || area == 'iptv')) return 'lab';
+	for (let t in L.tests) {
+		if (t.tv && area != 'iptv') continue;
+		for (let i = length(t.wins) - 1; i >= 0; i--) {
+			let w = t.wins[i];
+			if (ts >= w[0] - 1 && (w[1] == null || ts <= w[1] + TRAIL)) return 'lab';
+		}
+	}
 	return null;
 }
+function wins_write() { write_atomic(WINS, sprintf('%J', { v: 1, list: L.tests })); }
+/* the runner's times are monotonic: the clock may have been set since */
+function wall(m) { return int(now() - (mono() - m) + 0.5); }
+/* the window of a run that is on now, null = none */
+function win_open(t) { let w = t?.wins?.[length(t.wins) - 1]; return (w && w[1] == null) ? w : null; }
 /* a long test that touches nothing but the TV network */
 function long_tv() { return !!L.run?.spec?.long && !length(filter(L.run.spec.changes, (c) => CHANGES[c.id].via == 'service')); }
 /* wan: for what looks after the Internet - it is not kept waiting for a day */
 function lab_busy(wan) { return (wan && long_tv()) ? false : L.run != null || fs.stat(UNDO) != null; }
 /* a change is on, or its traces are still coming in */
-function lab_on() { return (L.run?.win != null && L.run.win.to == null && !L.run.win.tv) || lab_at(now()) != null; }
+function lab_on() { return lab_at(now()) != null; }
 
 /* --------------------------------------------------------- what is there */
 
@@ -200,7 +217,12 @@ function ended(code) {
 		/* it was on, or may have been: said so instead of leaving a gap */
 		rep = { v: 1, ts: r.ts, secs: now() - r.ts, spec: r.spec, on: st?.on, end: { code: 'killed' }, verdict: 'ABORTED', why: [ 'killed' ], receivers: r.receivers, log: st?.log };
 	}
-	if (r.win && (!r.spec.long || r.win.to == null)) r.win.to = now() + TRAIL;
+	/* (a short one: until the TV was back, too) */
+	if (r.test) {
+		if (!r.spec.long || win_open(r.test)) r.test.wins[length(r.test.wins) - 1][1] = now();
+		r.test.end = now();
+		wins_write();
+	}
 	record(rep);
 	C.emit('info', 'iptv', 'lab', 'change_test', { op: 'end', list: what(r.spec), v: rep.verdict, why: rep.why });
 	state_write();
@@ -234,14 +256,14 @@ function start(q) {
 	let n = 0;
 	for (let r in f.recv) if (length(r.channels)) n++;
 	if (q.min_ports > 0 && n < q.min_ports) return 'few_receivers';
-	let tag = `${now()}`, m = myself(), wan = C.wan_dev();
+	let ts = now(), tag = `${ts}`, m = myself(), wan = C.wan_dev();
 	let queues = filter(uniq([ ...(valid_dev(wan) ? [ wan ] : []), f.up, ...f.ports ]), (d) => fs.stat(`${SYSNET}/${d}`) != null);
 	fs.unlink(OUT);
 	fs.unlink(`${OUT}.report`);
 	L.late = null;
 	if (spec.long) watch_write();
 	if (!write_atomic(SPEC, sprintf('%J', { ...f.S, tag, pid: num(split(fs.readfile('/proc/self/stat') ?? '', ' ')[0], 0), spec, up: f.up, ports: f.ports, queues, grps: f.grps, watch: f.watch, receivers: f.recv }))) return 'write';
-	L.run = { ts: now(), tag, spec, receivers: f.recv, st: null, win: null };
+	L.run = { ts, tag, spec, receivers: f.recv, st: null, win: null };
 	L.run.proc = uloop.process(bin(), [ ...m.me, `${m.dir}lab-run.uc`, 'run', SPEC ], getenv(), (code) => ended(code));
 	if (!L.run.proc) { L.run = null; return 'failed'; }
 	L.err = null;
@@ -278,16 +300,22 @@ function lab_poll() {
 		let st = read_out(OUT);
 		if (st?.tag == r.tag) r.st = st;
 		/* (a long test has a window for every turn, and one entry) */
-		if (r.st?.on != null && r.win?.from != r.st.on) {
-			let first = !r.win;
-			if (r.win && r.win.to == null) r.win.to = r.st.on;
-			push(L.wins, r.win = { from: r.st.on, to: null, ...(long_tv() ? { tv: true } : {}) });
-			L.wins = slice(L.wins, -20);
-			if (first) C.emit('info', 'iptv', 'lab', 'change_test', { op: 'start', list: what(r.spec) }, r.st.on);
+		if (r.st?.on_m != null && r.on_m != r.st.on_m) {
+			let from = wall(r.st.on_m), w = win_open(r.test);
+			if (w) w[1] = from;
+			if (!r.test) {
+				push(L.tests, r.test = { ts: r.ts, tv: long_tv(), what: what(r.spec), wins: [] });
+				L.tests = slice(L.tests, -TESTS);
+				C.emit('info', 'iptv', 'lab', 'change_test', { op: 'start', id: r.ts, list: what(r.spec) }, from);
+			}
+			push(r.test.wins, [ from, null ]);
+			r.on_m = r.st.on_m;
+			wins_write();
 		}
 	}
 	if (r?.spec?.long) {
-		if (r.st?.off != null && r.win && r.win.to == null && r.st.off >= r.win.from) r.win.to = r.st.off + TRAIL;
+		let w = win_open(r.test);
+		if (w && r.st.off_m != null && r.st.off_m >= r.on_m) { w[1] = max(w[0], wall(r.st.off_m)); wins_write(); }
 		if (r.watch_m == null || mono() - r.watch_m >= 5) { r.watch_m = mono(); watch_write(); }
 	}
 	/* the result of a long test the collector's restart has ended: it comes
@@ -304,16 +332,41 @@ function lab_poll() {
 	if ((r && (!r.spec.long || absf(now() - (L.wrote ?? 0)) >= 5)) || look || L.wrote == null) { L.wrote = now(); state_write(); }
 }
 
-function lab_init(ctx) { C = ctx; res_load(); }
+function lab_init(ctx) {
+	C = ctx;
+	res_load();
+	let ok = (w) => type(w) == 'array' && type(w[0]) == 'int' && (w[1] == null || type(w[1]) == 'int');
+	L.tests = slice(filter(read_out(WINS)?.list ?? [], (t) => type(t?.wins) == 'array' && !length(filter(t.wins, (w) => !ok(w)))), -TESTS);
+}
+
+/* what the run before this one has left open. A window goes on only when the
+ * change was really on: it was given one from its last start to now + 45 s
+ * whatever it was doing, and an outage right after the start was "the test" */
+function wins_boot(st) {
+	let t = L.tests[length(L.tests) - 1], w = win_open(t);
+	let on = st?.on_m != null && (st.off_m == null || st.off_m < st.on_m);
+	if (st?.on_m != null && !(t && t.ts == st.id && length(t.wins) >= (st.turn ?? 1))) {
+		/* it began after the last look of the collector that is gone */
+		if (t?.ts != st.id) push(L.tests, t = { ts: st.id, tv: !!st.tv, what: st.what ?? [], wins: [] });
+		push(t.wins, w = [ wall(st.on_m), null ]);
+	}
+	if (w) {
+		let up = num(split(fs.readfile(`${PROC}/uptime`) ?? '', ' ')[0], null);
+		/* (no word from the run: the router was restarted, and that was its end) */
+		w[1] = max(w[0], on ? now() + CLEAN_S : st?.off_m != null ? wall(st.off_m) : min(now(), up != null ? int(now() - up) : now()));
+	}
+	if (t && t.end == null) { t.end = now(); wins_write(); }
+}
 
 /* the collector starts: what a run cut short has left is taken back. A run
  * that is still there has seen its collector go and does it itself */
 function lab_boot() {
 	let st = read_out(OUT);
+	wins_boot(st);
 	if (!fs.stat(UNDO) && !st) return;
 	if (st?.long && st.ts != null) L.late = { ts: st.ts, m: mono() };
 	if (fs.stat(UNDO)) clean_up();
-	if (st?.on != null && now() - st.on >= 0 && now() - st.on < 7200) push(L.wins, { from: st.on, to: now() + 45 });
+
 	if (!L.late) { fs.unlink(OUT); fs.unlink(`${OUT}.report`); }
 	L.err = { code: 'restart', ts: now() };
 	C.emit('info', 'iptv', 'lab', 'change_test', { op: 'end', v: 'ABORTED', why: [ 'restart' ] });
@@ -322,9 +375,18 @@ function lab_boot() {
 /* the collector ends (stop, Save & Apply): the run too */
 function lab_exit() { if (L.run) kill_pids('TERM', [ L.run.proc.pid() ]); }
 
-/* the clock was stepped */
+/* the clock was stepped. Not trusted yet, what this boot has logged moves (clock.uc),
+ * and the windows with it; else the log stays, and so do they. The one that is
+ * on now goes on by the new clock */
 function lab_shift(by) {
-	for (let w in L.wins) { w.from += by; if (w.to != null) w.to += by; }
+	let up = num(split(fs.readfile(`${PROC}/uptime`) ?? '', ' ')[0], 0), t0 = now() - by - up, n = 0;
+	for (let t in L.tests) for (let w in t.wins) {
+		if (w[1] != null && !(clk.on && w[0] >= t0)) continue;
+		w[0] += by;
+		if (w[1] != null) w[1] += by;
+		n++;
+	}
+	if (n) wins_write();
 	if (L.err) L.err.ts += by;
 }
 

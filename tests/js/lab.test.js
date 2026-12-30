@@ -25,6 +25,27 @@ const info = (o) => Object.assign({ min: 30, max: 900, per_vlan: true, changes: 
 	snooping: { vals: [ 0, 1 ], max: 120, now: 1 }, port_router: { vals: [ 0, 1, 2 ], ports: { lan1: { now: 1 }, lan2: { now: 2 }, lan3: { why: 'missing' } } },
 	sqm: { vals: [ 0 ], why: 'missing' }, offload: { vals: [ 0 ], now: 0, why: 'is_off' } } }, o);
 
+test('only the time with the change on is left out of the report', () => {
+	const src = read('htdocs/luci-static/resources/view/isp-tester/overview.js');
+	const labTests = new Function(src.match(/^function labTests\([^]*?^}/m)[0] + 'return labTests;')();
+	const maintIn = new Function('_', src.match(/^function maintIn\([^]*?^}/m)[0] + 'return maintIn;')((s) => s);
+	const ev = (ts, op, id) => ({ ts, type: 'change_test', d: { op, id, list: [ { id: 'querier', value: 0 } ] } });
+	const len = (l) => l.reduce((n, t) => n + t.wins.reduce((m, p) => m + p.to - p.from, 0), 0);
+	// a day, on for an hour, off for an hour: over, cut short, and 10 h into it
+	const day = { ts: 1000, end: 87400, tv: true, what: [ { id: 'querier', value: 0 } ], wins: [ ...Array(12).keys() ].map((i) => [ 4600 + i * 7200, 8200 + i * 7200 ]) };
+	assert.equal(len(labTests({ list: [ day ] }, [ ev(4600, 'start', 1000), ev(87400, 'end') ], 0, 1e6, 1e6)), 12 * 3600);
+	const cut = { ...day, end: 20000, wins: day.wins.slice(0, 2) };
+	assert.equal(len(labTests({ list: [ cut ] }, [ ev(4600, 'start', 1000) ], 0, 1e6, 1e6)), 7200);
+	const now = 1000 + 36000, on = { ts: 1000, tv: true, what: [], wins: [ ...day.wins.slice(0, 4), [ 33400, null ] ] };
+	const t = labTests({ list: [ on ] }, [ ev(4600, 'start', 1000) ], 0, now, now);
+	assert.deepEqual([ len(t), t[0].on, t[0].tv ], [ 4 * 3600 + 3600, true, true ]);
+	// no maintenance any more, and only what touches the period
+	assert.deepEqual(maintIn([ ev(4600, 'start', 1000), ev(87400, 'end') ], 0, 1e6, 1e6), []);
+	assert.equal(labTests({ list: [ day ] }, [], 9000, 11000, 1e6).length, 0);
+	// from a version without the list: a short test as a whole, a long one is not known
+	assert.equal(len(labTests(null, [ ev(100, 'start'), ev(400, 'end'), ev(5000, 'start'), ev(90000, 'end') ], 0, 1e6, 1e6)), 300);
+});
+
 test('every change, verdict, reason and refusal has a text', () => {
 	assert.equal(CHANGES.length, 7);
 	CHANGES.forEach((id) => { assert.notEqual(lab.change(id)[0], id); assert.ok(lab.change(id)[1].length > 20, id); });
