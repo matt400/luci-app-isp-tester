@@ -12,8 +12,7 @@
 				"/tmp/isp-tester/events.json": [ "read" ],
 				"/tmp/isp-tester/history.json": [ "read" ],
 				"/tmp/isp-tester/lab.wins.json": [ "read" ]
-			},
-			"uci": [ "isp_tester" ]
+			}
 		},
 		"write": {
 			"ubus": {
@@ -23,7 +22,9 @@
 					"net_problem", "net_problem_result", "outside_result", "outage_act",
 					"change_test_start", "change_test_stop" ]
 			},
-			"uci": [ "isp_tester" ]
+			"uci": {
+				"isp_tester": [ "read", "write" ]
+			}
 		}
 	}
 }

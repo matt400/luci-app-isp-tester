@@ -55,6 +55,9 @@ return baseclass.extend({
 	 * null when it is not needed */
 	banner: function() {
 		var self = this;
+		/* an account that may only read cannot set anything up, and is not given
+		 * the settings (they hold keys and tokens) */
+		if (typeof L !== 'undefined' && L.hasViewPermission && L.hasViewPermission() === false) return Promise.resolve(null);
 		return uci.load('isp_tester').then(function() {
 			if (uci.get('isp_tester', 'general', 'wizard') === '1') return null;
 			return E('div', { 'class': 'alert-message notice', 'style': 'display:flex;gap:1em;align-items:center;flex-wrap:wrap' }, [

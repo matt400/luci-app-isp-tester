@@ -218,7 +218,11 @@ function deps() {
 	let hosts = pg.Hosts;
 	hosts = (type(hosts) == 'array') ? hosts : filter(split(hosts ?? '', /[ \t]+/), length);
 	let mods = readfile('/proc/modules') ?? '';
+	/* passwords, keys and secret addresses: only whether they are set. An account
+	 * that may only read gets this and not the settings (acl.d) */
+	let is_set = (sec, o) => length(c.get('isp_tester', sec, o) ?? '') > 0;
 	return {
+		secrets: { notify_url: is_set('notify', 'url'), notify_token: is_set('notify', 'token'), peer_key: is_set('peer', 'key'), witness_url: is_set('outage', 'witness_url') },
 		pm: stat('/usr/bin/apk') ? 'apk' : 'opkg',
 		tsmon: stat(TSMON_BIN) != null,
 		bridge: have_bin([ '/usr/sbin/bridge', '/sbin/bridge' ]),

@@ -146,6 +146,12 @@ eq('clear: monitoring off', [ m.clear.call(), fs.stat(`${dir}/clear`), fs.stat(`
 	let ops = (h) => { global.UCI_ALL = { 'luci_statistics.collectd_ping': { enable: '1', Hosts: h } }; return m.deps.call().collectd?.ping_ops; };
 	eq('operators of the ping targets', map([ [ '203.0.113.1', '1.1.1.1' ], [ '1.1.1.1', '1.0.0.1' ], [ '203.0.113.1', '1.1.1.1', '8.8.8.8' ], [ '192.168.1.1', '10.0.0.1' ], [ 'example.org', '1.1.1.1' ] ], ops), [ 1, 1, 2, 0, null ]);
 	global.UCI_ALL = null;
+	/* F7: of a secret only that it is there */
+	global.UCI_GET = { 'isp_tester.notify.token': 'TOPSECRET1', 'isp_tester.peer.key': 'TOPSECRET2', 'isp_tester.notify.url': '' };
+	let d = m.deps.call();
+	eq('secrets: set or not', d.secrets, { notify_url: false, notify_token: true, peer_key: true, witness_url: false });
+	ok('and never what they are', index(sprintf('%J', d), 'TOPSECRET') < 0);
+	global.UCI_GET = null;
 }
 
 done('test_rpcd');

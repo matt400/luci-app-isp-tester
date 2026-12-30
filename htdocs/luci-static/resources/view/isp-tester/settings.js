@@ -762,8 +762,25 @@ return view.extend({
 		return this.super('handleSave', [ ev ]).catch(function(e) { advReveal(); apReveal(map); throw e; });
 	},
 
+	/* for an account that may only read */
+	renderReadOnly: function(deps) {
+		var set = (deps && deps.secrets) || {}, names = [
+			[ 'notify_url', _('Address for notifications') ], [ 'notify_token', _('Bot token') ],
+			[ 'peer_key', _('Shared key of the two routers') ], [ 'witness_url', _('Address of the outside witness') ]
+		];
+		return E('div', { 'class': 'cbi-map' }, [
+			E('h2', {}, _('ISP Tester – Settings')),
+			E('div', { 'class': 'alert-message notice' }, _('This account may only look. The settings hold passwords and keys, so they are shown only to an account that may change them.')),
+			E('ul', {}, names.map(function(n) { return E('li', {}, n[1] + ': ' + (set[n[0]] ? _('set') : _('not set'))); }))
+		]);
+	},
+
 	render: function(data) {
 		var m, s, o;
+		if (typeof L !== 'undefined' && L.hasViewPermission && L.hasViewPermission() === false) {
+			this.handleSave = this.handleSaveApply = this.handleReset = null;
+			return this.renderReadOnly(data[3]);
+		}
 		var learned = data[0];
 		var state = (data[1] && data[1].state) || {};
 		DEPS = (data[3] && data[3].pm) ? data[3] : null;
@@ -1491,7 +1508,7 @@ return view.extend({
 
 		/* ---- data push */
 		s = m.section(form.NamedSection, 'push', 'push', _('Send data to another device'),
-			_('Sends the timeline, history and CSV as one .tar.gz over SSH (dropbear\'s own client, no extra package) to another device in your network, e.g. a PC or a NAS with an SSH server. That device keeps the files, so the long history lives there and not on this router.'));
+			_('Sends the timeline, history, CSV, recorded outages and test results as one .tar.gz over SSH (dropbear\'s own client, no extra package) to another device in your network, e.g. a PC or a NAS with an SSH server. That device keeps the files, so the long history lives there and not on this router. Also sent after an outage or a long test, at most once an hour. The settings, keys and tokens are never in it.'));
 		place(s, 'more', true);
 
 		o = s.option(form.Flag, 'enabled', _('Send regularly'));
