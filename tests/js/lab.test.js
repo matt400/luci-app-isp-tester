@@ -25,22 +25,59 @@ const info = (o) => Object.assign({ min: 30, max: 900, per_vlan: true, changes: 
 	snooping: { vals: [ 0, 1 ], max: 120, now: 1 }, port_router: { vals: [ 0, 1, 2 ], ports: { lan1: { now: 1 }, lan2: { now: 2 }, lan3: { why: 'missing' } } },
 	sqm: { vals: [ 0 ], why: 'missing' }, offload: { vals: [ 0 ], now: 0, why: 'is_off' } } }, o);
 
+test('only the time with the change on is left out of the report', () => {
+	const src = read('htdocs/luci-static/resources/view/isp-tester/overview.js');
+	const labTests = new Function(src.match(/^function labTests\([^]*?^}/m)[0] + 'return labTests;')();
+	const maintIn = new Function('_', src.match(/^function maintIn\([^]*?^}/m)[0] + 'return maintIn;')((s) => s);
+	const ev = (ts, op, id) => ({ ts, type: 'change_test', d: { op, id, list: [ { id: 'querier', value: 0 } ] } });
+	const len = (l) => l.reduce((n, t) => n + t.wins.reduce((m, p) => m + p.to - p.from, 0), 0);
+	// a day, on for an hour, off for an hour: over, cut short, and 10 h into it
+	const day = { ts: 1000, end: 87400, tv: true, what: [ { id: 'querier', value: 0 } ], wins: [ ...Array(12).keys() ].map((i) => [ 4600 + i * 7200, 8200 + i * 7200 ]) };
+	assert.equal(len(labTests({ list: [ day ] }, [ ev(4600, 'start', 1000), ev(87400, 'end') ], 0, 1e6, 1e6)), 12 * 3600);
+	const cut = { ...day, end: 20000, wins: day.wins.slice(0, 2) };
+	assert.equal(len(labTests({ list: [ cut ] }, [ ev(4600, 'start', 1000) ], 0, 1e6, 1e6)), 7200);
+	const now = 1000 + 36000, on = { ts: 1000, tv: true, what: [], wins: [ ...day.wins.slice(0, 4), [ 33400, null ] ] };
+	const t = labTests({ list: [ on ] }, [ ev(4600, 'start', 1000) ], 0, now, now);
+	assert.deepEqual([ len(t), t[0].on, t[0].tv ], [ 4 * 3600 + 3600, true, true ]);
+	// no maintenance any more, and only what touches the period
+	assert.deepEqual(maintIn([ ev(4600, 'start', 1000), ev(87400, 'end') ], 0, 1e6, 1e6), []);
+	assert.equal(labTests({ list: [ day ] }, [], 9000, 11000, 1e6).length, 0);
+	// from a version without the list: a short test as a whole, a long one is not known
+	assert.equal(len(labTests(null, [ ev(100, 'start'), ev(400, 'end'), ev(5000, 'start'), ev(90000, 'end') ], 0, 1e6, 1e6)), 300);
+});
+
 test('every change, verdict, reason and refusal has a text', () => {
-	assert.equal(CHANGES.length, 7);
+	assert.equal(CHANGES.length, 8);
 	CHANGES.forEach((id) => { assert.notEqual(lab.change(id)[0], id); assert.ok(lab.change(id)[1].length > 20, id); });
 	const codes = new Set([ ...run.matchAll(/code: '(\w+)'/g), ...cases.matchAll(/code: (?:x\.left \? )?'(\w+)'/g) ].map((m) => m[1]));
 	[ 'ok', 'tv', 'nobody', 'full' ].forEach((c) => codes.delete(c));      // (inside the runner only)
-	[ 'fz_none', 'fz_same', 'fz_better', 'fz_worse', 'little_tv' ].forEach((c) => codes.add(c));
+	[ 'fz_none', 'fz_same', 'fz_better', 'fz_worse', 'little_tv', 'no_ports', 'cap', 'aa_diff', 'uplink_lost', 'snoop_short' ].forEach((c) => codes.add(c));
 	[ 'tv_stop', 'killed', 'restart', 'stopped', 'same', 'better', 'not_same', 'no_return', 'no_data' ].forEach((c) => codes.add(c));
 	[ ...cases.matchAll(/^\t\{ id: '(\w+)'/gm) ].forEach((m) => { codes.add(m[1]); assert.notEqual(lab.metric(m[1]), m[1]); });
 	assert.ok(codes.size > 25, codes.size);
 	codes.forEach((c) => assert.notEqual(lab.why(c, {}), c, c));
+	[ ...side.match(/const CAUSES = .*/)[0].matchAll(/'(\w+)', \d+ \]|'(\w+)' \]/g) ].forEach((m) => assert.notEqual(lab.cause(m[1] || m[2]), m[1] || m[2]));
 	const no = new Set([ ...side.matchAll(/return '(\w+)'/g), ...side.matchAll(/why: '(\w+)'/g), ...cases.matchAll(/no\('(\w+)'\)/g) ].map((m) => m[1]));
 	no.delete('lab'); no.delete('write'); no.delete('failed');
 	assert.ok(no.size > 18, no.size);
 	no.forEach((c) => assert.ok(!/it failed/.test(lab.errText(c)), c));
 	[ ...side.matchAll(/push\(out, '(\w+)'\)/g) ].forEach((m) => assert.notEqual(lab.hint(m[1]), m[1]));
 	[ 'off', 'on', 'wait', 'baseline', 'settle', 'soak', 'rollback', 'recover' ].forEach((p) => assert.notEqual(lab.phase(p), 'Starting'));
+});
+
+test('what a result is worth, in words', () => {
+	const w = (o) => lab.worth(Object.assign({ lo: 0.33, hi: 2, can: null, all_s: 36000, half_s: 360000 }, o), (v) => String(Math.round(v * 10) / 10), (s) => s / 3600 + ' h');
+	assert.match(w()[0], /from “3× fewer” to “2× more” \(95% range\)/);
+	assert.match(w()[1], /altogether: about 10 h more to watch\. To notice that they are halved: about 100 h more/);
+	assert.match(w({ lo: 0, hi: null, can: 'all' }).join(), /“none at all” to “any number more”.*Enough was watched to notice that they stop altogether\. To notice that they are halved/);
+	assert.match(w({ can: 'half' })[1], /halves the freezes/);
+	assert.deepEqual(lab.worth({ lo: null, hi: null, all_s: null }), []);
+});
+
+test('what the router was like, and sides that are not alike', () => {
+	assert.equal(lab.about({ ver: { o: '25.12.7', k: '6.12.1', p: '0.2.41' }, offload: 0, snooping: 1, querier: 'backup', decoders: 3 }, [ 2, 5 ]),
+		'OpenWrt 25.12.7 · kernel 6.12.1 · tester 0.2.41 · Flow offloading: off · IGMP snooping: on · querier: the ISP, the router as a backup · decoders: 3 · channels: 2 without the change, 5 with it');
+	[ 'channels', 'hours' ].forEach((k) => assert.notEqual(lab.mixed(k), k));
 });
 
 test('the choice: the other value, never the one it has', () => {
@@ -53,6 +90,9 @@ test('the choice: the other value, never the one it has', () => {
 	assert.equal(fill(info(), { id: 'port_router', port: 'lan2', soak: '900' }).soak, 900);
 	assert.equal(fill(info(), { id: 'snooping', soak: '900' }).soak, 120);
 	assert.equal(fill(info(), { id: 'offload' }).why, 'is_off');
+	// what shows only when an entry runs out is not offered for less than that
+	const q = fill(info({ changes: { querier: { vals: [ 0, 1 ], now: 1, least: { vals: [ 0, 1 ], s: 300 } } } }), {});
+	assert.deepEqual([ q.soaks, q.soak ], [ [ 300, 600, 900 ], 300 ]);
 });
 
 test('the scope is said as narrow as the change is', () => {

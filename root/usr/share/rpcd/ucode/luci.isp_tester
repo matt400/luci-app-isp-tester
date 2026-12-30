@@ -365,7 +365,9 @@ function out_request(o) {
 /* lib/lab.uc makes the experiments, lib/labcase.uc has their limits and holds
  * them whatever is asked for here. Only known fields are passed on, and the
  * bridge, the VLAN and the commands are never the page's to name */
-const LAB_CHANGES = [ 'snooping', 'querier', 'port_router', 'port_flood', 'fast_leave', 'offload', 'sqm' ];
+const LAB_CHANGES = [ 'snooping', 'querier', 'port_router', 'port_flood', 'fast_leave', 'offload', 'sqm', 'none' ];
+/* s these need with these values before anything can show (least in labcase.uc) */
+const LAB_LEAST = { querier: [ 0, 1 ], port_router: [ 0, 1 ] }, LAB_LEAST_S = 300;
 const LAB_LIMITS = [ 'tv_stop_s', 'port_short_s', 'cpu_pct', 'port_load_pct', 'drops_s' ];
 
 function lab_spec(s) {
@@ -384,6 +386,7 @@ function lab_spec(s) {
 	/* the long test (lib/lablong.uc): on and off by turns */
 	let long = s.long;
 	if (long != null && (type(long) != 'object' || type(long.by) != 'string' || index([ 'clock', 'watch' ], long.by) < 0 || type(long.secs) != 'int')) return null;
+	if (!long && s.soak_sec < LAB_LEAST_S && length(filter(changes, (c) => index(LAB_LEAST[c.id] ?? [], c.value) >= 0))) return 'too_short';
 	return { ...(long ? { long: { by: long.by, secs: long.secs } } : {}), v: 1, baseline_sec: s.baseline_sec, soak_sec: s.soak_sec, target_scope: { kind: `${s.target_scope.kind}`, ports }, changes, rollback_policy: pol };
 }
 
@@ -847,7 +850,7 @@ return {
 				if (cursor().get('isp_tester', 'general', 'role') == 'ap') return no('ap');
 				if (a.confirm !== true) return no('confirm');
 				let spec = lab_spec(a.spec);
-				if (!spec) return no('bad_spec');
+				if (type(spec) != 'object') return no(spec ?? 'bad_spec');
 				if (type(a.min_ports) != 'int' || a.min_ports < 0 || a.min_ports > 16) return no('bad_spec');
 				if (read_json('lab.json', null, VARDIR)?.run || stat(`${VARDIR}/lab.undo`) || tv_state().run || stat(`${VARDIR}/outage.undo`)) return no('busy');
 				return lab_request({ op: 'start', spec, min_ports: a.min_ports });

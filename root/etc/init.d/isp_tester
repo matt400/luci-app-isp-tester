@@ -6,6 +6,13 @@ START=99
 STOP=10
 USE_PROCD=1
 
+# shellcheck disable=SC2034
+EXTRA_COMMANDS="stats_changed"
+# shellcheck disable=SC2034
+EXTRA_HELP="	stats_changed	Restart when the ping, socket or RRD settings of Statistics changed"
+
+RUN=/var/run/isp-tester
+PID=/var/run/isp_tester.pid
 PROG=/usr/share/isp-tester/collector.uc
 DATA=/tmp/isp-tester
 
@@ -80,7 +87,30 @@ setup_data_dir() {
 	fi
 }
 
+# what the collector reads of the settings of Statistics (lib/config.uc)
+stats_sum() {
+	uci -q show luci_statistics | grep -E '^luci_statistics\.collectd(_ping|_unixsock|_rrdtool)?[.=]' | md5sum
+}
+
+# "Save & Apply" in Statistics. Any change there restarted the monitor - another
+# plugin's too - and a restart ends a test that has been running for hours. Now
+# only for what is read from there, and not before such a test is over (the
+# collector does it then, lib/lab.uc)
+stats_changed() {
+	[ "$(stats_sum)" != "$(cat "$RUN/stats.sum" 2>/dev/null)" ] || return 0
+	local pid
+	pid=$(cat "$PID" 2>/dev/null)
+	if [ -e "$RUN/lab.run" ] && [ -n "$pid" ] && [ -d "/proc/$pid" ]; then
+		: > "$RUN/stats.wait"
+	else
+		reload
+	fi
+}
+
 start_service() {
+	mkdir -p "$RUN"
+	rm -f "$RUN/stats.wait"
+	stats_sum > "$RUN/stats.sum"
 	# the IGMP querier of the IPTV VLAN lives in a system hotplug script
 	# (written only when the setting changed; not part of the package, so it
 	# stays when the package is removed) - also with monitoring switched off
@@ -143,7 +173,8 @@ service_triggers() {
 	# (luci_statistics: the ping hosts, their interval and the socket of collectd
 	# are read at the start. Changed in Statistics, the page went on with the old
 	# ones: "one ping per reading" after the interval had been put right)
-	procd_add_reload_trigger isp_tester luci_statistics
+	procd_add_reload_trigger isp_tester
+	procd_add_config_trigger config.change luci_statistics /etc/init.d/isp_tester stats_changed
 	# the stick mounted (or plugged in) only after the start: the data moves to
 	# it then, not at the next restart. Without this a router whose USB came up
 	# late kept everything in RAM until somebody saved the settings

@@ -7775,9 +7775,6 @@ msgstr "Cofam wszystko"
 msgid "Stop and put back"
 msgstr "Zatrzymaj i cofnij"
 
-msgid "Too short to rule out rare freezes: fewer than about %s an hour would not have shown. The setting was put back – change it in the settings if you want to keep it."
-msgstr "Za krótko, by wykluczyć rzadkie zacięcia: mniej niż około %s na godzinę mogło się nie ujawnić. Ustawienie zostało cofnięte – jeśli chcesz je zachować, zmień je w ustawieniach."
-
 msgid "Before and with the change"
 msgstr "Przed zmianą i ze zmianą"
 
@@ -8099,9 +8096,6 @@ msgstr "Oglądaj TV jak zwykle, zmieniaj kanały, wyłączaj dekoder: gdy nikt n
 msgid "When the TV stops or a port fills up, the setting is put back at once and tried again later. After 3 such turns in a row the test ends."
 msgstr "Gdy TV stanie albo port się zapełni, ustawienie od razu wraca, a próba jest ponawiana później. Po 3 takich próbach z rzędu test się kończy."
 
-msgid "Stop puts everything back and shows the result so far. Restarting the router puts it back too, but the result is lost."
-msgstr "Stop cofa wszystko i pokazuje dotychczasowy wynik. Restart routera też cofa zmianę, ale wynik przepada."
-
 msgid "Kind of test"
 msgstr "Rodzaj testu"
 
@@ -8123,9 +8117,6 @@ msgstr "obejrzano %s z %s"
 msgid "Freezes while it was being switched, not counted: %d."
 msgstr "Zacięcia w chwili przełączania, nieliczone: %d."
 
-msgid "No freeze with the change in %s of watching: only freezes rarer than about one every %s could have been missed. The setting was put back – change it in the settings if you want to keep it."
-msgstr "Ze zmianą bez zacięcia przez %s oglądania: mogły umknąć tylko zacięcia rzadsze niż około raz na %s. Ustawienie zostało cofnięte – jeśli chcesz je zachować, zmień je w ustawieniach."
-
 msgid "No freeze at all, neither with the change nor without it."
 msgstr "Ani jednego zacięcia, ze zmianą i bez niej."
 
@@ -8146,3 +8137,159 @@ msgstr "Pomiar bez zmiany"
 
 msgid "Nobody is watching – waiting"
 msgstr "Nikt nie ogląda – test czeka"
+
+msgid "The TV ports could not be seen: none of them has counters that say whether its channel got through."
+msgstr "Nie widać portów TV: żaden nie ma liczników, które mówią, czy kanał do niego dotarł."
+
+msgid "The tester itself was too slow for some packets, so picture errors from the ISP were not judged."
+msgstr "Tester sam nie nadążył z częścią pakietów, więc błędów obrazu od operatora nie oceniono."
+
+msgid "Not judged, no data from these ports: %s."
+msgstr "Nieocenione, brak danych z portów: %s."
+
+msgid "Episodes"
+msgstr "Epizody"
+
+msgid "Freezes less than 2 minutes apart are one episode: they most likely have one cause. Episodes are compared."
+msgstr "Zacięcia w odstępie krótszym niż 2 minuty to jeden epizod: najpewniej mają jedną przyczynę. Porównywane są epizody."
+
+msgid "Trying a change (the TV is not counted)"
+msgstr "Próba zmiany (TV się nie liczy)"
+
+msgid "Trying a change (not counted)"
+msgstr "Próba zmiany (nie liczy się)"
+
+msgid "Trying a change of the settings"
+msgstr "Próba zmiany ustawień"
+
+msgid "%s left out of the TV count (%d times with the change on); the Internet is counted all the time"
+msgstr "%s wyłączone z liczenia TV (fazy ze zmianą: %d); Internet liczony cały czas"
+
+msgid "%s left out of every count (%d times with the change on)"
+msgstr "%s wyłączone z całego liczenia (fazy ze zmianą: %d)"
+
+msgid "The router's clock was set during the test (%s): both sides were kept apart by another clock."
+msgstr "Zegar routera został przestawiony w trakcie testu (%s): strony rozdzielał inny zegar, więc wynik jest ważny."
+
+msgid "Too little data"
+msgstr "Za mało danych"
+
+msgid "No difference, but this test is too short to say so about snooping: when it matters, the TV stops only after about 4 minutes."
+msgstr "Bez różnicy, ale ten test jest za krótki, żeby to stwierdzić o snoopingu: jeśli ma on znaczenie, TV staje dopiero po ok. 4 minutach."
+
+msgid "this change shows only after about 4 minutes: measure for 5 minutes at least"
+msgstr "skutek tej zmiany widać dopiero po ok. 4 minutach: mierz co najmniej 5 minut"
+
+msgid "The link to the ISP dropped just then: that stops the TV with any setting. Repeat the test."
+msgstr "W tej chwili padł link do operatora: to zatrzymuje TV przy każdym ustawieniu. Powtórz test."
+
+msgid "the link to the ISP dropped"
+msgstr "zanik linku do operatora"
+
+msgid "an Internet outage"
+msgstr "zanik Internetu"
+
+msgid "the WAN was restarted"
+msgstr "restart WAN"
+
+msgid "the automatic repair"
+msgstr "automatyczna naprawa"
+
+msgid "a script of yours that looks after the WAN"
+msgstr "Twój skrypt pilnujący WAN"
+
+msgid "Freezes with another cause, not compared: %d."
+msgstr "Zacięcia z inną przyczyną, poza porównaniem: %d."
+
+msgid "any number more"
+msgstr "dowolnie więcej"
+
+msgid "none at all"
+msgstr "wcale"
+
+msgid "%s× fewer"
+msgstr "%s× mniej"
+
+msgid "as many"
+msgstr "tyle samo"
+
+msgid "%s× more"
+msgstr "%s× więcej"
+
+msgid "Compared with the time without the change, the freezes may really be anything from “%s” to “%s” (95%% range)."
+msgstr "W porównaniu z czasem bez zmiany zacięć może być naprawdę od „%s” do „%s” (przedział 95%%)."
+
+msgid "Enough was watched to notice a change that halves the freezes."
+msgstr "Oglądania wystarczyło, by zauważyć nawet spadek zacięć o połowę."
+
+msgid "Enough was watched to notice that they stop altogether."
+msgstr "Oglądania wystarczyło, by zauważyć pełne ustąpienie zacięć."
+
+msgid "To notice that they stop altogether: about %s more to watch."
+msgstr "Aby zauważyć pełne ustąpienie: jeszcze ok. %s oglądania."
+
+msgid "To notice that they are halved: about %s more."
+msgstr "Aby zauważyć spadek o połowę: jeszcze ok. %s."
+
+msgid "Too short to rule out rare freezes: fewer than about %s an hour would not have shown, if they come independently of each other. The setting was put back – change it in the settings if you want to keep it."
+msgstr "Za krótko, by wykluczyć rzadkie zacięcia: mniej niż około %s na godzinę mogło się nie ujawnić, o ile są od siebie niezależne. Ustawienie zostało cofnięte – jeśli chcesz je zachować, zmień je w ustawieniach."
+
+msgid "No freeze with the change in %s of watching: only freezes rarer than about one every %s could have been missed, if they come independently of each other. The setting was put back – change it in the settings if you want to keep it."
+msgstr "Ze zmianą bez zacięcia przez %s oglądania: mogły umknąć tylko zacięcia rzadsze niż około raz na %s, o ile są od siebie niezależne. Ustawienie zostało cofnięte – jeśli chcesz je zachować, zmień je w ustawieniach."
+
+msgid "No change at all (check of the method)"
+msgstr "Bez żadnej zmiany (sprawdzenie metody)"
+
+msgid "Nothing is switched. If a difference comes out all the same, it is the method's or the line's, not a setting's."
+msgstr "Nic nie jest przełączane. Jeśli mimo to wyjdzie różnica, winna jest metoda albo łącze, a nie ustawienie."
+
+msgid "A difference although nothing was changed: with this line, such a difference in another test proves nothing either."
+msgstr "Różnica, choć nic nie zmieniono: na tym łączu taka różnica w innym teście też niczego nie dowodzi."
+
+msgid "Check the method: the same test without changing anything. If a difference comes out, the settings are not to blame."
+msgstr "Sprawdź metodę: ten sam test bez żadnej zmiany. Jeśli wyjdzie różnica, ustawienia nie są winne."
+
+msgid "The router was restarted in the middle: this is the result until then. The test does not go on by itself."
+msgstr "Router został zrestartowany w trakcie: to wynik do tej chwili. Test sam się nie wznawia."
+
+msgid "Stop puts everything back and shows the result so far. Restarting the router puts it back too and ends the test; the result so far is kept."
+msgstr "Stop cofa wszystko i pokazuje dotychczasowy wynik. Restart routera też wszystko cofa i kończy test; dotychczasowy wynik zostaje."
+
+msgid "interrupted, result until %s"
+msgstr "przerwany, wynik do %s"
+
+msgid "A change is being tried now"
+msgstr "Trwa próba zmiany"
+
+msgid "Saving restarts the monitor. That ends the test: everything is put back, and the result is the one so far."
+msgstr "Zapis restartuje monitor. To kończy test: wszystko zostanie cofnięte, a wynik będzie taki jak do tej chwili."
+
+msgid "Save and end the test"
+msgstr "Zapisz i zakończ test"
+
+msgid "Many more different channels were watched on one side than on the other: that alone can make a difference."
+msgstr "Po jednej stronie oglądano dużo więcej różnych kanałów niż po drugiej: już samo to może dać różnicę."
+
+msgid "The two sides were watched at different times of the day: that alone can make a difference."
+msgstr "Obie strony oglądano o różnych porach dnia: już samo to może dać różnicę."
+
+msgid "kernel %s"
+msgstr "jądro %s"
+
+msgid "tester %s"
+msgstr "tester %s"
+
+msgid "querier: %s"
+msgstr "zapytania IGMP (querier): %s"
+
+msgid "not set by the tester"
+msgstr "nie ustawia tester"
+
+msgid "the router"
+msgstr "router"
+
+msgid "decoders: %d"
+msgstr "dekodery: %d"
+
+msgid "channels: %d without the change, %d with it"
+msgstr "kanały: %d bez zmiany, %d ze zmianą"

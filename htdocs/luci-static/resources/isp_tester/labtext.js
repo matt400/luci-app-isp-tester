@@ -14,6 +14,7 @@ function change(id) {
 	case 'fast_leave':  return [ _('Fast leave on a port'), _('On: a channel stops at once when a decoder leaves it. With several decoders behind the port the others lose it too.') ];
 	case 'offload':     return [ _('Flow offloading'), _('Off: all Internet traffic goes through the processor. TV that is only bridged is affected by the load alone.') ];
 	case 'sqm':         return [ _('SQM (traffic shaping)'), _('Off: no shaping of the Internet connection. Downloads may delay everything else.') ];
+	case 'none':        return [ _('No change at all (check of the method)'), _('Nothing is switched. If a difference comes out all the same, it is the method\'s or the line\'s, not a setting\'s.') ];
 	default:            return [ id, '' ];
 	}
 }
@@ -22,7 +23,7 @@ function value(id, v) {
 	if (id === 'port_router') return v === 2 ? _('always (2)') : v === 1 ? _('automatic (1)') : _('never (0)');
 	return v ? _('on') : _('off');
 }
-function changeText(c) { return change(c.id)[0] + (c.port ? ' (' + c.port + ')' : '') + ': ' + value(c.id, c.value); }
+function changeText(c) { return c.id === 'none' ? change(c.id)[0] : change(c.id)[0] + (c.port ? ' (' + c.port + ')' : '') + ': ' + value(c.id, c.value); }
 
 function risk(r) { return r === 'high' ? _('high risk') : r === 'mid' ? _('medium risk') : _('low risk'); }
 
@@ -39,7 +40,7 @@ function hint(h) {
 }
 
 function verdict(v) {
-	return v === 'PASS' ? _('No harm seen') : v === 'DEGRADED' ? _('Slightly worse') : v === 'REGRESS' ? _('It made things worse') : _('No result');
+	return v === 'PASS' ? _('No harm seen') : v === 'DEGRADED' ? _('Slightly worse') : v === 'REGRESS' ? _('It made things worse') : v === 'LITTLE' ? _('Too little data') : _('No result');
 }
 
 /* why, one sentence each. e: the end of the run (port, value) */
@@ -65,15 +66,21 @@ function why(c, e) {
 	case 'no_return':   return _('The TV did not come back after everything was put back. Change the channel, or restart the router.');
 	case 'stopped':     return _('Stopped by you.');
 	case 'collector': case 'restart': return _('The monitor ended or was restarted.');
+	case 'reboot':      return _('The router was restarted in the middle: this is the result until then. The test does not go on by itself.');
 	case 'killed':      return _('The test was killed.');
 	case 'viewer_left': return _('The decoders were switched off or changed the channel.');
 	case 'no_tv':       return _('No channel arrived the whole time.');
 	case 'no_data':     return _('Too little could be measured.');
+	case 'aa_diff':     return _('A difference although nothing was changed: with this line, such a difference in another test proves nothing either.');
+	case 'uplink_lost': return _('The link to the ISP dropped just then: that stops the TV with any setting. Repeat the test.');
+	case 'no_ports':    return _('The TV ports could not be seen: none of them has counters that say whether its channel got through.');
+	case 'cap':         return _('The tester itself was too slow for some packets, so picture errors from the ISP were not judged.');
 	case 'apply':       return e && e.why === 'already' ? _('The setting had this value already.') : _('The router did not accept the change.');
 	case 'fz_none':     return _('No freeze at all, neither with the change nor without it.');
 	case 'fz_same':     return _('Freezes with and without the change: the difference may be chance.');
 	case 'fz_better':   return _('Fewer freezes with the change than chance explains.');
 	case 'fz_worse':    return _('More freezes with the change than chance explains.');
+	case 'snoop_short': return _('No difference, but this test is too short to say so about snooping: when it matters, the TV stops only after about 4 minutes.');
 	case 'little_tv':   return _('Too little was watched: at least 10 minutes with and without the change are needed.');
 	case 'overridden':  return _('Something else changed the setting back during the test (a script, or somebody in the settings).');
 	default:            return c;
@@ -102,6 +109,7 @@ function errText(c) {
 	case 'unknown':       return _('it is not known whether snooping is set per VLAN – the package ip-full is needed');
 	case 'flood':         return _('all channels together would fill the slowest TV port');
 	case 'too_long':      return _('with snooping off 2 minutes at most');
+	case 'too_short':     return _('this change shows only after about 4 minutes: measure for 5 minutes at least');
 	case 'confirm':       return _('it was not confirmed');
 	case 'bad_scope': case 'port_wide': case 'bridge_wide': case 'bad_change': case 'bad_time': case 'bad_policy': case 'bad_spec': return _('this choice is not possible here');
 	default:              return _('it failed (%s)').format(c);
@@ -139,6 +147,40 @@ function metric(id) {
 	}
 }
 
+/* what the result of a long test is worth (fz_worth in lib/lablong.uc). num, secs:
+ * how numbers and durations are written */
+function worth(w, num, secs) {
+	if (!w || (w.lo == null && w.all_s == null)) return [];
+	var times = function(v) {
+		return v == null ? _('any number more') : v === 0 ? _('none at all') : v < 0.95 ? _('%s× fewer').format(num(1 / v, 1 / v < 10 ? 1 : 0)) : v <= 1.05 ? _('as many') : _('%s× more').format(num(v, v < 10 ? 1 : 0));
+	}, out = [ _('Compared with the time without the change, the freezes may really be anything from “%s” to “%s” (95%% range).').format(times(w.lo), times(w.hi)) ];
+	if (w.can === 'half') out.push(_('Enough was watched to notice a change that halves the freezes.'));
+	else out.push((w.can === 'all' ? _('Enough was watched to notice that they stop altogether.') : _('To notice that they stop altogether: about %s more to watch.').format(secs(w.all_s))) + ' ' +
+		_('To notice that they are halved: about %s more.').format(secs(w.half_s)));
+	return out;
+}
+
+/* the two sides are not alike by themselves */
+function mixed(k) {
+	return k === 'channels' ? _('Many more different channels were watched on one side than on the other: that alone can make a difference.')
+		: k === 'hours' ? _('The two sides were watched at different times of the day: that alone can make a difference.') : k;
+}
+
+/* what the router was like during the test */
+function about(a, channels) {
+	if (!a) return '';
+	var v = a.ver || {}, on = function(x) { return x == null ? '?' : x ? _('on') : _('off'); };
+	return [ 'OpenWrt ' + (v.o || '?'), _('kernel %s').format(v.k || '?'), _('tester %s').format(v.p || '?'), _('Flow offloading') + ': ' + on(a.offload), _('IGMP snooping') + ': ' + on(a.snooping),
+		_('querier: %s').format(a.querier === 'unmanaged' ? _('not set by the tester') : a.querier === 'off' ? _('off') : a.querier === 'backup' ? _('the ISP, the router as a backup') : a.querier === 'router' ? _('the router') : '?'),
+		_('decoders: %d').format(a.decoders || 0) ].concat(channels && channels[0] != null ? [ _('channels: %d without the change, %d with it').format(channels[0], channels[1]) ] : []).join(' · ');
+}
+
+/* what else stopped the TV during a long test */
+function cause(k) {
+	return k === 'link' ? _('the link to the ISP dropped') : k === 'net' ? _('an Internet outage') : k === 'wan' ? _('the WAN was restarted')
+		: k === 'repair' ? _('the automatic repair') : k === 'script' ? _('a script of yours that looks after the WAN') : k;
+}
+
 function res(r) {
 	return r === 'bad' ? _('much worse') : r === 'worse' ? _('worse') : r === 'better' ? _('better') : r === 'same' ? _('same') : _('no data');
 }
@@ -150,4 +192,4 @@ function eventText(d) {
 }
 
 return baseclass.extend({ change: change, value: value, changeText: changeText, risk: risk, hint: hint, verdict: verdict, why: why, errText: errText,
-	phase: phase, metric: metric, res: res, eventText: eventText });
+	phase: phase, metric: metric, res: res, worth: worth, mixed: mixed, about: about, cause: cause, eventText: eventText });

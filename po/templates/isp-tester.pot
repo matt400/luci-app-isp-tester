@@ -7772,9 +7772,6 @@ msgstr ""
 msgid "Stop and put back"
 msgstr ""
 
-msgid "Too short to rule out rare freezes: fewer than about %s an hour would not have shown. The setting was put back – change it in the settings if you want to keep it."
-msgstr ""
-
 msgid "Before and with the change"
 msgstr ""
 
@@ -8096,9 +8093,6 @@ msgstr ""
 msgid "When the TV stops or a port fills up, the setting is put back at once and tried again later. After 3 such turns in a row the test ends."
 msgstr ""
 
-msgid "Stop puts everything back and shows the result so far. Restarting the router puts it back too, but the result is lost."
-msgstr ""
-
 msgid "Kind of test"
 msgstr ""
 
@@ -8120,9 +8114,6 @@ msgstr ""
 msgid "Freezes while it was being switched, not counted: %d."
 msgstr ""
 
-msgid "No freeze with the change in %s of watching: only freezes rarer than about one every %s could have been missed. The setting was put back – change it in the settings if you want to keep it."
-msgstr ""
-
 msgid "No freeze at all, neither with the change nor without it."
 msgstr ""
 
@@ -8142,4 +8133,160 @@ msgid "Measuring without the change"
 msgstr ""
 
 msgid "Nobody is watching – waiting"
+msgstr ""
+
+msgid "The TV ports could not be seen: none of them has counters that say whether its channel got through."
+msgstr ""
+
+msgid "The tester itself was too slow for some packets, so picture errors from the ISP were not judged."
+msgstr ""
+
+msgid "Not judged, no data from these ports: %s."
+msgstr ""
+
+msgid "Episodes"
+msgstr ""
+
+msgid "Freezes less than 2 minutes apart are one episode: they most likely have one cause. Episodes are compared."
+msgstr ""
+
+msgid "Trying a change (the TV is not counted)"
+msgstr ""
+
+msgid "Trying a change (not counted)"
+msgstr ""
+
+msgid "Trying a change of the settings"
+msgstr ""
+
+msgid "%s left out of the TV count (%d times with the change on); the Internet is counted all the time"
+msgstr ""
+
+msgid "%s left out of every count (%d times with the change on)"
+msgstr ""
+
+msgid "The router's clock was set during the test (%s): both sides were kept apart by another clock."
+msgstr ""
+
+msgid "Too little data"
+msgstr ""
+
+msgid "No difference, but this test is too short to say so about snooping: when it matters, the TV stops only after about 4 minutes."
+msgstr ""
+
+msgid "this change shows only after about 4 minutes: measure for 5 minutes at least"
+msgstr ""
+
+msgid "The link to the ISP dropped just then: that stops the TV with any setting. Repeat the test."
+msgstr ""
+
+msgid "the link to the ISP dropped"
+msgstr ""
+
+msgid "an Internet outage"
+msgstr ""
+
+msgid "the WAN was restarted"
+msgstr ""
+
+msgid "the automatic repair"
+msgstr ""
+
+msgid "a script of yours that looks after the WAN"
+msgstr ""
+
+msgid "Freezes with another cause, not compared: %d."
+msgstr ""
+
+msgid "any number more"
+msgstr ""
+
+msgid "none at all"
+msgstr ""
+
+msgid "%s× fewer"
+msgstr ""
+
+msgid "as many"
+msgstr ""
+
+msgid "%s× more"
+msgstr ""
+
+msgid "Compared with the time without the change, the freezes may really be anything from “%s” to “%s” (95%% range)."
+msgstr ""
+
+msgid "Enough was watched to notice a change that halves the freezes."
+msgstr ""
+
+msgid "Enough was watched to notice that they stop altogether."
+msgstr ""
+
+msgid "To notice that they stop altogether: about %s more to watch."
+msgstr ""
+
+msgid "To notice that they are halved: about %s more."
+msgstr ""
+
+msgid "Too short to rule out rare freezes: fewer than about %s an hour would not have shown, if they come independently of each other. The setting was put back – change it in the settings if you want to keep it."
+msgstr ""
+
+msgid "No freeze with the change in %s of watching: only freezes rarer than about one every %s could have been missed, if they come independently of each other. The setting was put back – change it in the settings if you want to keep it."
+msgstr ""
+
+msgid "No change at all (check of the method)"
+msgstr ""
+
+msgid "Nothing is switched. If a difference comes out all the same, it is the method's or the line's, not a setting's."
+msgstr ""
+
+msgid "A difference although nothing was changed: with this line, such a difference in another test proves nothing either."
+msgstr ""
+
+msgid "Check the method: the same test without changing anything. If a difference comes out, the settings are not to blame."
+msgstr ""
+
+msgid "The router was restarted in the middle: this is the result until then. The test does not go on by itself."
+msgstr ""
+
+msgid "Stop puts everything back and shows the result so far. Restarting the router puts it back too and ends the test; the result so far is kept."
+msgstr ""
+
+msgid "interrupted, result until %s"
+msgstr ""
+
+msgid "A change is being tried now"
+msgstr ""
+
+msgid "Saving restarts the monitor. That ends the test: everything is put back, and the result is the one so far."
+msgstr ""
+
+msgid "Save and end the test"
+msgstr ""
+
+msgid "Many more different channels were watched on one side than on the other: that alone can make a difference."
+msgstr ""
+
+msgid "The two sides were watched at different times of the day: that alone can make a difference."
+msgstr ""
+
+msgid "kernel %s"
+msgstr ""
+
+msgid "tester %s"
+msgstr ""
+
+msgid "querier: %s"
+msgstr ""
+
+msgid "not set by the tester"
+msgstr ""
+
+msgid "the router"
+msgstr ""
+
+msgid "decoders: %d"
+msgstr ""
+
+msgid "channels: %d without the change, %d with it"
 msgstr ""

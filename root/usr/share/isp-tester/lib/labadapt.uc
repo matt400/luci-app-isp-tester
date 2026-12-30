@@ -72,7 +72,11 @@ function sqm_list() {
 	return sort(map(filter(fs.lsdir(SQM_DIR) ?? [], (f) => match(f, /\.state$/)), (f) => replace(f, /\.state$/, '')));
 }
 
+/* no change at all (labcase.uc), remembered for as long as this process runs */
+let none = 1;
+
 const ADAPT = {
+	none: { read: () => none, set: (S, c, v) => { none = v; return true; } },
 	snooping: global_opt('mcast_snooping', 'multicast_snooping'),
 	querier: global_opt('mcast_querier', 'multicast_querier'),
 	port_router: {

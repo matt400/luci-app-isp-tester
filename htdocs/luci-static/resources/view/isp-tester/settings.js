@@ -22,6 +22,12 @@ var callStatus = rpc.declare({
 	expect: { '': {} }
 });
 
+var callLabStatus = rpc.declare({
+	object: 'luci.isp_tester',
+	method: 'change_test_status',
+	expect: { '': {} }
+});
+
 var callChannels = rpc.declare({
 	object: 'luci.isp_tester',
 	method: 'channels',
@@ -728,6 +734,24 @@ return view.extend({
 			uci.load('isp_tester').catch(function() { return null; }),
 			wizard.callDeps().catch(function() { return null; })
 		]);
+	},
+
+	/* "Save & Apply" starts the monitor anew, and that is the end of a change
+	 * that is being tried: said before, not after a day of measuring */
+	handleSaveApply: function(ev, mode) {
+		var self = this, go = function() { return self.super('handleSaveApply', [ ev, mode ]); };
+		return callLabStatus().catch(function() { return {}; }).then(function(r) {
+			if (!r || !r.running || !r.state || !r.state.run) return go();
+			return new Promise(function(done) {
+				ui.showModal(_('A change is being tried now'), [
+					E('p', {}, _('Saving restarts the monitor. That ends the test: everything is put back, and the result is the one so far.')),
+					E('div', { 'class': 'right' }, [
+						E('button', { 'class': 'btn', 'click': function() { ui.hideModal(); done(); } }, _('Cancel')), ' ',
+						E('button', { 'class': 'btn cbi-button-negative', 'click': function() { ui.hideModal(); done(go()); } }, _('Save and end the test'))
+					])
+				]);
+			});
+		});
 	},
 
 	/* a hidden advanced value that fails its check is shown, see advReveal */

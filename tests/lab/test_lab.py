@@ -32,11 +32,11 @@ import test_fault as F  # noqa: E402
 
 UCODE = shlex.split(os.environ.get('UCODE', 'ucode'))
 A, B = '239.0.0.1', '239.0.0.2'
-SHORT = (('lib/labcase.uc', 'const MIN_S = 30,', 'const MIN_S = 2,'), ('lib/labcase.uc', 'const SETTLE_S = 10;', 'const SETTLE_S = 2;'),
-	('lib/labcase.uc', 'const RECOVER_S = 20;', 'const RECOVER_S = 3;'), ('lib/labcase.uc', 'const SLACK_S = 25;', 'const SLACK_S = 6;'),
+SHORT = (('lib/labcase.uc', 'const MIN_S = 30,', 'const MIN_S = 2,'), ('lib/labcase.uc', 'least: { vals: [ 0, 1 ], s: 300 }', 'least: { vals: [ 0, 1 ], s: 3 }'), ('lib/labcase.uc', 'const SETTLE_S = 10;', 'const SETTLE_S = 2;'),
+	('lib/labcase.uc', 'const WASH_S = 270;', 'const WASH_S = 7;'), ('lib/labcase.uc', 'const RECOVER_S = 20;', 'const RECOVER_S = 3;'), ('lib/labcase.uc', 'const SLACK_S = 25;', 'const SLACK_S = 6;'),
 	('lab-run.uc', 'const RETURN_S = 130;', 'const RETURN_S = 8;'),
-	('lib/labcase.uc', 'const LONG = [ 10800,', 'const LONG = [ 60, 120, 10800,'), ('lib/lablong.uc', 'max(300, min(3600, int(secs / 8)))', 'max(5, min(3600, int(secs / 8)))'), ('lib/lablong.uc', 'max(on, 135)', 'max(on, 5)'),
-	('lib/lablong.uc', 'const MIN_WATCH = 600;', 'const MIN_WATCH = 5;'), ('lab-run.uc', 'const NOBODY_S = 10;', 'const NOBODY_S = 6;'), ('lab-run.uc', 'const ROW_S = 300;', 'const ROW_S = 2;'))
+	('lib/labcase.uc', 'const LONG = [ 10800,', 'const LONG = [ 60, 120, 10800,'), ('lib/lablong.uc', 'max(300, min(3600, int(secs / 8)))', 'max(5, min(3600, int(secs / 8)))'), ('lib/lablong.uc', 'const OFF_MIN = 135;', 'const OFF_MIN = 5;'), ('lib/lablong.uc', 'int(20 * chance(G))', '0'),
+	('lib/lablong.uc', 'const EPISODE_S = 120;', 'const EPISODE_S = 3;'), ('lib/lablong.uc', 'const MIN_WATCH = 600;', 'const MIN_WATCH = 5;'), ('lab-run.uc', 'const NOBODY_S = 10;', 'const NOBODY_S = 6;'), ('lab-run.uc', 'const ROW_S = 300;', 'const ROW_S = 2;'))
 
 
 def spec(*changes, base=4, soak=5, kind='bridge', ports=(), **policy):
@@ -103,6 +103,7 @@ class Paper(Common):
 		self.watch = {'lan1': [A], 'lan2': [A], 'lan3': [B]}
 		self.cc = 0
 		self.jrn, self.over = [], False
+		self.skew = 0       # the clock of the wall was set by this
 		# what the TV does: gone = channels that stop, starve = ports that get nothing, flood = kbit/s more on every port
 		self.tv = lambda snoop: {}
 		self.beat = threading.Thread(target=self.live, daemon=True)
@@ -129,6 +130,9 @@ class Paper(Common):
 	def leave(self, grp, who):
 		self.jrn.append({'s': len(self.jrn) + 1, 'w': time.time(), 'k': 'L', 'grp': grp, 'h': who})
 
+	def join(self, grp, who):
+		self.jrn.append({'s': len(self.jrn) + 1, 'w': time.time(), 'k': 'R', 'grp': grp, 'h': who})
+
 	def live(self):
 		busy = rest = 0
 		sent, idle, last = {p: 0 for p in self.watch}, {A: 0, B: 0}, time.time()
@@ -146,11 +150,15 @@ class Paper(Common):
 				sent[p] += (kbps + s.get('flood', 0)) * 125 * dt
 				self.put(p + '/statistics/tx_bytes', int(sent[p]))
 			if not s.get('blind'):
-				j = {'pid': 77, 'ts': int(t), 'tsw': t, 'drops': 0, 'jrn': self.jrn, 'groups': [{'grp': g, 'id': i, 'idle': round(idle[g], 1), 'kbps': 8000, 'av': 'video',
+				j = {'pid': 77, 'ts': int(t + self.skew), 'tsw': t + self.skew, 'mono': time.monotonic(), 'drops': 0, 'jrn': self.jrn, 'groups': [{'grp': g, 'id': i, 'idle': round(idle[g], 1), 'kbps': 8000, 'av': 'video',
 					'cc': self.cc if g == A else 0, 'tei': 0, 'gaps': 0} for i, g in enumerate((A, B))]}
 				with open(self.dir + '/var/tsmon.new', 'w') as f:
 					json.dump(j, f)
 				os.rename(self.dir + '/var/tsmon.new', self.dir + '/var/tsmon.json')
+			# what the collector says about who watches what
+			with open(self.dir + '/var/lab.watch.new', 'w') as f:
+				json.dump({'ts': int(t), 'watch': self.watch, 'why': []}, f)
+			os.rename(self.dir + '/var/lab.watch.new', self.dir + '/var/lab.watch')
 			time.sleep(0.2)
 
 	def env(self):
@@ -183,7 +191,7 @@ def done(r, sp, v, why, **more):
 def p_pass(new):
 	"""three decoders on two channels, nothing happens"""
 	r = new()
-	rep = done(r, spec(SNOOP), 'PASS', ['same'])
+	rep = done(r, spec(SNOOP), 'LITTLE', ['snoop_short'])
 	assert rep['before'] == rep['after'] and not rep['diff'] and rep['back'] is True, rep
 	assert [x['what'] for x in rep['log'] if x['what'] in ('baseline', 'changed', 'soak', 'rollback', 'recover')] == ['baseline', 'changed', 'soak', 'rollback', 'recover']
 	assert rep['rule_out'] > 1000 and rep['candidate']['watch_s'] >= 4 and rep['candidate']['ports']['lan1']['kbps'] > 6000, rep
@@ -231,7 +239,7 @@ def p_busy_before(new):
 	"""as busy without the change: not its doing"""
 	r = new()
 	r.tv = lambda snoop: {'cpu': 100, 'flood': 82000}
-	rep = done(r, spec(SNOOP, soak=14), 'PASS', ['same'])
+	rep = done(r, spec(SNOOP, base=9, soak=14), 'LITTLE', ['snoop_short'])
 	assert [x.get('at') or x['port'] for x in rep['log'] if x['what'] == 'busy_before'][:2] == ['cpu', 'lan1'], rep['log']
 
 
@@ -338,9 +346,9 @@ def p_long(new):
 		time.sleep(0.05)
 	rep = r.finish()
 	assert ('on', True) in seen and ('off', False) in seen, seen
-	assert (rep['verdict'], rep['why']) == ('PASS', ['fz_none']), rep
-	assert rep['long']['turns'] >= 3 and 58 <= rep['secs'] < 75, rep['long']
-	assert min(rep['long'][k]['watch'] for k in 'ab') > 12 and not rep['diff'], rep['long']
+	assert (rep['verdict'], rep['why']) == ('LITTLE', ['fz_none', 'snoop_short']), rep
+	assert rep['long']['turns'] >= 2 and 58 <= rep['secs'] < 75, rep['long']
+	assert min(rep['long'][k]['watch'] for k in 'ab') > 8 and not rep['diff'], rep['long']
 	r.same()
 
 
@@ -360,6 +368,75 @@ def p_long_freezes_with_it(new):
 	r.same()
 
 
+def p_long_nothing_changed(new):
+	"""the same turns, and not one setting touched"""
+	r = new()
+	r.go(dict(spec({'id': 'none', 'value': 0}), long={'by': 'clock', 'secs': 60}))
+	while r.p.poll() is None:
+		r.same()
+		assert not r.load('lab.run').get('on_m'), 'a window to leave out'
+		time.sleep(0.1)
+	rep = r.finish()
+	assert rep['long']['turns'] >= 2 and not rep['diff'] and rep['why'][0] == 'fz_none', rep['why']
+
+
+def p_long_late_effect(new):
+	"""what comes of the change after it was taken back is not held against the time without it"""
+	r = new()
+	t = {'was': '1', 'at': 0}
+
+	def tv(snoop):
+		q = r.get('br0/bridge/multicast_querier')
+		if q != t['was']:
+			t.update(was=q, at=time.time())
+		return {'gone': (A, B)} if q == '1' and 2 < time.time() - t['at'] < 5.4 and t['at'] else {}
+	r.tv = tv
+	r.go(dict(spec({'id': 'querier', 'value': 0}), long={'by': 'clock', 'secs': 60}))
+	rep = r.finish(90)
+	assert rep['long']['a']['f'] == 0 and rep['long']['swap'] >= 1, (rep['long'], rep['freezes'], rep['bands'])
+	r.same()
+
+
+def p_long_cable(new):
+	"""the link to the ISP drops in every turn with the change, and once without it"""
+	r = new()
+	r.go(long())
+	n = 1
+
+	def drop():
+		nonlocal n
+		n += 1
+		r.put('wan1/carrier', 0)
+		r.tv = lambda snoop: {'gone': (A, B)}
+		time.sleep(3.4)
+		n += 1
+		r.put('wan1/carrier', 1)
+		r.put('wan1/carrier_changes', n)
+		r.tv = lambda snoop: {}
+	for ph in ('off', 'on', 'off', 'on'):
+		r.phase(ph)
+		time.sleep(3)
+		drop()
+	rep = r.finish(90)
+	assert rep['long']['other'] >= 3 and rep['long']['a']['f'] == rep['long']['b']['f'] == 0, (rep['long'], rep['freezes'])
+	assert rep['why'][0] == 'fz_none' and {f['why'] for f in rep['freezes']} == {'link'}, rep['freezes']
+	r.same()
+
+
+def p_cable(new):
+	"""the short test: no result, instead of a change that stops the TV"""
+	r = new()
+	r.go(spec(SNOOP, soak=30, tv_stop_s=2))
+	r.phase('soak')
+	r.put('wan1/carrier', 0)
+	r.tv = lambda snoop: {'gone': (A, B)}
+	r.phase('rollback', 'recover')
+	r.put('wan1/carrier', 1)
+	r.tv = lambda snoop: {}
+	rep = r.finish()
+	assert (rep['verdict'], rep['why']) == ('ABORTED', ['uplink_lost']), rep['why']
+
+
 def p_long_nobody_watches(new):
 	"""switched off in the middle: it waits, nothing changed, and no freeze"""
 	r = new()
@@ -372,11 +449,53 @@ def p_long_nobody_watches(new):
 	time.sleep(3)
 	assert not os.path.exists(r.dir + '/var/lab.undo')
 	r.same()
+	for g, h in ((A, 1), (A, 2), (B, 3)):
+		r.join(g, h)
 	r.tv = lambda snoop: {}
 	r.phase('off')
 	rep = r.finish(120)
-	assert rep['verdict'] == 'PASS' and rep['why'] == ['fz_none'], (rep['why'], rep['freezes'])
+	assert rep['verdict'] == 'LITTLE' and rep['why'] == ['fz_none', 'snoop_short'], (rep['why'], rep['freezes'])
 	assert rep['long']['a']['watch'] + rep['long']['b']['watch'] >= 58, rep['long']
+	r.same()
+
+
+def p_long_result_so_far(new):
+	"""killed in the middle: what there was is on disk; and no more writes than allowed"""
+	for most, kill in ((None, True), (4, False)):
+		r = new()
+		f = r.dir + '/lab.part.json'
+		r.go(long(), part={'file': f, 'every': 5, 'max': most, 'wall': 60})
+		if kill:
+			time.sleep(30)
+			r.p.kill()
+			r.p.wait()
+			with open(f) as h:
+				j = json.load(h)
+			assert j['long']['a']['watch'] > 4 and j['upto'] >= time.time() - 9 and j['verdict'] and j['long']['seed'], j
+			continue
+		seen = set()
+		while r.p.poll() is None:
+			if os.path.exists(f):
+				seen.add(os.stat(f).st_ino)
+			time.sleep(0.1)
+		assert 3 <= len(seen) <= 4, seen
+		r.finish()
+
+
+def p_long_clock_set(new):
+	"""an hour back with the change on, an hour on without it: each freeze on its own side"""
+	r = new()
+	r.go(long())
+	for ph, by in (('on', -3600), ('off', 3600)):
+		r.phase(ph)
+		time.sleep(2.5 if by < 0 else 4)
+		r.skew += by
+		r.tv = lambda snoop: {'gone': (A, B)}
+		time.sleep(3.4)
+		r.tv = lambda snoop: {}
+	rep = r.finish(90)
+	assert (rep['long']['a']['f'], rep['long']['b']['f']) == (1, 1), (rep['long'], rep['freezes'], rep['bands'], rep['ts'], rep['log'])
+	assert all(0 < f['ts'] - rep['ts'] < 70 for f in rep['freezes']), rep['freezes']
 	r.same()
 
 
@@ -482,7 +601,7 @@ def self_guard(r):
 
 def p_bad_specs(new):
 	r = new()
-	for sp, more in ((spec({'id': 'snooping', 'value': 2}), {}), (spec(SNOOP, soak=121), {}), (spec(SNOOP, tv_stop_s=0), {}), (spec(), {}), (dict(spec(SNOOP), v=2), {}),
+	for sp, more in ((spec({'id': 'snooping', 'value': 2}), {}), (spec(SNOOP, soak=121), {}), (spec({'id': 'querier', 'value': 0}, soak=2), {}), (spec(SNOOP, tv_stop_s=0), {}), (spec(), {}), (dict(spec(SNOOP), v=2), {}),
 			(spec({'id': 'port_flood', 'port': 'eth9', 'value': 0}, kind='ports', ports=['eth9']), {}), (spec(SNOOP), {'br': 'br0; x'}), (spec(SNOOP), {'vid': 0}), (spec(SNOOP), {'ports': ['../x']})):
 		r.go(sp, **more)
 		assert r.p.wait(10) == 2, (sp, more)
@@ -522,7 +641,7 @@ def b_snooping(new):
 	assert r.snoop() == 0
 	rep = r.finish()
 	# (the processor is this machine's, busy with the other tests)
-	assert not set(rep['why']) - {'same', 'better', 'cpu', 'sirq', 'softnet'} and rep['before'] == rep['after'], (rep['why'], rep)
+	assert not set(rep['why']) - {'same', 'better', 'snoop_short', 'cpu', 'sirq', 'softnet'} and rep['before'] == rep['after'], (rep['why'], rep)
 	for p in ('lan1', 'lan2'):
 		assert F.gap(r, p, rep['on'], rep['off'] + 2) < 1.5, p
 	r.same()

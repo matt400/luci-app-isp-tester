@@ -134,7 +134,7 @@ t_uc() {
 			ISP_TESTER_PROC="$d/proc" ISP_TESTER_DNSMASQ="$d/dns" ISP_TESTER_ROOT="$d/none" ISP_TESTER_SYSUPGRADE="$d/su" \
 			ISP_TESTER_TRACEROUTE=/bin/false "$d/udhcpc" -L "$PWD/tests/uc/stub/*.uc" $O "$1" && return 0 ;;
 	*)
-		TZ=UTC ISP_TESTER_VARDIR="$d" ISP_TESTER_ETC="$d/etc" $UCODE -L "$PWD/tests/uc/stub/*.uc" "$1" && return 0 ;;
+		TZ=UTC ISP_TESTER_RUNDIR="$d" ISP_TESTER_VARDIR="$d" ISP_TESTER_ETC="$d/etc" $UCODE -L "$PWD/tests/uc/stub/*.uc" "$1" && return 0 ;;
 	esac
 	echo "FAILED: $1"
 	return 1

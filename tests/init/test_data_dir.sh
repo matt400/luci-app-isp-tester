@@ -77,6 +77,8 @@ check "the start function is there" [ -s "$T/fn3" ]
 	. "$T/fn3"
 	config_load() { :; }
 	config_get_bool() { eval "$1=0"; }
+	stats_sum() { :; }
+	RUN=$T/run
 	procd_open_instance() { echo started > "$T/started"; }
 	rm -rf "$DATA"
 	# shellcheck disable=SC2034
@@ -103,6 +105,8 @@ if [ -n "$LSH" ] && command -v flock >/dev/null 2>&1; then
 config_load() { :; }
 config_get_bool() { eval "\$1=0"; }
 setup_data_dir() { :; }
+stats_sum() { :; }
+RUN="$T/run"
 exec 1000>"$T/lock"
 flock 1000
 start_service
@@ -161,6 +165,28 @@ printf '#!/bin/sh\necho "Public key portion is:"\necho "ecdsa-sha2-nistp256 AAAA
 chmod +x "$T/bin/dropbearkey"
 PATH="$T/bin:$PATH" ISP_TESTER_VARDIR="$T/var" sh "$HERE/../../root/usr/share/isp-tester/push.sh" pubkey > "$T/push.out" 2>&1
 check "push: an ECDSA public key ($(cat "$T/push.out"))" grep -q '"pubkey":"ecdsa-sha2-nistp256 AAAA root@r"' "$T/push.out"
+
+# ---- "Save & Apply" in Statistics: only for what is read there, and not in the
+# middle of a test
+sed -n '/^stats_sum() {/,/^}/p; /^stats_changed() {/,/^}/p' "$HERE/../../root/etc/init.d/isp_tester" > "$T/fn3"
+# shellcheck disable=SC1091
+. "$T/fn3"
+# shellcheck disable=SC2034
+RUN=$T/var PID=$T/pid
+reload() { DONE=$((DONE + 1)); }
+uci() { printf "luci_statistics.collectd_ping.Hosts='%s'\nluci_statistics.collectd_cpu.enable='%s'\n" "$HOSTS" "$CPU"; }
+HOSTS=192.0.2.1 CPU=0 DONE=0
+stats_sum > "$RUN/stats.sum"
+CPU=1; stats_changed
+check "statistics: another plugin's setting restarts nothing" [ "$DONE" = 0 ]
+HOSTS=192.0.2.2; stats_changed
+check "statistics: the ping hosts do" [ "$DONE" = 1 ]
+echo $$ > "$PID"; : > "$RUN/lab.run"
+stats_changed
+check "statistics: not while a change is tried, but noted" [ "$DONE$(ls "$RUN/stats.wait" 2>/dev/null)" = "1$RUN/stats.wait" ]
+echo 999999999 > "$PID"; stats_changed
+check "statistics: a test of a monitor that is gone holds up nothing" [ "$DONE" = 2 ]
+unset -f uci reload
 
 echo
 if [ "$FAILS" -ne 0 ]; then echo "test_data_dir: $FAILS failed"; exit 1; fi

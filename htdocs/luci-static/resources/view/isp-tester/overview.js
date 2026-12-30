@@ -1143,7 +1143,7 @@ function maintIn(events, from, to, nowTs) {
 	var out = [], open = null;
 	/* failures brought about by hand (IPTV test) are such a time as well */
 	var hand = null;
-	events.filter(function(e) { return !e.host && (e.type === 'net_sim' || e.type === 'change_test' || e.type === 'iptv_test' && e.d && e.d.what === 'fault'); })
+	events.filter(function(e) { return !e.host && (e.type === 'net_sim' || e.type === 'iptv_test' && e.d && e.d.what === 'fault'); })
 		.sort(function(a, b) { return a.ts - b.ts; }).forEach(function(e) {
 			if (hand != null) out.push({ from: hand, to: e.d.op === 'end' ? e.ts : Math.min(e.ts, hand + 1800), note: _('simulated') });
 			hand = e.d.op === 'start' ? e.ts : null;
@@ -1166,6 +1166,30 @@ function maintIn(events, from, to, nowTs) {
 		});
 	if (open) out.push({ from: open.from, to: Math.min(open.until, nowTs), note: open.note });
 	return out.filter(function(p) { return p.to >= from && p.from <= to; });
+}
+
+/*
+ * When a change was tried (lab.wins.json, the same list by which the router
+ * leaves an entry out): one test, the times with the change on that lie in
+ * [from, to]. From the start of the test to its end was one window before - a
+ * test of a day took the whole day for "excluded", with the hours in it that
+ * were as always. Tests of a version that kept no list: short ones as a whole,
+ * of long ones it is not known
+ */
+function labTests(log, events, from, to, nowTs) {
+	var list = ((log && log.list) || []).slice(), start = null, known = {};
+	list.forEach(function(t) { known[t.ts] = 1; });
+	events.filter(function(e) { return !e.host && e.type === 'change_test'; }).sort(function(a, b) { return a.ts - b.ts; }).forEach(function(e) {
+		if (e.d.op === 'start') start = e;
+		else if (start) {
+			if (!start.d.id && e.ts - start.ts <= 3600) list.push({ ts: start.ts, what: start.d.list || [], wins: [ [ start.ts, e.ts ] ] });
+			start = null;
+		}
+	});
+	return list.map(function(t) {
+		return { ts: t.ts, tv: !!t.tv, what: t.what || [], on: !t.end && !!known[t.ts], wins: t.wins.map(function(p) { return { from: p[0], to: p[1] == null ? nowTs : p[1] }; })
+			.filter(function(p) { return p.to > from && p.from < to; }) };
+	}).filter(function(t) { return t.wins.length; }).sort(function(a, b) { return a.ts - b.ts; });
 }
 
 /* periods without measurements [{ from, to, why }] that touch [from, to] */
@@ -1776,7 +1800,7 @@ function statusRibbon(t, lvls, from, to, gaps, maints, minutes) {
 		var x0 = Math.max(L, x(g.from)), x1 = Math.min(W - R, x(g.to));
 		if (x1 <= x0) return;
 		svg += '<rect x="' + x0.toFixed(1) + '" y="4" width="' + Math.max(0.8, x1 - x0).toFixed(1) + '" height="14" fill="#3b82c4" opacity="0.75">' +
-			'<title>' + esc(_('Maintenance (not counted)') + (g.note ? ': ' + g.note : '')) + '</title></rect>';
+			'<title>' + esc(g.title || _('Maintenance (not counted)') + (g.note ? ': ' + g.note : '')) + '</title></rect>';
 	});
 	(gaps || []).forEach(function(g) {
 		var x0 = Math.max(L, x(g.from)), x1 = Math.min(W - R, x(g.to));
@@ -1915,7 +1939,7 @@ return view.extend({
 		/* (rpcd restarting after an update: an error page that stayed; the poll
 		 * goes on from "No answer from the router") */
 		return Promise.all([ callStatus().catch(function() { return { failed: true, enabled: null }; }),
-			callEvents(200, '').catch(function() { return {}; }), readJson('/tmp/isp-tester/events.json'), readJson('/tmp/isp-tester/history.json') ]);
+			callEvents(200, '').catch(function() { return {}; }), readJson('/tmp/isp-tester/events.json'), readJson('/tmp/isp-tester/history.json'), readJson('/tmp/isp-tester/lab.wins.json') ]);
 	},
 
 	/* ---- time window */
@@ -3021,7 +3045,10 @@ return view.extend({
 		var lossMax = function(data) { return data.some(function(v, i) { return v >= 100 && t[i] >= w.from && t[i] <= w.to; }); };
 
 		if (s.lvl)
-			out.push(statusRibbon(t, s.lvl, w.from, w.to, gapsIn(this.events(), w.from, w.to), maintIn(this.events(), w.from, w.to, this.now()), !cd.fine));
+			out.push(statusRibbon(t, s.lvl, w.from, w.to, gapsIn(this.events(), w.from, w.to), maintIn(this.events(), w.from, w.to, this.now())
+				.concat(Array.prototype.concat.apply([], labTests(this.labLog, this.events(), w.from, w.to, this.now()).map(function(l) {
+					return l.wins.map(function(p) { return { from: p.from, to: p.to, title: l.tv ? _('Trying a change (the TV is not counted)') : _('Trying a change (not counted)') }; });
+				}))), !cd.fine));
 
 		var targets = (st.wan && st.wan.targets) || [];
 		/* a target that never answers has only a loss series (rtt is always null) */
@@ -3395,6 +3422,12 @@ return view.extend({
 				return row(_('Maintenance (excluded)'), _('%d×, %s – the user worked on the network: %s').format(ms.length, fmtDur(len),
 					ms.map(function(m) { return fmtShort(m.from) + '–' + hhmm(m.to) + (m.note ? ' (' + m.note + ')' : ''); }).join(', ')));
 			})() +
+			labTests(this.labLog, allEv, w.from, w.to, rnow()).map(function(l) {
+				var len = 0;
+				l.wins.forEach(function(p) { len += clipLen(Math.max(p.from, w.from), Math.min(p.to, w.to), hr); });
+				return row(_('Trying a change of the settings'), fmtTime(l.ts) + ' · ' + l.what.map(lab.changeText).join(', ') + ' · ' +
+					(l.tv ? _('%s left out of the TV count (%d times with the change on); the Internet is counted all the time') : _('%s left out of every count (%d times with the change on)')).format(fmtDur(len), l.wins.length));
+			}).join('') +
 			row(_('Router clock'), (function() {
 				var n = st.ntp || {};
 				var s = n.state === 'synced' ? _('synchronized by NTP') + (n.stratum != null ? ' (' + _('stratum %s').format(n.stratum) + ')' : '')
@@ -3737,7 +3770,8 @@ return view.extend({
 
 	refreshSlow: function() {
 		var self = this;
-		return Promise.all([ readJson('/tmp/isp-tester/events.json'), readJson('/tmp/isp-tester/history.json'), this.refreshOutage() ]).then(function(d) {
+		return Promise.all([ readJson('/tmp/isp-tester/events.json'), readJson('/tmp/isp-tester/history.json'), this.refreshOutage(), readJson('/tmp/isp-tester/lab.wins.json') ]).then(function(d) {
+			if (d[3] !== undefined) self.labLog = d[3];
 			if (Array.isArray(d[0])) self.allEvents = d[0];
 			/* (gone after "Clear logs", also one asked for in another tab: the old
 			 * chart stayed until the page was opened again. A read that failed -
@@ -3753,6 +3787,7 @@ return view.extend({
 		this.last = [ data[0], data[1] ];
 		if (Array.isArray(data[2])) this.allEvents = data[2];
 		if (data[3] && data[3].t) this.minHist = data[3];
+		this.labLog = data[4];
 		this.root = E('div');
 
 		this.redraw();
