@@ -191,20 +191,40 @@ function compare(A, B) {
 	});
 }
 
+/* a change of the TV network acts on the ports at home: only their counters show
+ * it. (The Internet's own services act on the processor and the queues) */
+function at_home(changes) { return !length(changes) || length(filter(changes, (c) => CHANGES[c.id].via != 'service')) > 0; }
+
+/* ports that had a channel in a window and none of whose data says how it
+ * went, in one window or both */
+function unseen(A, B) {
+	let had = (w, p) => w?.ports?.[p]?.had || w?.ports?.[p]?.short_s != null;
+	let ps = uniq([ ...keys(A?.ports ?? {}), ...keys(B?.ports ?? {}) ]);
+	return sort(filter(ps, (p) => (had(A, p) || had(B, p)) && (A?.ports?.[p]?.short_s == null || B?.ports?.[p]?.short_s == null)));
+}
+/* did any port say whether its channels reached it, before and with the change?
+ * No data is never "no difference" */
+function ports_seen(A, B) {
+	if (!length(A?.ports) && !length(B?.ports)) return A?.short_s != null && B?.short_s != null;
+	return length(filter(keys(A?.ports ?? {}), (p) => A.ports[p].short_s != null && B?.ports?.[p]?.short_s != null)) > 0;
+}
+
 /* reasons that say nothing about the change: it was never judged */
 const NO_RESULT = [ 'stopped', 'collector', 'viewer_left', 'no_tv', 'no_data', 'apply', 'overridden', 'killed', 'zapped' ];
 
 /*
  * R = { end: why it ended early (trip()'s, or one of NO_RESULT), A, B: the
- *   windows, same: put back as before, back: the TV came back after it }
- * -> { v: PASS | DEGRADED | REGRESS | ABORTED, why: [ codes ], cmp, rule_out }
+ *   windows, same: put back as before, back: the TV came back after it,
+ *   changes: of the spec }
+ * -> { v: PASS | DEGRADED | REGRESS | ABORTED, why: [ codes ], cmp, rule_out,
+ *   unseen: ports that had a channel and were not judged }
  * rule_out: freezes an hour that a window without any does not exclude (95 %:
  * 3 / the time). Without it "PASS" of two minutes reads like a cure for a
  * freeze that comes every three hours
  */
 function verdict(R) {
 	let cmp = compare(R.A, R.B), why = [], v = 'PASS';
-	let out = () => ({ v, why, cmp, rule_out: (R.B?.watch_s > 0) ? r1(3 * 3600.0 / R.B.watch_s) : null });
+	let out = () => ({ v, why, cmp, unseen: unseen(R.A, R.B), rule_out: (R.B?.watch_s > 0) ? r1(3 * 3600.0 / R.B.watch_s) : null });
 	/* the router is not as before: said first, whatever else there is */
 	if (R.same === false) push(why, 'not_same');
 	if (R.back === false) push(why, 'no_return');
@@ -222,9 +242,13 @@ function verdict(R) {
 		if (m.res == 'bad') { v = 'REGRESS'; push(why, m.id); }
 		else if (m.res == 'worse') { if (v == 'PASS') v = 'DEGRADED'; push(why, m.id); }
 	}
+	/* a fault that was seen counts whatever else was not; "nothing happened" needs
+	 * somebody who looked */
+	if (v == 'PASS' && at_home(R.changes) && !ports_seen(R.A, R.B)) { v = 'ABORTED'; push(why, 'no_ports'); return out(); }
 	if (v == 'PASS' && length(why)) v = 'DEGRADED';
 	if (v == 'PASS') push(why, length(filter(cmp, (m) => m.res == 'better')) ? 'better' : 'same');
+	if (R.A.cap > 0 || R.B.cap > 0) push(why, 'cap');
 	return out();
 }
 
-export { MIN_S, MAX_S, LONG, LONG_WALL, spec_most, SETTLE_S, RECOVER_S, SLACK_S, CHANGES, IDS, LIMITS, METRICS, NO_RESULT, change_clean, spec_clean, spec_secs, flood_pct, trip, compare, verdict };
+export { at_home, unseen, ports_seen, MIN_S, MAX_S, LONG, LONG_WALL, spec_most, SETTLE_S, RECOVER_S, SLACK_S, CHANGES, IDS, LIMITS, METRICS, NO_RESULT, change_clean, spec_clean, spec_secs, flood_pct, trip, compare, verdict };

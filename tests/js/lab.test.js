@@ -30,7 +30,7 @@ test('every change, verdict, reason and refusal has a text', () => {
 	CHANGES.forEach((id) => { assert.notEqual(lab.change(id)[0], id); assert.ok(lab.change(id)[1].length > 20, id); });
 	const codes = new Set([ ...run.matchAll(/code: '(\w+)'/g), ...cases.matchAll(/code: (?:x\.left \? )?'(\w+)'/g) ].map((m) => m[1]));
 	[ 'ok', 'tv', 'nobody', 'full' ].forEach((c) => codes.delete(c));      // (inside the runner only)
-	[ 'fz_none', 'fz_same', 'fz_better', 'fz_worse', 'little_tv' ].forEach((c) => codes.add(c));
+	[ 'fz_none', 'fz_same', 'fz_better', 'fz_worse', 'little_tv', 'no_ports', 'cap' ].forEach((c) => codes.add(c));
 	[ 'tv_stop', 'killed', 'restart', 'stopped', 'same', 'better', 'not_same', 'no_return', 'no_data' ].forEach((c) => codes.add(c));
 	[ ...cases.matchAll(/^\t\{ id: '(\w+)'/gm) ].forEach((m) => { codes.add(m[1]); assert.notEqual(lab.metric(m[1]), m[1]); });
 	assert.ok(codes.size > 25, codes.size);

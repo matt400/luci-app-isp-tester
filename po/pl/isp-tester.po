@@ -8146,3 +8146,12 @@ msgstr "Pomiar bez zmiany"
 
 msgid "Nobody is watching – waiting"
 msgstr "Nikt nie ogląda – test czeka"
+
+msgid "The TV ports could not be seen: none of them has counters that say whether its channel got through."
+msgstr "Nie widać portów TV: żaden nie ma liczników, które mówią, czy kanał do niego dotarł."
+
+msgid "The tester itself was too slow for some packets, so picture errors from the ISP were not judged."
+msgstr "Tester sam nie nadążył z częścią pakietów, więc błędów obrazu od operatora nie oceniono."
+
+msgid "Not judged, no data from these ports: %s."
+msgstr "Nieocenione, brak danych z portów: %s."

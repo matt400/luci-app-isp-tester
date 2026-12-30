@@ -8143,3 +8143,12 @@ msgstr ""
 
 msgid "Nobody is watching – waiting"
 msgstr ""
+
+msgid "The TV ports could not be seen: none of them has counters that say whether its channel got through."
+msgstr ""
+
+msgid "The tester itself was too slow for some packets, so picture errors from the ISP were not judged."
+msgstr ""
+
+msgid "Not judged, no data from these ports: %s."
+msgstr ""

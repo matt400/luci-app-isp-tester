@@ -69,6 +69,8 @@ function why(c, e) {
 	case 'viewer_left': return _('The decoders were switched off or changed the channel.');
 	case 'no_tv':       return _('No channel arrived the whole time.');
 	case 'no_data':     return _('Too little could be measured.');
+	case 'no_ports':    return _('The TV ports could not be seen: none of them has counters that say whether its channel got through.');
+	case 'cap':         return _('The tester itself was too slow for some packets, so picture errors from the ISP were not judged.');
 	case 'apply':       return e && e.why === 'already' ? _('The setting had this value already.') : _('The router did not accept the change.');
 	case 'fz_none':     return _('No freeze at all, neither with the change nor without it.');
 	case 'fz_same':     return _('Freezes with and without the change: the difference may be chance.');

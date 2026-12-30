@@ -324,6 +324,7 @@ return view.extend({
 			E('div', { 'class': 'ispt-big' }, lab.verdict(r.verdict)),
 			E('p', {}, [ chip(r.verdict, r.verdict), ' ', r.spec.changes.map(lab.changeText).join(', '), E('span', { 'class': 'ispt-sub' }, ' · ' + this.fmt(r.ts)) ])
 		].concat((r.why || []).map(function(w) { return E('p', { 'class': w === 'not_same' || w === 'no_return' ? 'ispt-warn-text' : '' }, lab.why(w, r.end)); }), [
+			(r.unseen || []).length && r.verdict !== 'ABORTED' ? E('p', { 'class': 'ispt-sub' }, _('Not judged, no data from these ports: %s.').format(r.unseen.join(', '))) : '',
 			r.long ? sideTable(r.long) : '',
 			r.long && r.long.swap ? E('p', { 'class': 'ispt-sub' }, _('Freezes while it was being switched, not counted: %d.').format(r.long.swap)) : '',
 			r.long && r.rule_out && r.verdict !== 'ABORTED' ? E('p', { 'class': 'ispt-sub' }, _('No freeze with the change in %s of watching: only freezes rarer than about one every %s could have been missed. The setting was put back – change it in the settings if you want to keep it.').format(tv.secs(r.long.b.watch), tv.secs(r.long.b.watch / 3))) : '',

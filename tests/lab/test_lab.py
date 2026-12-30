@@ -129,6 +129,9 @@ class Paper(Common):
 	def leave(self, grp, who):
 		self.jrn.append({'s': len(self.jrn) + 1, 'w': time.time(), 'k': 'L', 'grp': grp, 'h': who})
 
+	def join(self, grp, who):
+		self.jrn.append({'s': len(self.jrn) + 1, 'w': time.time(), 'k': 'R', 'grp': grp, 'h': who})
+
 	def live(self):
 		busy = rest = 0
 		sent, idle, last = {p: 0 for p in self.watch}, {A: 0, B: 0}, time.time()
@@ -151,6 +154,10 @@ class Paper(Common):
 				with open(self.dir + '/var/tsmon.new', 'w') as f:
 					json.dump(j, f)
 				os.rename(self.dir + '/var/tsmon.new', self.dir + '/var/tsmon.json')
+			# what the collector says about who watches what
+			with open(self.dir + '/var/lab.watch.new', 'w') as f:
+				json.dump({'ts': int(t), 'watch': self.watch}, f)
+			os.rename(self.dir + '/var/lab.watch.new', self.dir + '/var/lab.watch')
 			time.sleep(0.2)
 
 	def env(self):
@@ -372,6 +379,8 @@ def p_long_nobody_watches(new):
 	time.sleep(3)
 	assert not os.path.exists(r.dir + '/var/lab.undo')
 	r.same()
+	for g, h in ((A, 1), (A, 2), (B, 3)):
+		r.join(g, h)
 	r.tv = lambda snoop: {}
 	r.phase('off')
 	rep = r.finish(120)

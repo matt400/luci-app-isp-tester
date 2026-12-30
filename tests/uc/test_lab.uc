@@ -55,7 +55,17 @@ eq('windows of different length', V({ secs: 600, watch_s: 600, cc: 100 }, { cc: 
 eq('a limit was passed', V({}, null, { end: { code: 'tv_stop' } }), [ 'REGRESS', [ 'tv_stop' ] ]);
 eq('ended for another reason', [ V({}, {}, { end: { code: 'stopped' } }), V({}, {}, { end: { code: 'viewer_left' } }) ], [ [ 'ABORTED', [ 'stopped' ] ], [ 'ABORTED', [ 'viewer_left' ] ] ]);
 eq('nothing seen is never a PASS', [ V({}, { blind_s: 20 }), V({ watch_s: 0 }, {}), verdict({ A: null, B: null }).v ], [ [ 'ABORTED', [ 'no_data' ] ], [ 'ABORTED', [ 'no_tv' ] ], 'ABORTED' ]);
-eq('the helper lost packets itself', V({}, { cc: 5000, gaps: 90, cap: 7 }), [ 'PASS', [ 'same' ] ]);
+eq('the helper lost packets itself', V({}, { cc: 5000, gaps: 90, cap: 7 }), [ 'PASS', [ 'same', 'cap' ] ]);
+{
+	/* the ports without counters, the channel comes in all the same */
+	let N = { short_s: null, drops: null, errors: null, load: null }, P2 = (a, b) => ({ ports: { lan1: { had: true, short_s: a }, lan2: { had: true, short_s: b } } });
+	let sqm = { changes: [ { id: 'sqm', value: 0 } ] };
+	eq('no port could be judged: no PASS', [ V(N, N), V(N, { ...N, cap: 4 }), V({ ...N, ...P2(null, null) }, { ...N, ...P2(null, null) }), V({}, N) ],
+		[ [ 'ABORTED', [ 'no_ports' ] ], [ 'ABORTED', [ 'no_ports' ] ], [ 'ABORTED', [ 'no_ports' ] ], [ 'ABORTED', [ 'no_ports' ] ] ]);
+	eq('... a fault that was seen counts all the same, and SQM acts elsewhere', [ V(N, { ...N, softnet: 900 }), V(N, N, sqm) ], [ [ 'DEGRADED', [ 'softnet' ] ], [ 'PASS', [ 'same' ] ] ]);
+	let r = verdict({ A: W(P2(0, null)), B: W(P2(0, null)), same: true, back: true });
+	eq('one port of two: the result stays, the other one is named', [ r.v, r.why, r.unseen ], [ 'PASS', [ 'same' ], [ 'lan2' ] ]);
+}
 eq('not put back: never a clean PASS', [ V({}, {}, { same: false }), V({}, {}, { back: false }) ], [ [ 'DEGRADED', [ 'not_same' ] ], [ 'DEGRADED', [ 'no_return' ] ] ]);
 eq('a counter that is not there', filter(compare(W({ drops: null }), W()), (m) => m.id == 'drops')[0].res, 'nodata');
 eq('what a short PASS does not rule out', verdict({ A: W(), B: W(), same: true, back: true }).rule_out, 180.0);
@@ -97,6 +107,8 @@ eq('chance or not', [ fz_compare(0, 9, 0, 9), fz_compare(4, 9, 1, 9), fz_compare
 	let VL = (na, nb, a, b, more) => { let A = W({ secs: 9000, watch_s: 9000, ...(a ?? {}) }), B = W({ secs: 9000, watch_s: 9000, ...(b ?? {}) }); let r = verdict_long({ A, B, n: { a: na, b: nb }, same: true, ...(more ?? {}) }, compare(A, B)); return [ r.v, r.why, r.rule_out ]; };
 	eq('the long verdict', [ VL(0, 0), VL(6, 0), VL(1, 3), VL(0, 6) ], [ [ 'PASS', [ 'fz_none' ], 1.2 ], [ 'PASS', [ 'fz_better' ], 1.2 ], [ 'PASS', [ 'fz_same' ], null ], [ 'REGRESS', [ 'fz_worse' ], null ] ]);
 	eq('stopped: what there is counts', [ VL(6, 0, {}, {}, { end: { code: 'stopped' } }), VL(0, 0, {}, { watch_s: 30 }, { end: { code: 'stopped' } }) ], [ [ 'PASS', [ 'stopped', 'fz_better' ], 1.2 ], [ 'ABORTED', [ 'stopped', 'little_tv' ], 360.0 ] ]);
+	let N = { short_s: null, drops: null, errors: null, load: null };
+	eq('no port could be judged: no PASS, but a REGRESS stays one', [ VL(0, 0, N, N), VL(9, 0, N, { ...N, cap: 3 }), VL(0, 9, N, N) ], [ [ 'ABORTED', [ 'no_ports' ], 1.2 ], [ 'ABORTED', [ 'no_ports' ], 1.2 ], [ 'REGRESS', [ 'fz_worse' ], null ] ]);
 	eq('ended by a limit, not put back', [ VL(0, 3, {}, {}, { end: { code: 'port_load' } })[0], VL(0, 0, {}, {}, { same: false })[0], VL(0, 0, {}, {}, { end: { code: 'overridden' } })[0] ], [ 'REGRESS', 'DEGRADED', 'ABORTED' ]);
 }
 

@@ -11,6 +11,8 @@
  * through the same eyes: the streams and the decoders' own IGMP messages.
  */
 
+import { at_home, unseen, ports_seen } from './labcase.uc';
+
 const STOP_S = 2;           /* s without data: the picture stands still */
 const SHORT_S = 3;          /* s a port gets too little */
 const CALM_S = 8;           /* s after a channel started or came back: the port's counter, read every 3 s, still
@@ -149,7 +151,7 @@ function fz_compare(a, ta, b, tb) {
 const NEVER = [ 'apply', 'overridden', 'killed' ], CUT = [ 'stopped', 'collector' ];
 function verdict_long(R, cmp) {
 	let why = [], v = 'PASS', tb = R.B?.watch_s ?? 0, ta = R.A?.watch_s ?? 0, code = R.end?.code;
-	let out = () => ({ v, why, cmp, rule_out: (tb > 0 && !R.n.b) ? int(3 * 36000.0 / tb + 0.5) / 10.0 : null });
+	let out = () => ({ v, why, cmp, unseen: unseen(R.A, R.B), rule_out: (tb > 0 && !R.n.b) ? int(3 * 36000.0 / tb + 0.5) / 10.0 : null });
 	if (R.same === false) push(why, 'not_same');
 	if (R.back === false) push(why, 'no_return');
 	if (index(NEVER, code) >= 0) { v = 'ABORTED'; push(why, code); return out(); }
@@ -166,7 +168,9 @@ function verdict_long(R, cmp) {
 		if (m.res == 'bad') m.res = 'worse';
 		if (m.res == 'worse') { if (v == 'PASS') v = 'DEGRADED'; push(why, m.id); }
 	}
+	if (v == 'PASS' && at_home(R.changes) && !ports_seen(R.A, R.B)) { v = 'ABORTED'; why = [ ...filter(why, (c) => !match(c, /^fz_/)), 'no_ports' ]; return out(); }
 	if (v == 'PASS' && (R.same === false || R.back === false)) v = 'DEGRADED';
+	if (R.A.cap > 0 || R.B.cap > 0) push(why, 'cap');
 	return out();
 }
 

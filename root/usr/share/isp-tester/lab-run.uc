@@ -183,12 +183,14 @@ function look_port(p, x, dt) {
 	}
 	M.port[p] = cur;
 	if (!was) return;
-	let s = cur.m - was.m, w = W ? (W.ports[p] ??= { kbps: 0, n: 0, short_s: 0, drops: null, errors: null, load_max: null, mc: null, bc: null }) : {};
+	let s = cur.m - was.m, w = W ? (W.ports[p] ??= { kbps: 0, n: 0, short_s: null, had: false, drops: null, errors: null, load_max: null, mc: null, bc: null }) : {};
 	let put = (k, v) => { if (v != null) w[k] = (w[k] ?? 0) + v; };
 	let dr = inc(was.drops, cur.drops), er = inc(was.err, cur.err);
 	add('drops', dr); add('errors', er); add('links', inc(was.ch, cur.ch));
 	put('drops', dr); put('errors', er); put('mc', inc(was.mc, cur.mc)); put('bc', inc(was.bc, cur.bc));
 	x.drops[p] = cur.ds = dr != null ? dr / s : null;
+	/* (a port that should get a channel, whether it can be judged or not) */
+	if (length(filter(M.exp[p] ?? [], (g) => x.live?.[g] != null))) w.had = true;
 	let tx = inc(was.tx, cur.tx);
 	if (tx == null) return;
 	let kbps = tx * 8 / s / 1000, speed = num(rd(p, 'speed'), 0), need = 0;
@@ -201,6 +203,8 @@ function look_port(p, x, dt) {
 	cur.short = need > 0 && kbps < need * 0.6;
 	x.short ??= [];
 	if (cur.short) push(x.short, p);
+	/* (nothing to get: nothing was looked at) */
+	if (!(need > 0)) return;
 	put('short_s', cur.short ? s : 0);
 	add('short_s', cur.short ? s : 0);
 }
@@ -424,11 +428,11 @@ function finish_long(before, end) {
 	let after = lab_snapshot(S, S.ports), diff = [];
 	for (let c in P.changes) if (R.turns && lab_read(S, c) === c.value) push(diff, c.port ? `${c.id} ${c.port}` : c.id);
 	let secs = int(mono() - R.m0), A = window_end(R.A), B = window_end(R.B);
-	let res = verdict_long({ end, A, B, n: D.n, same: !length(diff) }, compare(A, B));
+	let res = verdict_long({ end, A, B, n: D.n, same: !length(diff), changes: P.changes }, compare(A, B));
 	let long = { ...sums(), secs, by: P.long.by };
 	R.phase = 'done'; R.until = null; R.live = null;
 	write_atomic(`${OUT}.report`, sprintf('%J', { v: 1, ts: R.ts, secs, spec: P, on: R.on, off: R.off, end,
-		verdict: res.v, why: res.why, compare: res.cmp, rule_out: res.rule_out, receivers: S.receivers, viewer: R.viewer,
+		verdict: res.v, why: res.why, compare: res.cmp, rule_out: res.rule_out, unseen: res.unseen, receivers: S.receivers, viewer: R.viewer,
 		long, freezes: D.list, bands: R.bands, baseline: A, candidate: B, before, after, diff, back: null, log: R.log,
 		axis: [ 's', 'channels', 'kbps', 'cc', 'gaps', 'ports_kbps', 'ports_short', 'cpu' ], rows: thin(rows) }));
 	put();
@@ -522,10 +526,10 @@ function run(file) {
 		if (secs != null) { back = true; note('tv_back', { secs }); }
 		else if (!e && known) { back = false; note('no_return'); }
 	}
-	let res = verdict({ end: R.end, A, B, same: !length(diff), back });
+	let res = verdict({ end: R.end, A, B, same: !length(diff), back, changes: P.changes });
 	R.phase = 'done'; R.until = null; R.live = null;
 	write_atomic(`${OUT}.report`, sprintf('%J', { v: 1, ts: R.ts, secs: int(mono() - R.m0), spec: P, on: R.on, off: R.off, end: R.end,
-		verdict: res.v, why: res.why, compare: res.cmp, rule_out: res.rule_out, receivers: S.receivers, viewer: R.viewer,
+		verdict: res.v, why: res.why, compare: res.cmp, rule_out: res.rule_out, unseen: res.unseen, receivers: S.receivers, viewer: R.viewer,
 		baseline: A, candidate: B, before, after, diff, back, log: R.log,
 		axis: [ 's', 'channels', 'kbps', 'cc', 'gaps', 'ports_kbps', 'ports_short', 'cpu' ], rows: thin(rows) }));
 	put();
