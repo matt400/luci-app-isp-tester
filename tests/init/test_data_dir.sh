@@ -155,6 +155,34 @@ PATH="$T/bin:$PATH" ISP_TESTER_RUNDIR="$T/run" ISP_TESTER_VARDIR="$T/var" sh "$H
 check "push: a stale lock is taken over ($(cat "$T/push.out"))" [ -s "$T/var/push.json" ]
 kill "$other" 2>/dev/null
 
+# ---- F6: the archive: every file the manifest names, their sums, no secret.
+# With the tar and the gzip of this machine, and with busybox's when it is there
+echo '[{"ts":100,"type":"a"},{"ts":900,"type":"b"}]' > "$T/run/events.json"
+printf 'ts,rtt\n1,2\n' > "$T/run/samples.csv"
+mkdir -p "$T/run/lab" "$T/var/snaps" "$T/etc"
+echo '{"r":1}' > "$T/run/lab/123.json"; echo '[]' > "$T/var/snaps/list.json"; echo 'masked' > "$T/var/snaps/77.txt"; echo '{"v":1,"out":[]}' > "$T/etc/outages.json"
+echo '{"list":[]}' > "$T/etc/lab.json"; echo '{"list":[]}' > "$T/etc/tvtest.json"; echo 'secret-token' > "$T/etc/peer.key"
+pack() { PATH="$1$T/bin:$PATH" ISP_TESTER_RUNDIR="$T/run" ISP_TESTER_VARDIR="$T/var" ISP_TESTER_ETC="$T/etc" sh "$HERE/../../root/usr/share/isp-tester/push.sh" pack "$T/$2" > "$T/pack.out" 2>&1; }
+for how in system busybox; do
+	P=; if [ $how = busybox ]; then command -v busybox >/dev/null 2>&1 || continue; mkdir -p "$T/bb"; for c in tar gzip sha256sum head wc; do ln -sf "$(command -v busybox)" "$T/bb/$c"; done; P="$T/bb:"; fi
+	pack "$P" "$how.tar.gz"
+	rm -rf "$T/un"; mkdir "$T/un"
+	check "pack ($how): readable by tar ($(cat "$T/pack.out"))" tar -xzf "$T/$how.tar.gz" -C "$T/un"
+	check "pack ($how): what is in it" [ "$(cd "$T/un" && find . -type f | sort | tr '\n' ' ')" = "./change-tests.json ./events.json ./lab/123.json ./manifest.json ./outages.json ./samples.csv ./snaps/77.txt ./snaps/list.json ./tv-tests.json " ]
+	check "pack ($how): the sums are right" python3 - "$T/un" <<'PY'
+import hashlib, json, os, sys
+d = sys.argv[1]
+m = json.load(open(os.path.join(d, 'manifest.json')))
+have = {os.path.relpath(os.path.join(p, f), d) for p, _, fs in os.walk(d) for f in fs} - {'manifest.json'}
+assert {f['name'] for f in m['files']} == have, m
+for f in m['files']:
+	assert hashlib.sha256(open(os.path.join(d, f['name']), 'rb').read()).hexdigest() == f['sha256'], f
+assert (m['from'], m['to']) == (100, 900), m
+PY
+	check "pack ($how): no key or token" [ -z "$(grep -rl secret-token "$T/un")" ]
+	check "pack ($how): nothing is left behind" [ -z "$(ls -d "$T"/var/push.*.d "$T/$how".tar.gz.* 2>/dev/null)" ]
+done
+
 # ---- the archive of a send that was killed does not stay in RAM
 echo x > "$T/var/push.1.tar.gz"
 PATH="$T/bin:$PATH" ISP_TESTER_RUNDIR="$T/run" ISP_TESTER_VARDIR="$T/var" sh "$HERE/../../root/usr/share/isp-tester/push.sh" send > "$T/push.out" 2>&1
