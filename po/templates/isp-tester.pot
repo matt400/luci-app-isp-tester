@@ -8431,3 +8431,9 @@ msgstr ""
 
 msgid "Sends the timeline, history, CSV, recorded outages and test results as one .tar.gz over SSH (dropbear's own client, no extra package) to another device in your network, e.g. a PC or a NAS with an SSH server. That device keeps the files, so the long history lives there and not on this router. Also sent after an outage or a long test, at most once an hour. The settings, keys and tokens are never in it."
 msgstr ""
+
+msgid "A few damaged frames were counted on the port towards the ISP (%d). Too few to be the reason."
+msgstr ""
+
+msgid "many damaged frames (CRC errors) while it lasts: %d"
+msgstr ""

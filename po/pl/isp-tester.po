@@ -8434,3 +8434,9 @@ msgstr "nie ustawione"
 
 msgid "Sends the timeline, history, CSV, recorded outages and test results as one .tar.gz over SSH (dropbear's own client, no extra package) to another device in your network, e.g. a PC or a NAS with an SSH server. That device keeps the files, so the long history lives there and not on this router. Also sent after an outage or a long test, at most once an hour. The settings, keys and tokens are never in it."
 msgstr "Wysyła oś czasu, historię, CSV, zapisane zaniki i wyniki testów jako jeden plik .tar.gz przez SSH (własny klient dropbear, bez dodatkowych pakietów) na inne urządzenie w sieci, np. PC lub NAS z serwerem SSH. To urządzenie przechowuje pliki, więc długa historia jest tam, a nie na routerze. Wysyła też po zaniku lub długim teście, najwyżej raz na godzinę. Ustawień, kluczy i tokenów nigdy w nim nie ma."
+
+msgid "A few damaged frames were counted on the port towards the ISP (%d). Too few to be the reason."
+msgstr "Na porcie w stronę operatora policzono kilka uszkodzonych ramek (%d). To za mało, żeby były przyczyną."
+
+msgid "many damaged frames (CRC errors) while it lasts: %d"
+msgstr "dużo uszkodzonych ramek (błędy CRC) w trakcie: %d"

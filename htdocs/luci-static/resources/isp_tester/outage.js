@@ -267,7 +267,7 @@ function noteText(id, sig) {
 	case 'Z3': return _('It was gone with the old version and came back with the new one: that change is the cause. Stay with the old one, and report it with this evidence.');
 	case 'Z4': return _('It repeats in step with the DHCP lease: look at how the address is renewed.');
 	case 'Z5': return _('It repeats at the same time of day: look at scheduled tasks on the router, and ask the ISP about its works.');
-	case 'Z7': return _('A few damaged frames were counted on the port towards the ISP (%d, %d in a million). Too few to be the reason.').format((sig || {}).crc_n || 0, (sig || {}).crc_ppm || 0);
+	case 'Z7': return (sig || {}).crc_ppm == null ? _('A few damaged frames were counted on the port towards the ISP (%d). Too few to be the reason.').format((sig || {}).crc_n || 0) : _('A few damaged frames were counted on the port towards the ISP (%d, %d in a million). Too few to be the reason.').format((sig || {}).crc_n || 0, (sig || {}).crc_ppm || 0);
 	case 'Z8': return _('The link dropped %d× in the hour before, but not when this began.').format((sig || {}).flaps_h || 0);
 	case 'Z6': return _('The router restarted by itself just before: check its power supply, temperature and memory.');
 	default:   return id;
@@ -342,7 +342,7 @@ function sigText(n, s) {
 	case 'rebooted':   return v === false ? _('the router did not restart') : _('the router had just restarted');
 	case 'flaps_h':    return _('the link dropped %d× in the last hour').format(v || 0);
 	case 'flap_near':  return v === false ? _('the link did not drop then') : _('the link dropped just before it or while it lasted');
-	case 'crc':        return v === false ? _('no damaged frames, or too few to matter') : _('many damaged frames (CRC errors) while it lasts: %d in a million').format((s && s.crc_ppm) || 0);
+	case 'crc':        return v === false ? _('no damaged frames, or too few to matter') : (s && s.crc_ppm != null ? _('many damaged frames (CRC errors) while it lasts: %d in a million').format(s.crc_ppm) : _('many damaged frames (CRC errors) while it lasts: %d').format((s && s.crc_n) || 0));
 	case 'speed_from': case 'speed': return s && s.speed_from ? _('the link fell from %d to %d Mbit/s').format(s.speed_from, s.speed) : _('the link runs at %d Mbit/s').format(v || 0);
 	case 'half':       return v === false ? _('the link runs in full duplex') : _('the link runs in half duplex');
 	case 'coll':       return v === false ? _('no collisions') : _('collisions are being counted');
