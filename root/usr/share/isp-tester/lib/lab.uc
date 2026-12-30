@@ -95,6 +95,13 @@ function facts() {
 		ports: sort(ports), watch, grps, kbps, recv, names, flood: flood_pct(kbps, tv_speeds(ports)) };
 }
 
+/* what the router was like: a result is one of these versions and settings */
+function about(f) {
+	let Q = querier_out(), n = 0;
+	for (let r in f.recv) n += r.decoders;
+	return { ver: versions(), offload: lab_read(f.S, { id: 'offload' }), snooping: lab_read(f.S, { id: 'snooping' }), querier: Q?.mode ?? null, who: Q?.who ?? null, decoders: n };
+}
+
 /* what keeps every experiment from starting, null = nothing */
 function not_now(f) {
 	if (C.cfg.role == 'ap') return 'ap';
@@ -162,11 +169,11 @@ function res_load() {
 
 /* the short form stays on flash, the whole one where the timeline is */
 function record(r) {
-	r.ver ??= versions();
+	r.ver ??= r.about?.ver ?? versions();
 	fs.mkdir(DIR);
 	write_atomic(`${DIR}/${r.ts}.json`, sprintf('%J', r));
 	for (let f in PARTS) fs.unlink(f);
-	push(L.res, { long: r.long, upto: r.upto, ts: r.ts, secs: r.secs, spec: r.spec, verdict: r.verdict, why: r.why, end: r.end, compare: r.compare, rule_out: r.rule_out, unseen: r.unseen, clock: r.clock, receivers: r.receivers,
+	push(L.res, { long: r.long, upto: r.upto, ts: r.ts, secs: r.secs, spec: r.spec, verdict: r.verdict, why: r.why, end: r.end, compare: r.compare, rule_out: r.rule_out, unseen: r.unseen, clock: r.clock, about: r.about, receivers: r.receivers,
 		viewer: r.viewer, diff: r.diff, back: r.back, ver: r.ver });
 	L.res = slice(L.res, -KEEP);
 	for (let f in (fs.lsdir(DIR) ?? []))
@@ -325,7 +332,7 @@ function start(q) {
 	L.late = null;
 	if (spec.long) watch_write();
 	let sham = !real(spec.changes);
-	if (!write_atomic(SPEC, sprintf('%J', { ...f.S, tag, pid: num(split(fs.readfile('/proc/self/stat') ?? '', ' ')[0], 0), spec, up: f.up, ports: f.ports, queues, grps: f.grps, watch: f.watch, receivers: f.recv, part: part_for(spec) }))) return 'write';
+	if (!write_atomic(SPEC, sprintf('%J', { ...f.S, tag, pid: num(split(fs.readfile('/proc/self/stat') ?? '', ' ')[0], 0), spec, up: f.up, ports: f.ports, queues, grps: f.grps, watch: f.watch, receivers: f.recv, part: part_for(spec), about: about(f) }))) return 'write';
 	L.run = { ts, tag, spec, receivers: f.recv, st: null, win: null };
 	L.run.proc = uloop.process(bin(), [ ...m.me, `${m.dir}lab-run.uc`, 'run', SPEC ], getenv(), (code) => ended(code));
 	if (!L.run.proc) { L.run = null; return 'failed'; }

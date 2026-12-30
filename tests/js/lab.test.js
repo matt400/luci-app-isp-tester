@@ -74,6 +74,12 @@ test('what a result is worth, in words', () => {
 	assert.deepEqual(lab.worth({ lo: null, hi: null, all_s: null }), []);
 });
 
+test('what the router was like, and sides that are not alike', () => {
+	assert.equal(lab.about({ ver: { o: '25.12.7', k: '6.12.1', p: '0.2.41' }, offload: 0, snooping: 1, querier: 'backup', decoders: 3 }, [ 2, 5 ]),
+		'OpenWrt 25.12.7 · kernel 6.12.1 · tester 0.2.41 · Flow offloading: off · IGMP snooping: on · querier: the ISP, the router as a backup · decoders: 3 · channels: 2 without the change, 5 with it');
+	[ 'channels', 'hours' ].forEach((k) => assert.notEqual(lab.mixed(k), k));
+});
+
 test('the choice: the other value, never the one it has', () => {
 	const a = fill(info(), {});
 	assert.deepEqual([ a.id, a.value, a.base, a.soak, a.why ], [ 'snooping', 0, 120, 120, null ]);

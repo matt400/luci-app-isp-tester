@@ -8263,3 +8263,30 @@ msgstr ""
 
 msgid "Save and end the test"
 msgstr ""
+
+msgid "Many more different channels were watched on one side than on the other: that alone can make a difference."
+msgstr ""
+
+msgid "The two sides were watched at different times of the day: that alone can make a difference."
+msgstr ""
+
+msgid "kernel %s"
+msgstr ""
+
+msgid "tester %s"
+msgstr ""
+
+msgid "querier: %s"
+msgstr ""
+
+msgid "not set by the tester"
+msgstr ""
+
+msgid "the router"
+msgstr ""
+
+msgid "decoders: %d"
+msgstr ""
+
+msgid "channels: %d without the change, %d with it"
+msgstr ""

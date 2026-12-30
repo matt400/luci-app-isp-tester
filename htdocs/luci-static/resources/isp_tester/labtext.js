@@ -160,6 +160,21 @@ function worth(w, num, secs) {
 	return out;
 }
 
+/* the two sides are not alike by themselves */
+function mixed(k) {
+	return k === 'channels' ? _('Many more different channels were watched on one side than on the other: that alone can make a difference.')
+		: k === 'hours' ? _('The two sides were watched at different times of the day: that alone can make a difference.') : k;
+}
+
+/* what the router was like during the test */
+function about(a, channels) {
+	if (!a) return '';
+	var v = a.ver || {}, on = function(x) { return x == null ? '?' : x ? _('on') : _('off'); };
+	return [ 'OpenWrt ' + (v.o || '?'), _('kernel %s').format(v.k || '?'), _('tester %s').format(v.p || '?'), _('Flow offloading') + ': ' + on(a.offload), _('IGMP snooping') + ': ' + on(a.snooping),
+		_('querier: %s').format(a.querier === 'unmanaged' ? _('not set by the tester') : a.querier === 'off' ? _('off') : a.querier === 'backup' ? _('the ISP, the router as a backup') : a.querier === 'router' ? _('the router') : '?'),
+		_('decoders: %d').format(a.decoders || 0) ].concat(channels && channels[0] != null ? [ _('channels: %d without the change, %d with it').format(channels[0], channels[1]) ] : []).join(' · ');
+}
+
 /* what else stopped the TV during a long test */
 function cause(k) {
 	return k === 'link' ? _('the link to the ISP dropped') : k === 'net' ? _('an Internet outage') : k === 'wan' ? _('the WAN was restarted')
@@ -177,4 +192,4 @@ function eventText(d) {
 }
 
 return baseclass.extend({ change: change, value: value, changeText: changeText, risk: risk, hint: hint, verdict: verdict, why: why, errText: errText,
-	phase: phase, metric: metric, res: res, worth: worth, cause: cause, eventText: eventText });
+	phase: phase, metric: metric, res: res, worth: worth, mixed: mixed, about: about, cause: cause, eventText: eventText });

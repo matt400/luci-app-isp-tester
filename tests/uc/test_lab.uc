@@ -5,7 +5,7 @@
 import * as fs from 'fs';
 import { eq, ok, done } from './t.uc';
 import { CHANGES, IDS, LIMITS, spec_clean, spec_secs, spec_most, flood_pct, trip, compare, verdict } from '../../root/usr/share/isp-tester/lib/labcase.uc';
-import { fz_new, fz_look, fz_list, fz_why, OFF_MIN, turns, plan_new, plan_next, fz_compare, fz_worth, verdict_long } from '../../root/usr/share/isp-tester/lib/lablong.uc';
+import { fz_new, fz_look, fz_list, fz_why, OFF_MIN, turns, plan_new, plan_next, fz_compare, fz_worth, mixed, verdict_long } from '../../root/usr/share/isp-tester/lib/lablong.uc';
 import { event_text } from '../../root/usr/share/isp-tester/lib/messages.uc';
 
 /* ---- the spec */
@@ -164,6 +164,9 @@ eq('chance or not', [ fz_compare(0, 9, 0, 9), fz_compare(4, 9, 1, 9), fz_compare
 		ok(`no effect, freezes by ${each}: found in ${n / 4.0} %`, n <= 24);
 	}
 }
+
+eq('the same evening, the same channels?', [ mixed({ channels: 3, hours: [ 0, 0, 100, 900 ] }, { channels: 4, hours: [ 0, 0, 200, 900 ] }), mixed({ channels: 2, hours: [ 0, 0, 0, 900 ] }, { channels: 9, hours: [ 0, 400, 400, 100 ] }), mixed(null, null) ],
+	[ [], [ 'channels', 'hours' ], [] ]);
 
 /* ---- the order of the turns: by chance, within the limits, for any seed */
 {

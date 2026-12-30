@@ -90,13 +90,16 @@ function restore(tag) {
 /* M: what the last look saw. W: the window that is filled now */
 let M = { link: [], grp: {}, exp: {}, left: {}, seen: {}, port: {}, js: null, jw: null }, W = null, rows = [];
 
-function window_new() { return { secs: 0, blind_s: 0, watch_s: 0, cc: null, gaps: null, cap: 0, short_s: null, drops: null, errors: null, links: null, qdrops: null, softnet: null, cpu: null, sirq: null, load: null, n: {}, ports: {} }; }
+function window_new() { return { secs: 0, blind_s: 0, watch_s: 0, cc: null, gaps: null, cap: 0, short_s: null, drops: null, errors: null, links: null, qdrops: null, softnet: null, cpu: null, sirq: null, load: null, n: {}, ports: {}, chn: {}, hours: [ 0, 0, 0, 0 ] }; }
 function add(k, v) { if (W && v != null) W[k] = (W[k] ?? 0) + v; }
 /* a mean: summed up here, divided by window_end() */
 function mean(k, v) { if (W && v != null) { W[k] = (W[k] ?? 0) + v; W.n[k] = (W.n[k] ?? 0) + 1; } }
 function window_end(w) {
 	for (let k, n in w.n) w[k] = w[k] / n;
 	delete w.n;
+	/* (their number only: no address goes into the report) */
+	w.channels = length(w.chn); delete w.chn;
+	w.hours = map(w.hours, (v) => int(v + 0.5));
 	for (let p, x in w.ports) { if (x.n) x.kbps = int(x.kbps / x.n); delete x.n; }
 	w.secs = int(w.secs + 0.5); w.blind_s = int(w.blind_s + 0.5); w.watch_s = int(w.watch_s + 0.5);
 	return w;
@@ -205,7 +208,10 @@ function look_tv(x, dt) {
 	/* left by as many decoders as there were ports that had it */
 	x.left = length(filter(S.grps, (g) => length(M.left[g] ?? {}) < max(1, length(filter(keys(S.watch), (p) => index(S.watch[p], g) >= 0))))) == 0;
 	if (D) { x.left = !length(D.pend); exp_more(); }
-	if (x.tv) add('watch_s', dt);
+	if (x.tv) {
+		add('watch_s', dt);
+		if (W) { for (let g in live) W.chn[g] = 1; W.hours[int(localtime().hour / 6)] += dt; }
+	}
 	add('cc', cc); add('gaps', gaps);
 	add('cap', j.pid == M.pid ? max(0, (j.drops ?? 0) - (M.cap ?? 0)) : 0);
 	M.cap = j.drops ?? 0; M.pid = j.pid;
@@ -324,7 +330,7 @@ function long_so_far() {
 	let own = (w) => window_end(json(sprintf('%J', w))), A = own(R.A), B = own(R.B);
 	let res = verdict_long({ end: null, A, B, n: D.n, same: true, changes: P.changes, chip: is_switch_port(S.up) }, compare(A, B));
 	return { v: 1, ts: R.ts, upto: now(), secs: int(mono() - R.m0), spec: P, verdict: res.v, why: res.why, compare: res.cmp, rule_out: res.rule_out, unseen: res.unseen,
-		receivers: S.receivers, viewer: R.viewer, clock: R.clock, long: { ...sums(), secs: int(mono() - R.m0), by: P.long.by, seed: R.seed, worth: res.worth } };
+		about: S.about, receivers: S.receivers, viewer: R.viewer, clock: R.clock, long: { ...sums(), secs: int(mono() - R.m0), by: P.long.by, seed: R.seed, worth: res.worth, mixed: res.mixed, channels: [ A.channels, B.channels ] } };
 }
 /*
  * The result so far, for a router that is restarted in the middle: every
@@ -514,10 +520,10 @@ function finish_long(before, end) {
 	for (let c in P.changes) if (R.turns && lab_read(S, c) === c.value) push(diff, c.port ? `${c.id} ${c.port}` : c.id);
 	let secs = int(mono() - R.m0), A = window_end(R.A), B = window_end(R.B);
 	let res = verdict_long({ end, A, B, n: D.n, same: !length(diff), changes: P.changes, chip: is_switch_port(S.up) }, compare(A, B));
-	let long = { ...sums(), secs, by: P.long.by, seed: R.seed, worth: res.worth };
+	let long = { ...sums(), secs, by: P.long.by, seed: R.seed, worth: res.worth, mixed: res.mixed, channels: [ A.channels, B.channels ] };
 	R.phase = 'done'; R.until = null; R.live = null;
 	write_atomic(`${OUT}.report`, sprintf('%J', { v: 1, ts: R.ts, secs, spec: P, on: R.on, off: R.off, end,
-		verdict: res.v, why: res.why, compare: res.cmp, rule_out: res.rule_out, unseen: res.unseen, receivers: S.receivers, viewer: R.viewer,
+		verdict: res.v, why: res.why, compare: res.cmp, rule_out: res.rule_out, unseen: res.unseen, about: S.about, receivers: S.receivers, viewer: R.viewer,
 		long, clock: R.clock, freezes: fz_list(D, R.m0, R.ts), bands: R.bands, baseline: A, candidate: B, before, after, diff, back: null, log: R.log,
 		axis: [ 's', 'channels', 'kbps', 'cc', 'gaps', 'ports_kbps', 'ports_short', 'cpu' ], rows: thin(rows) }));
 	put();
@@ -618,7 +624,7 @@ function run(file) {
 	let res = verdict({ end: R.end, A, B, same: !length(diff), back, changes: P.changes, chip: is_switch_port(S.up) });
 	R.phase = 'done'; R.until = null; R.live = null;
 	write_atomic(`${OUT}.report`, sprintf('%J', { v: 1, ts: R.ts, secs: int(mono() - R.m0), spec: P, on: R.on, off: R.off, end: R.end,
-		verdict: res.v, why: res.why, compare: res.cmp, rule_out: res.rule_out, unseen: res.unseen, receivers: S.receivers, viewer: R.viewer,
+		verdict: res.v, why: res.why, compare: res.cmp, rule_out: res.rule_out, unseen: res.unseen, about: S.about, receivers: S.receivers, viewer: R.viewer,
 		clock: R.clock, baseline: A, candidate: B, before, after, diff, back, log: R.log,
 		axis: [ 's', 'channels', 'kbps', 'cc', 'gaps', 'ports_kbps', 'ports_short', 'cpu' ], rows: thin(rows) }));
 	put();

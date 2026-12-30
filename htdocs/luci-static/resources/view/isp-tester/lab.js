@@ -330,7 +330,7 @@ return view.extend({
 		return E('div', { 'class': 'ispt-card ' + r.verdict }, [
 			E('div', { 'class': 'ispt-big' }, lab.verdict(r.verdict)),
 			E('p', {}, [ chip(r.verdict, r.verdict), ' ', r.spec.changes.map(lab.changeText).join(', '), E('span', { 'class': 'ispt-sub' }, ' · ' + this.fmt(r.ts) + (r.upto ? ' · ' + _('interrupted, result until %s').format(this.fmt(r.upto)) : '')) ])
-		].concat((r.why || []).map(function(w) { return E('p', { 'class': w === 'not_same' || w === 'no_return' ? 'ispt-warn-text' : '' }, lab.why(w, r.end)); }), [
+		].concat((r.why || []).map(function(w) { return E('p', { 'class': w === 'not_same' || w === 'no_return' ? 'ispt-warn-text' : '' }, lab.why(w, r.end)); }), (r.long && r.long.mixed || []).map(function(k) { return E('p', { 'class': 'ispt-warn-text' }, lab.mixed(k)); }), [
 			(r.unseen || []).length && r.verdict !== 'ABORTED' ? E('p', { 'class': 'ispt-sub' }, _('Not judged, no data from these ports: %s.').format(r.unseen.join(', '))) : '',
 			r.long ? sideTable(r.long) : '',
 			r.long && r.long.other ? E('p', { 'class': 'ispt-sub' }, _('Freezes with another cause, not compared: %d.').format(r.long.other) + (rep && rep.freezes ? ' ' + rep.freezes.map(function(f) { return f.why; })
@@ -341,6 +341,7 @@ return view.extend({
 			!r.long && r.verdict === 'PASS' && r.rule_out ? E('p', { 'class': 'ispt-sub' }, _('Too short to rule out rare freezes: fewer than about %s an hour would not have shown, if they come independently of each other. The setting was put back – change it in the settings if you want to keep it.').format(tv.num(r.rule_out, r.rule_out < 10 ? 1 : 0))) : '',
 			rep ? lanes(rep) : '',
 			E('details', {}, [ E('summary', {}, _('Before and with the change')), compareTable(r.compare) ]),
+			r.about ? E('p', { 'class': 'ispt-sub' }, lab.about(r.about, r.long && r.long.channels)) : '',
 			rep ? E('details', {}, [ E('summary', {}, _('TV ports')), portTable(rep) ]) : '',
 			rep ? E('button', { 'class': 'cbi-button', 'click': function() {
 				var a = E('a', { 'download': 'change-test-' + r.ts + '.json', 'href': URL.createObjectURL(new Blob([ JSON.stringify(rep, null, 1) ], { type: 'application/json' })) });

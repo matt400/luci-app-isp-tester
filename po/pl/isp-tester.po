@@ -8266,3 +8266,30 @@ msgstr "Zapis restartuje monitor. To kończy test: wszystko zostanie cofnięte, 
 
 msgid "Save and end the test"
 msgstr "Zapisz i zakończ test"
+
+msgid "Many more different channels were watched on one side than on the other: that alone can make a difference."
+msgstr "Po jednej stronie oglądano dużo więcej różnych kanałów niż po drugiej: już samo to może dać różnicę."
+
+msgid "The two sides were watched at different times of the day: that alone can make a difference."
+msgstr "Obie strony oglądano o różnych porach dnia: już samo to może dać różnicę."
+
+msgid "kernel %s"
+msgstr "jądro %s"
+
+msgid "tester %s"
+msgstr "tester %s"
+
+msgid "querier: %s"
+msgstr "zapytania IGMP (querier): %s"
+
+msgid "not set by the tester"
+msgstr "nie ustawia tester"
+
+msgid "the router"
+msgstr "router"
+
+msgid "decoders: %d"
+msgstr "dekodery: %d"
+
+msgid "channels: %d without the change, %d with it"
+msgstr "kanały: %d bez zmiany, %d ze zmianą"

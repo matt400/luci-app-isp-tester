@@ -270,6 +270,20 @@ function fz_worth(a, ta, b, tb) {
 	return o;
 }
 
+/* are both sides the same evening, the same channels? A side watched at another
+ * time of the day or on many more channels differs by that as well. hours: s
+ * watched in each quarter of the day */
+function mixed(A, B) {
+	let out = [], a = A?.channels, b = B?.channels, sum = (l) => { let n = 0; for (let v in l) n += v; return n; };
+	if (a != null && b != null && max(a, b) >= 2 * min(a, b) && max(a, b) - min(a, b) >= 3) push(out, 'channels');
+	let ha = A?.hours ?? [], hb = B?.hours ?? [], na = sum(ha), nb = sum(hb), d = 0;
+	if (na > 0 && nb > 0) {
+		for (let i = 0; i < 4; i++) { let x = ha[i] * 1.0 / na - hb[i] * 1.0 / nb; d += x < 0 ? -x : x; }
+		if (d / 2 > 0.3) push(out, 'hours');
+	}
+	return out;
+}
+
 /*
  * R = { end, A, B: all turns without / with the change, n: { a, b } episodes, same,
  * back }, cmp = labcase.uc compare(). Ended early, it is judged by what there
@@ -280,7 +294,7 @@ function verdict_long(R, cmp) {
 	let why = [], v = 'PASS', tb = R.B?.watch_s ?? 0, ta = R.A?.watch_s ?? 0, code = R.end?.code;
 	let worth = fz_worth(R.n.a, ta, R.n.b, tb);
 	let sham = length(R.changes) && !real(R.changes);
-	let out = () => ({ v: sham && v == 'REGRESS' ? 'DEGRADED' : v, why: sham && index([ 'DEGRADED', 'REGRESS' ], v) >= 0 ? [ 'aa_diff', ...why ] : why, cmp, worth, unseen: unseen(R.A, R.B), rule_out: (tb > 0 && !R.n.b) ? int(3 * 36000.0 / tb + 0.5) / 10.0 : null });
+	let out = () => ({ v: sham && v == 'REGRESS' ? 'DEGRADED' : v, why: sham && index([ 'DEGRADED', 'REGRESS' ], v) >= 0 ? [ 'aa_diff', ...why ] : why, cmp, worth, mixed: mixed(R.A, R.B), unseen: unseen(R.A, R.B), rule_out: (tb > 0 && !R.n.b) ? int(3 * 36000.0 / tb + 0.5) / 10.0 : null });
 	if (R.same === false) push(why, 'not_same');
 	if (R.back === false) push(why, 'no_return');
 	if (index(NEVER, code) >= 0) { v = 'ABORTED'; push(why, code); return out(); }
@@ -308,4 +322,4 @@ function verdict_long(R, cmp) {
 	return out();
 }
 
-export { MIN_WATCH, STRIKES, EPISODE_S, OFF_MIN, plan_new, plan_next, fz_new, fz_look, fz_list, fz_why, turns, fz_compare, fz_worth, verdict_long };
+export { MIN_WATCH, STRIKES, EPISODE_S, OFF_MIN, plan_new, plan_next, fz_new, fz_look, fz_list, fz_why, turns, fz_compare, fz_worth, mixed, verdict_long };
