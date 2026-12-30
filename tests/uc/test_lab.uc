@@ -5,7 +5,7 @@
 import * as fs from 'fs';
 import { eq, ok, done } from './t.uc';
 import { CHANGES, IDS, LIMITS, spec_clean, spec_secs, spec_most, flood_pct, trip, compare, verdict } from '../../root/usr/share/isp-tester/lib/labcase.uc';
-import { fz_new, fz_look, turns, fz_compare, verdict_long } from '../../root/usr/share/isp-tester/lib/lablong.uc';
+import { fz_new, fz_look, fz_list, turns, fz_compare, verdict_long } from '../../root/usr/share/isp-tester/lib/lablong.uc';
 import { event_text } from '../../root/usr/share/isp-tester/lib/messages.uc';
 
 /* ---- the spec */
@@ -74,19 +74,20 @@ eq('what a short PASS does not rule out', verdict({ A: W(), B: W(), same: true, 
 eq('how long it may be', [ err({ long: { by: 'clock', secs: 86400 } }), err({ long: { by: 'watch', secs: 10800 } }), err({ long: { by: 'x', secs: 86400 } }), err({ long: { by: 'clock', secs: 1e9 } }), err({ long: 5 }) ], [ null, null, 'bad_time', 'bad_time', 'bad_time' ]);
 eq('the turns', [ turns(86400, 120), turns(86400, null), turns(10800, null), turns(86400, 540) ], [ { on: 120, off: 135 }, { on: 3600, off: 3600 }, { on: 1350, off: 1350 }, { on: 540, off: 540 } ]);
 eq('the shortest limit of two', [ spec_most({ changes: [ { id: 'snooping', value: 0 }, { id: 'offload', value: 0 } ] }), spec_most({ changes: [ { id: 'snooping', value: 1 } ] }) ], [ 120, null ]);
-eq('chance or not', [ fz_compare(0, 9, 0, 9), fz_compare(4, 9, 1, 9), fz_compare(5, 9, 0, 9), fz_compare(0, 9, 5, 9), fz_compare(1, 9, 3, 9), fz_compare(900, 9, 300, 9), fz_compare(2, 30, 4, 3) ],
-	[ 'none', 'same', 'better', 'worse', 'same', 'better', 'worse' ]);
+eq('chance or not', [ fz_compare(0, 9, 0, 9), fz_compare(4, 9, 1, 9), fz_compare(5, 9, 0, 9), fz_compare(6, 9, 0, 9), fz_compare(0, 9, 6, 9), fz_compare(1, 9, 3, 9), fz_compare(900, 9, 300, 9), fz_compare(2, 30, 4, 3) ],
+	[ 'none', 'same', 'same', 'better', 'worse', 'same', 'better', 'worse' ]);
 {
 	/* one look a second. ev: { s: [ journal ] }, on(s) = does the channel flow, short(s) */
-	let play = (secs, o) => {
+	let play5 = (secs, o) => {
 		let D = fz_new(), last = 0, exp = o.exp ?? { lan1: [ 'g' ], lan2: [ 'g' ] }, n = 0;
 		for (let s = 1; s <= secs; s++) {
 			if (!o.on || o.on(s)) last = s;
 			let j = map(o.ev?.[`${s}`] ?? [], (e) => ({ s: ++n, w: s, grp: 'g', ...e }));
 			fz_look(D, { t: s, groups: { g: s - last, ...(o.more?.(s) ?? {}) }, jrn: j, exp, short: o.short?.(s) ?? [], side: (t) => t < 50 ? 'a' : 'b' });
 		}
-		return [ D.n.a, D.n.b, map(D.list, (x) => x.dur) ];
+		return [ D.f.a, D.f.b, map(fz_list(D, 0, 0), (x) => x.dur), D.n.a, D.n.b ];
 	};
+	let play = (secs, o) => slice(play5(secs, o), 0, 3);
 	let hole = (a, b) => ((s) => s < a || s >= b);
 	let L = (h) => ({ k: 'L', h }), RR = (h) => ({ k: 'R', h });
 	eq('it plays', play(100, {}), [ 0, 0, [] ]);
@@ -101,6 +102,7 @@ eq('chance or not', [ fz_compare(0, 9, 0, 9), fz_compare(4, 9, 1, 9), fz_compare
 	eq('all channels at once: one freeze', play(100, { on: hole(20, 30), more: (s) => ({ h: s < 20 ? 0 : s < 30 ? s - 19 : 0 }) }), [ 1, 0, [ 11 ] ]);
 	eq('one port gets too little', play(100, { short: (s) => s >= 60 && s < 70 ? [ 'lan2' ] : [] }), [ 0, 1, [ 10 ] ]);
 	eq('the port\'s counter lags behind the channel: one freeze', play(100, { on: hole(20, 30), short: (s) => s >= 30 && s < 35 ? [ 'lan1' ] : [] }), [ 1, 0, [ 11 ] ]);
+	eq('three in a row over the switch are one episode of the side it began on', play5(400, { on: (s) => index([ 41, 42, 43, 44, 81, 82, 83, 84, 141, 142, 143, 144, 300, 301, 302, 303 ], s) < 0 }), [ 3, 1, [ 5, 5, 5, 5 ], 1, 1 ]);
 	eq('a second of it, and for good', [ play(100, { short: (s) => s == 60 ? [ 'lan2' ] : [] }), play(400, { short: (s) => s >= 60 ? [ 'lan2' ] : [] }) ], [ [ 0, 0, [] ], [ 0, 0, [] ] ]);
 }
 {
@@ -110,6 +112,30 @@ eq('chance or not', [ fz_compare(0, 9, 0, 9), fz_compare(4, 9, 1, 9), fz_compare
 	let N = { short_s: null, drops: null, errors: null, load: null };
 	eq('no port could be judged: no PASS, but a REGRESS stays one', [ VL(0, 0, N, N), VL(9, 0, N, { ...N, cap: 3 }), VL(0, 9, N, N) ], [ [ 'ABORTED', [ 'no_ports' ], 1.2 ], [ 'ABORTED', [ 'no_ports' ], 1.2 ], [ 'REGRESS', [ 'fz_worse' ], null ] ]);
 	eq('ended by a limit, not put back', [ VL(0, 3, {}, {}, { end: { code: 'port_load' } })[0], VL(0, 0, {}, {}, { same: false })[0], VL(0, 0, {}, {}, { end: { code: 'overridden' } })[0] ], [ 'REGRESS', 'DEGRADED', 'ABORTED' ]);
+}
+
+/* ---- no effect at all, 12 events in a test: how often is one found? The same
+ * numbers every time (a generator of its own) */
+{
+	let seed = 4711, rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) * 1.0 / (0x7fffffff >> 8); };
+	let trial = (each) => {
+		let D = fz_new(), at = [], t = 0, side = (x) => (int(x / 1350) % 2) ? 'b' : 'a';
+		for (let i = 0; i < 12; i++) push(at, rnd() * 86400);
+		at = sort(at, (x, y) => x - y);
+		/* (each one a stop of 4 s, looked at only around it) */
+		for (let e in at) for (let k = 0; k < each; k++) {
+			let t0 = int(e) + k * 40;
+			if (t0 <= t + 10) continue;
+			for (let s = t0 - 9; s <= t0 + 6; s++) fz_look(D, { t: s, groups: { g: (s > t0 && s < t0 + 4) ? s - t0 : 0 }, jrn: [], exp: { lan1: [ 'g' ] }, short: [], side });
+			t = t0;
+		}
+		return index([ 'better', 'worse' ], fz_compare(D.n.a, 43200, D.n.b, 43200)) >= 0;
+	};
+	for (let each in [ 1, 3 ]) {
+		let n = 0;
+		for (let i = 0; i < 400; i++) if (trial(each)) n++;
+		ok(`no effect, freezes by ${each}: found in ${n / 4.0} %`, n <= 24);
+	}
 }
 
 /* ---- texts */

@@ -21,7 +21,7 @@ import { rd, read_cpus, is_switch_port } from './lib/sysinfo.uc';
 import { pq_read } from './lib/portq.uc';
 import { qdisc_tick } from './lib/qdisc.uc';
 import { SETTLE_S, RECOVER_S, SLACK_S, LONG_WALL, spec_clean, spec_secs, spec_most, trip, compare, verdict } from './lib/labcase.uc';
-import { STRIKES, fz_new, fz_look, turns, verdict_long } from './lib/lablong.uc';
+import { STRIKES, fz_new, fz_look, fz_list, turns, verdict_long } from './lib/lablong.uc';
 import { quote, tool, lab_read, lab_set, lab_snapshot } from './lib/labadapt.uc';
 
 const UNDO = `${VARDIR}/lab.undo`, OUT = `${VARDIR}/lab.run`, TSMON = `${VARDIR}/tsmon.json`, WATCH = `${VARDIR}/lab.watch`;
@@ -259,7 +259,7 @@ function look() {
 /* both sides of a long test so far */
 function sums() {
 	let w = (x) => int((x?.watch_s ?? 0) + 0.5);
-	return { a: { watch: w(R.A), n: D.n.a }, b: { watch: w(R.B), n: D.n.b }, swap: D.n.swap, turns: R.turns };
+	return { a: { watch: w(R.A), n: D.n.a, f: D.f.a }, b: { watch: w(R.B), n: D.n.b, f: D.f.b }, swap: D.f.swap, turns: R.turns };
 }
 function put() {
 	M.put_m = mono();
@@ -367,7 +367,7 @@ function long_run() {
 			continue;
 		}
 		/* was the turn before cut short, and did anybody miss the picture? */
-		if (hit) strikes = (hit.hard || D.n.b > hit.b) ? strikes + 1 : 0;
+		if (hit) strikes = (hit.hard || D.f.b > hit.b) ? strikes + 1 : 0;
 		if (hit && strikes >= STRIKES && (hit.hard || D.n.b > 3 * D.n.a)) return hit.e;
 		hit = null;
 		undo = { ...undo, tag: `${S.tag}${R.turns}`, steps: [] };
@@ -376,7 +376,7 @@ function long_run() {
 		R.on = now(); R.off = null;
 		phase('on');
 		side('swap');
-		let e = apply(), st = {}, m0 = mono(), n0 = D.n.b;
+		let e = apply(), st = {}, m0 = mono(), n0 = D.f.b;
 		if (!e) {
 			R.turns++;
 			let watch = (x, dt) => trip(pol, st, x, dt) ?? held() ?? none(x, dt);
@@ -433,7 +433,7 @@ function finish_long(before, end) {
 	R.phase = 'done'; R.until = null; R.live = null;
 	write_atomic(`${OUT}.report`, sprintf('%J', { v: 1, ts: R.ts, secs, spec: P, on: R.on, off: R.off, end,
 		verdict: res.v, why: res.why, compare: res.cmp, rule_out: res.rule_out, unseen: res.unseen, receivers: S.receivers, viewer: R.viewer,
-		long, freezes: D.list, bands: R.bands, baseline: A, candidate: B, before, after, diff, back: null, log: R.log,
+		long, freezes: fz_list(D, R.ts, R.ts), bands: R.bands, baseline: A, candidate: B, before, after, diff, back: null, log: R.log,
 		axis: [ 's', 'channels', 'kbps', 'cc', 'gaps', 'ports_kbps', 'ports_short', 'cpu' ], rows: thin(rows) }));
 	put();
 }

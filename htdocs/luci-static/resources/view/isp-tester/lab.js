@@ -194,8 +194,9 @@ function compareTable(list) {
 
 /* the long test: what was watched and how often the picture stopped */
 function sideTable(l) {
-	var row = function(name, s) { return E('tr', {}, [ E('td', {}, name), E('td', { 'class': 'n' }, tv.secs(s.watch)), E('td', { 'class': 'n' }, String(s.n)) ]); };
-	return E('table', {}, [ E('tr', {}, [ E('th', {}, ''), E('th', { 'class': 'n' }, _('Watched')), E('th', { 'class': 'n' }, _('Freezes')) ]), row(_('Without the change'), l.a), row(_('With the change'), l.b) ]);
+	var row = function(name, s) { return E('tr', {}, [ E('td', {}, name), E('td', { 'class': 'n' }, tv.secs(s.watch)), E('td', { 'class': 'n' }, String(s.n)), E('td', { 'class': 'n' }, s.f == null ? '–' : String(s.f)) ]); };
+	return E('div', {}, [ E('table', {}, [ E('tr', {}, [ E('th', {}, ''), E('th', { 'class': 'n' }, _('Watched')), E('th', { 'class': 'n' }, _('Episodes')), E('th', { 'class': 'n' }, _('Freezes')) ]), row(_('Without the change'), l.a), row(_('With the change'), l.b) ]),
+		E('p', { 'class': 'ispt-sub' }, _('Freezes less than 2 minutes apart are one episode: they most likely have one cause. Episodes are compared.')) ]);
 }
 
 /* every TV port in one line, the ones in trouble on top: with ten decoders the

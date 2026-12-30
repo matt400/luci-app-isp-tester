@@ -20,24 +20,65 @@ const CALM_S = 8;           /* s after a channel started or came back: the port'
 const LEAVE_S = 2;          /* s after the stop in which a leave still explains it (written once a second) */
 const WAIT_S = 180;         /* s to find out whether anybody missed the picture */
 const LIST_MAX = 100;       /* freezes kept with their time */
+/* s without a freeze until the next one is another episode. What stops the
+ * picture seldom does it once: a decoder that lost its place starts over some
+ * seconds later, a line in trouble breaks again within the minute, and what
+ * hangs on the IGMP queries comes back with the next one (125 s apart at most,
+ * the default). One cause within that time, one episode - counted as single
+ * freezes, three in a row passed for an effect of the change in 40 % of the
+ * tests that had none */
+const EPISODE_S = 120;
+const KEEP_MAX = 600;       /* freezes held apart; the oldest half is only summed up then */
+const CHANCE = 0.025;       /* on each of the two sides: 5 % together */
 const MIN_WATCH = 600;      /* s watched on each side, else there is no result */
 const STRIKES = 3;          /* turns in a row that had to be cut short */
 
+function nil() { return { a: 0, b: 0, swap: 0 }; }
+
 /* flow: grp -> { last, need }, pend: grp -> a stop not decided yet, left:
- * grp -> { host: true }, port: the same as pend for ports */
-function fz_new() { return { flow: {}, pend: {}, left: {}, port: {}, n: { a: 0, b: 0, swap: 0 }, list: [], last: null, busy: null }; }
+ * grp -> { host: true }, port: the same as pend for ports. n: episodes, f:
+ * freezes, all: the freezes by time, n0 / f0: those no longer in it */
+function fz_new() { return { flow: {}, pend: {}, left: {}, port: {}, n: nil(), f: nil(), n0: nil(), f0: nil(), all: [], busy: null }; }
+
+/* freezes (by time) into episodes. One that goes on over a switch belongs to
+ * the side it began on: the other one did not bring it about */
+function episodes(all, n, f) {
+	let ep = null;
+	for (let x in all) {
+		if (!ep || x.t0 - ep.end > EPISODE_S) { ep = { side: x.side, end: x.t0 }; n[ep.side]++; }
+		ep.end = max(ep.end, x.t0 + (x.dur ?? 0));
+		f[x.in = ep.side]++;
+	}
+}
+/* counted anew every time: one may be found minutes late, or grow longer */
+function tally(D) {
+	D.n = { ...D.n0 }; D.f = { ...D.f0 };
+	episodes(D.all, D.n, D.f);
+}
 
 function count(D, p, dur) {
+	let l = D.all, i = length(l);
 	/* all channels at once is one freeze */
-	if (D.last && p.t0 - D.last.ts <= 5 && p.t0 - D.last.ts >= -5) {
-		if (dur > (D.last.dur ?? 0)) D.last.dur = dur;
-		return p.item = D.last;
+	for (let k = i - 1; k >= 0 && k > i - 20; k--)
+		if (p.t0 - l[k].t0 <= 5 && p.t0 - l[k].t0 >= -5) {
+			p.item = l[k];
+			if (dur > (p.item.dur ?? 0)) { p.item.dur = dur; tally(D); }
+			return p.item;
+		}
+	p.item = { t0: p.t0, side: p.side, port: p.port, dur };
+	while (i > 0 && l[i - 1].t0 > p.t0) i--;
+	splice(l, i, 0, p.item);
+	if (length(l) > KEEP_MAX) {
+		episodes(slice(l, 0, KEEP_MAX / 2), D.n0, D.f0);
+		D.all = slice(l, KEEP_MAX / 2);
 	}
-	p.item = D.last = { ts: int(p.t0), side: p.side, port: p.port, dur };
-	D.n[p.side]++;
-	push(D.list, p.item);
-	if (length(D.list) > LIST_MAX) shift(D.list);
+	tally(D);
 	return p.item;
+}
+
+/* the last ones for the report. s: since the start, side: that of the episode */
+function fz_list(D, m0, ts) {
+	return map(slice(D.all, -LIST_MAX), (x) => ({ ts: int(ts + x.t0 - m0), side: x.in, port: x.port, dur: x.dur }));
 }
 
 /*
@@ -73,7 +114,7 @@ function fz_look(D, x) {
 		let p = D.pend[g], f = (D.flow[g] ??= { need: 1 });
 		if (p) {
 			let dur = int(t - idle - p.t0 + 0.5);
-			if (p.item) p.item.dur = max(p.item.dur ?? 0, dur);
+			if (p.item) { p.item.dur = max(p.item.dur ?? 0, dur); tally(D); }
 			else count(D, p, dur);
 			delete D.pend[g];
 		}
@@ -130,7 +171,8 @@ function binom(n, q, lo, hi) {
 	return sum;
 }
 
-/* more or fewer freezes than chance gives (5 %)? -> none | same | worse | better */
+/* more or fewer episodes than chance gives? -> none | same | worse | better.
+ * Two tests, one for each direction: CHANCE for each, 5 % for both */
 function fz_compare(a, ta, b, tb) {
 	if (!(a + b > 0)) return 'none';
 	if (!(ta > 0 && tb > 0)) return 'same';
@@ -138,13 +180,13 @@ function fz_compare(a, ta, b, tb) {
 	let n = a + b, k = b;
 	if (n > 400) { k = int(b * 400.0 / n); n = 400; }
 	let q = tb * 1.0 / (ta + tb);
-	if (binom(n, q, k, n) <= 0.05) return 'worse';
-	if (binom(n, q, 0, k) <= 0.05) return 'better';
+	if (binom(n, q, k, n) <= CHANCE) return 'worse';
+	if (binom(n, q, 0, k) <= CHANCE) return 'better';
 	return 'same';
 }
 
 /*
- * R = { end, A, B: all turns without / with the change, n: { a, b }, same,
+ * R = { end, A, B: all turns without / with the change, n: { a, b } episodes, same,
  * back }, cmp = labcase.uc compare(). Ended early, it is judged by what there
  * is: a night's result is not thrown away with a press of Stop
  */
@@ -174,4 +216,4 @@ function verdict_long(R, cmp) {
 	return out();
 }
 
-export { MIN_WATCH, STRIKES, fz_new, fz_look, turns, fz_compare, verdict_long };
+export { MIN_WATCH, STRIKES, EPISODE_S, fz_new, fz_look, fz_list, turns, fz_compare, verdict_long };

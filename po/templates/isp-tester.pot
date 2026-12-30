@@ -8152,3 +8152,9 @@ msgstr ""
 
 msgid "Not judged, no data from these ports: %s."
 msgstr ""
+
+msgid "Episodes"
+msgstr ""
+
+msgid "Freezes less than 2 minutes apart are one episode: they most likely have one cause. Episodes are compared."
+msgstr ""

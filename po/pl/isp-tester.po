@@ -8155,3 +8155,9 @@ msgstr "Tester sam nie nadążył z częścią pakietów, więc błędów obrazu
 
 msgid "Not judged, no data from these ports: %s."
 msgstr "Nieocenione, brak danych z portów: %s."
+
+msgid "Episodes"
+msgstr "Epizody"
+
+msgid "Freezes less than 2 minutes apart are one episode: they most likely have one cause. Episodes are compared."
+msgstr "Zacięcia w odstępie krótszym niż 2 minuty to jeden epizod: najpewniej mają jedną przyczynę. Porównywane są epizody."
