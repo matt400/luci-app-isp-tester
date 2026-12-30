@@ -95,6 +95,16 @@
 #define PSI_MISS     0.5     /* s: PAT / PMT missing longer is a TR 101 290 error */
 #define PCR_GAP      (27000000ULL / 10)  /* 100 ms in 27 MHz units */
 #define PCR_AC_NS    500.0
+/* datagrams that overtake each other: one that does not go on where the stream
+ * stood waits for the missing one - this many datagrams or this long. Then it
+ * is lost. Without RTP numbers there is only the 4 bit counter: with 7 packets
+ * a datagram it fits again by itself after 6 to 15 of them, so fewer wait */
+#define HOLD_RTP     32
+#define HOLD_UDP     5
+#define HOLD_S       0.1
+/* the same datagram twice within this time is a repetition */
+#define DUP_N        8
+#define DUP_S        0.5
 enum { PCRM_UNKNOWN, PCRM_CBR, PCRM_VBR };
 
 struct psibuf {
@@ -126,6 +136,13 @@ struct group {
 	int rtp_seq;
 	int rtp_back;            /* "older" packets in a row: the sender started a new sequence */
 	uint64_t rtp_lost;
+	/* what waits for a datagram that was overtaken (see hold_add), by arrival */
+	struct held { uint8_t *ts; int len, seq; double t; } hold[HOLD_RTP];
+	int nhold;
+	uint64_t reordered, duplicates;
+	/* the last datagrams, to know one that comes twice */
+	struct { uint64_t h; double t; } seen[DUP_N];
+	unsigned nseen;
 	/* bitrate since the last report */
 	uint64_t rep_bytes, rep_pkts;
 	double rep_t;
@@ -686,6 +703,7 @@ static struct group *group_get(uint32_t addr, double t)
 		if (g->used && (!oldest || g->t_last < oldest->t_last)) oldest = g;
 	}
 	struct group *g = free_g ? free_g : oldest;
+	while (g->nhold) free(g->hold[--g->nhold].ts);
 	memset(g, 0, sizeof(*g));
 	g->used = 1;
 	g->addr = addr;
@@ -1517,6 +1535,175 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 	ts_datagram(addr, ts, plen, 0, 0, wirelen, t);
 }
 
+static void ts_content(struct group *g, const uint8_t *ts, int tlen, double t);
+
+/* ------------------------------------------- order and repetitions */
+
+static uint64_t ts_hash(const uint8_t *p, int n)
+{
+	uint64_t h = 0x9e3779b97f4a7c15ULL ^ (uint64_t)n, v;
+	for (; n >= 8; p += 8, n -= 8) {
+		memcpy(&v, p, 8);
+		h = (h ^ v) * 0xff51afd7ed558ccdULL;
+		h ^= h >> 32;
+	}
+	for (; n > 0; p++, n--) h = (h ^ *p) * 0x100000001b3ULL;
+	return h;
+}
+
+/* nothing but padding: such datagrams are all the same */
+static int ts_null_only(const uint8_t *ts, int n)
+{
+	for (; n >= 188; ts += 188, n -= 188)
+		if ((ts[1] & 0x1f) != 0x1f || ts[2] != 0xff) return 0;
+	return 1;
+}
+
+/* did this very datagram come a moment ago? The whole of it is compared: a table
+ * sent again has another counter, and a repeated TS packet is allowed */
+static int dup_seen(struct group *g, const uint8_t *ts, int tlen, int seq, double t)
+{
+	uint64_t h = ts_hash(ts, tlen) + (uint64_t)(unsigned)seq;
+	for (unsigned i = 0; i < DUP_N; i++)
+		if (g->seen[i].h == h && g->seen[i].t > 0 && t - g->seen[i].t <= DUP_S) return !ts_null_only(ts, tlen);
+	g->seen[g->nseen % DUP_N].h = h;
+	g->seen[g->nseen++ % DUP_N].t = t;
+	return 0;
+}
+
+/* the counters as they would stand after some datagrams more */
+struct ccs { int n, pid[16]; uint8_t cc[16]; };
+
+/* without RTP: does the datagram go on where the counters of its PIDs stand (over:
+ * after those in it)? rep: a packet sent twice, which is allowed, may be its first */
+static int ts_fits(const struct group *g, const struct ccs *over, const uint8_t *ts, int tlen, int rep)
+{
+	int first[16], n = 0;
+	if (g->tei_open) return 1;
+	for (const uint8_t *q = ts; q + 188 <= ts + tlen; q += 188) {
+		if (q[0] != 0x47 || (q[1] & 0x80)) return 1;
+		int pid = ((q[1] & 0x1f) << 8) | q[2], afc = (q[3] >> 4) & 3, cc = q[3] & 15, i;
+		if (pid == 0x1fff || !(afc & 1)) continue;
+		for (i = 0; i < n && first[i] != pid; i++);
+		if (i < n) continue;
+		if (n < 16) first[n++] = pid;
+		if ((afc & 2) && q[4] > 0 && (q[5] & 0x80)) continue;     /* the counter may jump here */
+		int lc = g->last_cc[pid];
+		for (i = 0; over && i < over->n; i++) if (over->pid[i] == pid) lc = over->cc[i];
+		if (lc != CC_NONE && cc != ((lc + 1) & 15) && !(rep && cc == lc && !g->dup[pid])) return 0;
+	}
+	return 1;
+}
+
+static void ts_step(struct ccs *o, const uint8_t *ts, int tlen)
+{
+	for (const uint8_t *q = ts; q + 188 <= ts + tlen; q += 188) {
+		int pid = ((q[1] & 0x1f) << 8) | q[2], i;
+		if (pid == 0x1fff || !(q[3] & 0x10)) continue;
+		for (i = 0; i < o->n && o->pid[i] != pid; i++);
+		if (i == o->n) { if (o->n == 16) continue; o->pid[o->n++] = pid; }
+		o->cc[i] = q[3] & 15;
+	}
+}
+
+static void hold_drop(struct group *g, int i)
+{
+	free(g->hold[i].ts);
+	g->nhold--;
+	memmove(&g->hold[i], &g->hold[i + 1], sizeof(g->hold[0]) * (size_t)(g->nhold - i));
+}
+
+static void hold_clear(struct group *g) { while (g->nhold) hold_drop(g, g->nhold - 1); }
+
+/* a datagram in its turn: what is missing before it is lost now */
+static void ts_next(struct group *g, const uint8_t *ts, int tlen, int seq, double t)
+{
+	if (g->rtp && seq >= 0) {
+		unsigned d = g->rtp_seq >= 0 ? (unsigned)(seq - g->rtp_seq) & 0xffff : 1;
+		if (!d || d > 0x8000) return;    /* (its place is taken: no memory to wait) */
+		g->rtp_lost += d - 1;
+		g->rtp_seq = seq;
+	}
+	ts_content(g, ts, tlen, t);
+}
+
+/*
+ * An order in which all that wait go on without a gap -> 1. All of them: a counter
+ * of 4 bits fits by chance as well (2 packets lost: the third datagram after it),
+ * but then the first one after the loss does not fit behind it
+ */
+static int hold_order(const struct group *g, int *ord)
+{
+	struct ccs over = { .n = 0 };
+	int used[HOLD_RTP] = { 0 };
+	for (int k = 0; k < g->nhold; k++) {
+		int i;
+		for (i = 0; i < g->nhold; i++)
+			if (!used[i] && ts_fits(g, &over, g->hold[i].ts, g->hold[i].len, 0)) break;
+		if (i == g->nhold) return 0;
+		used[i] = 1;
+		ord[k] = i;
+		ts_step(&over, g->hold[i].ts, g->hold[i].len);
+	}
+	return 1;
+}
+
+static void hold_take(struct group *g, int i)
+{
+	struct held h = g->hold[i];
+	g->hold[i].ts = NULL;
+	/* others came before it: it was overtaken, not lost */
+	if (i > 0) g->reordered++;
+	hold_drop(g, i);
+	ts_next(g, h.ts, h.len, h.seq, h.t);
+	free(h.ts);
+}
+
+/* all that can go on does; those that have waited long enough (all: every one)
+ * go on with a loss before them, the earliest one first */
+static void hold_run(struct group *g, double t, int all)
+{
+	int ord[HOLD_RTP];
+	while (g->nhold) {
+		int late = all || g->nhold >= (g->rtp ? HOLD_RTP : HOLD_UDP) || t - g->hold[0].t >= HOLD_S, i = 0;
+		if (!g->rtp) {
+			if (hold_order(g, ord)) {
+				/* (the places move up as they are taken) */
+				for (int k = 0, n = g->nhold; k < n; k++) {
+					int at = ord[k];
+					for (int m = 0; m < k; m++) if (ord[m] < ord[k]) at--;
+					hold_take(g, at);
+				}
+				return;
+			}
+		}
+		else {
+			for (int k = 1; k < g->nhold; k++)
+				if (((unsigned)(g->hold[k].seq - g->rtp_seq) & 0xffff) < ((unsigned)(g->hold[i].seq - g->rtp_seq) & 0xffff)) i = k;
+			if (((unsigned)(g->hold[i].seq - g->rtp_seq) & 0xffff) == 1) late = 1;
+		}
+		if (!late) return;
+		hold_take(g, i);
+	}
+}
+
+/* not its turn yet: kept. 0 = no memory, it goes on as it is */
+static int hold_add(struct group *g, const uint8_t *ts, int tlen, int seq, double t)
+{
+	uint8_t *c = malloc((size_t)tlen);
+	if (!c) return 0;
+	memcpy(c, ts, (size_t)tlen);
+	g->hold[g->nhold++] = (struct held){ c, tlen, seq, t };
+	return 1;
+}
+
+/* once a second, and at the end: what waits when nothing more comes */
+static void hold_expire(double t, int all)
+{
+	for (int i = 0; i < MAX_GROUPS; i++)
+		if (groups[i].used && groups[i].nhold && (all || t - groups[i].hold[0].t >= HOLD_S)) hold_run(&groups[i], t, 1);
+}
+
 /* one datagram of the stream addr: tlen bytes of TS, from an RTP packet with
  * the number seq (rtp); wirelen = the length of its frame */
 static void ts_datagram(uint32_t addr, const uint8_t *ts, int tlen, int rtp, int seq, int wirelen, double t)
@@ -1541,6 +1728,7 @@ static void ts_datagram(uint32_t addr, const uint8_t *ts, int tlen, int rtp, int
 	}
 	if (gap >= 0) {
 		if (gap >= GAP_RESET || rejoined(addr, g->t_last, t)) {
+			hold_run(g, t, 1);
 			g->mdi_n = 0;    /* the delivery of the stream before */
 			g->restarts++;
 			cc_reset(g);
@@ -1559,21 +1747,28 @@ static void ts_datagram(uint32_t addr, const uint8_t *ts, int tlen, int rtp, int
 		}
 	}
 
+	/*
+	 * Its turn? One that came twice is dropped, one that was overtaken is put
+	 * back in its place (hold_run). Counted as it came, two datagrams that
+	 * changed places were "16 packets lost" without RTP
+	 */
+	int again = dup_seen(g, ts, tlen, rtp ? seq : -1, t);
 	if (rtp) {
 		g->rtp = 1;
 		if (g->rtp_seq >= 0) {
 			unsigned d = (seq - g->rtp_seq) & 0xffff;
-			/* repeated or reordered packet: not a loss - unless it goes on:
-			 * a sender that restarts its sequence (another server, a restart
-			 * without a 5 s pause) would otherwise have every packet of the
-			 * next ~32768 skipped as "old" and the stream look dead */
+			/* repeated, or too late even for its place: not a loss again - unless
+			 * it goes on: a sender that restarts its sequence (another server, a
+			 * restart without a 5 s pause) would otherwise have every packet of
+			 * the next ~32768 skipped as "old" and the stream look dead */
 			if (d == 0 || d > 0x8000) {
 				g->t_last = t;
+				if (again) { g->duplicates++; return; }
 				if (d == 0 || ++g->rtp_back < 32) return;
+				hold_clear(g);
 				cc_reset(g);
 				psi_reset(g);
 				g->restarts++;
-				d = 1;
 			}
 			/* a jump ahead by thousands within a second is no loss either: that
 			 * many lost packets take seconds of stream (4096 RTP packets are
@@ -1581,16 +1776,17 @@ static void ts_datagram(uint32_t addr, const uint8_t *ts, int tlen, int rtp, int
 			 * (GAP_RESET) - it is a sender that started a new sequence, which
 			 * was counted as up to 32767 lost packets at once */
 			else if (d > RTP_JUMP && gap >= 0 && gap < 1.0) {
+				hold_run(g, t, 1);
 				cc_reset(g);
 				psi_reset(g);
 				g->restarts++;
-				d = 1;
 			}
+			else if (again) { g->duplicates++; g->t_last = t; return; }
 			g->rtp_back = 0;
-			g->rtp_lost += d - 1;
 		}
-		g->rtp_seq = seq;
 	}
+	/* (one that goes on where the stream stands is wanted, whatever it looks like) */
+	else if (again && !ts_fits(g, NULL, ts, tlen, 1)) { g->duplicates++; g->t_last = t; return; }
 
 	/* MDI: the window's bytes before and after this datagram, per slot (the
 	 * drain is applied when the window closes, see mdi_close) */
@@ -1619,6 +1815,14 @@ static void ts_datagram(uint32_t addr, const uint8_t *ts, int tlen, int rtp, int
 	g->pkts++;
 	g->bytes += wirelen;
 
+	int turn = rtp ? g->rtp_seq < 0 || ((unsigned)(seq - g->rtp_seq) & 0xffff) == 1 : ts_fits(g, NULL, ts, tlen, 1);
+	if ((g->nhold || !turn) && hold_add(g, ts, tlen, rtp ? seq : -1, t)) hold_run(g, t, 0);
+	else ts_next(g, ts, tlen, rtp ? seq : -1, t);
+}
+
+/* the TS packets of a datagram, in the order the ISP sent them; t = when it came */
+static void ts_content(struct group *g, const uint8_t *ts, int tlen, double t)
+{
 	if (g->psi_done && t - g->t_psi > PSI_REFRESH) {
 		g->t_psi = t;
 		psi_reset(g);
@@ -1736,7 +1940,7 @@ static void write_json(FILE *o, double t, double up, const char *dev, int vid, t
 		fprintf(o, "%s{\"grp\":\"%s\",\"id\":%u,\"age\":%.1f,\"idle\":%.1f,\"kbps\":%u,\"pps\":%u,"
 			"\"pkts\":%llu,\"ts_pkts\":%llu,\"cc\":%llu,\"lost\":%llu,\"tei\":%llu,\"sync\":%llu,"
 			"\"gaps\":%llu,\"gap_last_ms\":%u,\"gap_max_ms\":%u,\"restarts\":%llu,"
-			"\"rtp\":%s,\"rtp_lost\":%llu,\"psi\":{\"pat\":%s,\"sdt\":%s,\"pmt\":%s},\"av\":%s,\"rep_age\":%.1f,\"frep_age\":%.1f",
+			"\"rtp\":%s,\"rtp_lost\":%llu,\"reord\":%llu,\"dup\":%llu,\"psi\":{\"pat\":%s,\"sdt\":%s,\"pmt\":%s},\"av\":%s,\"rep_age\":%.1f,\"frep_age\":%.1f",
 			first ? "" : ",", ip, g->id, t - g->t_first, g->t_last >= 0 ? t - g->t_last : 0.0,
 			g->kbps, g->pps,
 			(unsigned long long)g->pkts, (unsigned long long)g->ts_pkts,
@@ -1745,6 +1949,7 @@ static void write_json(FILE *o, double t, double up, const char *dev, int vid, t
 			(unsigned long long)g->gaps, g->gap_last_ms, g->gap_max_ms,
 			(unsigned long long)g->restarts,
 			g->rtp ? "true" : "false", (unsigned long long)g->rtp_lost,
+			(unsigned long long)g->reordered, (unsigned long long)g->duplicates,
 			g->pat_seen ? "true" : "false", g->sdt_seen ? "true" : "false", g->pmt_seen ? "true" : "false",
 			!g->pmt_seen ? "null" : g->has_video ? "\"video\"" : g->has_audio ? "\"audio\"" : "\"none\"",
 			g->t_rep >= 0 ? t - g->t_rep : -1.0, g->t_frep >= 0 ? t - g->t_frep : -1.0);
@@ -2600,6 +2805,7 @@ static int run_pcap(const char *file)
 	/* rates over the whole file */
 	for (int i = 0; i < MAX_GROUPS; i++)
 		if (groups[i].used) groups[i].rep_t = groups[i].t_first;
+	hold_expire(t, 1);
 	members_expire(t);
 	ans_expire(t);
 	join_expire(t);
@@ -2983,6 +3189,7 @@ static int run_live(const char *dev, int vid, int dir_out, const char *state)
 			socklen_t pl = sizeof(ps);
 			if (getsockopt(fd, SOL_PACKET, PACKET_STATISTICS, &ps, &pl) == 0)
 				sock_drops += ps.tp_drops;
+			hold_expire(nowm, 0);
 			ans_expire(nowm);
 			join_expire(nowm);
 			groups_expire(nowm);
