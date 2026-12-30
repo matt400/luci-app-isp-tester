@@ -39,7 +39,7 @@ Proof:
 | R16 | Loss, round-trip time and jitter above the limits turn the status yellow or red. | config `wan.loss_warn`, `loss_fail`, `rtt_warn`, `jitter_warn` | tests/uc/test_wan.uc: a heavy loss, another lost a ping: marked so; unverified |
 | R17 | One lost ping is not an outage. | config `wan.loss_warn` | tests/uc/test_wan.uc: one lost ping each: a lost ping, no outage |
 | R18 | The interface, its session and the gateway are taken from netifd. | collector.uc | check wan |
-| R19 | A traceroute is made when a loss begins, not more often than set. | config `wan.trace`, `trace_cooldown` | tests/uc/test_parsers.uc: judge first bad skips the silent hop; unverified |
+| R19 | One traceroute is made when a loss begins, none while it goes on, not more often than set. | config `wan.trace`, `trace_cooldown` | tests/uc/test_trace.uc: it goes on for 20 min, longer than the cooldown: no other |
 | R20 | Bufferbloat is found from the ping under load. | config `wan.bloat*` | tests/uc/test_wan.uc: another target under load: no bufferbloat from the old base |
 | R21 | IPv6 is watched: prefix, default route, ping. | config `wan.ipv6` | tests/uc/test_review27.uc: gone at two readings: lost |
 | R22 | The optical signal of an SFP module is watched when the module tells it. | config `wan.sfp*` | tests/uc/test_parsers.uc: sfp values; manual |
@@ -103,14 +103,7 @@ Proof:
 | R55 | The events of a second router come signed and into one timeline; one fault is one entry. | config `peer` | tests/uc/test_round29.uc: seen here first: one entry; manual |
 | R56 | On an access point the parts it has no use for are not judged. | config `general.role` | tests/selfcheck/test_selfcheck.py: test_access_point; tests/js/role.test.js |
 | R57 | The data is sent to another device over SSH as often as set. | config `push` | manual |
-| R58 | The view from outside is off by default. | README, config `outage.witness` | unverified |
+| R58 | The view from outside is off by default. | README, config `outage.witness` | tests/uc/test_config.uc: the view from outside: off unless switched on |
 | R59 | An account that may only read sees no secrets and can start nothing. | acl.d, settings.js | tests/js/readonly.test.js: settings: read-only account; tests/uc/test_rpcd.uc: secrets: set or not |
 | R60 | Addresses are taken out of what is meant to be passed on. | mask.uc | tests/outage/test_netstate.py: test_picture; tests/selfcheck/test_selfcheck.py: test_no_address_in_the_text_to_pass_on |
 | R61 | The self-check changes nothing and comes to its end whatever hangs. | selfcheck.uc | tests/selfcheck/test_selfcheck.py: test_in_order_and_nothing_is_changed; tests/selfcheck/test_selfcheck.py: test_a_command_that_never_ends |
-
-## Questions
-
-Said in one place and not clear enough to test:
-
-1. `outage.witness`: is anybody using it? Nothing in `tests/` runs `docs/witness/witness.sh`, only shellcheck reads it.
-2. `wan.trace`: "when a loss starts". Is one traceroute per outage enough, or one more while it lasts? Only the reading of its output is tested.

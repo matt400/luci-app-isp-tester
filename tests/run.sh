@@ -123,7 +123,7 @@ t_uc() {
 	*[!0-9]*|''|[01]*) ;;
 	*) sleep "$(awk -v n="$ns" 'BEGIN { printf "%.3f", 1.005 - n / 1e9 }')" ;;
 	esac
-	case "$1" in */test_outage.uc|*/test_repair.uc|*/test_proof.uc)
+	case "$1" in */test_outage.uc|*/test_repair.uc|*/test_proof.uc|*/test_trace.uc)
 		# (a router of its own made of files: the outage goes through all of it)
 		mkdir -p "$d/sys" "$d/etc" "$d/proc/net"
 		# (called udhcpc, the program the repair looks for; the stand-ins come
