@@ -8602,8 +8602,6 @@ msgstr ""
 msgid "A port was full"
 msgstr ""
 
-msgid "Check it"
-
 msgid "A few damaged frames were counted on the port towards the ISP (%d). Too few to be the reason."
 msgstr ""
 
