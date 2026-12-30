@@ -609,9 +609,6 @@ msgstr ""
 msgid "Problems reported by the user"
 msgstr ""
 
-msgid "Assessment"
-msgstr ""
-
 msgid "Problems by hour of day"
 msgstr ""
 
@@ -8607,4 +8604,403 @@ msgid "A port was full"
 msgstr ""
 
 msgid "Check it"
+msgstr ""
+
+msgid "Where are the packets lost?"
+msgstr ""
+
+msgid "Keep the packets around a freeze"
+msgstr ""
+
+msgid "Saves the headers of the 10 seconds before and after a loss as a PCAP file, without picture and sound (Tests → TV → “Where are the packets lost?”). Takes about 3 MB of memory, and up to 8 MB for 5 files."
+msgstr ""
+
+msgid "nothing arrived"
+msgstr ""
+
+msgid "the channel went on arriving"
+msgstr ""
+
+msgid "not measured"
+msgstr ""
+
+msgid "none seen"
+msgstr ""
+
+msgid "sent %s s before"
+msgstr ""
+
+msgid "last question of the ISP %s s before"
+msgstr ""
+
+msgid "damaged frames: %s"
+msgstr ""
+
+msgid "the speed changed"
+msgstr ""
+
+msgid "the link dropped"
+msgstr ""
+
+msgid "link up, damaged frames not counted by this port"
+msgstr ""
+
+msgid "link up, no damaged frames"
+msgstr ""
+
+msgid "Every freeze: what was measured"
+msgstr ""
+
+msgid "At the router's input"
+msgstr ""
+
+msgid "IGMP report to the ISP"
+msgstr ""
+
+msgid "Capture no."
+msgstr ""
+
+msgid "incomplete"
+msgstr ""
+
+msgid "NTP"
+msgstr ""
+
+msgid "not synchronized"
+msgstr ""
+
+msgid "not recorded"
+msgstr ""
+
+msgid "What cannot be told from this router"
+msgstr ""
+
+msgid "Whether a missing packet was lost at the ISP or on the cable just before the router: that takes a second measuring point before it."
+msgstr ""
+
+msgid "Whether the picture really stopped on the screen: only what passed the router is seen."
+msgstr ""
+
+msgid "What happens between the router's port and the decoder, and inside the decoder."
+msgstr ""
+
+msgid "Why the ISP stopped a channel. Only what it was sent, and when, is known."
+msgstr ""
+
+msgid "What the switch chip of the router passes on by itself, where its counters do not show it."
+msgstr ""
+
+msgid "Files that belong to this report"
+msgstr ""
+
+msgid "File"
+msgstr ""
+
+msgid "Captures on the router: %s. Each has its sum when it is downloaded."
+msgstr ""
+
+msgid "no. %s"
+msgstr ""
+
+msgid "Measuring before the router: started"
+msgstr ""
+
+msgid "Measuring before the router, over: %s"
+msgstr ""
+
+msgid "Download report (HTML)"
+msgstr ""
+
+msgid "IPTV freezes while a setting was being tried (not counted)"
+msgstr ""
+
+msgid "Measured before the router"
+msgstr ""
+
+msgid "Conclusions"
+msgstr ""
+
+msgid "Everything above was measured. What follows is what the tester makes of it."
+msgstr ""
+
+msgid "packets lost"
+msgstr ""
+
+msgid "packets probably lost"
+msgstr ""
+
+msgid "a pause in the stream"
+msgstr ""
+
+msgid "the channel stopped"
+msgstr ""
+
+msgid "asked for"
+msgstr ""
+
+msgid "There is no such port."
+msgstr ""
+
+msgid "This is the port towards the ISP."
+msgstr ""
+
+msgid "Choose a free port."
+msgstr ""
+
+msgid "The port is in the bridge of your home network. With the copy on it, the ISP's network and your home would be one."
+msgstr ""
+
+msgid "Network → Interfaces → Devices → the bridge → take %s off its ports, save."
+msgstr ""
+
+msgid "The port belongs to a VLAN."
+msgstr ""
+
+msgid "Network → Interfaces → Devices: remove %s from the bridge's VLANs and delete the VLAN devices on it."
+msgstr ""
+
+msgid "The port has an address."
+msgstr ""
+
+msgid "Delete the interface that uses %s, then: ip addr flush dev %s"
+msgstr ""
+
+msgid "IPv6 is on at this port: the router would introduce itself to the ISP."
+msgstr ""
+
+msgid "Nothing keeps the router from sending on this port."
+msgstr ""
+
+msgid "needs kmod-nft-netdev"
+msgstr ""
+
+msgid "The port is switched off."
+msgstr ""
+
+msgid "The router could not be asked about this port (ip-full and ip-bridge are needed)."
+msgstr ""
+
+msgid "The package isp-tester-tsmon is missing."
+msgstr ""
+
+msgid "It needs the picture quality and the IPTV VLAN (Settings → IPTV)."
+msgstr ""
+
+msgid "The router sent something on this port. The measurement was ended at once: take the cable with the copy out."
+msgstr ""
+
+msgid "The helper ended by itself."
+msgstr ""
+
+msgid "It is running already."
+msgstr ""
+
+msgid "The monitor was restarted: start the measurement again."
+msgstr ""
+
+msgid "Too little free memory on this router."
+msgstr ""
+
+msgid "Monitoring is off."
+msgstr ""
+
+msgid "missing before the router"
+msgstr ""
+
+msgid "Missing on the copy as well: it was lost before the switch, at the ISP or on the cable to the switch."
+msgstr ""
+
+msgid "lost between the switch and the router"
+msgstr ""
+
+msgid "Whole on the copy, missing at the router's input: the cable to the router, its port or the driver."
+msgstr ""
+
+msgid "lost in the router"
+msgstr ""
+
+msgid "Whole at the input, missing where it goes out to a decoder: the router itself (bridge, IGMP, queue)."
+msgstr ""
+
+msgid "nobody at home answered"
+msgstr ""
+
+msgid "The channel stopped at the ISP too, and no report of a decoder had gone out: the decoder or the router did not answer."
+msgstr ""
+
+msgid "stopped by the ISP"
+msgstr ""
+
+msgid "The channel stopped although a decoder's report had gone out to the ISP."
+msgstr ""
+
+msgid "different places"
+msgstr ""
+
+msgid "The findings do not point to one place."
+msgstr ""
+
+msgid "The copy says nothing about that moment, or it lost packets itself."
+msgstr ""
+
+msgid "Nothing found yet."
+msgstr ""
+
+msgid "Only %d findings so far: too few to rest on."
+msgstr ""
+
+msgid "%d findings."
+msgstr ""
+
+msgid "Keep the TV on as usual. A comparison needs at least a day."
+msgstr ""
+
+msgid "Freezes a day: %s before (%s days), %s since then (%s days)."
+msgstr ""
+
+msgid "None since the switch is in the line. That is a trace of its own (how the two ports agree on speed and pauses) and no fault of the ISP: do not go on to the copy, find out what the switch does differently."
+msgstr ""
+
+msgid "The capture could not be made: %s"
+msgstr ""
+
+msgid "it is gone, newer ones took its place"
+msgstr ""
+
+msgid "The download is damaged, try again."
+msgstr ""
+
+msgid "The original capture"
+msgstr ""
+
+msgid "It holds the real addresses of your devices and of the ISP, and the VLAN number. Give it only to somebody who needs them."
+msgstr ""
+
+msgid "Download the original"
+msgstr ""
+
+msgid "Waiting for the monitor…"
+msgstr ""
+
+msgid "Keeps the headers of the last 10 seconds of TV in memory and saves them, with the 10 seconds after, when something is lost. No picture and no sound. At most 5 files, 8 MB; a restart of the router clears them."
+msgstr ""
+
+msgid "Off. Switch it on under Settings → IPTV → “Keep the packets around a freeze”. It takes about 3 MB of memory more."
+msgstr ""
+
+msgid "Not running now: nobody watches, or the helper is older than this page."
+msgstr ""
+
+msgid "Why"
+msgstr ""
+
+msgid "Seconds"
+msgstr ""
+
+msgid "the router itself did not keep up with %d packets: no proof of a loss on the line"
+msgstr ""
+
+msgid "cut short, too much data"
+msgstr ""
+
+msgid "%s before, %s after"
+msgstr ""
+
+msgid "Download, addresses hidden"
+msgstr ""
+
+msgid "Original…"
+msgstr ""
+
+msgid "Nothing saved yet."
+msgstr ""
+
+msgid "Hide the channels' group addresses too"
+msgstr ""
+
+msgid "The steps"
+msgstr ""
+
+msgid "Save the settings of the switch (backup). Switch IGMP snooping off on it, and let the ISP's VLANs through with their tags unchanged."
+msgstr ""
+
+msgid "Put the switch in between: ISP → switch → router. Not yet a cable for the copy."
+msgstr ""
+
+msgid "In the line since %s."
+msgstr ""
+
+msgid "It is out again"
+msgstr ""
+
+msgid "The switch is in the line now"
+msgstr ""
+
+msgid "Wait for several times as long as usually passes between two freezes. So it shows whether the switch alone changes anything."
+msgstr ""
+
+msgid "Prepare the free port of the router. The tester only looks: it does not begin before all of this is right."
+msgstr ""
+
+msgid "On the switch: port mirroring, source = the port towards the ISP, both directions, target = a free port. The two directions together must not be faster than that port."
+msgstr ""
+
+msgid "Press “Check the port”. Only when nothing is found: plug the cable with the copy in, and start."
+msgstr ""
+
+msgid "Afterwards take that cable out first, then put the port back."
+msgstr ""
+
+msgid "%d losses were on the copy only: made by the copying, not counted."
+msgstr ""
+
+msgid "No report of a decoder was seen on the copy: it may carry one direction only. Then it is not known who let a channel stop."
+msgstr ""
+
+msgid "The TV does not arrive on the copy. Check the mirroring, and whether the VLAN gets through."
+msgstr ""
+
+msgid "The port with the copy is slower than the line: the copy may lose packets."
+msgstr ""
+
+msgid "Every finding"
+msgstr ""
+
+msgid "%d packets lost"
+msgstr ""
+
+msgid "at least %d packets lost"
+msgstr ""
+
+msgid "The router alone cannot tell whether a packet reached it at all. With a managed switch in front of it that copies the ISP's line to a free port, it can."
+msgstr ""
+
+msgid "Measuring on %s since %s."
+msgstr ""
+
+msgid "Port for the copy"
+msgstr ""
+
+msgid "Check the port"
+msgstr ""
+
+msgid "Port %s can be used: out of the bridge, no address, and nothing is sent on it."
+msgstr ""
+
+msgid "Last measurement, %s – %s"
+msgstr ""
+
+msgid "A switch in the line changes the setup too. If the freezes stop with it, that is a trace of its own and no fault of the ISP."
+msgstr ""
+
+msgid "Packets around a freeze"
+msgstr ""
+
+msgid "Measuring before the router"
+msgstr ""
+
+msgid "The SHA-256 sum shows whether the file was changed after the download. It proves neither that the data is true nor when it was made. For the time: e-mail the sum to yourself or to the ISP."
+msgstr ""
+
+msgid "The commands last until the router is restarted: take the cable with the copy out before any restart."
 msgstr ""

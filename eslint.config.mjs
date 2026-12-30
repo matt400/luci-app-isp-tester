@@ -20,7 +20,7 @@ export default [
 				baseclass: 'readonly', view: 'readonly', form: 'readonly',
 				rpc: 'readonly', poll: 'readonly', fs: 'readonly', ui: 'readonly',
 				dom: 'readonly', uci: 'readonly', network: 'readonly',
-				widgets: 'readonly', diagnose: 'readonly', wizard: 'readonly', tz: 'readonly', tv: 'readonly', outage: 'readonly', nettest: 'readonly', lab: 'readonly'
+				widgets: 'readonly', diagnose: 'readonly', wizard: 'readonly', tz: 'readonly', tv: 'readonly', outage: 'readonly', nettest: 'readonly', proof: 'readonly', sha256: 'readonly', lab: 'readonly'
 			}
 		},
 		rules: {

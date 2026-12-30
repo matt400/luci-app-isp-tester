@@ -15,7 +15,8 @@ Działa na OpenWrt 24.10 i 25.12+.
 - **Przyczyna zaniku** – co nie działa, od kiedy i co zrobić.
 - **Testy** – szukają przyczyny zacięć TV i zaników, potrafią też zasymulować usterkę.
 - **Wypróbuj zmianę** – zmienia jedno ustawienie (IGMP snooping, querier, rozsyłanie multicastu, offloading, SQM) gdy gra TV, na kilka minut albo na dobę, porównuje i cofa. Odpowiada też, czy w Twoim układzie IGMP snooping ma być włączony.
-- **Raport dla operatora** – do druku, a także eksport CSV.
+- **Raport dla operatora** – do druku, a także eksport CSV, każdy plik z sumą SHA-256.
+- **Gdzie giną pakiety** – zapisuje nagłówki pakietów z chwili zacięcia (PCAP, ukryte adresy, domyślnie wyłączone) i potrafi mierzyć przed routerem, przez switch z port mirroringiem.
 - **Powiadomienia** – ntfy, Telegram albo webhook.
 
 <details>

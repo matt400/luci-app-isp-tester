@@ -612,9 +612,6 @@ msgstr "Przeciążenie routera"
 msgid "Problems reported by the user"
 msgstr "Problemy zgłoszone przez użytkownika"
 
-msgid "Assessment"
-msgstr "Ocena"
-
 msgid "Problems by hour of day"
 msgstr "Problemy wg godziny dnia"
 
@@ -8611,3 +8608,402 @@ msgstr "Port był pełny"
 
 msgid "Check it"
 msgstr "Sprawdź"
+
+msgid "Where are the packets lost?"
+msgstr "Gdzie giną pakiety?"
+
+msgid "Keep the packets around a freeze"
+msgstr "Zapisuj pakiety z chwili zacięcia"
+
+msgid "Saves the headers of the 10 seconds before and after a loss as a PCAP file, without picture and sound (Tests → TV → “Where are the packets lost?”). Takes about 3 MB of memory, and up to 8 MB for 5 files."
+msgstr "Zapisuje nagłówki z 10 sekund przed stratą i po niej jako plik PCAP, bez obrazu i dźwięku (Testy → TV → „Gdzie giną pakiety?”). Zajmuje ok. 3 MB pamięci i do 8 MB na 5 plików."
+
+msgid "nothing arrived"
+msgstr "nic nie przychodziło"
+
+msgid "the channel went on arriving"
+msgstr "kanał nadal przychodził"
+
+msgid "not measured"
+msgstr "nie zmierzono"
+
+msgid "none seen"
+msgstr "żadnego nie widać"
+
+msgid "sent %s s before"
+msgstr "wysłany %s s wcześniej"
+
+msgid "last question of the ISP %s s before"
+msgstr "ostatnie zapytanie operatora %s s wcześniej"
+
+msgid "damaged frames: %s"
+msgstr "uszkodzone ramki: %s"
+
+msgid "the speed changed"
+msgstr "zmieniła się prędkość"
+
+msgid "the link dropped"
+msgstr "połączenie się zerwało"
+
+msgid "link up, damaged frames not counted by this port"
+msgstr "połączenie jest, ten port nie liczy uszkodzonych ramek"
+
+msgid "link up, no damaged frames"
+msgstr "połączenie jest, brak uszkodzonych ramek"
+
+msgid "Every freeze: what was measured"
+msgstr "Każde zacięcie: co zmierzono"
+
+msgid "At the router's input"
+msgstr "Na wejściu routera"
+
+msgid "IGMP report to the ISP"
+msgstr "Raport IGMP do operatora"
+
+msgid "Capture no."
+msgstr "Nr zrzutu"
+
+msgid "incomplete"
+msgstr "niepełny"
+
+msgid "NTP"
+msgstr "NTP"
+
+msgid "not synchronized"
+msgstr "niezsynchronizowany"
+
+msgid "not recorded"
+msgstr "nie zapisano"
+
+msgid "What cannot be told from this router"
+msgstr "Czego nie da się stwierdzić z tego routera"
+
+msgid "Whether a missing packet was lost at the ISP or on the cable just before the router: that takes a second measuring point before it."
+msgstr "Czy brakujący pakiet zginął u operatora, czy na kablu tuż przed routerem: do tego potrzebny jest drugi punkt pomiaru przed routerem."
+
+msgid "Whether the picture really stopped on the screen: only what passed the router is seen."
+msgstr "Czy obraz naprawdę stanął na ekranie: widać tylko to, co przeszło przez router."
+
+msgid "What happens between the router's port and the decoder, and inside the decoder."
+msgstr "Co dzieje się między portem routera a dekoderem i w samym dekoderze."
+
+msgid "Why the ISP stopped a channel. Only what it was sent, and when, is known."
+msgstr "Dlaczego operator zatrzymał kanał. Wiadomo tylko, co i kiedy do niego wysłano."
+
+msgid "What the switch chip of the router passes on by itself, where its counters do not show it."
+msgstr "Co układ przełącznika routera przekazuje sam, jeśli nie pokazują tego jego liczniki."
+
+msgid "Files that belong to this report"
+msgstr "Pliki należące do tego raportu"
+
+msgid "File"
+msgstr "Plik"
+
+msgid "Captures on the router: %s. Each has its sum when it is downloaded."
+msgstr "Zrzuty na routerze: %s. Każdy dostaje sumę przy pobraniu."
+
+msgid "no. %s"
+msgstr "nr %s"
+
+msgid "Measuring before the router: started"
+msgstr "Pomiar przed routerem: start"
+
+msgid "Measuring before the router, over: %s"
+msgstr "Pomiar przed routerem, koniec: %s"
+
+msgid "Download report (HTML)"
+msgstr "Pobierz raport (HTML)"
+
+msgid "IPTV freezes while a setting was being tried (not counted)"
+msgstr "Zacięcia IPTV w czasie próby zmiany ustawienia (nieliczone)"
+
+msgid "Measured before the router"
+msgstr "Zmierzone przed routerem"
+
+msgid "Conclusions"
+msgstr "Wnioski"
+
+msgid "Everything above was measured. What follows is what the tester makes of it."
+msgstr "Wszystko powyżej zmierzono. Dalej jest to, co tester z tego wnioskuje."
+
+msgid "packets lost"
+msgstr "zginęły pakiety"
+
+msgid "packets probably lost"
+msgstr "prawdopodobnie zginęły pakiety"
+
+msgid "a pause in the stream"
+msgstr "przerwa w strumieniu"
+
+msgid "the channel stopped"
+msgstr "kanał stanął"
+
+msgid "asked for"
+msgstr "na żądanie"
+
+msgid "There is no such port."
+msgstr "Nie ma takiego portu."
+
+msgid "This is the port towards the ISP."
+msgstr "To jest port operatora."
+
+msgid "Choose a free port."
+msgstr "Wybierz wolny port."
+
+msgid "The port is in the bridge of your home network. With the copy on it, the ISP's network and your home would be one."
+msgstr "Port jest w moście sieci domowej. Z kopią na nim sieć operatora połączyłaby się z domową."
+
+msgid "Network → Interfaces → Devices → the bridge → take %s off its ports, save."
+msgstr "Sieć → Interfejsy → Urządzenia → most → usuń %s z portów, zapisz."
+
+msgid "The port belongs to a VLAN."
+msgstr "Port należy do VLAN-u."
+
+msgid "Network → Interfaces → Devices: remove %s from the bridge's VLANs and delete the VLAN devices on it."
+msgstr "Sieć → Interfejsy → Urządzenia: usuń %s z VLAN-ów mostu i skasuj urządzenia VLAN na nim."
+
+msgid "The port has an address."
+msgstr "Port ma adres."
+
+msgid "Delete the interface that uses %s, then: ip addr flush dev %s"
+msgstr "Usuń interfejs, który używa %s, potem: ip addr flush dev %s"
+
+msgid "IPv6 is on at this port: the router would introduce itself to the ISP."
+msgstr "Na tym porcie działa IPv6: router przedstawiłby się operatorowi."
+
+msgid "Nothing keeps the router from sending on this port."
+msgstr "Nic nie blokuje routerowi wysyłania na tym porcie."
+
+msgid "needs kmod-nft-netdev"
+msgstr "wymaga kmod-nft-netdev"
+
+msgid "The port is switched off."
+msgstr "Port jest wyłączony."
+
+msgid "The router could not be asked about this port (ip-full and ip-bridge are needed)."
+msgstr "Nie udało się sprawdzić tego portu (potrzebne są ip-full i ip-bridge)."
+
+msgid "The package isp-tester-tsmon is missing."
+msgstr "Brakuje pakietu isp-tester-tsmon."
+
+msgid "It needs the picture quality and the IPTV VLAN (Settings → IPTV)."
+msgstr "Potrzebna jest jakość obrazu i VLAN IPTV (Ustawienia → IPTV)."
+
+msgid "The router sent something on this port. The measurement was ended at once: take the cable with the copy out."
+msgstr "Router coś wysłał na tym porcie. Pomiar od razu przerwano: wyjmij kabel z kopią."
+
+msgid "The helper ended by itself."
+msgstr "Program pomocniczy sam się zakończył."
+
+msgid "It is running already."
+msgstr "Pomiar już trwa."
+
+msgid "The monitor was restarted: start the measurement again."
+msgstr "Monitor został zrestartowany: uruchom pomiar ponownie."
+
+msgid "Too little free memory on this router."
+msgstr "Za mało wolnej pamięci na tym routerze."
+
+msgid "Monitoring is off."
+msgstr "Monitorowanie jest wyłączone."
+
+msgid "missing before the router"
+msgstr "brak już przed routerem"
+
+msgid "Missing on the copy as well: it was lost before the switch, at the ISP or on the cable to the switch."
+msgstr "Brakuje także na kopii: strata powstała przed switchem, u operatora albo na kablu do switcha."
+
+msgid "lost between the switch and the router"
+msgstr "strata między switchem a routerem"
+
+msgid "Whole on the copy, missing at the router's input: the cable to the router, its port or the driver."
+msgstr "Na kopii całość, brak na wejściu routera: kabel do routera, jego port albo sterownik."
+
+msgid "lost in the router"
+msgstr "strata w routerze"
+
+msgid "Whole at the input, missing where it goes out to a decoder: the router itself (bridge, IGMP, queue)."
+msgstr "Na wejściu całość, brak na wyjściu do dekodera: sam router (most, IGMP, kolejka)."
+
+msgid "nobody at home answered"
+msgstr "nikt w domu nie odpowiedział"
+
+msgid "The channel stopped at the ISP too, and no report of a decoder had gone out: the decoder or the router did not answer."
+msgstr "Kanał ustał także przed routerem, a żaden raport dekodera nie wyszedł: nie odpowiedział dekoder albo router."
+
+msgid "stopped by the ISP"
+msgstr "zatrzymał operator"
+
+msgid "The channel stopped although a decoder's report had gone out to the ISP."
+msgstr "Kanał ustał, choć raport dekodera wyszedł do operatora."
+
+msgid "different places"
+msgstr "różne miejsca"
+
+msgid "The findings do not point to one place."
+msgstr "Wyniki nie wskazują jednego miejsca."
+
+msgid "The copy says nothing about that moment, or it lost packets itself."
+msgstr "Kopia nic nie mówi o tej chwili albo sama gubiła pakiety."
+
+msgid "Nothing found yet."
+msgstr "Na razie nic nie znaleziono."
+
+msgid "Only %d findings so far: too few to rest on."
+msgstr "Dopiero tyle wyników: %d. To za mało, żeby się na tym oprzeć."
+
+msgid "%d findings."
+msgstr "Liczba wyników: %d."
+
+msgid "Keep the TV on as usual. A comparison needs at least a day."
+msgstr "Oglądaj TV jak zwykle. Do porównania potrzeba co najmniej doby."
+
+msgid "Freezes a day: %s before (%s days), %s since then (%s days)."
+msgstr "Zacięć na dobę: %s przedtem (%s dni), %s od tego czasu (%s dni)."
+
+msgid "None since the switch is in the line. That is a trace of its own (how the two ports agree on speed and pauses) and no fault of the ISP: do not go on to the copy, find out what the switch does differently."
+msgstr "Odkąd switch jest w linii, ani jednego. To osobna poszlaka (jak porty uzgadniają prędkość i pauzy), a nie wina operatora: nie przechodź do kopii, sprawdź, co switch robi inaczej."
+
+msgid "The capture could not be made: %s"
+msgstr "Nie udało się przygotować zrzutu: %s"
+
+msgid "it is gone, newer ones took its place"
+msgstr "już go nie ma, zastąpiły go nowsze"
+
+msgid "The download is damaged, try again."
+msgstr "Pobrany plik jest uszkodzony, spróbuj ponownie."
+
+msgid "The original capture"
+msgstr "Oryginalny zrzut"
+
+msgid "It holds the real addresses of your devices and of the ISP, and the VLAN number. Give it only to somebody who needs them."
+msgstr "Zawiera prawdziwe adresy Twoich urządzeń i operatora oraz numer VLAN. Przekaż go tylko komuś, kto ich potrzebuje."
+
+msgid "Download the original"
+msgstr "Pobierz oryginał"
+
+msgid "Waiting for the monitor…"
+msgstr "Czekam na monitor…"
+
+msgid "Keeps the headers of the last 10 seconds of TV in memory and saves them, with the 10 seconds after, when something is lost. No picture and no sound. At most 5 files, 8 MB; a restart of the router clears them."
+msgstr "Trzyma w pamięci nagłówki ostatnich 10 sekund TV i zapisuje je razem z następnymi 10 sekundami, gdy coś zginie. Bez obrazu i dźwięku. Najwyżej 5 plików, 8 MB; restart routera je kasuje."
+
+msgid "Off. Switch it on under Settings → IPTV → “Keep the packets around a freeze”. It takes about 3 MB of memory more."
+msgstr "Wyłączone. Włączysz w Ustawienia → IPTV → „Zapisuj pakiety z chwili zacięcia”. Zajmuje ok. 3 MB pamięci więcej."
+
+msgid "Not running now: nobody watches, or the helper is older than this page."
+msgstr "Teraz nie działa: nikt nie ogląda albo program pomocniczy jest starszy niż ta strona."
+
+msgid "Why"
+msgstr "Powód"
+
+msgid "Seconds"
+msgstr "Sekundy"
+
+msgid "the router itself did not keep up with %d packets: no proof of a loss on the line"
+msgstr "sam router nie nadążył z odczytem %d pakietów: to nie dowód straty na łączu"
+
+msgid "cut short, too much data"
+msgstr "skrócony, za dużo danych"
+
+msgid "%s before, %s after"
+msgstr "%s przed, %s po"
+
+msgid "Download, addresses hidden"
+msgstr "Pobierz z ukrytymi adresami"
+
+msgid "Original…"
+msgstr "Oryginał…"
+
+msgid "Nothing saved yet."
+msgstr "Jeszcze nic nie zapisano."
+
+msgid "Hide the channels' group addresses too"
+msgstr "Ukryj też adresy grup kanałów"
+
+msgid "The steps"
+msgstr "Kroki"
+
+msgid "Save the settings of the switch (backup). Switch IGMP snooping off on it, and let the ISP's VLANs through with their tags unchanged."
+msgstr "Zrób kopię ustawień switcha. Wyłącz na nim IGMP snooping i przepuść VLAN-y operatora z tagami bez zmian."
+
+msgid "Put the switch in between: ISP → switch → router. Not yet a cable for the copy."
+msgstr "Wepnij switch pomiędzy: operator → switch → router. Jeszcze bez kabla z kopią."
+
+msgid "In the line since %s."
+msgstr "W linii od %s."
+
+msgid "It is out again"
+msgstr "Już wyjęty"
+
+msgid "The switch is in the line now"
+msgstr "Switch jest już w linii"
+
+msgid "Wait for several times as long as usually passes between two freezes. So it shows whether the switch alone changes anything."
+msgstr "Odczekaj kilka razy tyle, ile zwykle mija między zacięciami. Tak widać, czy sam switch coś zmienia."
+
+msgid "Prepare the free port of the router. The tester only looks: it does not begin before all of this is right."
+msgstr "Przygotuj wolny port routera. Tester tylko sprawdza: nie zacznie, dopóki wszystko nie będzie w porządku."
+
+msgid "On the switch: port mirroring, source = the port towards the ISP, both directions, target = a free port. The two directions together must not be faster than that port."
+msgstr "Na switchu: port mirroring, źródło = port operatora, oba kierunki, cel = wolny port. Suma obu kierunków nie może przekroczyć prędkości tego portu."
+
+msgid "Press “Check the port”. Only when nothing is found: plug the cable with the copy in, and start."
+msgstr "Naciśnij „Sprawdź port”. Dopiero gdy nic nie znajdzie: wepnij kabel z kopią i uruchom pomiar."
+
+msgid "Afterwards take that cable out first, then put the port back."
+msgstr "Na koniec najpierw wyjmij ten kabel, potem przywróć port."
+
+msgid "%d losses were on the copy only: made by the copying, not counted."
+msgstr "Strat tylko na kopii: %d. Powstały przy kopiowaniu, nie są liczone."
+
+msgid "No report of a decoder was seen on the copy: it may carry one direction only. Then it is not known who let a channel stop."
+msgstr "Na kopii nie było żadnego raportu dekodera: może zawierać tylko jeden kierunek. Wtedy nie wiadomo, przez kogo kanał ustał."
+
+msgid "The TV does not arrive on the copy. Check the mirroring, and whether the VLAN gets through."
+msgstr "TV nie dochodzi na kopii. Sprawdź mirroring i czy VLAN jest przepuszczany."
+
+msgid "The port with the copy is slower than the line: the copy may lose packets."
+msgstr "Port z kopią jest wolniejszy niż łącze: kopia może gubić pakiety."
+
+msgid "Every finding"
+msgstr "Wszystkie wyniki"
+
+msgid "%d packets lost"
+msgstr "zginęło pakietów: %d"
+
+msgid "at least %d packets lost"
+msgstr "zginęło pakietów: co najmniej %d"
+
+msgid "The router alone cannot tell whether a packet reached it at all. With a managed switch in front of it that copies the ISP's line to a free port, it can."
+msgstr "Sam router nie wie, czy pakiet w ogóle do niego dotarł. Z zarządzalnym switchem przed nim, który kopiuje łącze operatora na wolny port, już wie."
+
+msgid "Measuring on %s since %s."
+msgstr "Pomiar na %s od %s."
+
+msgid "Port for the copy"
+msgstr "Port na kopię"
+
+msgid "Check the port"
+msgstr "Sprawdź port"
+
+msgid "Port %s can be used: out of the bridge, no address, and nothing is sent on it."
+msgstr "Portu %s można użyć: jest poza mostem, bez adresu i nic na nim nie wychodzi."
+
+msgid "Last measurement, %s – %s"
+msgstr "Ostatni pomiar, %s – %s"
+
+msgid "A switch in the line changes the setup too. If the freezes stop with it, that is a trace of its own and no fault of the ISP."
+msgstr "Sam switch też zmienia układ. Jeśli z nim zacięcia ustąpią, to osobna poszlaka, a nie wina operatora."
+
+msgid "Packets around a freeze"
+msgstr "Pakiety z chwili zacięcia"
+
+msgid "Measuring before the router"
+msgstr "Pomiar przed routerem"
+
+msgid "The SHA-256 sum shows whether the file was changed after the download. It proves neither that the data is true nor when it was made. For the time: e-mail the sum to yourself or to the ISP."
+msgstr "Suma SHA-256 pokazuje, czy plik zmieniono po pobraniu. Nie dowodzi, że dane są prawdziwe ani kiedy powstały. Dla dowodu czasu wyślij sumę mailem do siebie lub do operatora."
+
+msgid "The commands last until the router is restarted: take the cable with the copy out before any restart."
+msgstr "Polecenia działają do restartu routera: przed każdym restartem wyjmij kabel z kopią."
