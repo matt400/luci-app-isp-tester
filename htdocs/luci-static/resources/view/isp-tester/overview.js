@@ -614,22 +614,6 @@ function outText(o) {
 		: o.lost ? _('%d losses inside the router').format(o.lost) : _('the same as came in');
 }
 
-/* The tester against the viewer: freezes measured that were seen (hit) or not
- * (wrong), and reports of a frozen picture with nothing measured (missed) */
-function viewerSum(events, from, to) {
-	var o = { hit: 0, wrong: 0, missed: 0 };
-	events.forEach(function(e) {
-		if (e.host || e.m || e.ts < from || e.ts > to || !e.d) return;
-		if (e.type === 'stream_stall') { if (e.d.seen === 'yes') o.hit++; else if (e.d.seen === 'no') o.wrong++; }
-		else if (e.type === 'user_mark' && (e.d.what === 'tv_freeze' || e.d.what === 'tv_pixel') && e.d.found != null) { if (e.d.found) o.hit++; else o.missed++; }
-	});
-	o.n = o.hit + o.wrong + o.missed;
-	return o;
-}
-function viewerText(o) {
-	return _('found %d, missed %d, wrongly reported %d (of %d)').format(o.hit, o.missed, o.wrong, o.n) + (o.n < 10 ? ' · ' + _('too few cases to judge the tester by them') : '');
-}
-
 /* a report of the user: what the router saw then */
 function markFound(d) {
 	if (d.found == null) return '';
@@ -3642,7 +3626,7 @@ return view.extend({
 			(st.wan && st.wan.sfp && (st.wan.sfp.ok || st.wan.sfp.gone || own.some(function(e) { return e.src === 'sfp'; })) ? row(_('Optical signal (SFP)'), _('weaker %d×, no light %d×').format(count(function(e) { return e.type === 'sfp_rx_drop'; }), count(function(e) { return e.type === 'sfp_los'; })) +
 				(st.wan.sfp.gone ? ' · ' + _('the module does not answer now') : st.wan.sfp.rx != null ? ' · ' + _('now RX %s dBm, usually %s dBm, weakest %s dBm since start').format(dnum(st.wan.sfp.rx), dnum(st.wan.sfp.base), dnum(st.wan.sfp.min_rx)) : '')) : '') +
 			row(_('Problems reported by the user'), _('%d×').format(count(function(e) { return e.type === 'user_mark'; }))) +
-			(function() { var v = viewerSum(allEv, w.from, w.to); return v.n ? row(_('The tester against the viewer'), viewerText(v)) : ''; })() +
+			(function() { var v = diagnose.viewerSum(allEv, w.from, w.to); return v.n ? row(_('The tester against the viewer'), diagnose.viewerText(v)) : ''; })() +
 			'</table>' + reportTv(st, evs, count, x, row, knownIn(this.minHist, w.from, w.to)) + (st.iptv_test ? reportTest(st, x, row) : '') + reportPorts(st, evs, count, x, row) +
 			outage.report(this.outData, w.from, w.to, x, row, Object.assign(this.outFmt(), { time: fmtTime })) +
 			reportFreezes(st, r.counted.filter(function(e) { return !e.host && e.type === 'stream_stall' && e.ts >= w.from && e.ts <= w.to && inHours(e.ts, hr); }), ownAll, this.proofData && this.proofData.capture && this.proofData.capture.list, function(e) {
