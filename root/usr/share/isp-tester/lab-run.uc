@@ -20,9 +20,10 @@ import { VARDIR, SYSNET, PROC, now, mono, num, absf, valid_dev, valid_group, wri
 import { rd, read_cpus, is_switch_port } from './lib/sysinfo.uc';
 import { pq_read } from './lib/portq.uc';
 import { qdisc_tick } from './lib/qdisc.uc';
-import { CHANGES, real, spec_wash, SETTLE_S, RECOVER_S, SLACK_S, LONG_WALL, spec_clean, spec_secs, spec_most, trip, compare, verdict } from './lib/labcase.uc';
+import { CHANGES, real, spec_wash, SETTLE_S, RECOVER_S, SLACK_S, spec_wall, spec_clean, spec_secs, spec_most, trip, compare, verdict } from './lib/labcase.uc';
 import { STRIKES, fz_new, fz_look, fz_list, fz_why, fz_worth, OFF_MIN, turns, plan_new, plan_next, verdict_long } from './lib/lablong.uc';
-import { quote, tool, lab_read, lab_set, lab_snapshot } from './lib/labadapt.uc';
+import { TRIAL_S, TRIES, REST_S, BACK_S, AGAIN, TURN_S, stop_who, tries_judge, snoop_answer } from './lib/labsnoop.uc';
+import { quote, tool, lab_read, lab_set, lab_snapshot, snoop_on } from './lib/labadapt.uc';
 
 const UNDO = `${VARDIR}/lab.undo`, OUT = `${VARDIR}/lab.run`, TSMON = `${VARDIR}/tsmon.json`, WATCH = `${VARDIR}/lab.watch`;
 const RETURN_S = 130;       /* s the TV may take to come back: one query interval (125 s) */
@@ -33,6 +34,8 @@ const NOBODY_S = 10;        /* s without any channel until a long test waits for
 let S = null, P = null, R = null, stop = null, undo = null;
 /* the long test: the freezes, which side was on since when */
 let D = null, sides = [];
+/* the question about snooping (labsnoop.uc): its stage, and the trials so far */
+let Q = null;
 function side_at(t) {
 	for (let i = length(sides) - 1; i >= 0; i--) if (sides[i].t <= t) return sides[i].side;
 	return 'a';
@@ -59,10 +62,19 @@ function undo_read() {
 	return (type(j?.steps) == 'array') ? j : null;
 }
 
-/* the last one first. A value somebody else has set meanwhile is theirs */
+/* the last one first. A value somebody else has set meanwhile is theirs.
+ * Snooping comes back in three moves (snoop_on): noted before, or a kill between
+ * them would leave the router's querier off for good */
 function undo_all(j) {
 	for (let i = length(j.steps) - 1; i >= 0; i--) {
 		let u = j.steps[i];
+		if (u.id == 'snooping' && u.was === 1) {
+			if (!u.back && lab_read(j.S, u) !== u.value) continue;
+			u.back = 1;
+			write_atomic(UNDO, sprintf('%J', j));
+			snoop_on(j.S, u.querier);
+			continue;
+		}
 		if (lab_read(j.S, u) === u.value) lab_set(j.S, u, u.was);
 	}
 }
@@ -88,7 +100,7 @@ function restore(tag) {
 /* ---------------------------------------------------------------- measuring */
 
 /* M: what the last look saw. W: the window that is filled now */
-let M = { link: [], grp: {}, exp: {}, left: {}, seen: {}, port: {}, js: null, jw: null }, W = null, rows = [];
+let M = { rep: {}, left_at: {}, link: [], grp: {}, exp: {}, left: {}, seen: {}, port: {}, js: null, jw: null }, W = null, rows = [];
 
 function window_new() { return { secs: 0, blind_s: 0, watch_s: 0, cc: null, gaps: null, cap: 0, short_s: null, drops: null, errors: null, links: null, qdrops: null, softnet: null, cpu: null, sirq: null, load: null, n: {}, ports: {}, chn: {}, hours: [ 0, 0, 0, 0 ] }; }
 function add(k, v) { if (W && v != null) W[k] = (W[k] ?? 0) + v; }
@@ -186,9 +198,14 @@ function look_tv(x, dt) {
 	if (D) for (let p in fz_look(D, { t: T.t, groups: idle, jrn: map(fresh, (e) => ({ ...e, w: T.at(e.w) })), exp: M.exp, short: M.short, side: side_at })) M.exp[p] = [];
 	for (let e in (j.jrn ?? [])) {
 		if (M.js != null && j.pid == M.pid && e.s <= M.js) continue;
+		/* the operator asks, a decoder's answer goes out to him: the helper listens
+		 * on his port, so it sees both whatever the bridge or the filter does */
+		if (T && e.k == 'G') M.ask = T.at(e.w);
+		else if (T && e.k == 'R' && e.grp) M.rep[e.grp] = T.at(e.w);
 		/* a decoder leaves: nobody says any more on which ports it is needed */
 		if (M.js != null && e.k == 'L') {
 			(M.left[e.grp] ??= {})[e.h] = true;
+			if (T) M.left_at[e.grp] = T.at(e.w);
 			for (let p, l in M.exp) M.exp[p] = filter(l, (g) => g != e.grp);
 			R.viewer++;
 		}
@@ -197,6 +214,7 @@ function look_tv(x, dt) {
 	M.js = max(0, ...map(j.jrn ?? [], (e) => e.s));
 	for (let g in j.groups) {
 		if (index(S.grps, g.grp) < 0 && index([ 'video', 'audio' ], g.av) < 0) continue;
+		if (T) (x.last ??= {})[g.grp] = T.t - (g.idle ?? 99);
 		let key = `${j.pid} ${g.id} ${g.grp}`, was = M.grp[key];
 		M.grp[key] = { cc: (g.cc ?? 0) + (g.tei ?? 0), gaps: g.gaps ?? 0 };
 		if (was) { cc += max(0, M.grp[key].cc - was.cc); gaps += max(0, M.grp[key].gaps - was.gaps); }
@@ -316,20 +334,44 @@ function sums() {
 function put() {
 	M.put_m = mono();
 	write_atomic(OUT, sprintf('%J', { v: 1, tag: R.tag, pid: R.pid, phase: R.phase, ts: R.ts, on: R.on, off: R.off, end: R.end, log: R.log, upd: now(),
-		left: R.until != null ? max(0, int(R.until - mono() + 0.5)) : null, live: R.live, total: spec_secs(P),
+		left: Q?.stage == 1 ? (Q.until != null ? max(0, int(Q.until - mono() + 0.5)) : null) : R.until != null ? max(0, int(R.until - mono() + 0.5)) : null, live: R.live, total: spec_secs(P),
 		/* the collector's windows are made of these: monotonic, so a step of the
 		 * clock does not make two of one */
 		id: int(S.tag), on_m: real(P.changes) ? R.on_m : null, off_m: R.off_m, turn: R.wn, tv: R.tv, what: map(P.changes, (c) => ({ id: c.id, port: c.port, value: c.value })),
+		ask: Q ? { stage: Q.stage, tries: Q.tries, rests: Q.rests, again: Q.again } : null,
 		long: D ? { ...sums(), worth: fz_worth(D.n.a, R.A?.watch_s ?? 0, D.n.b, R.B?.watch_s ?? 0) } : null }));
 }
 function phase(name, secs) { R.phase = name; R.until = D ? R.over : secs != null ? mono() + secs : null; if (!D) note(name); put(); }
 
+/* the freezes apart: did the channel stop coming in, or only at a port at home? */
+function kinds() {
+	let o = { a: { input: 0, port: 0, cc: int(R.A?.cc ?? 0) }, b: { input: 0, port: 0, cc: int(R.B?.cc ?? 0), full: Q.harm } };
+	for (let x in D.all) if (o[x.in]) o[x.in][x.port ? 'port' : 'input']++;
+	return o;
+}
+
+/* the answer to the question about snooping takes the place of the verdict: what
+ * is on trial there is the setting, and "worse without it" is an answer */
+const ANSWERS = { on: 'PASS', off: 'PASS', same: 'PASS', unknown: 'LITTLE' };
+function asked(res, end) {
+	let w = (x) => int((x?.watch_s ?? 0) + 0.5), f = null, code = end?.code;
+	for (let c in res.why) if (match(c, /^fz_/)) f = substr(c, 3);
+	/* (stopped too early to compare: what there is, all the same) */
+	f ??= D.n.a + D.n.b ? 'same' : 'none';
+	let long = Q.stage == 2 ? { n: D.n, ta: w(R.A), tb: w(R.B), f, worth: res.worth, harm: Q.harm >= 2, stop: code, who: Q.who } : null;
+	res.ask = { stage: Q.stage, tries: Q.tries, rests: Q.rests, again: Q.again, answer: snoop_answer({ judge: tries_judge(Q.tries, Q.rests), long }), kinds: Q.stage == 2 ? kinds() : null };
+	res.v = ANSWERS[res.ask.answer.a];
+	res.why = filter([ code, ...res.why ], (c) => index([ 'stopped', 'collector', 'overridden', 'apply', 'killed', 'not_same', 'cap', 'uplink_lost' ], c) >= 0);
+	res.why = uniq(res.why);
+	if (index([ 'overridden', 'apply', 'killed' ], code) >= 0 && res.ask.answer.a == 'unknown') res.v = 'ABORTED';
+}
 /* what there is by now, as the end would say it */
 function long_so_far() {
 	/* (window_end works on the window itself) */
 	let own = (w) => window_end(json(sprintf('%J', w))), A = own(R.A), B = own(R.B);
 	let res = verdict_long({ end: null, A, B, n: D.n, same: true, changes: P.changes, chip: is_switch_port(S.up) }, compare(A, B));
-	return { v: 1, ts: R.ts, upto: now(), secs: int(mono() - R.m0), spec: P, verdict: res.v, why: res.why, compare: res.cmp, rule_out: res.rule_out, unseen: res.unseen,
+	if (Q) asked(res);
+	return { v: 1, ts: R.ts, upto: now(), secs: int(mono() - R.m0), spec: P, ask: res.ask, verdict: res.v, why: res.why, compare: res.cmp, rule_out: res.rule_out, unseen: res.unseen,
 		about: S.about, receivers: S.receivers, viewer: R.viewer, clock: R.clock, long: { ...sums(), secs: int(mono() - R.m0), by: P.long.by, seed: R.seed, worth: res.worth, mixed: res.mixed, channels: [ A.channels, B.channels ] } };
 }
 /*
@@ -372,7 +414,7 @@ function apply() {
 		let was = lab_read(S, c);
 		if (was == null || was === c.value) return { code: 'apply', at: c.id, why: was == null ? 'unknown' : 'already' };
 		/* noted first: from here on it is taken back whatever happens */
-		push(undo.steps, { ...c, was });
+		push(undo.steps, { ...c, was, ...(c.id == 'snooping' ? { querier: lab_read(S, { id: 'querier' }) } : {}) });
 		if (!write_atomic(UNDO, sprintf('%J', undo))) { pop(undo.steps); return { code: 'apply', at: c.id, why: 'note' }; }
 		if (!lab_set(S, c, c.value)) return { code: 'apply', at: c.id, why: 'refused' };
 		R.changed = true;
@@ -396,6 +438,124 @@ function guard(tag, secs) {
 	system(`${quote([ ...tool(S, 'lab-run.uc'), 'guard', tag, secs ])} </dev/null >/dev/null 2>&1 &`);
 }
 
+/* one time with the change: noted, made, settled, measured, taken back. swap, on:
+ * called when it is made and when it counts. Returns why it was over early */
+function turned(name, settle, secs, swap, on, each) {
+	undo = { ...undo, tag: `${S.tag}${R.wn ?? 0}`, steps: [] };
+	if (!write_atomic(UNDO, sprintf('%J', undo))) return { code: 'apply', why: 'note' };
+	guard(undo.tag, settle + secs + SLACK_S);
+	R.on = now(); R.on_m = mono(); R.off = R.off_m = null;
+	R.wn = (R.wn ?? 0) + 1;
+	phase(name);
+	swap();
+	let e = apply();
+	if (!e) {
+		R.turns++;
+		held_m = mono();
+		if (settle) e = during(settle, each);
+		if (!e) {
+			on();
+			e = during(secs, each);
+			W = null;
+		}
+	}
+	undo_all(undo);
+	R.changed = false;
+	fs.unlink(UNDO);
+	R.off = now(); R.off_m = mono();
+	return e;
+}
+
+/*
+ * Stage 1 of the question about snooping (labsnoop.uc): off for a quarter of an
+ * hour, and what stops stops. A trial in which a viewer changes the channel, the
+ * line fails or a script puts the setting back is begun anew: it says nothing
+ */
+function trials() {
+	let judge, rest = 0, side = (name) => push(sides, { t: mono(), side: name });
+	R.A = window_new(); R.B = window_new(); R.turns = 0; R.bands = [];
+	look();
+	while ((judge = tries_judge(Q.tries, Q.rests)).next == 'try') {
+		/* with snooping on: is all well by itself? What stops here has another cause */
+		let calm = Q.tries && length(Q.tries) ? REST_S : P.baseline_sec, tv = 0, n0;
+		phase(rest ? 'rest' : 'baseline');
+		if (rest) { side('swap'); let e = during(BACK_S, null); if (e) return e; }
+		side('a');
+		W = R.A;
+		n0 = D.f.a;
+		let good = 0, e = during(spec_wall(P), (x, dt) => {
+			/* (counted only while somebody watches) */
+			good = x.tv == null ? good : x.tv > 0 ? good + dt : 0;
+			tv = x.tv ? 0 : tv + dt;
+			if (tv >= NOBODY_S && R.phase != 'wait') phase('wait');
+			else if (!tv && R.phase == 'wait') phase(rest ? 'rest' : 'baseline');
+			Q.until = mono() + calm - good;
+			return good >= calm ? { code: 'ok' } : null;
+		});
+		W = null;
+		if (e?.code != 'ok') return e ?? { code: 'full' };
+		if (length(Q.tries)) Q.rests += D.f.a - n0;
+		if (tries_judge(Q.tries, Q.rests).next != 'try') continue;
+		if (Q.again >= AGAIN) return { code: 'overridden' };
+		let x0 = look(), had = keys(x0.live ?? {}), left = R.viewer, st = {}, hit = null, last = {};
+		if (!length(had)) continue;
+		Q.until = mono() + TRIAL_S;
+		e = turned('try', 0, TRIAL_S, () => side('swap'), () => { side('b'); W = R.B; }, (x, dt) => {
+			/* everything is seen from the last packet on, some seconds later */
+			let t = mono();
+			if (x.last) for (let g in had) {
+				let gone = last[g] = x.last[g] ?? last[g] ?? t, off = M.left_at[g];
+				if (off != null && off < R.on_m) off = null;
+				/* left while it was there, or within the moment such a message takes: the
+				 * viewer's doing. Left when it had stood still: he gave up */
+				if (off != null && off <= gone + 2) return { code: 'zapped' };
+				if (t - gone < (off != null ? 2 : P.rollback_policy.tv_stop_s)) continue;
+				hit = { k: 'input', s: int(gone - R.on_m + 0.5), who: stop_who('input', M.rep[g] != null ? gone - M.rep[g] : null, M.ask != null ? gone - M.ask : null) };
+				return { code: 'tv_stop' };
+			}
+			if (R.viewer > left) return { code: 'zapped' };
+			if (x.live) for (let g in x.live) if (index(had, g) < 0) return { code: 'zapped' };
+			/* (a port that is as full with snooping on is not its doing) */
+			for (let p, b in R.A.ports) {
+				if (b.load_max >= P.rollback_policy.port_load_pct) x.load[p] = null;
+				if (R.A.secs > 0 && b.drops / R.A.secs >= P.rollback_policy.drops_s / 2) x.drops[p] = null;
+			}
+			return trip(P.rollback_policy, st, x, dt) ?? held();
+		});
+		rest = 1;
+		Q.until = null;
+		if (length(R.bands) < 400) push(R.bands, [ int((R.on_m ?? 0) - R.m0), int(R.off_m - R.m0) ]);
+		let c = e?.code;
+		if (stop || c == 'collector' || (c == 'apply' && !R.turns)) return e;
+		if (c == 'tv_stop' && !hit) hit = { k: 'input', s: int(mono() - R.on_m) };
+		else if (c == 'port_short') hit = { k: 'port', s: int(max(0, R.off_m - R.on_m - P.rollback_policy.port_short_s) + 0.5), who: 'router', port: e.port };
+		else if (c == 'port_load' || c == 'drops') hit = { k: 'full', s: int(R.off_m - R.on_m), port: e.port };
+		if (hit && link_lost()) { hit = null; c = 'uplink_lost'; }
+		/* a decoder that lost its power says nothing, and looks like this too: only
+		 * what comes back once snooping is on again had been missed */
+		if (hit?.k == 'input') {
+			side('swap');
+			phase('recover');
+			let good = 0, b = during(RETURN_S, (x, dt) => { good = length(filter(had, (g) => x.live?.[g] != null)) == length(had) ? good + dt : 0; return good >= 3 ? { code: 'ok' } : null; });
+			if (b && b.code != 'ok') return b;
+			if (b) hit.back = int(mono() - R.off_m - good + 0.5);
+			else { hit = null; c = 'viewer_left'; }
+		}
+		if (hit) { push(Q.tries, hit); note('stopped_after', { secs: hit.s, port: hit.port }); }
+		else if (!e) { push(Q.tries, { s: null }); note('went_on', { secs: TRIAL_S }); }
+		else { Q.again++; note('again', { at: c }); }
+		put();
+	}
+	if (judge.next == 'over') return { code: 'answered' };
+	/* nothing stopped: stage 2, with counters of its own */
+	Q.stage = 2;
+	note('stage2');
+	let n = fz_new();
+	n.flow = D.flow; n.left = D.left; n.why = D.why;
+	D = n;
+	return null;
+}
+
 /*
  * The long test: the change is on and off by turns, so both are measured at
  * the same times of the day. The viewers do as they like: another channel is
@@ -404,15 +564,22 @@ function guard(tag, secs) {
  * and not without the change, the test is.
  */
 function long_run() {
-	let turn = turns(P.long.secs, spec_most(P)), wash = spec_wash(P), wall = P.long.by == 'clock' ? P.long.secs : LONG_WALL, pol = P.rollback_policy;
+	let turn = Q ? { on: TURN_S, off: TURN_S } : turns(P.long.secs, spec_most(P)), wash = spec_wash(P), wall = spec_wall(P), pol = P.rollback_policy;
+	/* s after the change was made that belong to neither side */
+	let settle = Q ? wash : SETTLE_S;
 	let back_m = null, hit = null, strikes = 0, over = 0, base = {}, waited = false, tv = 0, G, step = null;
 	R.A = window_new(); R.B = window_new();
-	R.turns = 0; R.bands = [];
+	R.turns = 0; R.bands = Q ? R.bands : [];
+	/* (what the last trial has left behind) */
+	if (Q) { waited = true; back_m = R.off_m; }
 	R.seed = P.long.seed ?? (now() * 7919 + R.pid) & 0x7fffffff;
 	G = plan_new(R.seed, turn);
 	R.over = P.long.by == 'clock' ? R.m0 + wall : null;
 	let side = (name) => { push(sides, { t: mono(), side: name }); if (length(sides) > 200) shift(sides); };
-	let full = () => mono() - R.m0 >= wall || (P.long.by == 'watch' && R.A.watch_s + R.B.watch_s >= P.long.secs);
+	let full = () => mono() - R.m0 >= wall || (P.long.by == 'watch' && R.A.watch_s + R.B.watch_s >= P.long.secs) ||
+		/* (enough to notice half as many: that rests on how often it freezes as it is, not on
+		 * which side is ahead - to stop as soon as one is would make chance an effect) */
+		(Q && D.n.a + D.n.b > 0 && fz_worth(D.n.a, R.A.watch_s, D.n.b, R.B.watch_s).can == 'half');
 	/* nobody watches: no channel, and no stop that is not explained yet */
 	let none = (x, dt) => {
 		if (x.tv != null) tv = x.tv ? 0 : tv + dt;
@@ -451,45 +618,26 @@ function long_run() {
 			if (step.side == 'a') step = null;
 			continue;
 		}
-		let secs = step.secs;
+		let secs = step.secs, mine = step;
 		step = null;
 		/* was the turn before cut short, and did anybody miss the picture? */
 		if (hit) strikes = (hit.hard || D.f.b > hit.b) ? strikes + 1 : 0;
 		if (hit && strikes >= STRIKES && (hit.hard || D.n.b > 3 * D.n.a)) return hit.e;
 		hit = null;
-		undo = { ...undo, tag: `${S.tag}${R.turns}`, steps: [] };
-		if (!write_atomic(UNDO, sprintf('%J', undo))) return { code: 'apply', why: 'note' };
-		guard(undo.tag, SETTLE_S + secs + SLACK_S);
-		R.on = now(); R.on_m = mono(); R.off = R.off_m = null;
-		R.wn = (R.wn ?? 0) + 1;
-		phase('on');
-		side('swap');
-		let e = apply(), st = {}, m0 = mono(), n0 = D.f.b;
-		if (!e) {
-			R.turns++;
-			let watch = (x, dt) => trip(pol, st, x, dt) ?? held() ?? none(x, dt);
-			held_m = mono();
-			e = during(SETTLE_S, watch);
-			if (!e) {
-				side('b');
-				W = R.B;
-				e = during(secs, watch);
-				W = null;
-			}
-		}
-		undo_all(undo);
-		R.changed = false;
-		fs.unlink(UNDO);
-		R.off = now(); R.off_m = back_m = mono();
+		let st = {}, n0 = D.f.b, e = turned('on', settle, secs, () => side('swap'), () => { side('b'); W = R.B; },
+			(x, dt) => trip(pol, st, x, dt) ?? held() ?? none(x, dt)), m0 = R.on_m;
+		if (e?.why == 'note') return e;
+		back_m = R.off_m;
 		if (length(R.bands) < 400) push(R.bands, [ int(m0 - R.m0), int(back_m - R.m0) ]);
 		put();
 		if (!e || e.code == 'nobody' || e.code == 'full' || e.code == 'viewer_left') { strikes = over = 0; continue; }
 		if (stop || e.code == 'collector') return e;
 		/* a script or a hand: once in a day is no reason to throw the day away */
-		if (e.code == 'overridden' || (e.code == 'apply' && R.turns)) { if (++over >= STRIKES) return e; continue; }
+		if (e.code == 'overridden' || (e.code == 'apply' && R.turns)) { if (++over >= STRIKES) return e; if (Q) step = mine; continue; }
 		if (e.code == 'apply') return e;
 		if (length(R.log) < 100) note('limit', e);
 		let hard = index([ 'tv_stop', 'port_short' ], e.code) < 0;
+		if (Q && index([ 'port_load', 'drops' ], e.code) >= 0 && !base[e.code]) { Q.harm++; if (Q.harm >= 2) return e; }
 		if (!hard || !base[e.code]) hit = { e, hard, b: n0 };
 	}
 	return null;
@@ -511,6 +659,7 @@ function thin(l) {
 
 /* the end of a long test: everything is back already */
 function finish_long(before, end) {
+	if (end?.code == 'answered' || end?.code == 'full') end = null;
 	phase('rollback');
 	/* (what the collector has found out since) */
 	M.exp_m = null;
@@ -520,9 +669,10 @@ function finish_long(before, end) {
 	for (let c in P.changes) if (R.turns && lab_read(S, c) === c.value) push(diff, c.port ? `${c.id} ${c.port}` : c.id);
 	let secs = int(mono() - R.m0), A = window_end(R.A), B = window_end(R.B);
 	let res = verdict_long({ end, A, B, n: D.n, same: !length(diff), changes: P.changes, chip: is_switch_port(S.up) }, compare(A, B));
+	if (Q) asked(res, end);
 	let long = { ...sums(), secs, by: P.long.by, seed: R.seed, worth: res.worth, mixed: res.mixed, channels: [ A.channels, B.channels ] };
 	R.phase = 'done'; R.until = null; R.live = null;
-	write_atomic(`${OUT}.report`, sprintf('%J', { v: 1, ts: R.ts, secs, spec: P, on: R.on, off: R.off, end,
+	write_atomic(`${OUT}.report`, sprintf('%J', { v: 1, ts: R.ts, secs, spec: P, ask: res.ask, on: R.on, off: R.off, end,
 		verdict: res.v, why: res.why, compare: res.cmp, rule_out: res.rule_out, unseen: res.unseen, about: S.about, receivers: S.receivers, viewer: R.viewer,
 		long, clock: R.clock, freezes: fz_list(D, R.m0, R.ts), bands: R.bands, baseline: A, candidate: B, before, after, diff, back: null, log: R.log,
 		axis: [ 's', 'channels', 'kbps', 'cc', 'gaps', 'ports_kbps', 'ports_short', 'cpu' ], rows: thin(rows) }));
@@ -541,7 +691,7 @@ function run(file) {
 	    length(filter(P.changes, (c) => c.port != null && index(j.ports, c.port) < 0))) exit(2);
 	if (j.part != null && (!match(j.part.file, /\/lab\.part\.json$/) || !(j.part.every > 0))) exit(2);
 	if (fs.stat(UNDO)) exit(4);
-	S = { ...j, ...me, secs: SETTLE_S + (P.long ? turns(P.long.secs, spec_most(P)).on : P.soak_sec) + SLACK_S };
+	S = { ...j, ...me, secs: SETTLE_S + (P.long ? (P.ask ? TURN_S : turns(P.long.secs, spec_most(P)).on) : P.soak_sec) + SLACK_S };
 	for (let p, l in S.watch) M.exp[p] = [ ...l ];
 	R = { tag: S.tag, pid: getpid(), ts: now(), m0: mono(), log: [], viewer: 0, end: null, on: null, off: null };
 	signal('SIGTERM', () => { stop ??= 'stopped'; });
@@ -552,7 +702,8 @@ function run(file) {
 	if (P.long) D = fz_new();
 	let before = lab_snapshot(S, S.ports), A = null, B = null, st = {}, pol = P.rollback_policy;
 	undo = { tag: S.tag, pid: R.pid, S: { br: S.br, vid: S.vid, per_vlan: S.per_vlan, me: S.me, dir: S.dir, pid: S.pid, secs: S.secs }, steps: [] };
-	if (P.long) { finish_long(before, long_run()); return; }
+	if (P.ask) Q = { stage: 1, tries: [], rests: 0, again: 0, harm: 0 };
+	if (P.long) { finish_long(before, (Q ? trials() : null) ?? long_run()); return; }
 	if (!write_atomic(UNDO, sprintf('%J', undo))) exit(3);
 	guard(S.tag, int(spec_secs(P) + SLACK_S));
 

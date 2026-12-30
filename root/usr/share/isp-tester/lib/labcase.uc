@@ -15,6 +15,7 @@
  */
 
 import { valid_dev } from './common.uc';
+import { TRIAL_S, WATCH_S, WALL_S, TURN_S } from './labsnoop.uc';
 
 const MIN_S = 30, MAX_S = 900;      /* s: a window is never shorter / longer */
 const SETTLE_S = 10;                /* s after the change that are not compared */
@@ -29,12 +30,13 @@ const LONG_WALL = 7 * 86400;        /* s until one that counts the time watched 
  * at:    the change is made on a port
  * via:   the adapter (labadapt.uc)
  * risk:  low, mid (the TV may stop), high (may load every port of the VLAN)
- * max:   s the change may last at most: the kernel forgets a membership after
- *        260 s (net/bridge/br_multicast.c) and takes no reports while snooping
- *        is off. Switched on again within that time the table is still there;
- *        later it is empty while the bridge knows a querier, and the TV stands
- *        still until the next general query. A decoder may have answered 125 s
- *        (the default query interval) before the start: 260 - 125 = 135
+ * max:   s the change may last at most in a test that is not about it: whoever
+ *        keeps the channels alive forgets a decoder after 260 s without a report,
+ *        and while snooping is off this router asks for none. A decoder may have
+ *        answered 125 s (the default query interval) before the start: 260 - 125
+ *        = 135. (The bridge's own table is gone at once: switched off, it deletes
+ *        all it has learned, __br_multicast_disable_port_ctx. How it comes back:
+ *        labadapt.uc, snoop_on.) The test about it: labsnoop.uc
  * least: s it has to last with these values, or nothing can be seen yet: it
  *        acts only when what the bridge knows runs out (260 s, see max; the
  *        soak, after SETTLE_S). Not fast_leave: the kernel looks at it when a
@@ -83,6 +85,7 @@ function change_clean(c) {
 /* s a turn with these changes may last at most, null = no limit */
 function spec_most(s) {
 	let most = null;
+	if (s.ask) return null;
 	for (let c in s.changes) if (CHANGES[c.id].max && !c.value) most = min(most ?? CHANGES[c.id].max, CHANGES[c.id].max);
 	return most;
 }
@@ -92,13 +95,26 @@ function least(c) { let l = CHANGES[c.id].least; return (l && index(l.vals, c.va
 /* s after everything is back in which the change may still show. What comes
  * then belongs to neither side: a querier switched off for an hour stopped the
  * TV 4 minutes into the time without the change */
-function spec_wash(s) { return length(filter(s.changes, (c) => least(c) > 0)) ? WASH_S : SETTLE_S; }
+function spec_wash(s) { return s.ask || length(filter(s.changes, (c) => least(c) > 0)) ? WASH_S : SETTLE_S; }
+
+/* the question "should IGMP snooping be on?" (labsnoop.uc): nothing in it is chosen */
+const ASK = { v: 1, ask: 'snooping', baseline_sec: 60, soak_sec: TRIAL_S, target_scope: { kind: 'vlan', ports: [] }, changes: [ { id: 'snooping', value: 0 } ],
+	long: { by: 'watch', secs: WATCH_S } };
+
+/* s until a long test ends whatever was watched, and its turns { on, off } */
+function spec_wall(s) { return s.long.by == 'clock' ? s.long.secs : s.ask ? WALL_S : LONG_WALL; }
 
 /* a spec as asked for -> { spec }, or { err }. Checked by the collector and by
  * the runner again: rpcd is not trusted with it */
 function spec_clean(s) {
 	let no = (e) => ({ err: e });
 	if (type(s) != 'object' || s.v != 1) return no('bad_spec');
+	if (s.ask != null) {
+		if (s.ask != 'snooping') return no('bad_spec');
+		let pol = {};
+		for (let k, lim in LIMITS) pol[k] = lim[0];
+		return { spec: { ...json(sprintf('%J', ASK)), rollback_policy: pol } };
+	}
 	if (!clean_int(s.baseline_sec, MIN_S, MAX_S) || !clean_int(s.soak_sec, MIN_S, MAX_S)) return no('bad_time');
 	let t = s.target_scope, ports = t?.ports ?? [];
 	if (type(t) != 'object' || index([ 'vlan', 'bridge', 'ports' ], t.kind) < 0 || type(ports) != 'array' || length(ports) > 16) return no('bad_scope');
@@ -282,4 +298,4 @@ function verdict(R) {
 	return out();
 }
 
-export { real, spec_wash, least, blind_to, at_home, unseen, ports_seen, MIN_S, MAX_S, LONG, LONG_WALL, spec_most, SETTLE_S, RECOVER_S, SLACK_S, CHANGES, IDS, LIMITS, METRICS, NO_RESULT, change_clean, spec_clean, spec_secs, flood_pct, trip, compare, verdict };
+export { ASK, spec_wall, real, spec_wash, least, blind_to, at_home, unseen, ports_seen, MIN_S, MAX_S, LONG, LONG_WALL, spec_most, SETTLE_S, RECOVER_S, SLACK_S, CHANGES, IDS, LIMITS, METRICS, NO_RESULT, change_clean, spec_clean, spec_secs, flood_pct, trip, compare, verdict };
