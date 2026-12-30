@@ -156,6 +156,9 @@ config iptv 'iptv'
 	# look at what goes out to the decoders' ports (a second isp-tester-tsmon, up
 	# to 3 ports), to tell a loss inside the router from one before it
 	option out_check '1'
+	# keep the packets' headers (no picture, no sound) of the 10 s before and
+	# after a loss as a PCAP file in RAM: 3 MB more, and up to 8 MB of files
+	option capture '0'
 	# channel names: read from the streams themselves (DVB SDT table) by the
 	# same helper (isp-tester-tsmon). Names can also be set by hand in
 	# 'channel' sections, which win over the stream.

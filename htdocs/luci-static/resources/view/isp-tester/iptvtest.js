@@ -7,6 +7,7 @@
 'require isp_tester.tvtext as tv';
 'require isp_tester.outage as outage';
 'require isp_tester.nettest as nettest';
+'require isp_tester.proof as proof';
 
 /*
  * The Tests tab, in two parts: the Internet (nettest.js) and the TV.
@@ -789,6 +790,7 @@ return view.extend({
 				this.faultRun, this.faultOut,
 				E('p', { 'class': 'ispt-sub' }, _('What cannot be simulated: a neighbour leaving the channel, a fault in the ISP\'s network, a damaged cable, a decoder that hangs.'))
 			]),
+			fold(_('Where are the packets lost?'), [ proof.create().node ]),
 			fold(_('Advanced'), [
 				E('h4', {}, _('Observation')),
 				sub(_('Sends nothing, does not disturb the TV. Follows every question of the ISP about one channel: who caused it, whether a decoder answered in time, whether the channel stopped all the same. The only proof for cuts caused from outside – let it run for a day.')),

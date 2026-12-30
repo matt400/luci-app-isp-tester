@@ -587,7 +587,7 @@ var RESET = {
 	iptv: [
 		{ sid: 'iptv', set: { dec_silence: '40', dec_off: '600', min_kbps: '500', sample_interval: '1',
 			stall_after: '2', idle_after: '60', off_after: '15', dip_pct: '40', svc_kbps: '3000',
-			q_warn: '1', q_fail: '30', q_gap: '500', q_repeat: '3', df_warn: '100', out_check: '1' },
+			q_warn: '1', q_fail: '30', q_gap: '500', q_repeat: '3', df_warn: '100', out_check: '1', capture: '0' },
 		  keep: [ 'enabled', 'vlan', 'upstream', 'device', 'direction', 'bridge', 'igmp_device', 'quality',
 			'decoders', 'dhcp', 'igmp', 'igmp_query', 'names' ] }
 	],
@@ -1126,6 +1126,13 @@ return view.extend({
 		o = s.option(form.Flag, 'out_check', _('After a freeze, also check what goes out to the decoders'),
 			_('For 10 minutes after a freeze or a loss, and while a change is tried, the picture is counted at the decoders\' ports too. That tells a loss inside the router from one before it.'));
 		o.default = '1';
+		o.rmempty = false;
+		o.depends({ quality: '1' });
+		adv(o);
+
+		o = s.option(form.Flag, 'capture', _('Keep the packets around a freeze'),
+			_('Saves the headers of the 10 seconds before and after a loss as a PCAP file, without picture and sound (Tests → TV → “Where are the packets lost?”). Takes about 3 MB of memory, and up to 8 MB for 5 files.'));
+		o.default = '0';
 		o.rmempty = false;
 		o.depends({ quality: '1' });
 		adv(o);

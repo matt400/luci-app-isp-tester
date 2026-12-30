@@ -110,7 +110,7 @@ t_tsmon() {
 		-fno-omit-frame-pointer -o "$STUB/isp-tester-tsmon" tsmon/src/tsmon.c || return 1
 	gcc -std=gnu99 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined \
 		-o "$STUB/tsmon-unit" tests/tsmon/unit.c && "$STUB/tsmon-unit" || return 1
-	env TSMON="$STUB/isp-tester-tsmon" JOBS=16 python3 tests/par.py tests/tsmon/test_tsmon.py
+	env TSMON="$STUB/isp-tester-tsmon" JOBS=16 python3 tests/par.py tests/tsmon/test_tsmon.py tests/tsmon/test_copy.py
 }
 
 # one ucode unit test, in a folder of its own (some modules write to VARDIR)
@@ -123,7 +123,7 @@ t_uc() {
 	*[!0-9]*|''|[01]*) ;;
 	*) sleep "$(awk -v n="$ns" 'BEGIN { printf "%.3f", 1.005 - n / 1e9 }')" ;;
 	esac
-	case "$1" in */test_outage.uc|*/test_repair.uc)
+	case "$1" in */test_outage.uc|*/test_repair.uc|*/test_proof.uc)
 		# (a router of its own made of files: the outage goes through all of it)
 		mkdir -p "$d/sys" "$d/etc" "$d/proc/net"
 		# (called udhcpc, the program the repair looks for; the stand-ins come

@@ -3916,6 +3916,9 @@ function tsm_args(tg) {
 	if (igq_want()) push(a, '-Q');
 	if (mem_want()) push(a, '-M');
 	if (vs_want()) push(a, '-B', TSQ_VLAN);
+	/* the headers around a freeze (proof.uc); a helper from before has no -P */
+	let cap = tsm_stream() && !tsq.no_p ? C.cap_arg?.() : null;
+	if (cap) push(a, '-P', cap);
 	if (!tsm_stream()) push(a, '-I');
 	return join(' ', a);
 }
@@ -3956,8 +3959,12 @@ function tsm_start(tg) {
 		 * (exit 2): started again without the newest of them, the rest keeps
 		 * working */
 		let al = split(args, ' ');
-		if (code == 2 && now() - tsq.started < 10 && (index(al, '-u') >= 0 || index(al, '-M') >= 0 || index(al, '-B') >= 0)) {
-			if (index(al, '-B') >= 0) {
+		if (code == 2 && now() - tsq.started < 10 && (index(al, '-u') >= 0 || index(al, '-M') >= 0 || index(al, '-B') >= 0 || index(al, '-P') >= 0)) {
+			if (index(al, '-P') >= 0) {
+				tsq.no_p = true;
+				warn(`isp-tester: ${TSMON} has no -P (capture around a freeze): update isp-tester-tsmon\n`);
+			}
+			else if (index(al, '-B') >= 0) {
 				tsq.no_b = true;
 				warn(`isp-tester: ${TSMON} has no -B (bridge VLAN counters): update isp-tester-tsmon\n`);
 			}
