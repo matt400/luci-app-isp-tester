@@ -2292,9 +2292,6 @@ msgstr ""
 msgid "The key path is not valid."
 msgstr ""
 
-msgid "Sends the timeline, history and CSV as one .tar.gz over SSH (dropbear's own client, no extra package) to another device in your network, e.g. a PC or a NAS with an SSH server. That device keeps the files, so the long history lives there and not on this router."
-msgstr ""
-
 msgid "A transfer is running already."
 msgstr ""
 
@@ -6305,12 +6302,6 @@ msgstr ""
 msgid "the link dropped %d× in the last hour"
 msgstr ""
 
-msgid "no damaged frames"
-msgstr ""
-
-msgid "damaged frames (CRC errors) are being counted"
-msgstr ""
-
 msgid "the link fell from %d to %d Mbit/s"
 msgstr ""
 
@@ -8388,4 +8379,61 @@ msgid "a minute before and after: at least %s, %d losses"
 msgstr ""
 
 msgid "The tester against the viewer"
+msgstr ""
+
+msgid "A few damaged frames were counted on the port towards the ISP (%d, %d in a million). Too few to be the reason."
+msgstr ""
+
+msgid "The link dropped %d× in the hour before, but not when this began."
+msgstr ""
+
+msgid "the link did not drop then"
+msgstr ""
+
+msgid "the link dropped just before it or while it lasted"
+msgstr ""
+
+msgid "no damaged frames, or too few to matter"
+msgstr ""
+
+msgid "many damaged frames (CRC errors) while it lasts: %d in a million"
+msgstr ""
+
+msgid "possibly %s, not proven: outages end by themselves then too"
+msgstr ""
+
+msgid "the Internet came back, but perhaps not because of it"
+msgstr ""
+
+msgid "after %d s"
+msgstr ""
+
+msgid "Fewer than two far ping targets of different operators: one server that is down itself looks like an Internet outage then. Add the ISP gateway and two servers, e.g. 1.1.1.1 and 8.8.8.8 (Statistics → Setup → Network plugins → Ping)."
+msgstr ""
+
+msgid "by the tester itself"
+msgstr ""
+
+msgid "Address for notifications"
+msgstr ""
+
+msgid "Shared key of the two routers"
+msgstr ""
+
+msgid "Address of the outside witness"
+msgstr ""
+
+msgid "This account may only look. The settings hold passwords and keys, so they are shown only to an account that may change them."
+msgstr ""
+
+msgid "not set"
+msgstr ""
+
+msgid "Sends the timeline, history, CSV, recorded outages and test results as one .tar.gz over SSH (dropbear's own client, no extra package) to another device in your network, e.g. a PC or a NAS with an SSH server. That device keeps the files, so the long history lives there and not on this router. Also sent after an outage or a long test, at most once an hour. The settings, keys and tokens are never in it."
+msgstr ""
+
+msgid "A few damaged frames were counted on the port towards the ISP (%d). Too few to be the reason."
+msgstr ""
+
+msgid "many damaged frames (CRC errors) while it lasts: %d"
 msgstr ""

@@ -183,6 +183,9 @@ class TestRpc(unittest.TestCase):
 		self.assertGreater(len(called), 10)
 		self.assertEqual(sorted(called - have), [], 'not in the rpcd plugin')
 		self.assertEqual(sorted(allowed), sorted(have), 'the ACL and the rpcd plugin')
+		# the settings hold the bot's token, the address for ntfy and the shared key
+		self.assertNotIn('uci', acl['read'])
+		self.assertEqual(acl['write']['uci'], {'isp_tester': ['read', 'write']})
 
 
 class TestEventTypes(unittest.TestCase):

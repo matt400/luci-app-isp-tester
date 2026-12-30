@@ -2,14 +2,16 @@
 
 /* WAN side (lib/wan.uc): which DNS servers are judged */
 
+import * as fs from 'fs';
 import { eq, ok, done } from './t.uc';
+import { far_pick, ping_any } from '../../root/usr/share/isp-tester/lib/common.uc';
 import { wan_init, dns, dns_norm, dns_wanted, dns_log_line, dns_judge_servers, ping_judge, targets, wanst, bloat, bloat_tick, sfp, sfp_reset, v6s, v6_session } from '../../root/usr/share/isp-tester/lib/wan.uc';
 
 let evs = [];
 let cfg = { interval: 10, wan: { interface: 'wan', gateway: '192.0.2.1', loss_warn: 1, loss_fail: 50, rtt_warn: 80,
 	jitter_warn: 0, trace: false, ping_per_read: 30, ping_read_s: 30 }, dns: { warn_pct: 10 } };
-wan_init({ cfg,
-	emit: (lvl, area, src, type, d) => push(evs, { lvl, src, type, d }) });
+let ctx = { cfg, emit: (lvl, area, src, type, d) => push(evs, { lvl, src, type, d }) };
+wan_init(ctx);
 
 eq('IPv4 kept', dns_norm('1.1.1.1'), '1.1.1.1');
 eq('IPv6 written in any form is one address', dns_norm('2001:4860:4860:0:0:0:0:8888'), dns_norm('2001:4860:4860::8888'));
@@ -155,5 +157,41 @@ v6_session({ up: false }); v6_session({ up: true });
 eq('first up: said so, no reconnect', [ map(filter(evs, (e) => e.type == 'v6_if_up'), (e) => e.d.first), v6s.reconnects ], [ [ true ], 0 ]);
 v6_session({ up: false }); v6_session({ up: true });
 eq('then a real one', [ filter(evs, (e) => e.type == 'v6_if_up')[1]?.d.first, v6s.reconnects ], [ null, 1 ]);
+
+/* ---- F3: the only far target. Two others are asked before it is an outage */
+{
+	let jobs = [];
+	ctx.spawn = (sh, a, env, cb) => { push(jobs, { cmd: a[1], cb }); return { pid: () => 1 }; };
+	let answer = (code) => { let j = shift(filter(jobs, (x) => index(x.cmd, 'ping -c') >= 0)); jobs = []; j?.cb(code); return j?.cmd; };
+	cfg.wan.ping_per_read = 30;
+	for (let k in keys(targets)) delete targets[k];
+	wanst.down = null;
+	let at = time() - 290, one = (v) => { at += 20; ping_judge({ '203.0.113.5': { ts: at, ping: v, ping_droprate: v == null ? 1 : 0, ping_stddev: 0.3 } }); };
+	let types = () => map(filter(evs, (e) => match(e.type, /^wan_/)), (e) => e.type);
+	evs = []; one(8); one(8); one(null); one(null);
+	eq('one server is silent: nothing is said yet', [ types(), wanst.down ], [ [], null ]);
+	let cmd = answer(0);
+	ok('asked: it and two of different operators', length(match(cmd, /ping -c 2 -W 1 [0-9.]+/g)) == 3 && index(cmd, '203.0.113.5') >= 0);
+	one(null);
+	eq('another one answers: the Internet works', [ types(), wanst.down, wanst.alone != null ], [ [], null, true ]);
+	wanst.ask.m -= 100; one(null); answer(127); one(null);
+	eq('it cannot be asked: undetermined', [ types(), wanst.down ], [ [], null ]);
+	wanst.ask.m -= 100; one(null); answer(1);
+	eq('nobody answers: an outage', types(), [ 'wan_down' ]);
+	ok('from the last answer on', wanst.down != null && wanst.down <= time());
+	one(8);
+	eq('and its end', [ types(), wanst.down, wanst.ask ], [ [ 'wan_down', 'wan_up' ], null, null ]);
+	/* two of them need nobody else */
+	evs = []; jobs = [];
+	let two = (v) => { at += 20; ping_judge({ '203.0.113.5': { ts: at, ping: v, ping_droprate: v == null ? 1 : 0 }, '198.51.100.5': { ts: at, ping: v, ping_droprate: v == null ? 1 : 0 } }); };
+	two(8); two(null);
+	eq('two servers silent: said at once', types(), [ 'wan_down' ]);
+	/* the shell command itself */
+	let dir = getenv('ISP_TESTER_VARDIR'), sh = (up, list) => { fs.writefile(`${dir}/ping`, `#!/bin/sh\nfor h; do :; done\n[ "$h" = "${up}" ]\n`); fs.chmod(`${dir}/ping`, 0755);
+		return system([ '/bin/sh', '-c', `PATH=${dir}:$PATH; ${ping_any(list)}` ]); };
+	eq('any of them: 0, none: 1', [ sh('192.0.2.2', [ '192.0.2.1', '192.0.2.2' ]), sh('192.0.2.1', [ '192.0.2.1', '192.0.2.2' ]), sh('x', [ '192.0.2.1', '192.0.2.2' ]) ], [ 0, 0, 1 ]);
+	eq('no ping command: 127', system([ '/bin/sh', '-c', `PATH=/nowhere; ${ping_any([ '192.0.2.1' ])}` ]), 127);
+	eq('two addresses of one operator are one', far_pick([ '1.0.0.1' ], 3, 4), [ '1.0.0.1', '9.9.9.9', '8.8.8.8' ]);
+}
 
 done('test_wan');

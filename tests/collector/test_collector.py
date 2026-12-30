@@ -690,6 +690,8 @@ class TestPorts(unittest.TestCase):
 		rrd = os.path.join(s.dir, 'rrd')
 		s.cfg['wan'] = {'enabled': True, 'interface': '', 'rrd_dir': rrd, 'collectd_socket': '', 'trace': False}
 		tool = s.tool('rrdtool', 'cat "$2"\n')
+		# (one of the two is the gateway: others are asked before it is an outage)
+		nobody = s.tool('ping', 'exit 1\n')
 		d = os.path.join(rrd, 'r/ping')
 		os.makedirs(d)
 
@@ -705,7 +707,7 @@ class TestPorts(unittest.TestCase):
 
 		uptime(60)
 		lost()
-		s.start(env={'ISP_TESTER_RRDTOOL': tool})
+		s.start(env={'ISP_TESTER_RRDTOOL': tool, 'PATH': os.path.dirname(nobody) + ':' + os.environ['PATH']})
 		for i in range(3):
 			s.wait(2)
 			lost()

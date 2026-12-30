@@ -19,7 +19,7 @@
 
 import * as fs from 'fs';
 import * as uloop from 'uloop';
-import { VARDIR, SYSNET, PROC, now, mono, num, round, valid_dev, valid_ip, write_atomic, absf, FETCH, cmd_read } from './common.uc';
+import { far_pick, VARDIR, SYSNET, PROC, now, mono, num, round, valid_dev, valid_ip, write_atomic, absf, FETCH, cmd_read } from './common.uc';
 import { rd, versions, dnsmasq_pids, is_switch_port } from './sysinfo.uc';
 import { pq_read } from './portq.uc';
 import { up, gp, uplink_init, uplink_port, uplink_sample, uplink_fine, uplink_quiet, uplink_out, uplink_stop, uplink_shift, stray_tick, stray_take, ctl_tick, lanw_tick } from './uplink.uc';
@@ -51,6 +51,38 @@ function wired() {
 		!fs.stat(`${SYSNET}/${d}/wireless`) && !fs.stat(`${SYSNET}/${d}/dsa`));
 }
 
+const FLAP_S = 60;          /* s before an outage in which a flap may be its reason */
+const LINK_SETTLE = 15;     /* s after the link changed that say nothing about the cable */
+const CRC_PPM = 100;        /* damaged frames in a million; a good cable has none for days */
+const CRC_READS = 3;        /* readings in a row in which they grew */
+const CRC_MIN = 10;
+
+/*
+ * l = [ [ ts, damaged frames, collisions, frames ] ] of the last minutes, since = when
+ * the outage began. crc: a bad cable - many of them, again and again, and while it
+ * goes on; crc_n / crc_ppm: how many; crc_few: some, which is a note and no reason
+ */
+function crc_sig(sig, l, since) {
+	let w = since != null ? filter(l, (x) => x[0] >= since - 5) : l;
+	if (length(w) < 2) { if (since == null) sig.crc = false; return; }
+	let a = w[0], b = w[length(w) - 1], run = 0, best = 0;
+	let n = max(0, b[1] - a[1]), f = (a[3] != null && b[3] != null) ? max(0, b[3] - a[3]) : null;
+	for (let i = 1; i < length(w); i++) { run = w[i][1] > w[i - 1][1] ? run + 1 : 0; best = max(best, run); }
+	let ppm = f != null ? int(n * 1000000.0 / max(1, f + n)) : null;
+	/* (of how many is not known: only when there are really many) */
+	sig.crc = best >= CRC_READS && (ppm == null ? n >= CRC_MIN * 10 : n >= CRC_MIN && ppm >= CRC_PPM);
+	if (n > 0) { sig.crc_n = n; sig.crc_ppm = ppm; if (!sig.crc) sig.crc_few = true; }
+}
+
+/* frames that came in, by the same counters as the damaged ones. What the switch
+ * chip passes on by itself is missing in sysfs: divided by that, a few damaged
+ * ones were tens of thousands in a million. The chip gives bytes: at least so
+ * many frames, or null */
+function frames_of(port, q) {
+	if (q.rx_bytes != null) return int(q.rx_bytes / 1500);
+	return is_switch_port(port) ? null : num(rd(port, 'statistics/rx_packets'), null);
+}
+
 function port_sig(sig, port, t) {
 	let others = null, lost = 0, lrx = 0, nrx = 0;
 	for (let d in wired()) {
@@ -78,6 +110,11 @@ function port_sig(sig, port, t) {
 		if (!length(S.cc) || S.cc[length(S.cc) - 1][1] != cc) push(S.cc, [ t, cc ]);
 		while (length(S.cc) > 1 && t - S.cc[1][0] >= 3600) shift(S.cc);
 		sig.flaps_h = int(max(0, cc - S.cc[0][1]) / 2);
+		/* just before it began, or since then: only such a flap is its reason. (Not
+		 * one the tester made itself, see repair.uc) */
+		let from = (O?.since ?? t) - FLAP_S, own = S.own_restart;
+		sig.flap_near = length(filter(slice(S.cc, 1), (x) => x[0] >= from && !(own != null && absf(x[0] - own) <= 40))) > 0;
+		if (sig.flaps_h >= 3 && !sig.flap_near) sig.flaps_old = true;
 	}
 	let sp = num(rd(port, 'speed'), -1);
 	if (sig.link && sp > 0) {
@@ -87,11 +124,15 @@ function port_sig(sig, port, t) {
 		else S.good.speed = sp;
 		sig.half = rd(port, 'duplex') == 'half';
 	}
-	let q = pq_read(port)?.c;
+	let pr = pq_read(port), q = pr?.c;
 	if (q?.crc_rx != null) {
-		push(S.crc, [ t, q.crc_rx, q.coll ]);
+		/* (a link that comes or goes leaves some damaged frames by itself: counted
+		 * anew from then on) */
+		if (length(S.cc) > 1 && t - S.cc[length(S.cc) - 1][0] < LINK_SETTLE) S.crc = [];
+		if (!length(S.crc) || pr.crc_m == null || pr.crc_m != S.crc_m) push(S.crc, [ t, q.crc_rx, q.coll, frames_of(port, q) ]);
+		S.crc_m = pr.crc_m;
 		while (length(S.crc) > 1 && t - S.crc[0][0] > 300) shift(S.crc);
-		sig.crc = q.crc_rx > S.crc[0][1];
+		crc_sig(sig, S.crc, O?.since);
 		if (q.coll != null && S.crc[0][2] != null) sig.coll = q.coll > S.crc[0][2];
 	}
 }
@@ -109,7 +150,8 @@ function ping_sig(sig) {
 	}
 	if (gw != null) sig.gw_ok = gw;
 	if (far) {
-		sig.lost = !bad ? 'none' : bad == far ? 'all' : bad == 1 ? 'one' : 'some';
+		/* (the only one there is, and somebody else answers: that server is down) */
+		sig.lost = (far == 1 && bad && wanst.down == null) ? (wanst.alone != null ? 'one' : null) : !bad ? 'none' : bad == far ? 'all' : bad == 1 ? 'one' : 'some';
 		sig.loss = loss;
 	}
 	sig.wan_if_up = wansess.up;
@@ -171,7 +213,7 @@ function collect(t) {
 
 	/* the TV */
 	for (let k in [ 'igmp_q', 'ch_up', 'ch_dec' ]) if (tv[k] != null) sig[k] = tv[k];
-	if (tv.there) sig.tv_bad = tv.bad;
+	if (tv.there) { sig.tv_bad = tv.bad; sig.tv_loss = tv.loss; }
 	if (S.blink != null && t - S.blink < 600) sig.blink_both = true;
 
 	/* the router's own load and services */
@@ -269,6 +311,13 @@ function far_host() {
 	return null;
 }
 
+/* more than one, for "does the Internet answer?": one server may be down itself */
+function far_hosts() {
+	let l = [];
+	for (let k, x in targets) if (x.active && !x.own && x.fam == 4 && x.label != 'gateway' && valid_ip(x.host)) push(l, x.host);
+	return far_pick(uniq(l), max(2, min(3, length(l))), 4);
+}
+
 function probe(kind, args) {
 	if (S.probe[kind]) return false;
 	let f = `${VARDIR}/probe.${kind}`, p;
@@ -315,7 +364,7 @@ function entry(fin) {
 	return { id: O.id, from: O.since, to: O.to ?? null, dur: O.to != null ? O.to - O.since : null, kind: O.kind,
 		phases: map(O.phases, (p) => ({ from: p.from, to: p.to, main: p.main })), main: O.main, also: O.also, notes: O.notes, fixed_by: O.fixed_by ?? null,
 		tv_same: O.tv_same ? 1 : null, tv: O.tv_same ? 1 : null, renew: O.renew ? 1 : null, load: O.load ? 1 : null, change: O.change ? 1 : null,
-		ver: O.ver, snaps: O.snaps, stray: O.stray, stray_ts: slice(O.stray_ts, -20), pro: O.pro, isp_changed: O.isp_changed ?? null, _run: 1 };
+		ver: O.ver, fix_s: O.fix_s ?? null, fix_sure: O.fix_sure ?? null, snaps: O.snaps, stray: O.stray, stray_ts: slice(O.stray_ts, -20), pro: O.pro, isp_changed: O.isp_changed ?? null, _run: 1 };
 }
 
 /* into the journal, and onto the flash */
@@ -424,13 +473,34 @@ function silence_step(t, sig) {
 	O.sil = sig.silent == 'wan' ? { st: 'wan', since: was.since, back } : null;
 }
 
+/* s before which a step can have had no effect */
+const FIX_MIN = { arp: 1.5, renew: 1.5, vlan: 1.5, wan_restart: 3, port: 4 };
+
+/* Was it the step? No when the Internet was back sooner than the step could act,
+ * nor when about as many outages of this length end by themselves just then: at
+ * least 3 that lasted until the step, and a fifth of them over within its time.
+ * at = s from the start of the outage to the step, took = s from there to the end */
+function fix_sure(step, at, took) {
+	if (took == null || took < (FIX_MIN[step] ?? 0)) return false;
+	let self = filter(journal.out, (x) => x.kind == 'down' && x.fixed_by == 'self' && x.dur > at);
+	return length(self) < 3 || length(filter(self, (x) => x.dur <= at + took)) * 5 < length(self);
+}
+
 /* what brought it back: what the router did last before the end */
 function fixed_by(t) {
 	/* (also while its effect is still being measured, repair.uc) */
 	let f = O.fix ?? S.fixing;
-	if (f && t - f.t <= 180 && f.t >= O.since) return f.step;
+	if (f && t - f.t <= 180 && f.t >= O.since) {
+		O.fix_s = f.took ?? max(0, t - f.t);
+		O.fix_sure = fix_sure(f.step, (f.from ?? f.t) - O.since, O.fix_s) ? 1 : 0;
+		return f.step;
+	}
 	/* the session is younger than the outage: WAN was started again */
-	if (wansess.up && wansess.uptime != null && wansess.uptime < t - O.since && wansess.uptime <= 300 && !O.if_down) return 'wan_restart';
+	if (wansess.up && wansess.uptime != null && wansess.uptime < t - O.since && wansess.uptime <= 300 && !O.if_down) {
+		O.fix_s = wansess.uptime;
+		O.fix_sure = fix_sure('wan_restart', t - wansess.uptime - O.since, wansess.uptime) ? 1 : 0;
+		return 'wan_restart';
+	}
 	if (lease.renewed != null && t - lease.renewed <= 180) return 'renew';
 	return 'self';
 }
@@ -467,7 +537,7 @@ function finish(force) {
 	O = o;
 	let ch = force ? [] : changed(o.fp, fingerprint(S.fp_in ?? {}));
 	if (length(ch)) { o.isp_changed = ch; C.emit('info', 'wan', 'isp', 'isp_changed', { what: ch }); }
-	let sig = { ...(o.good_sig ?? o.end_sig ?? {}), ...(o.seen ?? {}), fixed_by: o.fixed_by };
+	let sig = { ...(o.good_sig ?? o.end_sig ?? {}), ...(o.seen ?? {}), fixed_by: o.fix_sure === 0 ? null : o.fixed_by };
 	if (length(ch)) sig.isp_changed = ch;
 	let c = cause(sig);
 	/* the third time the same helped with the same: no longer a guess */
@@ -478,7 +548,7 @@ function finish(force) {
 		if (p) p.main = { id: c.main.id, g: c.main.g, layer: c.main.layer };
 	}
 	o.sig = sig;
-	say_cause(c, { end: 1, fixed_by: o.fixed_by });
+	say_cause(c, { end: 1, fixed_by: o.fixed_by, ...(o.fix_sure === 0 ? { maybe: 1 } : {}) });
 	journal_put(entry());
 	if (o.kind != 'partial') journal_save(true);
 	O = keep;
@@ -661,7 +731,7 @@ function outage_out() {
 	let u = uplink_out();
 	for (let k in [ 'wan', 'tv' ]) if (u.vlans[k]) u.vlans[k].silent = S.sig.silent == 'all' || S.sig.silent == k;
 	return { layers: S.c?.layers ?? [], sig: S.sig, now: O ? view(O, S.sig) : null,
-		last: (!O && L) ? { ...view(L, L.sig ?? L.end_sig ?? {}), to: L.to, dur: L.dur, fixed_by: L.fixed_by, back_first: L.back_first ?? null, isp_changed: L.isp_changed ?? null } : null,
+		last: (!O && L) ? { ...view(L, L.sig ?? L.end_sig ?? {}), to: L.to, dur: L.dur, fixed_by: L.fixed_by, fix_s: L.fix_s ?? null, fix_sure: L.fix_sure ?? null, back_first: L.back_first ?? null, isp_changed: L.isp_changed ?? null } : null,
 		port: { ...u, silent: S.sig.silent ?? null }, lease: lease_out(), offload: S.offload ??= offload_mode(), helper: !up.k.off && up.k_there !== false,
 		outside: C.cfg.outage?.witness ? { on: true, st: S.wit?.st ?? null } : null, checks: filter(keys(S.probe), (k) => S.probe[k]) };
 }
@@ -671,7 +741,7 @@ function outage_init(ctx) {
 	uplink_init({ cfg: C.cfg, emit: C.emit, tv_bytes: () => C.tv().bytes, tv_there: () => C.tv().there });
 	lease_init({ emit: C.emit, log_since: C.log_since });
 	lan_init({ emit: C.emit, peer_ports: C.peer_ports });
-	journal_init({ emit: C.emit, lease_len: () => lease.len });
+	journal_init({ emit: C.emit, lease_len: () => lease.len, read: C.read });
 	up.k_there = C.helper();
 }
 
@@ -702,7 +772,8 @@ function outage_exit() {
 
 /* the tests of part D and the page's requests leave their findings here */
 function outage_note(k, v) { if (O) O[k] = v; }
-function outage_fix(step) { if (O) O.fix = { step, t: now() }; }
+/* took = s from the step to the first answer, from = when the step began */
+function outage_fix(step, took, from) { if (O) O.fix = { step, t: now(), took, from }; }
 function outage_failed(id) { if (O) { O.failed ??= {}; O.failed[id] = (O.failed[id] ?? 0) + 1; } }
 function outage_result(k, v) { S.res[k] = (type(v) == 'object') ? { ...v, m: mono() } : v; }
 function outage_now() { return O; }
@@ -738,9 +809,10 @@ function outage_shift(by) {
 	}
 	for (let p in values(S.ports)) if (p.lost != null) p.lost += by;
 	S.cc = map(S.cc, (x) => [ x[0] + by, x[1] ]);
-	S.crc = map(S.crc, (x) => [ x[0] + by, x[1], x[2] ]);
+	S.crc = map(S.crc, (x) => [ x[0] + by, x[1], x[2], x[3] ]);
+	if (S.own_restart != null) S.own_restart += by;
 	if (S.pool != null) S.pool += by;
 	if (S.blink != null) S.blink += by;
 }
 
-export { outage_init, outage_load, outage_ring, outage_tick, outage_out, outage_log, outage_exit, outage_shift, outage_note, outage_fix, outage_failed, outage_result, outage_now, outage_sig, outage_clear, outage_real, wire_mark, wire_forget, snap, probe, far_host, S as ostate };
+export { crc_sig, outage_init, outage_load, outage_ring, outage_tick, outage_out, outage_log, outage_exit, outage_shift, outage_note, outage_fix, outage_failed, outage_result, outage_now, outage_sig, outage_clear, outage_real, wire_mark, wire_forget, snap, probe, far_host, far_hosts, fix_sure, S as ostate };

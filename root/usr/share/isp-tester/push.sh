@@ -2,8 +2,13 @@
 # luci-app-isp-tester: send the data to another device over SSH, with
 # dropbear's own client (dbclient) - no extra package needed.
 #
-#   push.sh send     -> one .tar.gz (timeline, history, CSV) streamed to
-#                       HOST:DIR/isp-tester-<router>-<date>-<time>.tar.gz
+#   push.sh send     -> one .tar.gz streamed to
+#                       HOST:DIR/isp-tester-<router>-<date>-<time>.tar.gz:
+#                       manifest.json (versions, dates, SHA-256 of each file),
+#                       timeline, history, CSV, the outages with their pictures
+#                       (masked), the results of the TV tests and tried changes.
+#                       No settings: they hold passwords, keys and tokens
+#   push.sh pack F   -> the same archive as the file F, sent nowhere
 #   push.sh test     -> only checks that the login works (key, host, user);
 #                       the result also goes to $VARDIR/push_test.json, so the
 #                       web UI can start it in the background and wait for it
@@ -22,7 +27,11 @@ DBKEY=${ISP_TESTER_DBKEY:-dropbearkey}
 STATE=$VARDIR/push.json
 TSTATE=$VARDIR/push_test.json
 LOCK=$VARDIR/push.lock
-DATA_FILES="events.json history.json channels.json wanpeak.json samples.csv samples.prev.csv"
+ETCDIR=${ISP_TESTER_ETC:-/etc/isp-tester}
+HERE=${0%/*}
+DATA_FILES="events.json history.json channels.json wanpeak.json lab.wins.json samples.csv samples.prev.csv"
+# the only files of /etc/isp-tester that go out (name there:name in the archive)
+ETC_FILES="outages.json:outages.json lab.json:change-tests.json tvtest.json:tv-tests.json"
 DEF_KEY=/etc/dropbear/isp_tester_push_key
 
 fail() {
@@ -165,29 +174,64 @@ take_lock() {
 	( set -C; echo $$ > "$LOCK" ) 2>/dev/null
 }
 
+# one file into the archive's folder, as a link: nothing is copied into RAM
+link_in() {
+	[ -f "$1" ] && ln -s "$(readlink -f "$1")" "$st/$2"
+}
+
+# $1 = the archive to write. The sums are taken from the finished archive (the
+# CSV goes on growing meanwhile), and the manifest is put before it: two gzip
+# parts, the first one without tar's end mark, are one archive
+pack() {
+	local f n sum size
+	st=$VARDIR/push.$$.d
+	rm -rf "$st"; mkdir -p "$st/lab" "$st/snaps" || return 1
+	for f in $DATA_FILES; do link_in "$RUNDIR/$f" "$f"; done
+	for f in $ETC_FILES; do link_in "$ETCDIR/${f%%:*}" "${f#*:}"; done
+	for f in "$RUNDIR"/lab/*.json; do link_in "$f" "lab/${f##*/}"; done
+	for f in "$VARDIR"/snaps/list.json "$VARDIR"/snaps/[0-9]*.txt; do link_in "$f" "snaps/${f##*/}"; done
+	rmdir "$st/lab" "$st/snaps" 2>/dev/null
+	set -- "$1" "$st"/*
+	[ -e "$2" ] || [ -L "$2" ] || return 2
+	( cd "$st" && tar -czhf "$1.data" -- * ) 2>/dev/null || return 1
+	tar -tzf "$1.data" 2>/dev/null | grep -v '/$' > "$1.names"
+	while read -r n; do
+		sum=
+		command -v sha256sum >/dev/null 2>&1 && sum=$(tar -xOzf "$1.data" "$n" 2>/dev/null | sha256sum)
+		printf '%s %s\n' "${sum:+${sum%% *}}" "$n" | sed 's/^ /- /'
+	done < "$1.names" > "$1.sums"
+	mkdir -p "$1.m" && ucode "$HERE/push-manifest.uc" "$1.sums" "$1.m/manifest.json" || return 1
+	size=$(wc -c < "$1.m/manifest.json")
+	( cd "$1.m" && tar -cf - manifest.json ) | head -c $((512 + (size + 511) / 512 * 512)) | gzip > "$1" &&
+		cat "$1.data" >> "$1" || return 1
+	unpack_clean "$1"
+}
+unpack_clean() {
+	[ -n "$st" ] && rm -rf "$st"
+	rm -rf "$1.data" "$1.names" "$1.sums" "$1.m"
+}
+
 send() {
 	mkdir -p "$VARDIR"
 	# one at a time; checked first: a busy try must not overwrite the state
 	# of the running one (SENDING is not set yet)
 	take_lock || fail busy
 	# the archive of a send that was killed: it stayed in RAM until a reboot
-	rm -f "$VARDIR"/push.*.tar.gz
+	rm -rf "$VARDIR"/push.*.tar.gz* "$VARDIR"/push.*.d
 	# global, not local: the EXIT trap runs after this function has returned
 	tmp=$VARDIR/push.$$.tar.gz
-	trap 'rm -f "$LOCK" "$tmp"' EXIT
+	trap 'unpack_clean "$tmp"; rm -f "$LOCK" "$tmp"' EXIT
 	SENDING=1
 	load
 	ensure_key "$KEY"
-	local ts name size files='' f out rc
+	local ts name size out rc
 	ts=$(date +%s)
 	state "{\"ok\":false,\"state\":\"running\",\"ts\":$ts}"
-	for f in $DATA_FILES; do [ -f "$RUNDIR/$f" ] && files="$files $f"; done
-	[ -n "$files" ] || fail no_data
 	name="isp-tester-$(host)-$(date +%Y%m%d-%H%M).tar.gz"
 	# the other device writes to a temporary name and renames at the end, so
 	# a cut transfer never leaves a broken .tar.gz behind
-	# shellcheck disable=SC2086 # $files is a list of bare names, split on purpose
-	( cd "$RUNDIR" && tar -czf "$tmp" $files ) 2>/dev/null || fail tar
+	pack "$tmp"
+	case $? in 0) ;; 2) fail no_data ;; *) fail tar ;; esac
 	size=$(wc -c < "$tmp")
 	# only the exit status counts: dbclient also prints notes (new host key)
 	out=$(ssh_run "mkdir -p $DIR && cat > $DIR/$name.part && mv $DIR/$name.part $DIR/$name" "$tmp")
@@ -210,6 +254,11 @@ send() {
 
 case "$1" in
 	send)   send ;;
+	pack)
+		case "$2" in /*) ;; *) fail usage ;; esac
+		mkdir -p "$VARDIR"
+		pack "$2" || { unpack_clean "$2"; fail tar; }
+		printf '{"result":true}\n' ;;
 	test)   test_login ;;
 	pubkey) pubkey ;;
 	*)      fail usage ;;

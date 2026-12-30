@@ -22,6 +22,8 @@ const ROOT = getenv('ISP_TESTER_ROOT') || '';
 const KEEP = 50, WRITES = 20, DAYS = 60, LOOK_S = 600, MIN_DAYS = 3;
 const FILES = [ '/etc/config/network', '/etc/config/firewall', '/etc/config/dhcp', '/etc/rc.local', '/etc/sysctl.conf' ];
 const DIRS = [ '/etc/hotplug.d/iface', '/etc/hotplug.d/net', '/etc/nftables.d' ];
+/* written by the tester itself (the IGMP querier, the TV's ports): said so */
+const OWN = [ '/etc/hotplug.d/iface/98-iptv-igmpfix', '/etc/hotplug.d/iface/99-iptv-querier', '/etc/hotplug.d/iface/98-iptv-tvport' ];
 
 let C = null;
 let J = { v: 1, out: [], chg: [], day: {}, now: null, w: null }, look_m = null, dirty = false, day_m = null;
@@ -109,22 +111,37 @@ function offload_mode() {
 	return sw == null ? null : hw ? 'hw' : sw ? 'sw' : 'off';
 }
 
+/* { file: sum }, null = it could not be read this time. (An md5sum that gave
+ * nothing once - no memory, a full process table - made every file "gone" and
+ * new again with the next look, and the outages after it "after a change") */
 function sums() {
 	let l = filter(FILES, (f) => fs.stat(ROOT + f)?.type == 'file');
-	for (let d in DIRS) for (let f in sort(fs.lsdir(ROOT + d) ?? [])) if (match(f, /^[A-Za-z0-9._-]+$/)) push(l, `${d}/${f}`);
+	for (let d in DIRS) {
+		let names = fs.lsdir(ROOT + d);
+		if (!names && fs.stat(ROOT + d)) return null;
+		for (let f in sort(names ?? [])) if (match(f, /^[A-Za-z0-9._-]+$/) && fs.stat(`${ROOT}${d}/${f}`)?.type == 'file') push(l, `${d}/${f}`);
+	}
 	if (!length(l)) return {};
 	let out = {};
-	for (let x in split(cmd_read(`md5sum ${join(' ', map(l, (f) => `'${ROOT}${f}'`))} 2>/dev/null`) ?? '', '\n')) {
+	for (let x in split((C?.read ?? cmd_read)(`md5sum ${join(' ', map(l, (f) => `'${ROOT}${f}'`))} 2>/dev/null`) ?? '', '\n')) {
 		let m = match(x, /^([0-9a-f]{32}) +(.+)$/);
 		/* a part of the sum is enough to see a change, and says nothing about the content */
 		if (m) out[substr(m[2], length(ROOT))] = substr(m[1], 0, 12);
 	}
+	for (let f in l) if (!out[f] && fs.stat(ROOT + f)) return null;
 	return out;
 }
 
 function facts() {
 	let v = versions();
 	return { o: v.o, k: v.k, p: v.p, off: offload_mode(), f: sums(), pk: packages() };
+}
+
+/* (a file of that name the user wrote himself has no such note in it) */
+function is_own(f) {
+	if (index(OWN, f) < 0) return false;
+	let t = fs.readfile(ROOT + f, 4096);
+	return t == null || index(t, 'isp-tester') >= 0 || index(t, 'ISP Tester') >= 0;
 }
 
 /* what is different, as entries { k, n, from, to } */
@@ -135,8 +152,8 @@ function diff(a, b) {
 	one('kernel', null, a.k, b.k);
 	one('tester', null, a.p, b.p);
 	one('offload', null, a.off, b.off);
-	for (let f in uniq([ ...keys(a.f ?? {}), ...keys(b.f ?? {}) ]))
-		if (a.f?.[f] != b.f?.[f]) push(out, { k: 'file', n: f, from: a.f?.[f] ? null : 'new', to: b.f?.[f] ? null : 'gone' });
+	if (a.f && b.f) for (let f in uniq([ ...keys(a.f), ...keys(b.f) ]))
+		if (a.f[f] != b.f[f]) push(out, { k: 'file', n: f, from: a.f[f] ? null : 'new', to: b.f[f] ? null : 'gone', ...(is_own(f) ? { own: 1 } : {}) });
 	if (a.pk && b.pk && a.o == b.o) {
 		let l = [];
 		for (let p in uniq([ ...keys(a.pk), ...keys(b.pk) ]))
@@ -149,9 +166,9 @@ function diff(a, b) {
 }
 
 /* a sysupgrade replaces hundreds of packages: only that is said */
-function changes_tick() {
+function changes_tick(force) {
 	let m = mono();
-	if (look_m != null && m - look_m < LOOK_S) return;
+	if (!force && look_m != null && m - look_m < LOOK_S) return;
 	look_m = m;
 	let f = facts();
 	if (J.now == null) { J.now = f; journal_save(false); return; }
@@ -266,8 +283,9 @@ function hints(id, t) {
 	return o;
 }
 
+/* (only where it was clearly that, see fix_sure in outage.uc) */
 function same_count(id, fixed) {
-	return length(filter(J.out, (x) => x.fixed_by == fixed && length(filter([ x.main, ...map(x.phases ?? [], (p) => p.main) ], (m) => m && m.id == id))));
+	return length(filter(J.out, (x) => x.fixed_by == fixed && (x.fix_sure == 1 || fixed == 'self') && length(filter([ x.main, ...map(x.phases ?? [], (p) => p.main) ], (m) => m && m.id == id))));
 }
 
 /* worked out here, read by the page (rpcd) */
@@ -287,4 +305,4 @@ function journal_exit() { if (dirty) journal_save(true); }
 function journal_clear() { J.out = []; J.chg = []; J.day = {}; journal_save(true); }
 function journal_shift(by) { for (let o in J.out) if (o._run) { o.from += by; if (o.to != null) o.to += by; } }
 
-export { J as journal, journal_init, journal_load, journal_save, journal_put, journal_tick, journal_exit, journal_clear, journal_shift, day_add, compare, patterns, hints, same_count, diff, facts, offload_mode, date_of, FILE as JOURNAL_FILE };
+export { J as journal, changes_tick, journal_init, journal_load, journal_save, journal_put, journal_tick, journal_exit, journal_clear, journal_shift, day_add, compare, patterns, hints, same_count, diff, facts, offload_mode, date_of, FILE as JOURNAL_FILE };

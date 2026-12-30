@@ -12,8 +12,8 @@ import { SYSNET, PROC } from '../../root/usr/share/isp-tester/lib/common.uc';
 import { up } from '../../root/usr/share/isp-tester/lib/uplink.uc';
 import { wansess, wanst, targets, wan_init, dns, sample_dns } from '../../root/usr/share/isp-tester/lib/wan.uc';
 import { lease_line } from '../../root/usr/share/isp-tester/lib/wanlease.uc';
-import { journal, patterns, compare, diff, journal_put } from '../../root/usr/share/isp-tester/lib/journal.uc';
-import { outage_init, outage_load, outage_tick, outage_out, outage_exit, outage_now, ostate } from '../../root/usr/share/isp-tester/lib/outage.uc';
+import { journal, patterns, compare, diff, journal_put, changes_tick } from '../../root/usr/share/isp-tester/lib/journal.uc';
+import { outage_init, outage_load, outage_tick, outage_out, outage_exit, outage_now, ostate, crc_sig } from '../../root/usr/share/isp-tester/lib/outage.uc';
 
 if (index(SYSNET, '/tmp/') != 0) { print('outage: skipped (tests/run.sh sets the folders)\n'); exit(0); }
 
@@ -36,9 +36,10 @@ for (let d in [ 'eth1', 'lan1', 'eth1.10' ]) mk(d);
 let C = { port: 0, wan: 0, lan: 0 };
 
 wan_init({ cfg, emit });
-outage_init({ cfg, emit, events: () => evs, boot: () => false, uptime: () => 900000, ver: () => ({ o: 'x' }), tv: () => tv,
+let ctx = { cfg, emit, events: () => evs, boot: () => false, uptime: () => 900000, ver: () => ({ o: 'x' }), tv: () => tv,
 	sys: () => ({ ct: false, mem: false, cpu: false, clock_bad: false }), own_addrs: () => ({}), log_since: () => 0, busy: () => false, helper: () => true,
-	peer_ports: () => [], ask_peer: () => null, reboot_own: () => null });
+	peer_ports: () => [], ask_peer: () => null, reboot_own: () => null };
+outage_init(ctx);
 outage_load();
 wansess.dev = 'eth1.10'; wansess.up = true; wansess.uptime = 90000; wansess.since = t() - 90000; wansess.ip = '198.51.100.7'; wansess.proto = 'dhcp';
 let ping = (ok) => {
@@ -160,6 +161,39 @@ eq('the link is gone', outage_out().now.main.id, 'K1');
 wr('eth1', 'carrier', 1);
 run(12, 20000, 1200000, true);
 
+/* ---- damaged frames and flaps, F1 and F2 */
+{
+	let sig_of = (l, since) => { let s = {}; crc_sig(s, l, since); return s; };
+	/* a reading in 10 s: [ damaged, frames ] each */
+	let rows = (list) => { let n = 0, f = 0, out = [ [ 1000, 0, null, 0 ] ]; for (let i, x in list) push(out, [ 1010 + 10 * i, n += x[0], null, f += x[1] ]); return out; };
+	eq('one damaged frame in five minutes is a note', sig_of(rows([ [ 1, 9000 ], [ 0, 9000 ], [ 0, 9000 ] ]), null), { crc: false, crc_n: 1, crc_ppm: 37, crc_few: true });
+	eq('many, again and again: a bad cable', sig_of(rows([ [ 9, 9000 ], [ 8, 9000 ], [ 9, 9000 ] ]), null), { crc: true, crc_n: 26, crc_ppm: 962 });
+	eq('of how many is not known: 26 are a note, 260 a bad cable', map([ 1, 10 ], (k) => { let s = {}; crc_sig(s, map(rows([ [ 9 * k, 1 ], [ 8 * k, 1 ], [ 9 * k, 1 ] ]), (r) => [ r[0], r[1], null, null ]), null); return s; }),
+		[ { crc: false, crc_n: 26, crc_ppm: null, crc_few: true }, { crc: true, crc_n: 260, crc_ppm: null } ]);
+	eq('many at once and never again', sig_of(rows([ [ 90, 9000 ], [ 0, 9000 ], [ 0, 9000 ] ]), null).crc, false);
+	eq('many in a row, of very many frames', sig_of(rows([ [ 9, 900000 ], [ 8, 900000 ], [ 9, 900000 ] ]), null).crc, false);
+	eq('all of them before the outage: not its reason', sig_of(rows([ [ 9, 9000 ], [ 8, 9000 ], [ 9, 9000 ], [ 0, 10 ], [ 0, 10 ], [ 0, 10 ] ]), 1030), { crc: false });
+	eq('the outage has only begun: nothing is said', sig_of(rows([ [ 9, 9000 ], [ 8, 9000 ], [ 9, 9000 ] ]), 1040), {});
+
+	/* three flaps half an hour ago, then the ISP's port goes silent */
+	let cc = 10, flap = () => wr('eth1', 'carrier_changes', cc += 2);
+	run(2, 20000, 1200000, true);
+	for (let i = 0; i < 3; i++) { flap(); run(3, 20000, 1200000, true); }
+	run(200, 20000, 1200000, true);
+	heard(3, [ t() ]);
+	run(12, 0, 0, false);
+	heard(3, [ t() ]);
+	run(8, 0, 0, false);
+	let o = outage_out().now;
+	ok('flaps of before take nobody\'s place', o.main.id != 'K2' && index(o.notes, 'Z8') >= 0 && !length(filter(o.also, (x) => x.id == 'K2')));
+	run(12, 20000, 1200000, true);
+	/* and one right before it */
+	flap(); run(2, 20000, 1200000, true);
+	run(12, 0, 0, false);
+	ok('one right before it is evidence', outage_out().sig.flap_near === true);
+	run(12, 20000, 1200000, true);
+}
+
 /* ---- one server that does not answer */
 evs = [];
 for (let i = 0; i < 12; i++) { run(1, 20000, 1200000, true); targets['8.8.8.8'].state = 'fail'; targets['8.8.8.8'].res.loss = 100; outage_tick(); }
@@ -189,5 +223,28 @@ journal.day = {}; journal.day['2023-11-15'] = { h: 24, n: 1, z: 0 };
 eq('too few days', compare().enough, false);
 eq('what is different', map(diff({ o: '1', f: { '/etc/config/dhcp': 'a' }, pk: { x: '1' }, off: 'sw' }, { o: '1', f: { '/etc/config/dhcp': 'b' }, pk: { x: '2' }, off: 'off' }), (x) => [ x.k, x.n ]),
 	[ [ 'offload', null ], [ 'file', '/etc/config/dhcp' ], [ 'pkgs', 'x' ] ]);
+
+/* ---- F5: files that could not be read are no change */
+{
+	let R = getenv('ISP_TESTER_ROOT'), put = (f, v) => fs.writefile(`${R}${f}`, v), read = null;
+	for (let d in [ '', '/etc', '/etc/config', '/etc/hotplug.d', '/etc/hotplug.d/iface' ]) fs.mkdir(`${R}${d}`);
+	put('/etc/config/network', 'a'); put('/etc/config/dhcp', 'b');
+	ctx.read = (c) => read ? read(c) : fs.popen(c, 'r').read('all');
+	journal.now = null; journal.chg = [];
+	let look = () => { evs = []; changes_tick(true); return map(filter(evs, (e) => e.type == 'cfg_changed')[0]?.d?.list ?? [], (x) => [ x.n, x.to, x.own ]); };
+	eq('the first look', look(), []);
+	read = () => null;
+	eq('md5sum gives nothing', look(), []);
+	read = (c) => split(fs.popen(c, 'r').read('all'), '\n')[0];
+	eq('... or a part', look(), []);
+	read = null;
+	eq('and everything is as it was', look(), []);
+	fs.unlink(`${R}/etc/config/dhcp`);
+	eq('really removed: once', [ look(), look() ], [ [ [ '/etc/config/dhcp', 'gone', null ] ], [] ]);
+	put('/etc/hotplug.d/iface/99-iptv-querier', '# written by isp-tester\n');
+	eq('one the tester wrote', look(), [ [ '/etc/hotplug.d/iface/99-iptv-querier', null, 1 ] ]);
+	put('/etc/hotplug.d/iface/99-iptv-querier', '# mine\n');
+	eq('one of that name by the user', look(), [ [ '/etc/hotplug.d/iface/99-iptv-querier', null, null ] ]);
+}
 
 done('outage');

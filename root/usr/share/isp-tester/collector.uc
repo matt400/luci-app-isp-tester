@@ -76,6 +76,12 @@ let cfg = load_config();
  * of its own */
 const outage_on = cfg.wan.enabled && cfg.role != 'ap' && !!cfg.outage?.enabled;
 let events = [];
+/* what is worth a send of its own to the other device (push_tick): an outage, or
+ * the result of a long test */
+let push_want = false;
+function push_worth(e) {
+	return (e.type == 'outage_cause' && !!e.d?.end && e.d.kind != 'partial') || (e.type == 'change_test' && e.d?.op == 'end' && !!e.d.long);
+}
 let history = { t: [], s: {} };
 let history_min = { t: [], s: {} };
 let devstate = {};      /* dev -> { prev, link, since, err_acc, drop_acc, last_err_ev, ... } */
@@ -298,6 +304,7 @@ function store_event(e) {
 	else splice(events, i, 0, e);
 	events = cut_events(events);
 	lab_event(e);
+	if (cfg.push?.enabled && !e.host && push_worth(e)) push_want = true;
 	ow_event(e);
 	notify_queue(e);
 }
@@ -1745,6 +1752,10 @@ const PUSH_SH = '/usr/share/isp-tester/push.sh';
  * (busy with an older one, VARDIR full) would otherwise be started again on
  * every tick */
 let push_m = null;
+/* the evidence of an outage or of a long test is in RAM until the next send: a
+ * restart of the router before that lost it. One more send then, at most every
+ * PUSH_MORE s */
+const PUSH_MORE = 3600;
 
 function push_tick() {
 	/* (monotonic: with the clock set back it was "just started" for as long
@@ -1754,12 +1765,14 @@ function push_tick() {
 	let st;
 	try { st = json(fs.readfile(`${VARDIR}/push.json`) || 'null'); } catch (e) { st = null; }
 	let wait = cfg.push.interval_h * 3600;
+	if (push_want) wait = min(wait, PUSH_MORE);
 	/* a "running" left behind by a send that was killed (dbclient itself
 	 * gives up after 300 s) counts as failed, not as sent */
 	if (st && !st.ok && (st.state != 'running' || now() - (st.ts ?? 0) > 900)) wait = min(wait, 1800);
 	/* (a try "in the future" after the clock was set back counts as over) */
 	if (st?.ts && now() - st.ts < wait && now() >= st.ts) return;
 	push_m = mono();
+	push_want = false;
 	system(`/bin/sh ${PUSH_SH} send >/dev/null 2>&1 &`);
 }
 
@@ -1913,6 +1926,8 @@ function tv_view() {
 	}
 	return { there, bytes, wanted: length(keys(igmp.joined ?? {})) > 0 || iptv.state == 'stalled',
 		bad: iptv.state == 'stalled' ? true : iptv.state == 'playing' ? false : null,
+		/* packets of the picture lost in the last minute (null = not measured) */
+		loss: (cfg.iptv.quality && tsq.last && now() - tsq.last.ts < 90 && length(tsq.last.groups)) ? length(filter(tsq.win, (e) => e.lost > 0 || e.cc > 0)) > 0 : null,
 		ch_up: stuck ? true : null, ch_dec: stuck ? false : null,
 		igmp_q: (cfg.iptv.igmp_query && igq.on && igq.ever) ? !igq.silent : null, querier: igq.src };
 }

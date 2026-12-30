@@ -24,12 +24,15 @@ let emit = (lvl, area, src, type, d, ts) => push(evs, { ts: ts ?? t(), lvl, area
 let tv = { there: true, bytes: 0, wanted: true, bad: false }, busy = false, maint = false, asked = [], peers = {};
 
 /* what is started: { kind, cmd, cb }; helps = the step after which pings are answered */
+/* (watches: beside a step, back_s after it they get their first answer) */
+let watches = [], back_s = 6;
 let cmds = [], helps = null, fixed = false, pending = [];
 const KIND = [ [ /neigh del/, 'arp' ], [ /kill -USR1/, 'renew' ], [ /vlan add/, 'state' ], [ /firewall restart/, 'state' ], [ /ifup/, 'restart' ], [ /outage-run.uc port/, 'port' ],
-	[ /outage-run.uc offload/, 'offload' ], [ /LOOP/, 'loop' ], [ /outage-run.uc sim/, 'sim' ], [ /exec ping/, 'ping' ] ];
+	[ /outage-run.uc offload/, 'offload' ], [ /LOOP/, 'loop' ], [ /outage-run.uc sim/, 'sim' ], [ /cut -d' ' -f1 .proc.uptime/, 'watch' ], [ /ping -c/, 'ping' ] ];
 global.ULOOP_PROCESS = (sh, args, env, cb) => {
 	let k = filter(KIND, (x) => match(args[1], x[0]))[0]?.[1];
 	if (!k) return null;
+	if (k == 'watch') { let w = { pid: () => 1, k, cb }; push(watches, w); return w; }
 	push(pending, { k, cb });
 	if (k != 'ping') push(cmds, k);
 	return { pid: () => 1 };
@@ -43,6 +46,12 @@ let settle = () => {
 		if (p.k == 'offload') { fs.writefile(`${VARDIR}/outage.undo.on`, '1'); global.OFF = p; continue; }
 		if (answers[p.k]) fs.writefile(`${VARDIR}/repair.out`, sprintf('%J', answers[p.k]));
 		p.cb(p.k == 'ping' ? (fixed ? 0 : 1) : 0);
+	}
+	if (fixed && length(watches)) {
+		let w = watches[length(watches) - 1];
+		watches = [];
+		fs.writefile(`${VARDIR}/repair.back`, `${(repair.cyc?.t0 ?? 0) + back_s}\n`);
+		w.cb(0);
 	}
 };
 
@@ -95,6 +104,33 @@ for (let s, w in want) {
 	run(40, 0, 1200000, false);
 	eq(`${s} helps: nothing after it`, fixes(), w);
 	eq(`${s}: noted as what helped`, outage_out().last?.fixed_by, { arp: 'arp', renew: 'renew', restart: 'wan_restart' }[s]);
+	healthy(12);
+}
+
+/* ---- F4: whose merit? */
+{
+	let j0 = journal.out, last = () => outage_out().last, one = (why, s, back) => {
+		fresh(); helps = s; back_s = back;
+		run(60, 0, 1200000, false); healthy(12);
+		return map([ last().fixed_by, last().fix_sure, last().fix_s ], (x) => x);
+	};
+	journal.out = [];
+	eq('back 6 s after a new session: it helped', one('', 'restart', 6), [ 'wan_restart', 1, 6 ]);
+	eq('back 1 s after the step began: not its merit', one('', 'restart', 1), [ 'wan_restart', 0, 1 ]);
+	eq('said so', map(filter(evs, (e) => e.type == 'wan_fix' && e.d.ok), (e) => [ e.d.s, e.d.maybe ]), [ [ 1, 1 ] ]);
+	ok('and the cause does not rest on it', last().main.id != 'T2');
+	/* four of five that lasted this long ended by themselves about then */
+	let was = filter(journal.out, (x) => x.fixed_by == 'wan_restart')[0], at = was.dur;
+	journal.out = map([ 0, 1, 2, 3, 900 ], (x) => ({ id: x, from: x, to: x + at, dur: at + x, kind: 'down', fixed_by: 'self' }));
+	eq('they end by themselves about then', one('', 'restart', 20)[1], 0);
+	journal.out = map([ 900, 901, 902, 903 ], (x) => ({ id: x, from: x, to: x + at, dur: at + x, kind: 'down', fixed_by: 'self' }));
+	eq('they last much longer', one('', 'restart', 6)[1], 1);
+	/* it came back by itself between two looks: nothing is touched */
+	journal.out = [];
+	fresh(); run(11, 0, 1200000, false); fixed = true;
+	{ let alive = false; for (let i = 0; i < 4; i++) { global.ISPT_SKIP += 10; ping(false); outage_tick(); repair_tick(); settle(); } }
+	eq('back before the first step: no step', [ cmds, repair.cyc ], [ [], null ]);
+	journal.out = j0; back_s = 6;
 	healthy(12);
 }
 

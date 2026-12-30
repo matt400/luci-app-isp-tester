@@ -212,4 +212,26 @@ function worst(a, b) {
 	return (LEVEL[b] > LEVEL[a]) ? b : a;
 }
 
-export { RUNDIR, NO_UBUS, VARDIR, SYSNET, ROUTE, PROC, find_bin, FETCH, LOGREAD, RRDTOOL, BRIDGE, PROXIES, TSMON, MTR, TRACEROUTE, TRACEROUTE6, TIMEOUT, STAT_KEYS, LEVEL, now, mono, num, bool, aslist, valid_host, valid_dev, valid_group, valid_ip, mc_ignored, write_atomic, cmd_read, round, absf, kill_pids, is_collector, worst, cut_text, csv_text, hyst_low, hyst_high, ETHTOOL, IPCMD, NFT };
+/* well-known servers of different operators, asked only when nothing else can
+ * tell whether the Internet is gone. One name for the addresses of one operator */
+const FAR4 = [ [ '1.1.1.1', '1.0.0.1' ], [ '9.9.9.9', '149.112.112.112' ], [ '8.8.8.8', '8.8.4.4' ] ];
+const FAR6 = [ [ '2606:4700:4700::1111', '2606:4700:4700::1001' ], [ '2620:fe::fe', '2620:fe::9' ], [ '2001:4860:4860::8888', '2001:4860:4860::8844' ] ];
+
+/* n addresses to ask: those given, then others of operators not among them */
+function far_pick(hosts, n, fam) {
+	let out = slice(filter(hosts, valid_ip), 0, n);
+	for (let op in (fam == 6) ? FAR6 : FAR4) {
+		if (length(out) >= n) break;
+		if (!length(filter(op, (a) => index(hosts, a) >= 0))) push(out, op[0]);
+	}
+	return out;
+}
+
+/* a shell command: 0 when any of them answers a ping (they are asked at once,
+ * at most 3 s), 1 when none does, 127 without a ping command */
+function ping_any(hosts) {
+	return join(' ', map(hosts, (h, i) => `ping -c 2 -W 1 ${h} >/dev/null 2>&1 & p${i}=$!;`)) + ' r=1;' +
+		join('', map(hosts, (h, i) => ` wait $p${i}; e=$?; if [ $e = 0 ]; then r=0; elif [ $e -gt 125 ] && [ $r = 1 ]; then r=127; fi;`)) + ' exit $r';
+}
+
+export { far_pick, ping_any, RUNDIR, NO_UBUS, VARDIR, SYSNET, ROUTE, PROC, find_bin, FETCH, LOGREAD, RRDTOOL, BRIDGE, PROXIES, TSMON, MTR, TRACEROUTE, TRACEROUTE6, TIMEOUT, STAT_KEYS, LEVEL, now, mono, num, bool, aslist, valid_host, valid_dev, valid_group, valid_ip, mc_ignored, write_atomic, cmd_read, round, absf, kill_pids, is_collector, worst, cut_text, csv_text, hyst_low, hyst_high, ETHTOOL, IPCMD, NFT };

@@ -257,7 +257,7 @@ function ended(code) {
 		wins_write();
 	}
 	record(rep);
-	C.emit('info', 'iptv', 'lab', 'change_test', { op: 'end', list: what(r.spec), v: rep.verdict, why: rep.why });
+	C.emit('info', 'iptv', 'lab', 'change_test', { op: 'end', list: what(r.spec), v: rep.verdict, why: rep.why, ...(r.spec?.long ? { long: 1 } : {}) });
 	state_write();
 	/* the settings of Statistics were changed meanwhile: read now (init script) */
 	if (fs.stat(`${VARDIR}/stats.wait`)) {
@@ -436,7 +436,7 @@ function lab_boot() {
 	let st = read_out(OUT);
 	wins_boot(st);
 	/* nothing in RAM: the router was restarted */
-	if (!st && part_take('reboot')) C.emit('info', 'iptv', 'lab', 'change_test', { op: 'end', v: L.res[length(L.res) - 1].verdict, why: [ 'reboot' ] });
+	if (!st && part_take('reboot')) C.emit('info', 'iptv', 'lab', 'change_test', { op: 'end', v: L.res[length(L.res) - 1].verdict, why: [ 'reboot' ], long: 1 });
 	if (!fs.stat(UNDO) && !st) return;
 	if (st?.long && st.ts != null) L.late = { ts: st.ts, m: mono() };
 	if (fs.stat(UNDO)) clean_up();

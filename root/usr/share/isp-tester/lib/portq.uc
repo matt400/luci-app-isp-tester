@@ -195,6 +195,8 @@ function pq_read(dev, maxage) {
 	 * the page in one reading of six; pause frames then are those of std_dt s */
 	if (p.src == 'ethtool' && index(p.std_keys, 'mc_tx') >= 0) r.kinds = s.kinds;
 	if (p.src == 'ethtool' && index(p.std_keys, 'pause_rx') >= 0) r.pause_dt = std_dt;
+	/* when the damaged frames were counted: the same number twice is no pause of them */
+	r.crc_m = (p.src == 'ethtool' && index(p.std_keys ?? [], 'crc_rx') >= 0) ? s.std_m : m;
 	r.base = {};
 	for (let k in CARRY) r.base[k] = c[k] ?? s.last?.base?.[k];
 	if (p.unknown && raw) r.raw = raw_interesting(raw);

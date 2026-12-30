@@ -37,9 +37,11 @@ base=https://github.com/matt400/luci-app-isp-tester/releases/latest/download
 . /etc/os-release
 opkg update
 opkg install luci-app-statistics collectd-mod-ping collectd-mod-unixsock
-opkg install $base/luci-app-isp-tester.ipk
-opkg install $base/isp-tester-tsmon_${OPENWRT_ARCH}.ipk   # opcjonalnie
-opkg install $base/luci-i18n-isp-tester-pl.ipk            # opcjonalnie, polski interfejs
+cd /tmp && wget -O SHA256SUMS $base/SHA256SUMS
+# dwa ostatnie są opcjonalne: jakość obrazu IPTV i polski interfejs
+for p in luci-app-isp-tester isp-tester-tsmon_${OPENWRT_ARCH} luci-i18n-isp-tester-pl; do
+  wget -O $p.ipk $base/$p.ipk && grep " $p.ipk\$" SHA256SUMS | sha256sum -c && opkg install ./$p.ipk
+done
 ```
 
 **OpenWrt 25.12+** (pakiety nie są podpisane kluczem OpenWrt, stąd `--allow-untrusted`):
@@ -49,11 +51,14 @@ base=https://github.com/matt400/luci-app-isp-tester/releases/latest/download
 . /etc/os-release
 apk update
 apk add luci-app-statistics collectd-mod-ping collectd-mod-unixsock
+cd /tmp && wget -O SHA256SUMS $base/SHA256SUMS
 # dwa ostatnie są opcjonalne: jakość obrazu IPTV i polski interfejs
 for p in luci-app-isp-tester isp-tester-tsmon_${OPENWRT_ARCH} luci-i18n-isp-tester-pl; do
-  wget -O /tmp/$p.apk $base/$p.apk && apk add --allow-untrusted /tmp/$p.apk
+  wget -O $p.apk $base/$p.apk && grep " $p.apk\$" SHA256SUMS | sha256sum -c && apk add --allow-untrusted ./$p.apk
 done
 ```
+
+`SHA256SUMS` wykrywa uszkodzone lub ucięte pobranie. Nie chroni przed przejęciem konta na GitHubie: sumy pochodzą z tego samego miejsca.
 
 `isp-tester-tsmon` dodaje jakość obrazu, nazwy kanałów i testy TV. Jeśli Twojej architektury nie ma w [wydaniu](https://github.com/matt400/luci-app-isp-tester/releases), [zbuduj go](#budowanie).
 

@@ -187,6 +187,27 @@ function ct_missing() {
 	return pkg_installed('ethtool-full') ? null : 'no_ethtool_full';
 }
 
+/* how many operators the ping targets beyond the ISP belong to: "no Internet" is
+ * sure only when servers of two of them are silent. null = one is a name */
+function far_ops(hosts) {
+	let own = {};
+	for (let l in split(readfile(global.ISPT_TEST?.route ?? '/proc/net/route') ?? '', '\n')) {
+		let m = match(l, /^\S+\s+00000000\s+([0-9A-Fa-f]{8})/), g = m ? hex(m[1]) : 0;
+		/* (the bytes in both orders: big-endian routers write them the other way) */
+		if (g) for (let b in [ [ 0, 8, 16, 24 ], [ 24, 16, 8, 0 ] ]) own[join('.', map(b, (n) => (g >> n) & 255))] = true;
+	}
+	let ops = {};
+	for (let h in hosts) {
+		let a = iptoarr(h);
+		if (!a) return null;
+		if (own[h]) continue;
+		if (length(a) == 4 && (a[0] == 10 || a[0] == 127 || (a[0] == 172 && a[1] >= 16 && a[1] < 32) || (a[0] == 192 && a[1] == 168) || (a[0] == 100 && a[1] >= 64 && a[1] < 128))) continue;
+		if (length(a) == 16 && (a[0] >= 0xfc)) continue;
+		ops[{ '1.0.0.1': '1.1.1.1', '8.8.4.4': '8.8.8.8', '149.112.112.112': '9.9.9.9', '208.67.220.220': '208.67.222.222' }[h] ?? h] = true;
+	}
+	return length(ops);
+}
+
 /* what the optional parts need and whether it is there: the settings page
  * notes a missing piece next to the option that needs it, the wizard too */
 function deps() {
@@ -197,7 +218,11 @@ function deps() {
 	let hosts = pg.Hosts;
 	hosts = (type(hosts) == 'array') ? hosts : filter(split(hosts ?? '', /[ \t]+/), length);
 	let mods = readfile('/proc/modules') ?? '';
+	/* passwords, keys and secret addresses: only whether they are set. An account
+	 * that may only read gets this and not the settings (acl.d) */
+	let is_set = (sec, o) => length(c.get('isp_tester', sec, o) ?? '') > 0;
 	return {
+		secrets: { notify_url: is_set('notify', 'url'), notify_token: is_set('notify', 'token'), peer_key: is_set('peer', 'key'), witness_url: is_set('outage', 'witness_url') },
 		pm: stat('/usr/bin/apk') ? 'apk' : 'opkg',
 		tsmon: stat(TSMON_BIN) != null,
 		bridge: have_bin([ '/usr/sbin/bridge', '/sbin/bridge' ]),
@@ -214,6 +239,7 @@ function deps() {
 			ping: stat('/usr/lib/collectd/ping.so') != null,
 			ping_on: pg.enable == '1',
 			ping_hosts: length(hosts),
+			ping_ops: far_ops(hosts),
 			unixsock: stat('/usr/lib/collectd/unixsock.so') != null && us.enable == '1'
 		},
 		ports: phys_ports()
