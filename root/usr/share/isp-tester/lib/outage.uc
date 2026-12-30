@@ -69,8 +69,18 @@ function crc_sig(sig, l, since) {
 	let n = max(0, b[1] - a[1]), f = (a[3] != null && b[3] != null) ? max(0, b[3] - a[3]) : null;
 	for (let i = 1; i < length(w); i++) { run = w[i][1] > w[i - 1][1] ? run + 1 : 0; best = max(best, run); }
 	let ppm = f != null ? int(n * 1000000.0 / max(1, f + n)) : null;
-	sig.crc = n >= CRC_MIN && best >= CRC_READS && (ppm == null || ppm >= CRC_PPM);
+	/* (of how many is not known: only when there are really many) */
+	sig.crc = best >= CRC_READS && (ppm == null ? n >= CRC_MIN * 10 : n >= CRC_MIN && ppm >= CRC_PPM);
 	if (n > 0) { sig.crc_n = n; sig.crc_ppm = ppm; if (!sig.crc) sig.crc_few = true; }
+}
+
+/* frames that came in, by the same counters as the damaged ones. What the switch
+ * chip passes on by itself is missing in sysfs: divided by that, a few damaged
+ * ones were tens of thousands in a million. The chip gives bytes: at least so
+ * many frames, or null */
+function frames_of(port, q) {
+	if (q.rx_bytes != null) return int(q.rx_bytes / 1500);
+	return is_switch_port(port) ? null : num(rd(port, 'statistics/rx_packets'), null);
 }
 
 function port_sig(sig, port, t) {
@@ -119,7 +129,7 @@ function port_sig(sig, port, t) {
 		/* (a link that comes or goes leaves some damaged frames by itself: counted
 		 * anew from then on) */
 		if (length(S.cc) > 1 && t - S.cc[length(S.cc) - 1][0] < LINK_SETTLE) S.crc = [];
-		if (!length(S.crc) || pr.crc_m == null || pr.crc_m != S.crc_m) push(S.crc, [ t, q.crc_rx, q.coll, num(rd(port, 'statistics/rx_packets'), null) ]);
+		if (!length(S.crc) || pr.crc_m == null || pr.crc_m != S.crc_m) push(S.crc, [ t, q.crc_rx, q.coll, frames_of(port, q) ]);
 		S.crc_m = pr.crc_m;
 		while (length(S.crc) > 1 && t - S.crc[0][0] > 300) shift(S.crc);
 		crc_sig(sig, S.crc, O?.since);

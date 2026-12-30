@@ -168,6 +168,8 @@ run(12, 20000, 1200000, true);
 	let rows = (list) => { let n = 0, f = 0, out = [ [ 1000, 0, null, 0 ] ]; for (let i, x in list) push(out, [ 1010 + 10 * i, n += x[0], null, f += x[1] ]); return out; };
 	eq('one damaged frame in five minutes is a note', sig_of(rows([ [ 1, 9000 ], [ 0, 9000 ], [ 0, 9000 ] ]), null), { crc: false, crc_n: 1, crc_ppm: 37, crc_few: true });
 	eq('many, again and again: a bad cable', sig_of(rows([ [ 9, 9000 ], [ 8, 9000 ], [ 9, 9000 ] ]), null), { crc: true, crc_n: 26, crc_ppm: 962 });
+	eq('of how many is not known: 26 are a note, 260 a bad cable', map([ 1, 10 ], (k) => { let s = {}; crc_sig(s, map(rows([ [ 9 * k, 1 ], [ 8 * k, 1 ], [ 9 * k, 1 ] ]), (r) => [ r[0], r[1], null, null ]), null); return s; }),
+		[ { crc: false, crc_n: 26, crc_ppm: null, crc_few: true }, { crc: true, crc_n: 260, crc_ppm: null } ]);
 	eq('many at once and never again', sig_of(rows([ [ 90, 9000 ], [ 0, 9000 ], [ 0, 9000 ] ]), null).crc, false);
 	eq('many in a row, of very many frames', sig_of(rows([ [ 9, 900000 ], [ 8, 900000 ], [ 9, 900000 ] ]), null).crc, false);
 	eq('all of them before the outage: not its reason', sig_of(rows([ [ 9, 9000 ], [ 8, 9000 ], [ 9, 9000 ], [ 0, 10 ], [ 0, 10 ], [ 0, 10 ] ]), 1030), { crc: false });

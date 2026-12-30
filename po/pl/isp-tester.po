@@ -497,7 +497,6 @@ msgstr "Łącze"
 msgid "Up for"
 msgstr "Od"
 
-
 msgid "Flaps"
 msgstr "Mrug."
 
@@ -3798,7 +3797,6 @@ msgstr "Duże nierówności dostarczania bez zgubionych pakietów (%d×, w tym %
 msgid "Errors in the structure of the IPTV stream itself (%d×: PAT/PMT missing or PCR gaps, TR 101 290) – made where the stream is made, the operator's side."
 msgstr "Błędy w strukturze samego strumienia IPTV (%d×: brak PAT/PMT lub przerwy PCR, TR 101 290) – powstają tam, gdzie powstaje strumień, po stronie operatora."
 
-
 msgid "PAT missing %d×"
 msgstr "brak PAT %d×"
 
@@ -3886,7 +3884,6 @@ msgstr "Dostarczanie IPTV (MDI): delay factor i media loss rate – najgorsza se
 msgid "PCR inaccurate %d× (constant-rate stream)"
 msgstr "niedokładny PCR %d× (strumień o stałej przepływności)"
 
-
 msgid "PCR accuracy (TR 101 290)"
 msgstr "Dokładność PCR (TR 101 290)"
 
@@ -3904,7 +3901,6 @@ msgstr "MDI (RFC 4445), najgorsza sekunda ostatniej minuty. DF = Delay Factor: j
 
 msgid "ETSI TR 101 290 checks since the channel started: PAT / PMT missing for over 0.5 s (priority 1), PCR more than 100 ms apart and PCR inaccurate (priority 2)."
 msgstr "Testy ETSI TR 101 290 od włączenia kanału: brak PAT / PMT dłużej niż 0,5 s (priorytet 1), PCR rzadziej niż co 100 ms i niedokładny PCR (priorytet 2)."
-
 
 msgid "TR 101 290 judges the PCR accuracy only on a constant-rate stream. This channel comes at a variable bitrate (as IPTV usually does), so the check does not apply – it is no fault."
 msgstr "TR 101 290 ocenia dokładność PCR tylko na strumieniu o stałej przepływności. Ten kanał ma zmienną przepływność (jak zwykle IPTV), więc ten test nie dotyczy go – to nie jest usterka."
@@ -8611,3 +8607,9 @@ msgstr "Port był pełny"
 
 msgid "Check it"
 msgstr "Sprawdź"
+
+msgid "A few damaged frames were counted on the port towards the ISP (%d). Too few to be the reason."
+msgstr "Na porcie w stronę operatora policzono kilka uszkodzonych ramek (%d). To za mało, żeby były przyczyną."
+
+msgid "many damaged frames (CRC errors) while it lasts: %d"
+msgstr "dużo uszkodzonych ramek (błędy CRC) w trakcie: %d"
