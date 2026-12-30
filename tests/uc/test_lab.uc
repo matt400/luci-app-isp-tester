@@ -116,6 +116,10 @@ eq('chance or not', [ fz_compare(0, 9, 0, 9), fz_compare(4, 9, 1, 9), fz_compare
 }
 {
 	/* what had another cause: seen, counted for neither side, on any of them */
+	let none = { changes: [ { id: 'none', value: 0 } ] }, LL = (na, nb) => { let x = W({ secs: 9000, watch_s: 9000 }), r = verdict_long({ A: x, B: x, n: { a: na, b: nb }, same: true, ...none }, compare(x, x)); return [ r.v, r.why ]; };
+	eq('nothing was changed: a difference is the method\'s', [ V({}, {}, none), V({}, { short_s: 9 }, none), LL(0, 0), LL(9, 0), LL(0, 9) ],
+		[ [ 'PASS', [ 'same' ] ], [ 'DEGRADED', [ 'aa_diff', 'short_s' ] ], [ 'PASS', [ 'fz_none' ] ], [ 'DEGRADED', [ 'aa_diff', 'fz_better' ] ], [ 'DEGRADED', [ 'aa_diff', 'fz_worse' ] ] ]);
+	eq('... and not beside a change', [ err({ changes: [ { id: 'none', value: 0 } ] }), err({ changes: [ { id: 'none', value: 0 }, { id: 'sqm', value: 0 } ] }) ], [ null, 'bad_change' ]);
 	let D = fz_new(), one = (t) => { for (let s = t - 9; s <= t + 6; s++) fz_look(D, { t: s, groups: { g: (s > t && s < t + 4) ? s - t : 0 }, jrn: [], exp: { lan1: [ 'g' ] }, short: [], side: (t) => t < 5000 ? 'a' : 'b' }); };
 	for (let t in [ 1000, 2000, 6000, 7000 ]) one(t);
 	eq('without another cause', [ D.n, D.f.other ], [ { a: 2, b: 2, swap: 0, other: 0 }, 0 ]);

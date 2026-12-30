@@ -14,6 +14,7 @@ function change(id) {
 	case 'fast_leave':  return [ _('Fast leave on a port'), _('On: a channel stops at once when a decoder leaves it. With several decoders behind the port the others lose it too.') ];
 	case 'offload':     return [ _('Flow offloading'), _('Off: all Internet traffic goes through the processor. TV that is only bridged is affected by the load alone.') ];
 	case 'sqm':         return [ _('SQM (traffic shaping)'), _('Off: no shaping of the Internet connection. Downloads may delay everything else.') ];
+	case 'none':        return [ _('No change at all (check of the method)'), _('Nothing is switched. If a difference comes out all the same, it is the method\'s or the line\'s, not a setting\'s.') ];
 	default:            return [ id, '' ];
 	}
 }
@@ -22,7 +23,7 @@ function value(id, v) {
 	if (id === 'port_router') return v === 2 ? _('always (2)') : v === 1 ? _('automatic (1)') : _('never (0)');
 	return v ? _('on') : _('off');
 }
-function changeText(c) { return change(c.id)[0] + (c.port ? ' (' + c.port + ')' : '') + ': ' + value(c.id, c.value); }
+function changeText(c) { return c.id === 'none' ? change(c.id)[0] : change(c.id)[0] + (c.port ? ' (' + c.port + ')' : '') + ': ' + value(c.id, c.value); }
 
 function risk(r) { return r === 'high' ? _('high risk') : r === 'mid' ? _('medium risk') : _('low risk'); }
 
@@ -69,6 +70,7 @@ function why(c, e) {
 	case 'viewer_left': return _('The decoders were switched off or changed the channel.');
 	case 'no_tv':       return _('No channel arrived the whole time.');
 	case 'no_data':     return _('Too little could be measured.');
+	case 'aa_diff':     return _('A difference although nothing was changed: with this line, such a difference in another test proves nothing either.');
 	case 'uplink_lost': return _('The link to the ISP dropped just then: that stops the TV with any setting. Repeat the test.');
 	case 'no_ports':    return _('The TV ports could not be seen: none of them has counters that say whether its channel got through.');
 	case 'cap':         return _('The tester itself was too slow for some packets, so picture errors from the ISP were not judged.');

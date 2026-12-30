@@ -11,7 +11,7 @@
  * through the same eyes: the streams and the decoders' own IGMP messages.
  */
 
-import { blind_to, at_home, unseen, ports_seen } from './labcase.uc';
+import { real, blind_to, at_home, unseen, ports_seen } from './labcase.uc';
 
 const STOP_S = 2;           /* s without data: the picture stands still */
 const SHORT_S = 3;          /* s a port gets too little */
@@ -279,7 +279,8 @@ const NEVER = [ 'apply', 'overridden', 'killed' ], CUT = [ 'stopped', 'collector
 function verdict_long(R, cmp) {
 	let why = [], v = 'PASS', tb = R.B?.watch_s ?? 0, ta = R.A?.watch_s ?? 0, code = R.end?.code;
 	let worth = fz_worth(R.n.a, ta, R.n.b, tb);
-	let out = () => ({ v, why, cmp, worth, unseen: unseen(R.A, R.B), rule_out: (tb > 0 && !R.n.b) ? int(3 * 36000.0 / tb + 0.5) / 10.0 : null });
+	let sham = length(R.changes) && !real(R.changes);
+	let out = () => ({ v: sham && v == 'REGRESS' ? 'DEGRADED' : v, why: sham && index([ 'DEGRADED', 'REGRESS' ], v) >= 0 ? [ 'aa_diff', ...why ] : why, cmp, worth, unseen: unseen(R.A, R.B), rule_out: (tb > 0 && !R.n.b) ? int(3 * 36000.0 / tb + 0.5) / 10.0 : null });
 	if (R.same === false) push(why, 'not_same');
 	if (R.back === false) push(why, 'no_return');
 	if (index(NEVER, code) >= 0) { v = 'ABORTED'; push(why, code); return out(); }
@@ -299,6 +300,8 @@ function verdict_long(R, cmp) {
 	if (v == 'PASS' && at_home(R.changes) && !ports_seen(R.A, R.B)) { v = 'ABORTED'; why = [ ...filter(why, (c) => !match(c, /^fz_/)), 'no_ports' ]; return out(); }
 	if (v == 'PASS' && index([ 'none', 'same' ], f) >= 0 && blind_to(R.changes, R.chip)) { v = 'LITTLE'; push(why, 'snoop_short'); }
 	if (v == 'PASS' && (R.same === false || R.back === false)) v = 'DEGRADED';
+	/* nothing was changed: a difference shows how far the method can be trusted */
+	if (sham && f == 'better') v = 'DEGRADED';
 	/* "may be chance" is not "no harm", unless half as many would have shown */
 	if (v == 'PASS' && (f == 'same' ? worth.can != 'half' : f == 'none' && (ta < CALM_WATCH || tb < CALM_WATCH))) v = 'LITTLE';
 	if (R.A.cap > 0 || R.B.cap > 0) push(why, 'cap');

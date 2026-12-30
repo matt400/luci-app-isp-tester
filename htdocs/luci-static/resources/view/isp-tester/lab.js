@@ -277,7 +277,7 @@ return view.extend({
 		btn.disabled = busy || !!info.no || !!c.why;
 		return [
 			E('div', { 'class': 'ispt-form' }, [
-				pick(_('Change'), 'id', Object.keys(info.changes).map(function(id) {
+				pick(_('Change'), 'id', Object.keys(info.changes).filter(function(id) { return id !== 'none' || c.id === 'none'; }).map(function(id) {
 					var w = info.changes[id].why;
 					return [ id, lab.change(id)[0] + (w ? ' – ' + lab.errText(w) : ''), !!w ];
 				}), c.id),
@@ -289,11 +289,14 @@ return view.extend({
 				c.long ? '' : pick(_('Measure with it'), 'soak', c.soaks.map(function(t) { return [ t, tv.secs(t) ]; }), c.soak),
 				pick(_('TV ports that must be watching'), 'min', mins, f.min)
 			]),
-			E('p', {}, [ c.now != null && c.value != null ? _('Now %s, for the test %s').format(lab.value(c.id, c.now), lab.value(c.id, c.value)) + ' ' : '', chip(k.risk, lab.risk(k.risk)) ]),
+			E('p', {}, [ c.id !== 'none' && c.now != null && c.value != null ? _('Now %s, for the test %s').format(lab.value(c.id, c.now), lab.value(c.id, c.value)) + ' ' : '', chip(k.risk, lab.risk(k.risk)) ]),
 			E('p', { 'class': 'ispt-sub' }, lab.change(c.id)[1]),
 			c.long ? E('p', { 'class': 'ispt-sub' }, _('Each side gets about half of the time. Rare freezes need many hours of watching.')) : '',
 			c.id === 'snooping' && info.flood != null ? E('p', { 'class': 'ispt-sub' }, _('All channels watched now need %s, that is %d%% of the slowest TV port.').format(kbit(info.kbps), info.flood)) : '',
 			c.why ? E('p', { 'class': 'ispt-warn-text' }, _('Not possible now: %s.').format(lab.errText(c.why))) : '',
+			info.changes.none ? E('details', { 'open': c.id === 'none' ? '' : null }, [ E('summary', {}, _('Advanced')), E('label', {}, [
+				E('input', { 'type': 'checkbox', 'checked': c.id === 'none' ? '' : null, 'change': function(ev) { f.id = ev.target.checked ? 'none' : null; self.key = null; self.draw(); } }),
+				' ', _('Check the method: the same test without changing anything. If a difference comes out, the settings are not to blame.') ]) ]) : '',
 			btn
 		];
 	},

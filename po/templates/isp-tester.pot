@@ -8236,3 +8236,15 @@ msgstr ""
 
 msgid "No freeze with the change in %s of watching: only freezes rarer than about one every %s could have been missed, if they come independently of each other. The setting was put back – change it in the settings if you want to keep it."
 msgstr ""
+
+msgid "No change at all (check of the method)"
+msgstr ""
+
+msgid "Nothing is switched. If a difference comes out all the same, it is the method's or the line's, not a setting's."
+msgstr ""
+
+msgid "A difference although nothing was changed: with this line, such a difference in another test proves nothing either."
+msgstr ""
+
+msgid "Check the method: the same test without changing anything. If a difference comes out, the settings are not to blame."
+msgstr ""

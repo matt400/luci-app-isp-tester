@@ -365,7 +365,7 @@ function out_request(o) {
 /* lib/lab.uc makes the experiments, lib/labcase.uc has their limits and holds
  * them whatever is asked for here. Only known fields are passed on, and the
  * bridge, the VLAN and the commands are never the page's to name */
-const LAB_CHANGES = [ 'snooping', 'querier', 'port_router', 'port_flood', 'fast_leave', 'offload', 'sqm' ];
+const LAB_CHANGES = [ 'snooping', 'querier', 'port_router', 'port_flood', 'fast_leave', 'offload', 'sqm', 'none' ];
 /* s these need with these values before anything can show (least in labcase.uc) */
 const LAB_LEAST = { querier: [ 0, 1 ], port_router: [ 0, 1 ] }, LAB_LEAST_S = 300;
 const LAB_LIMITS = [ 'tv_stop_s', 'port_short_s', 'cpu_pct', 'port_load_pct', 'drops_s' ];

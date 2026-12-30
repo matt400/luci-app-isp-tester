@@ -49,8 +49,12 @@ const CHANGES = {
 	fast_leave:  { via: 'sysfs', risk: 'mid', vals: [ 0, 1 ], at: 'port' },
 	/* the settings stay as they are: only what runs is stopped */
 	offload:     { via: 'service', risk: 'low', vals: [ 0 ], max: 540 },   /* (outage-run.uc: 600 s at most) */
-	sqm:         { via: 'service', risk: 'low', vals: [ 0 ] }
+	sqm:         { via: 'service', risk: 'low', vals: [ 0 ] },
+	/* the same test with nothing changed: a difference is the method's or the line's */
+	none:        { via: 'none', risk: 'low', vals: [ 0 ] }
 };
+/* is anything changed at all? */
+function real(changes) { return length(filter(changes ?? [], (c) => c.id != 'none')) > 0; }
 const IDS = keys(CHANGES);
 
 /* the rollback at once: [ default, least, most ]. No limit can be switched off */
@@ -112,6 +116,7 @@ function spec_clean(s) {
 		if (t.kind == 'ports' && c.port && index(ports, c.port) < 0) return no('bad_scope');
 		push(out, c);
 	}
+	if (length(out) > 1 && length(filter(out, (c) => c.id == 'none'))) return no('bad_change');
 	let long = s.long;
 	if (long != null && (type(long) != 'object' || index([ 'clock', 'watch' ], long.by) < 0 || index(LONG, long.secs) < 0)) return no('bad_time');
 	/* (two at once, one of which may not last as long as the other one needs) */
@@ -246,7 +251,9 @@ const NO_RESULT = [ 'stopped', 'collector', 'viewer_left', 'no_tv', 'no_data', '
  */
 function verdict(R) {
 	let cmp = compare(R.A, R.B), why = [], v = 'PASS';
-	let out = () => ({ v, why, cmp, unseen: unseen(R.A, R.B), rule_out: (R.B?.watch_s > 0) ? r1(3 * 3600.0 / R.B.watch_s) : null });
+	/* nothing was changed: "worse" cannot be its doing */
+	let sham = length(R.changes) && !real(R.changes);
+	let out = () => ({ v: sham && v == 'REGRESS' ? 'DEGRADED' : v, why: sham && index([ 'DEGRADED', 'REGRESS' ], v) >= 0 ? [ 'aa_diff', ...why ] : why, cmp, unseen: unseen(R.A, R.B), rule_out: (R.B?.watch_s > 0) ? r1(3 * 3600.0 / R.B.watch_s) : null });
 	/* the router is not as before: said first, whatever else there is */
 	if (R.same === false) push(why, 'not_same');
 	if (R.back === false) push(why, 'no_return');
@@ -270,8 +277,9 @@ function verdict(R) {
 	if (v == 'PASS' && length(why)) v = 'DEGRADED';
 	if (v == 'PASS') push(why, length(filter(cmp, (m) => m.res == 'better')) ? 'better' : 'same');
 	if (v == 'PASS' && index(why, 'same') >= 0 && blind_to(R.changes, R.chip)) { v = 'LITTLE'; why = [ 'snoop_short' ]; }
+
 	if (R.A.cap > 0 || R.B.cap > 0) push(why, 'cap');
 	return out();
 }
 
-export { spec_wash, least, blind_to, at_home, unseen, ports_seen, MIN_S, MAX_S, LONG, LONG_WALL, spec_most, SETTLE_S, RECOVER_S, SLACK_S, CHANGES, IDS, LIMITS, METRICS, NO_RESULT, change_clean, spec_clean, spec_secs, flood_pct, trip, compare, verdict };
+export { real, spec_wash, least, blind_to, at_home, unseen, ports_seen, MIN_S, MAX_S, LONG, LONG_WALL, spec_most, SETTLE_S, RECOVER_S, SLACK_S, CHANGES, IDS, LIMITS, METRICS, NO_RESULT, change_clean, spec_clean, spec_secs, flood_pct, trip, compare, verdict };

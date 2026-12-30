@@ -368,6 +368,18 @@ def p_long_freezes_with_it(new):
 	r.same()
 
 
+def p_long_nothing_changed(new):
+	"""the same turns, and not one setting touched"""
+	r = new()
+	r.go(dict(spec({'id': 'none', 'value': 0}), long={'by': 'clock', 'secs': 60}))
+	while r.p.poll() is None:
+		r.same()
+		assert not r.load('lab.run').get('on_m'), 'a window to leave out'
+		time.sleep(0.1)
+	rep = r.finish()
+	assert rep['long']['turns'] >= 2 and not rep['diff'] and rep['why'][0] == 'fz_none', rep['why']
+
+
 def p_long_late_effect(new):
 	"""what comes of the change after it was taken back is not held against the time without it"""
 	r = new()

@@ -20,7 +20,7 @@ import { VARDIR, SYSNET, PROC, now, mono, num, absf, valid_dev, valid_group, wri
 import { rd, read_cpus, is_switch_port } from './lib/sysinfo.uc';
 import { pq_read } from './lib/portq.uc';
 import { qdisc_tick } from './lib/qdisc.uc';
-import { CHANGES, spec_wash, SETTLE_S, RECOVER_S, SLACK_S, LONG_WALL, spec_clean, spec_secs, spec_most, trip, compare, verdict } from './lib/labcase.uc';
+import { CHANGES, real, spec_wash, SETTLE_S, RECOVER_S, SLACK_S, LONG_WALL, spec_clean, spec_secs, spec_most, trip, compare, verdict } from './lib/labcase.uc';
 import { STRIKES, fz_new, fz_look, fz_list, fz_why, fz_worth, OFF_MIN, turns, plan_new, plan_next, verdict_long } from './lib/lablong.uc';
 import { quote, tool, lab_read, lab_set, lab_snapshot } from './lib/labadapt.uc';
 
@@ -313,7 +313,7 @@ function put() {
 		left: R.until != null ? max(0, int(R.until - mono() + 0.5)) : null, live: R.live, total: spec_secs(P),
 		/* the collector's windows are made of these: monotonic, so a step of the
 		 * clock does not make two of one */
-		id: int(S.tag), on_m: R.on_m, off_m: R.off_m, turn: R.wn, tv: R.tv, what: map(P.changes, (c) => ({ id: c.id, port: c.port, value: c.value })),
+		id: int(S.tag), on_m: real(P.changes) ? R.on_m : null, off_m: R.off_m, turn: R.wn, tv: R.tv, what: map(P.changes, (c) => ({ id: c.id, port: c.port, value: c.value })),
 		long: D ? { ...sums(), worth: fz_worth(D.n.a, R.A?.watch_s ?? 0, D.n.b, R.B?.watch_s ?? 0) } : null }));
 }
 function phase(name, secs) { R.phase = name; R.until = D ? R.over : secs != null ? mono() + secs : null; if (!D) note(name); put(); }
@@ -516,7 +516,7 @@ function run(file) {
 	signal('SIGINT', () => { stop ??= 'stopped'; });
 
 	/* a long test that touches nothing but the TV network explains the TV only */
-	R.tv = !!P.long && !length(filter(P.changes, (c) => CHANGES[c.id].via == 'service'));
+	R.tv = (!!P.long || !real(P.changes)) && !length(filter(P.changes, (c) => CHANGES[c.id].via == 'service'));
 	if (P.long) D = fz_new();
 	let before = lab_snapshot(S, S.ports), A = null, B = null, st = {}, pol = P.rollback_policy;
 	undo = { tag: S.tag, pid: R.pid, S: { br: S.br, vid: S.vid, per_vlan: S.per_vlan, me: S.me, dir: S.dir, pid: S.pid, secs: S.secs }, steps: [] };

@@ -19,7 +19,7 @@ import { rd, is_switch_port, versions } from './sysinfo.uc';
 import { tsq, vl, dec, chn_name, hwp } from './iptv.uc';
 import { querier_out } from './querier.uc';
 import { clk } from './clock.uc';
-import { CHANGES, IDS, LIMITS, MIN_S, MAX_S, LONG, SETTLE_S, RECOVER_S, spec_wash, spec_clean, spec_secs, flood_pct } from './labcase.uc';
+import { CHANGES, IDS, LIMITS, MIN_S, MAX_S, LONG, SETTLE_S, RECOVER_S, real, spec_wash, spec_clean, spec_secs, flood_pct } from './labcase.uc';
 import { quote, lab_read } from './labadapt.uc';
 
 const ETC = getenv('ISP_TESTER_ETC') || '/etc/isp-tester';
@@ -55,8 +55,8 @@ function wins_write() { write_atomic(WINS, sprintf('%J', { v: 1, list: L.tests }
 function wall(m) { return int(now() - (mono() - m) + 0.5); }
 /* the window of a run that is on now, null = none */
 function win_open(t) { let w = t?.wins?.[length(t.wins) - 1]; return (w && w[1] == null) ? w : null; }
-/* a long test that touches nothing but the TV network */
-function long_tv() { return !!L.run?.spec?.long && !length(filter(L.run.spec.changes, (c) => CHANGES[c.id].via == 'service')); }
+/* a long test that touches nothing but the TV network, or nothing at all */
+function long_tv() { return !!L.run?.spec && (!!L.run.spec.long || !real(L.run.spec.changes)) && !length(filter(L.run.spec.changes, (c) => CHANGES[c.id].via == 'service')); }
 /* wan: for what looks after the Internet - it is not kept waiting for a day */
 function lab_busy(wan) { return (wan && long_tv()) ? false : L.run != null || fs.stat(UNDO) != null; }
 /* a change is on, or its traces are still coming in */
@@ -293,11 +293,14 @@ function start(q) {
 	fs.unlink(`${OUT}.report`);
 	L.late = null;
 	if (spec.long) watch_write();
+	let sham = !real(spec.changes);
 	if (!write_atomic(SPEC, sprintf('%J', { ...f.S, tag, pid: num(split(fs.readfile('/proc/self/stat') ?? '', ' ')[0], 0), spec, up: f.up, ports: f.ports, queues, grps: f.grps, watch: f.watch, receivers: f.recv }))) return 'write';
 	L.run = { ts, tag, spec, receivers: f.recv, st: null, win: null };
 	L.run.proc = uloop.process(bin(), [ ...m.me, `${m.dir}lab-run.uc`, 'run', SPEC ], getenv(), (code) => ended(code));
 	if (!L.run.proc) { L.run = null; return 'failed'; }
 	L.err = null;
+	/* (nothing is ever on: no window begins, and nothing is left out) */
+	if (sham) C.emit('info', 'iptv', 'lab', 'change_test', { op: 'start', id: ts, list: what(spec) });
 	return null;
 }
 
