@@ -252,7 +252,7 @@ return view.extend({
 					: _('Takes until %s were watched, 7 days at most. The change is on and off by turns, and the freezes on both sides are counted.').format(tv.secs(c.long))),
 				E('li', {}, _('Watch TV as usual, change channels, switch off: while nobody watches it waits.')),
 				E('li', {}, _('When the TV stops or a port fills up, the setting is put back at once and tried again later. After 3 such turns in a row the test ends.')),
-				E('li', {}, _('Stop puts everything back and shows the result so far. Restarting the router puts it back too, but the result is lost.'))
+				E('li', {}, _('Stop puts everything back and shows the result so far. Restarting the router puts it back too and ends the test; the result so far is kept.'))
 			] : [				E('li', {}, _('Takes about %s; the change is on for %s of it.').format(tv.secs(c.base + info.settle + c.soak + info.recover), tv.secs(info.settle + c.soak))),
 				E('li', {}, _('Leave the decoders on, on the channels they show now.')),
 				E('li', {}, _('It is put back by itself: at the end, when the TV stops or a port fills up, when you press Stop, and when the monitor ends. Nothing is saved, so restarting the router puts it back too.'))
@@ -329,7 +329,7 @@ return view.extend({
 		/* (a list within the list of children would become text) */
 		return E('div', { 'class': 'ispt-card ' + r.verdict }, [
 			E('div', { 'class': 'ispt-big' }, lab.verdict(r.verdict)),
-			E('p', {}, [ chip(r.verdict, r.verdict), ' ', r.spec.changes.map(lab.changeText).join(', '), E('span', { 'class': 'ispt-sub' }, ' · ' + this.fmt(r.ts)) ])
+			E('p', {}, [ chip(r.verdict, r.verdict), ' ', r.spec.changes.map(lab.changeText).join(', '), E('span', { 'class': 'ispt-sub' }, ' · ' + this.fmt(r.ts) + (r.upto ? ' · ' + _('interrupted, result until %s').format(this.fmt(r.upto)) : '')) ])
 		].concat((r.why || []).map(function(w) { return E('p', { 'class': w === 'not_same' || w === 'no_return' ? 'ispt-warn-text' : '' }, lab.why(w, r.end)); }), [
 			(r.unseen || []).length && r.verdict !== 'ABORTED' ? E('p', { 'class': 'ispt-sub' }, _('Not judged, no data from these ports: %s.').format(r.unseen.join(', '))) : '',
 			r.long ? sideTable(r.long) : '',

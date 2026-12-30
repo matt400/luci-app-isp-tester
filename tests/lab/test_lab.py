@@ -459,6 +459,29 @@ def p_long_nobody_watches(new):
 	r.same()
 
 
+def p_long_result_so_far(new):
+	"""killed in the middle: what there was is on disk; and no more writes than allowed"""
+	for most, kill in ((None, True), (4, False)):
+		r = new()
+		f = r.dir + '/lab.part.json'
+		r.go(long(), part={'file': f, 'every': 5, 'max': most, 'wall': 60})
+		if kill:
+			time.sleep(30)
+			r.p.kill()
+			r.p.wait()
+			with open(f) as h:
+				j = json.load(h)
+			assert j['long']['a']['watch'] > 4 and j['upto'] >= time.time() - 9 and j['verdict'] and j['long']['seed'], j
+			continue
+		seen = set()
+		while r.p.poll() is None:
+			if os.path.exists(f):
+				seen.add(os.stat(f).st_ino)
+			time.sleep(0.1)
+		assert 3 <= len(seen) <= 4, seen
+		r.finish()
+
+
 def p_long_clock_set(new):
 	"""an hour back with the change on, an hour on without it: each freeze on its own side"""
 	r = new()

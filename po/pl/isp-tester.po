@@ -8096,9 +8096,6 @@ msgstr "Oglądaj TV jak zwykle, zmieniaj kanały, wyłączaj dekoder: gdy nikt n
 msgid "When the TV stops or a port fills up, the setting is put back at once and tried again later. After 3 such turns in a row the test ends."
 msgstr "Gdy TV stanie albo port się zapełni, ustawienie od razu wraca, a próba jest ponawiana później. Po 3 takich próbach z rzędu test się kończy."
 
-msgid "Stop puts everything back and shows the result so far. Restarting the router puts it back too, but the result is lost."
-msgstr "Stop cofa wszystko i pokazuje dotychczasowy wynik. Restart routera też cofa zmianę, ale wynik przepada."
-
 msgid "Kind of test"
 msgstr "Rodzaj testu"
 
@@ -8251,3 +8248,12 @@ msgstr "Różnica, choć nic nie zmieniono: na tym łączu taka różnica w inny
 
 msgid "Check the method: the same test without changing anything. If a difference comes out, the settings are not to blame."
 msgstr "Sprawdź metodę: ten sam test bez żadnej zmiany. Jeśli wyjdzie różnica, ustawienia nie są winne."
+
+msgid "The router was restarted in the middle: this is the result until then. The test does not go on by itself."
+msgstr "Router został zrestartowany w trakcie: to wynik do tej chwili. Test sam się nie wznawia."
+
+msgid "Stop puts everything back and shows the result so far. Restarting the router puts it back too and ends the test; the result so far is kept."
+msgstr "Stop cofa wszystko i pokazuje dotychczasowy wynik. Restart routera też wszystko cofa i kończy test; dotychczasowy wynik zostaje."
+
+msgid "interrupted, result until %s"
+msgstr "przerwany, wynik do %s"

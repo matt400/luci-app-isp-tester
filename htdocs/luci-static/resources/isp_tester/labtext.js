@@ -66,6 +66,7 @@ function why(c, e) {
 	case 'no_return':   return _('The TV did not come back after everything was put back. Change the channel, or restart the router.');
 	case 'stopped':     return _('Stopped by you.');
 	case 'collector': case 'restart': return _('The monitor ended or was restarted.');
+	case 'reboot':      return _('The router was restarted in the middle: this is the result until then. The test does not go on by itself.');
 	case 'killed':      return _('The test was killed.');
 	case 'viewer_left': return _('The decoders were switched off or changed the channel.');
 	case 'no_tv':       return _('No channel arrived the whole time.');

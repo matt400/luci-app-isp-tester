@@ -19,7 +19,7 @@ import { rd, is_switch_port, versions } from './sysinfo.uc';
 import { tsq, vl, dec, chn_name, hwp } from './iptv.uc';
 import { querier_out } from './querier.uc';
 import { clk } from './clock.uc';
-import { CHANGES, IDS, LIMITS, MIN_S, MAX_S, LONG, SETTLE_S, RECOVER_S, real, spec_wash, spec_clean, spec_secs, flood_pct } from './labcase.uc';
+import { CHANGES, IDS, LIMITS, MIN_S, MAX_S, LONG, LONG_WALL, SETTLE_S, RECOVER_S, real, spec_wash, spec_clean, spec_secs, flood_pct } from './labcase.uc';
 import { quote, lab_read } from './labadapt.uc';
 
 const ETC = getenv('ISP_TESTER_ETC') || '/etc/isp-tester';
@@ -28,6 +28,10 @@ const SPEC = `${VARDIR}/lab.spec`, OUT = `${VARDIR}/lab.run`, UNDO = `${VARDIR}/
 const WATCH = `${VARDIR}/lab.watch`;    /* who watches what now, for a long test */
 const RES = `${ETC}/lab.json`, DIR = `${RUNDIR}/lab`;
 const WINS = `${RUNDIR}/lab.wins.json`; /* when a change was on: for this module, the timeline and the report */
+/* the result of a long test so far (lab-run.uc writes it): where the timeline is
+ * when that is a disk, else on flash, and then not often */
+const PARTS = [ `${RUNDIR}/lab.part.json`, `${ETC}/lab.part.json` ];
+const PART_S = 1800, PART_MAX = 24;
 const KEEP = 8;             /* results kept */
 const TESTS = 20;           /* tests whose windows are kept */
 const TRAIL = 15;           /* s after everything is back in which its traces are still logged */
@@ -158,10 +162,11 @@ function res_load() {
 
 /* the short form stays on flash, the whole one where the timeline is */
 function record(r) {
-	r.ver = versions();
+	r.ver ??= versions();
 	fs.mkdir(DIR);
 	write_atomic(`${DIR}/${r.ts}.json`, sprintf('%J', r));
-	push(L.res, { long: r.long, ts: r.ts, secs: r.secs, spec: r.spec, verdict: r.verdict, why: r.why, end: r.end, compare: r.compare, rule_out: r.rule_out, unseen: r.unseen, clock: r.clock, receivers: r.receivers,
+	for (let f in PARTS) fs.unlink(f);
+	push(L.res, { long: r.long, upto: r.upto, ts: r.ts, secs: r.secs, spec: r.spec, verdict: r.verdict, why: r.why, end: r.end, compare: r.compare, rule_out: r.rule_out, unseen: r.unseen, clock: r.clock, receivers: r.receivers,
 		viewer: r.viewer, diff: r.diff, back: r.back, ver: r.ver });
 	L.res = slice(L.res, -KEEP);
 	for (let f in (fs.lsdir(DIR) ?? []))
@@ -173,6 +178,27 @@ function read_out(f) {
 	let j;
 	try { j = json(fs.readfile(f) || 'null'); } catch (e) { j = null; }
 	return type(j) == 'object' ? j : null;
+}
+
+function part_for(spec) {
+	if (!spec.long) return null;
+	let wall = spec.long.by == 'clock' ? spec.long.secs : LONG_WALL;
+	if (fs.lstat(RUNDIR)?.type == 'link') return { file: PARTS[0], every: PART_S, wall };
+	fs.mkdir(ETC);
+	return { file: PARTS[1], every: max(PART_S, int(wall / (PART_MAX - 4))), max: PART_MAX, wall };
+}
+/* the run is gone and left only this */
+function part_take(code) {
+	let p = null;
+	for (let f in PARTS) {
+		let j = read_out(f);
+		if (type(j?.ts) == 'int' && type(j.spec?.changes) == 'array' && type(j.why) == 'array' && type(j.long) == 'object' && type(j.compare) == 'array' && (!p || j.ts > p.ts)) p = j;
+		fs.unlink(f);
+	}
+	if (!p || length(filter(L.res, (r) => r.ts == p.ts))) return;
+	record({ ...p, end: { code }, why: [ code, ...p.why ] });
+	L.wrote = null;
+	return true;
 }
 
 function state_write() {
@@ -294,7 +320,7 @@ function start(q) {
 	L.late = null;
 	if (spec.long) watch_write();
 	let sham = !real(spec.changes);
-	if (!write_atomic(SPEC, sprintf('%J', { ...f.S, tag, pid: num(split(fs.readfile('/proc/self/stat') ?? '', ' ')[0], 0), spec, up: f.up, ports: f.ports, queues, grps: f.grps, watch: f.watch, receivers: f.recv }))) return 'write';
+	if (!write_atomic(SPEC, sprintf('%J', { ...f.S, tag, pid: num(split(fs.readfile('/proc/self/stat') ?? '', ' ')[0], 0), spec, up: f.up, ports: f.ports, queues, grps: f.grps, watch: f.watch, receivers: f.recv, part: part_for(spec) }))) return 'write';
 	L.run = { ts, tag, spec, receivers: f.recv, st: null, win: null };
 	L.run.proc = uloop.process(bin(), [ ...m.me, `${m.dir}lab-run.uc`, 'run', SPEC ], getenv(), (code) => ended(code));
 	if (!L.run.proc) { L.run = null; return 'failed'; }
@@ -357,7 +383,7 @@ function lab_poll() {
 	if (L.late && !r) {
 		let rep = read_out(`${OUT}.report`);
 		if (rep?.ts == L.late.ts) { fs.unlink(`${OUT}.report`); fs.unlink(OUT); L.late = null; record(rep); L.wrote = null; }
-		else if (mono() - L.late.m > 60) L.late = null;
+		else if (mono() - L.late.m > 60) { L.late = null; part_take('restart'); }
 	}
 	/* what is possible here: looked for only while the page is open */
 	let m = fs.stat(PAGE)?.mtime ?? 0, look = !r && m != L.page && (L.info == null || mono() - L.info_m >= 6);
@@ -397,6 +423,8 @@ function wins_boot(st) {
 function lab_boot() {
 	let st = read_out(OUT);
 	wins_boot(st);
+	/* nothing in RAM: the router was restarted */
+	if (!st && part_take('reboot')) C.emit('info', 'iptv', 'lab', 'change_test', { op: 'end', v: L.res[length(L.res) - 1].verdict, why: [ 'reboot' ] });
 	if (!fs.stat(UNDO) && !st) return;
 	if (st?.long && st.ts != null) L.late = { ts: st.ts, m: mono() };
 	if (fs.stat(UNDO)) clean_up();

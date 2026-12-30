@@ -318,6 +318,30 @@ function put() {
 }
 function phase(name, secs) { R.phase = name; R.until = D ? R.over : secs != null ? mono() + secs : null; if (!D) note(name); put(); }
 
+/* what there is by now, as the end would say it */
+function long_so_far() {
+	/* (window_end works on the window itself) */
+	let own = (w) => window_end(json(sprintf('%J', w))), A = own(R.A), B = own(R.B);
+	let res = verdict_long({ end: null, A, B, n: D.n, same: true, changes: P.changes, chip: is_switch_port(S.up) }, compare(A, B));
+	return { v: 1, ts: R.ts, upto: now(), secs: int(mono() - R.m0), spec: P, verdict: res.v, why: res.why, compare: res.cmp, rule_out: res.rule_out, unseen: res.unseen,
+		receivers: S.receivers, viewer: R.viewer, clock: R.clock, long: { ...sums(), secs: int(mono() - R.m0), by: P.long.by, seed: R.seed, worth: res.worth } };
+}
+/*
+ * The result so far, for a router that is restarted in the middle: every
+ * S.part.every s and after every episode. On flash S.part.max times at most:
+ * an episode is written only while enough are left for the hours to come
+ */
+function part_look() {
+	if (!S.part || !R.turns) return;
+	let t = mono(), n = D.n.a + D.n.b, K = R.part ??= { m: R.m0, n: 0, done: 0 };
+	let left = S.part.max != null ? S.part.max - K.done : null, news = n != K.n && t - K.m >= 60;
+	let hours = int(max(0, R.m0 + S.part.wall - t) / S.part.every);
+	if (left != null && left <= 0) return;
+	if (t - K.m < S.part.every && !(news && (left == null || left > hours + 1))) return;
+	K.m = t; K.n = n; K.done++;
+	write_atomic(S.part.file, sprintf('%J', long_so_far()));
+}
+
 /* secs long, a look a second. each(x, dt): something = over, with that reason */
 function during(secs, each) {
 	let end = mono() + secs, last = mono();
@@ -329,6 +353,7 @@ function during(secs, each) {
 		R.live = { tv: x.tv, kbps: x.kbps, short: x.short, cpu: M.top != null ? int(M.top) : null, viewer: R.viewer };
 		/* (a day long: not every second) */
 		if (!D || mono() - M.put_m >= 5) put();
+		if (D) part_look();
 		if (r) return r;
 		let rest = min(1 - (mono() - t), end - mono());
 		if (rest > 0) sleep(int(rest * 1000));
@@ -508,6 +533,7 @@ function run(file) {
 	if (!P || !valid_dev(j.br) || !(j.vid >= 1 && j.vid <= 4094) || !(j.pid > 1) || !match(`${j.tag}`, /^[0-9]+$/) ||
 	    bad(j.ports, valid_dev) || bad(j.queues, valid_dev) || bad(j.grps, valid_group) || type(j.watch) != 'object' ||
 	    length(filter(P.changes, (c) => c.port != null && index(j.ports, c.port) < 0))) exit(2);
+	if (j.part != null && (!match(j.part.file, /\/lab\.part\.json$/) || !(j.part.every > 0))) exit(2);
 	if (fs.stat(UNDO)) exit(4);
 	S = { ...j, ...me, secs: SETTLE_S + (P.long ? turns(P.long.secs, spec_most(P)).on : P.soak_sec) + SLACK_S };
 	for (let p, l in S.watch) M.exp[p] = [ ...l ];

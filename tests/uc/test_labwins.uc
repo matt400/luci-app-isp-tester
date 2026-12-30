@@ -68,4 +68,13 @@ eq('before the first change', [ boot({ on_m: null, turn: null }, []), lab_at(t +
 let up = +split(fs.readfile('/proc/uptime'), ' ')[0];
 eq('the router was restarted: over by then', [ near(boot(null, [ [ t - int(up) - 900, null ] ])[0][1], t - int(up)), lab_at(t, 'iptv') ], [ true, null ]);
 
+/* ---- what is left of a long test after a restart of the router */
+{
+	fs.mkdir(getenv('ISP_TESTER_ETC'));
+	let f = `${getenv('ISP_TESTER_ETC')}/lab.part.json`, part = { v: 1, ts: t - 9000, upto: t - 600, secs: 8400, spec: { changes: [ { id: 'querier', value: 0 } ], long: {} }, verdict: 'LITTLE', why: [ 'fz_same' ], compare: [], long: { a: {}, b: {} } };
+	let again = (text) => { L.run = null; L.res = []; log = []; fs.unlink(`${VARDIR}/lab.run`); fs.writefile(f, text); lab_boot(); return map(L.res, (r) => [ r.verdict, r.why, r.upto == t - 600 ]); };
+	eq('the result until then', [ again(sprintf('%J', part)), map(log, (e) => e.d.why), fs.stat(f) ], [ [ [ 'LITTLE', [ 'reboot', 'fz_same' ], true ] ], [ [ 'reboot' ] ], null ]);
+	eq('a file cut in the middle, or something else in it', [ again(substr(sprintf('%J', part), 0, 90)), again('{"ts":5}'), again(''), fs.stat(f) ], [ [], [], [], null ]);
+}
+
 done('test_labwins');
