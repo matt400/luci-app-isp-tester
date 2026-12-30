@@ -802,6 +802,44 @@ def b_snooping(new):
 	r.same()
 
 
+SNIFF = '''
+import socket, sys, time
+s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(3))
+s.settimeout(0.5)
+n, end = 0, time.time() + float(sys.argv[1])
+while time.time() < end:
+	try:
+		f, a = s.recvfrom(2048)
+	except socket.timeout:
+		continue
+	if a[2] == socket.PACKET_OUTGOING:
+		continue
+	o = 18 if f[12:14] == b'\\x81\\x00' else 14
+	if f[o - 2:o] == b'\\x08\\x00' and f[o + 9] == 2 and f[o + (f[o] & 15) * 4] == 0x11:
+		n += 1
+print(n)
+'''
+
+
+def b_snooping_own_querier(new):
+	"""the router may ask, too: the picture goes on when snooping is back, and the operator never hears it"""
+	r = new()
+	r.bridge('vlan', 'global', 'set', 'vid', '10', 'dev', 'br0', 'mcast_querier', '1')
+	rule = 'oifname "wan1" ether type 8021q vlan id 10 @ll,216,8 2 @ll,272,32 0xe0000001 drop'
+	subprocess.run(r.cmd + ['nft', '-f', '-'], check=True, text=True, input='table bridge isp_tester {\n%s}\n' % ''.join(
+		'chain %s {\ntype filter hook %s priority -300; policy accept;\n%s\n}\n' % (h, h, rule) for h in ('output', 'postrouting')))
+	r.before = r.state()
+	r.go(spec(SNOOP, kind='vlan', soak=6))
+	r.phase('soak')
+	assert r.snoop() == 0
+	p = subprocess.Popen(['ip', 'netns', 'exec', r.far['wan1'], sys.executable, '-c', SNIFF, '14'], stdout=subprocess.PIPE, text=True)
+	rep = r.finish()
+	for port in ('lan1', 'lan2'):
+		assert F.gap(r, port, rep['on'], rep['off'] + 4) < 1.5, (port, F.gap(r, port, rep['on'], rep['off'] + 4))
+	r.same()
+	assert p.communicate(timeout=30)[0].strip() == '0', 'a query of the router got out to the operator'
+
+
 def b_port_flood_and_router(new):
 	r = new()
 	r.go(spec({'id': 'port_router', 'port': 'lan1', 'value': 2}, {'id': 'fast_leave', 'port': 'lan1', 'value': 1}, kind='ports', ports=['lan1']))
