@@ -8613,3 +8613,6 @@ msgstr "Na porcie w stronę operatora policzono kilka uszkodzonych ramek (%d). T
 
 msgid "many damaged frames (CRC errors) while it lasts: %d"
 msgstr "dużo uszkodzonych ramek (błędy CRC) w trakcie: %d"
+
+msgid "The setting could not be put back at once. The tester tries again every half minute; restarting the router puts it back too."
+msgstr "Nie udało się od razu przywrócić ustawienia. Tester próbuje co pół minuty; restart routera też je przywraca."

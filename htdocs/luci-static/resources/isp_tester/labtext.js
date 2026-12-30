@@ -63,6 +63,7 @@ function why(c, e) {
 	case 'sirq':        return _('The network took more of the processor.');
 	case 'load':        return _('A port was much busier.');
 	case 'not_same':    return _('Not everything is as before. Restart the router.');
+	case 'no_undo':     return _('The setting could not be put back at once. The tester tries again every half minute; restarting the router puts it back too.');
 	case 'no_return':   return _('The TV did not come back after everything was put back. Change the channel, or restart the router.');
 	case 'stopped':     return _('Stopped by you.');
 	case 'collector': case 'restart': return _('The monitor ended or was restarted.');

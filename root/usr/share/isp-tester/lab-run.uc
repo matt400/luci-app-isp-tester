@@ -65,18 +65,35 @@ function undo_read() {
 /* the last one first. A value somebody else has set meanwhile is theirs.
  * Snooping comes back in three moves (snoop_on): noted before, or a kill between
  * them would leave the router's querier off for good */
-function undo_all(j) {
-	for (let i = length(j.steps) - 1; i >= 0; i--) {
-		let u = j.steps[i];
-		if (u.id == 'snooping' && u.was === 1) {
-			if (!u.back && lab_read(j.S, u) !== u.value) continue;
-			u.back = 1;
-			write_atomic(UNDO, sprintf('%J', j));
-			snoop_on(j.S, u.querier);
-			continue;
-		}
-		if (lab_read(j.S, u) === u.value) lab_set(j.S, u, u.was);
+function undo_step(j, u) {
+	let v = lab_read(j.S, u);
+	if (v == null) return false;                       /* could not be asked: not known, which is no "done" */
+	if (u.id == 'snooping' && u.was === 1) {
+		if (!u.back && v !== u.value) return true;
+		if (!u.back) { u.back = 1; write_atomic(UNDO, sprintf('%J', j)); }
+		snoop_on(j.S, u.querier);
+		return lab_read(j.S, u) === 1 && (u.querier == null || lab_read(j.S, { id: 'querier' }) === u.querier);
 	}
+	if (v !== u.value) return true;
+	lab_set(j.S, u, u.was);
+	return lab_read(j.S, u) === u.was;
+}
+/* what it was made on is there no more: its setting went with it */
+function undo_gone(j, u) {
+	return CHANGES[u.id]?.via == 'service' ? lab_read(j.S, u) == null : !fs.stat(`${SYSNET}/${j.S.br}`) || (u.port != null && !fs.stat(`${SYSNET}/${u.port}`));
+}
+/* false = something is still not as it was: the note stays then, for the guard
+ * and the collector to try again. One call that failed (no memory for a moment)
+ * left snooping off for good */
+function undo_all(j) {
+	let ok = true;
+	for (let i = length(j.steps) - 1; i >= 0; i--) {
+		let done = false;
+		for (let n = 0; n < 5 && !(done = undo_step(j, j.steps[i])); n++) sleep(300);
+		if (!done && !undo_gone(j, j.steps[i])) ok = false;
+	}
+	if (ok) fs.unlink(UNDO);
+	return ok;
 }
 
 function alive(pid) { return pid > 1 && index(fs.readfile(`/proc/${pid}/cmdline`) ?? '', 'lab-run') >= 0; }
@@ -94,7 +111,6 @@ function restore(tag) {
 		j = undo_read() ?? j;
 	}
 	undo_all(j);
-	fs.unlink(UNDO);
 }
 
 /* ---------------------------------------------------------------- measuring */
@@ -361,9 +377,9 @@ function asked(res, end) {
 	let long = Q.stage == 2 ? { n: D.n, ta: w(R.A), tb: w(R.B), f, worth: res.worth, harm: Q.harm >= 2, stop: code, who: Q.who } : null;
 	res.ask = { stage: Q.stage, tries: Q.tries, rests: Q.rests, again: Q.again, answer: snoop_answer({ judge: tries_judge(Q.tries, Q.rests), long }), kinds: Q.stage == 2 ? kinds() : null };
 	res.v = ANSWERS[res.ask.answer.a];
-	res.why = filter([ code, ...res.why ], (c) => index([ 'stopped', 'collector', 'overridden', 'apply', 'killed', 'not_same', 'cap', 'uplink_lost' ], c) >= 0);
+	res.why = filter([ code, ...res.why ], (c) => index([ 'stopped', 'collector', 'overridden', 'apply', 'killed', 'no_undo', 'not_same', 'cap', 'uplink_lost' ], c) >= 0);
 	res.why = uniq(res.why);
-	if (index([ 'overridden', 'apply', 'killed' ], code) >= 0 && res.ask.answer.a == 'unknown') res.v = 'ABORTED';
+	if (index([ 'overridden', 'apply', 'killed', 'no_undo' ], code) >= 0 && res.ask.answer.a == 'unknown') res.v = 'ABORTED';
 }
 /* what there is by now, as the end would say it */
 function long_so_far() {
@@ -459,11 +475,10 @@ function turned(name, settle, secs, swap, on, each) {
 			W = null;
 		}
 	}
-	undo_all(undo);
+	let back = undo_all(undo);
 	R.changed = false;
-	fs.unlink(UNDO);
 	R.off = now(); R.off_m = mono();
-	return e;
+	return back ? e : { code: 'no_undo' };
 }
 
 /*
@@ -526,7 +541,7 @@ function trials() {
 		Q.until = null;
 		if (length(R.bands) < 400) push(R.bands, [ int((R.on_m ?? 0) - R.m0), int(R.off_m - R.m0) ]);
 		let c = e?.code;
-		if (stop || c == 'collector' || (c == 'apply' && !R.turns)) return e;
+		if (stop || c == 'collector' || c == 'no_undo' || (c == 'apply' && !R.turns)) return e;
 		if (c == 'tv_stop' && !hit) hit = { k: 'input', s: int(mono() - R.on_m) };
 		else if (c == 'port_short') hit = { k: 'port', s: int(max(0, R.off_m - R.on_m - P.rollback_policy.port_short_s) + 0.5), who: 'router', port: e.port };
 		else if (c == 'port_load' || c == 'drops') hit = { k: 'full', s: int(R.off_m - R.on_m), port: e.port };
@@ -630,6 +645,7 @@ function long_run() {
 		back_m = R.off_m;
 		if (length(R.bands) < 400) push(R.bands, [ int(m0 - R.m0), int(back_m - R.m0) ]);
 		put();
+		if (e?.code == 'no_undo') return e;
 		if (!e || e.code == 'nobody' || e.code == 'full' || e.code == 'viewer_left') { strikes = over = 0; continue; }
 		if (stop || e.code == 'collector') return e;
 		/* a script or a hand: once in a day is no reason to throw the day away */
@@ -750,9 +766,8 @@ function run(file) {
 	}
 
 	phase('rollback');
-	undo_all(undo);
+	let undone = undo_all(undo);
 	let after = lab_snapshot(S, S.ports), diff = filter(keys(before), (k) => sprintf('%J', after[k]) != sprintf('%J', before[k]));
-	fs.unlink(UNDO);
 	if (R.on != null) { R.off = now(); R.off_m = mono(); }
 	for (let k in diff) note('not_same', { at: k });
 
@@ -772,7 +787,7 @@ function run(file) {
 		if (secs != null) { back = true; note('tv_back', { secs }); }
 		else if (!e && known) { back = false; note('no_return'); }
 	}
-	let res = verdict({ end: R.end, A, B, same: !length(diff), back, changes: P.changes, chip: is_switch_port(S.up) });
+	let res = verdict({ end: R.end, A, B, same: undone && !length(diff), back, changes: P.changes, chip: is_switch_port(S.up) });
 	R.phase = 'done'; R.until = null; R.live = null;
 	write_atomic(`${OUT}.report`, sprintf('%J', { v: 1, ts: R.ts, secs: int(mono() - R.m0), spec: P, on: R.on, off: R.off, end: R.end,
 		verdict: res.v, why: res.why, compare: res.cmp, rule_out: res.rule_out, unseen: res.unseen, about: S.about, receivers: S.receivers, viewer: R.viewer,

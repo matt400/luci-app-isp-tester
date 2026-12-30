@@ -396,6 +396,8 @@ function requests() {
 function lab_poll() {
 	requests();
 	let r = L.run;
+	/* something could not be put back: again until it is */
+	if (!r && mono() - (L.clean_m ?? 0) >= 30 && fs.stat(UNDO)) { L.clean_m = mono(); clean_up(); L.wrote = null; }
 	if (r) {
 		let st = read_out(OUT);
 		if (st?.tag == r.tag) r.st = st;

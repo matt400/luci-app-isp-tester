@@ -8609,3 +8609,9 @@ msgstr ""
 
 msgid "many damaged frames (CRC errors) while it lasts: %d"
 msgstr ""
+
+msgid "The setting could not be put back at once. The tester tries again every half minute; restarting the router puts it back too."
+msgstr ""
+
+msgid "Check it"
+msgstr ""

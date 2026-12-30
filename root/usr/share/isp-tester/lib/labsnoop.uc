@@ -49,7 +49,8 @@ function tries_judge(tries, rests) {
 	if (full >= 2) return { next: 'over', full: true };
 	for (let i = 0; i < length(stops); i++) for (let k = i + 1; k < length(stops); k++) {
 		let d = stops[i].s - stops[k].s;
-		if (d > NEAR_S || d < -NEAR_S) continue;
+		/* (a port that gets too little and a channel that no longer comes are two things) */
+		if (stops[i].k != stops[k].k || d > NEAR_S || d < -NEAR_S) continue;
 		return rests ? { next: 'over', once: true } : { next: 'over', stop: int((stops[i].s + stops[k].s) / 2), who: stops[k].who ?? stops[i].who };
 	}
 	if (!length(stops) && !full) return { next: 'long' };
