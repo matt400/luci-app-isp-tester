@@ -46,10 +46,12 @@ function read(f) {
  */
 function ow_compare(I, O, s, left) {
 	let out = [];
+	/* (the helper lists a loss for 180 s; held open for days by a long test) */
+	for (let k in keys(s.seen)) if (s.seen[k] < (O?.mono ?? 0) - 300) delete s.seen[k];
 	for (let x in (O?.loss ?? [])) {
 		if (x.k != 'L' || x.o || s.seen[x.s]) continue;
-		s.seen[x.s] = true;
 		let a = x.m, b = x.m + x.ms / 1000.0;
+		s.seen[x.s] = b;
 		if (a < s.m0 + 2 || b > (I?.mono ?? 0) - 0.5 || a < (I?.mono ?? 0) - 170) continue;
 		if (length(filter(I.loss ?? [], (y) => y.grp == x.grp && y.m <= b + SAME_S && y.m + y.ms / 1000.0 >= a - SAME_S))) continue;
 		if (left(x.grp, a - 10, b + 1)) continue;
