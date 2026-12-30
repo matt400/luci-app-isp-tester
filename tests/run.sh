@@ -108,6 +108,8 @@ job() {      # job <nice level> <title> <command...>
 t_tsmon() {
 	gcc -std=gnu99 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined \
 		-fno-omit-frame-pointer -o "$STUB/isp-tester-tsmon" tsmon/src/tsmon.c || return 1
+	gcc -std=gnu99 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined \
+		-o "$STUB/tsmon-unit" tests/tsmon/unit.c && "$STUB/tsmon-unit" || return 1
 	env TSMON="$STUB/isp-tester-tsmon" JOBS=16 python3 tests/par.py tests/tsmon/test_tsmon.py
 }
 
