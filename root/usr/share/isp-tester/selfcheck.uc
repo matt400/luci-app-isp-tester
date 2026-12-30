@@ -23,6 +23,7 @@ import { versions, pkg_version } from './lib/sysinfo.uc';
 import { mask_new, mask_line } from './lib/mask.uc';
 import { read_json, res } from './lib/scbase.uc';
 import { sc_service, sc_watchdog, sc_tsmon, sc_collectd, sc_files, sc_folder, sc_clock, sc_log } from './lib/scrun.uc';
+import { sc_watch, sc_ping, sc_wan, sc_vlan, sc_tv, sc_set } from './lib/scmeas.uc';
 
 const OUT = `${VARDIR}/selfcheck.json`, REQ = `${VARDIR}/selfcheck.req`;
 const ALL_S = 58;           /* s for all of it */
@@ -38,7 +39,14 @@ const JOBS = [
 	{ id: 'files', g: 'run', ids: [ 'files' ], s: 15, lane: 2, fn: sc_files },
 	{ id: 'folder', g: 'run', ids: [ 'folder' ], s: 8, lane: 2, fn: sc_folder },
 	{ id: 'clock', g: 'run', ids: [ 'clock' ], s: 5, lane: 2, fn: sc_clock },
-	{ id: 'log', g: 'run', ids: [ 'log' ], s: 10, lane: 2, fn: sc_log }
+	{ id: 'log', g: 'run', ids: [ 'log' ], s: 10, lane: 2, fn: sc_log },
+	/* (fresh: is the state written again and again? it waits for the same thing) */
+	{ id: 'watch', g: 'measure', ids: [ 'fresh', 'ports', 'rate' ], col: true, s: 50, lane: 3, fn: sc_watch },
+	{ id: 'ping', g: 'measure', ids: [ 'ping' ], col: true, s: 56, lane: 4, fn: sc_ping },
+	{ id: 'wan', g: 'measure', ids: [ 'wan' ], col: true, s: 24, lane: 1, fn: sc_wan },
+	{ id: 'vlan', g: 'measure', ids: [ 'vlan' ], col: true, s: 24, lane: 1, fn: sc_vlan },
+	{ id: 'tv', g: 'measure', ids: [ 'tvch', 'tvflow' ], col: true, s: 35, lane: 2, fn: sc_tv },
+	{ id: 'set', g: 'measure', ids: [ 'querier', 'tvport' ], col: true, s: 5, lane: 1, fn: sc_set }
 ];
 
 /* this program as it was started: the interpreter's own options too */
