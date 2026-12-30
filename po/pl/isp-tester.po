@@ -8179,3 +8179,12 @@ msgstr "%s wyłączone z całego liczenia (fazy ze zmianą: %d)"
 
 msgid "The router's clock was set during the test (%s): both sides were kept apart by another clock."
 msgstr "Zegar routera został przestawiony w trakcie testu (%s): strony rozdzielał inny zegar, więc wynik jest ważny."
+
+msgid "Too little data"
+msgstr "Za mało danych"
+
+msgid "No difference, but this test is too short to say so about snooping: when it matters, the TV stops only after about 4 minutes."
+msgstr "Bez różnicy, ale ten test jest za krótki, żeby to stwierdzić o snoopingu: jeśli ma on znaczenie, TV staje dopiero po ok. 4 minutach."
+
+msgid "this change shows only after about 4 minutes: measure for 5 minutes at least"
+msgstr "skutek tej zmiany widać dopiero po ok. 4 minutach: mierz co najmniej 5 minut"

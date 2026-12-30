@@ -19,6 +19,13 @@ eq('refused', [ err({ v: 2 }), err({ baseline_sec: 5 }), err({ soak_sec: 901 }),
 	err({ changes: [ { id: 'port_flood', value: 0 } ] }), err({ changes: [ { id: 'snooping', value: 0 }, { id: 'snooping', value: 1 } ] }), spec_clean(null).err ],
 	[ 'bad_spec', 'bad_time', 'bad_time', 'bad_time', 'bad_scope', 'bad_scope', 'bad_scope', 'bad_scope', 'bad_change', 'bad_change', 'bad_change', 'bad_change', 'bad_change', 'bad_change', 'bad_spec' ]);
 eq('snooping is off for 120 s at most, on for longer', [ err({ soak_sec: 121 }), err({ soak_sec: 300, changes: [ { id: 'snooping', value: 1 } ] }) ], [ 'too_long', null ]);
+{
+	/* what acts only when an entry of the bridge runs out (260 s) */
+	let q = (id, value, soak, more) => err({ soak_sec: soak, changes: [ { id, value, ...(id == 'port_router' ? { port: 'lan1' } : {}) } ], ...(more ?? {}) });
+	eq('too short to show anything', [ q('querier', 0, 299), q('querier', 1, 299), q('port_router', 0, 120), q('port_router', 1, 120), q('querier', 0, 300), q('port_router', 2, 30), q('fast_leave', 0, 30, { changes: [ { id: 'fast_leave', port: 'lan1', value: 0 } ] }) ],
+		[ 'too_short', 'too_short', 'too_short', 'too_short', null, null, null ]);
+	eq('... a long test has turns of its own', [ q('querier', 0, 30, { long: { by: 'clock', secs: 86400 } }), err({ long: { by: 'clock', secs: 86400 }, changes: [ { id: 'snooping', value: 0 }, { id: 'querier', value: 0 } ] }) ], [ null, 'too_short' ]);
+}
 eq('no limit can be switched off', [ err({ rollback_policy: { tv_stop_s: 0 } }), err({ rollback_policy: { cpu_pct: 100 } }), err({ rollback_policy: { tv_stop_s: 2 } }) ], [ 'bad_policy', 'bad_policy', null ]);
 eq('a port outside of the scope', err({ target_scope: { kind: 'ports', ports: [ 'lan1' ] }, changes: [ { id: 'port_flood', port: 'lan2', value: 0 } ] }), 'bad_scope');
 eq('how long it takes', spec_secs(spec_clean(S()).spec), 150);
@@ -67,6 +74,8 @@ eq('the helper lost packets itself', V({}, { cc: 5000, gaps: 90, cap: 7 }), [ 'P
 	eq('one port of two: the result stays, the other one is named', [ r.v, r.why, r.unseen ], [ 'PASS', [ 'same' ], [ 'lan2' ] ]);
 }
 eq('not put back: never a clean PASS', [ V({}, {}, { same: false }), V({}, {}, { back: false }) ], [ [ 'DEGRADED', [ 'not_same' ] ], [ 'DEGRADED', [ 'no_return' ] ] ]);
+eq('snooping: "no difference" of two minutes says nothing, a fault does', [ V({}, {}, { changes: [ { id: 'snooping', value: 0 } ] }), V({}, { short_s: 9 }, { changes: [ { id: 'snooping', value: 0 } ] }), V({}, {}, { changes: [ { id: 'snooping', value: 1 } ] }), V({}, {}, { changes: [ { id: 'snooping', value: 1 } ], chip: true }) ],
+	[ [ 'LITTLE', [ 'snoop_short' ] ], [ 'REGRESS', [ 'short_s' ] ], [ 'PASS', [ 'same' ] ], [ 'LITTLE', [ 'snoop_short' ] ] ]);
 eq('a counter that is not there', filter(compare(W({ drops: null }), W()), (m) => m.id == 'drops')[0].res, 'nodata');
 eq('what a short PASS does not rule out', verdict({ A: W(), B: W(), same: true, back: true }).rule_out, 180.0);
 
@@ -161,7 +170,11 @@ fs.unlink(`${dir}/lab.req`);
 eq('the long test', [ ask(S({ long: { by: 'clock', secs: 86400, x: 1 } })), got().spec.long, ask(S({ long: { by: '; reboot', secs: 86400 } })), ask(S({ long: { by: 'clock', secs: 'x' } })) ], [ 'ok', { by: 'clock', secs: 86400 }, 'bad_spec', 'bad_spec' ]);
 eq('refused', [ ask(null), ask(S({ changes: [ { id: 'snooping', value: '0; reboot' } ] })), ask(S({ changes: [ { id: 'port_flood', port: '$(reboot)', value: 0 } ] })), ask(S({ target_scope: { kind: 'ports', ports: [ '../x' ] } })), ask(S({ rollback_policy: { cpu_pct: 'x' } })), ask(S(), { min_ports: 99 }) ],
 	[ 'bad_spec', 'bad_spec', 'bad_spec', 'bad_spec', 'bad_spec', 'bad_spec' ]);
-eq('every change can be asked for', filter(IDS, (id) => ask(S({ changes: [ { id, value: 0, port: 'lan1' } ] })) != 'ok'), []);
+eq('too short is refused here already, as in labcase.uc', filter(IDS, (id) => length(filter(CHANGES[id].vals, (v) => {
+	let least = CHANGES[id].least, short = least && index(least.vals, v) >= 0, at = (s) => ask(S({ soak_sec: s, changes: [ { id, value: v, port: 'lan1' } ] }));
+	return at((least?.s ?? 300) - 1) != (short ? 'too_short' : 'ok') || at(300) != 'ok';
+}))), []);
+eq('every change can be asked for', filter(IDS, (id) => ask(S({ soak_sec: 300, changes: [ { id, value: 0, port: 'lan1' } ] })) != 'ok'), []);
 eq('every limit too', filter(keys(LIMITS), (k) => { fs.unlink(`${dir}/lab.req`); ask(S({ rollback_policy: { [k]: LIMITS[k][0] } })); return got()?.spec?.rollback_policy?.[k] != LIMITS[k][0]; }), []);
 fs.writefile(`${dir}/lab.json`, sprintf('%J', { run: { phase: 'soak' } }));
 eq('one at a time, stop', [ ask(S()), m.change_test_stop.call({ args: {} }).result, got() ], [ 'busy', true, { op: 'stop' } ]);

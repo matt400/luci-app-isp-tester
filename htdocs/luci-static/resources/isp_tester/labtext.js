@@ -39,7 +39,7 @@ function hint(h) {
 }
 
 function verdict(v) {
-	return v === 'PASS' ? _('No harm seen') : v === 'DEGRADED' ? _('Slightly worse') : v === 'REGRESS' ? _('It made things worse') : _('No result');
+	return v === 'PASS' ? _('No harm seen') : v === 'DEGRADED' ? _('Slightly worse') : v === 'REGRESS' ? _('It made things worse') : v === 'LITTLE' ? _('Too little data') : _('No result');
 }
 
 /* why, one sentence each. e: the end of the run (port, value) */
@@ -76,6 +76,7 @@ function why(c, e) {
 	case 'fz_same':     return _('Freezes with and without the change: the difference may be chance.');
 	case 'fz_better':   return _('Fewer freezes with the change than chance explains.');
 	case 'fz_worse':    return _('More freezes with the change than chance explains.');
+	case 'snoop_short': return _('No difference, but this test is too short to say so about snooping: when it matters, the TV stops only after about 4 minutes.');
 	case 'little_tv':   return _('Too little was watched: at least 10 minutes with and without the change are needed.');
 	case 'overridden':  return _('Something else changed the setting back during the test (a script, or somebody in the settings).');
 	default:            return c;
@@ -104,6 +105,7 @@ function errText(c) {
 	case 'unknown':       return _('it is not known whether snooping is set per VLAN – the package ip-full is needed');
 	case 'flood':         return _('all channels together would fill the slowest TV port');
 	case 'too_long':      return _('with snooping off 2 minutes at most');
+	case 'too_short':     return _('this change shows only after about 4 minutes: measure for 5 minutes at least');
 	case 'confirm':       return _('it was not confirmed');
 	case 'bad_scope': case 'port_wide': case 'bridge_wide': case 'bad_change': case 'bad_time': case 'bad_policy': case 'bad_spec': return _('this choice is not possible here');
 	default:              return _('it failed (%s)').format(c);

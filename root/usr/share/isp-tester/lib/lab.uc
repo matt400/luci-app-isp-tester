@@ -131,7 +131,7 @@ function hints(f, id) {
 function info_out(f) {
 	let cs = {};
 	for (let id, k in CHANGES) {
-		let o = { vals: k.vals, risk: k.risk, via: k.via, max: k.max, at: k.at, hints: hints(f, id) };
+		let o = { vals: k.vals, risk: k.risk, via: k.via, max: k.max, least: k.least, at: k.at, hints: hints(f, id) };
 		if (k.at == 'port') {
 			o.ports = {};
 			for (let p in f.ports) o.ports[p] = change_info(f, id, p);

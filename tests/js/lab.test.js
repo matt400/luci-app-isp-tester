@@ -74,6 +74,9 @@ test('the choice: the other value, never the one it has', () => {
 	assert.equal(fill(info(), { id: 'port_router', port: 'lan2', soak: '900' }).soak, 900);
 	assert.equal(fill(info(), { id: 'snooping', soak: '900' }).soak, 120);
 	assert.equal(fill(info(), { id: 'offload' }).why, 'is_off');
+	// what shows only when an entry runs out is not offered for less than that
+	const q = fill(info({ changes: { querier: { vals: [ 0, 1 ], now: 1, least: { vals: [ 0, 1 ], s: 300 } } } }), {});
+	assert.deepEqual([ q.soaks, q.soak ], [ [ 300, 600, 900 ], 300 ]);
 });
 
 test('the scope is said as narrow as the change is', () => {

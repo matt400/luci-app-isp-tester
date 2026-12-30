@@ -11,7 +11,7 @@
  * through the same eyes: the streams and the decoders' own IGMP messages.
  */
 
-import { at_home, unseen, ports_seen } from './labcase.uc';
+import { blind_to, at_home, unseen, ports_seen } from './labcase.uc';
 
 const STOP_S = 2;           /* s without data: the picture stands still */
 const SHORT_S = 3;          /* s a port gets too little */
@@ -211,6 +211,7 @@ function verdict_long(R, cmp) {
 		if (m.res == 'worse') { if (v == 'PASS') v = 'DEGRADED'; push(why, m.id); }
 	}
 	if (v == 'PASS' && at_home(R.changes) && !ports_seen(R.A, R.B)) { v = 'ABORTED'; why = [ ...filter(why, (c) => !match(c, /^fz_/)), 'no_ports' ]; return out(); }
+	if (v == 'PASS' && index([ 'none', 'same' ], f) >= 0 && blind_to(R.changes, R.chip)) { v = 'LITTLE'; push(why, 'snoop_short'); }
 	if (v == 'PASS' && (R.same === false || R.back === false)) v = 'DEGRADED';
 	if (R.A.cap > 0 || R.B.cap > 0) push(why, 'cap');
 	return out();

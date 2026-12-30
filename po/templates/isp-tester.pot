@@ -8176,3 +8176,12 @@ msgstr ""
 
 msgid "The router's clock was set during the test (%s): both sides were kept apart by another clock."
 msgstr ""
+
+msgid "Too little data"
+msgstr ""
+
+msgid "No difference, but this test is too short to say so about snooping: when it matters, the TV stops only after about 4 minutes."
+msgstr ""
+
+msgid "this change shows only after about 4 minutes: measure for 5 minutes at least"
+msgstr ""

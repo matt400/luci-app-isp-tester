@@ -32,7 +32,7 @@ import test_fault as F  # noqa: E402
 
 UCODE = shlex.split(os.environ.get('UCODE', 'ucode'))
 A, B = '239.0.0.1', '239.0.0.2'
-SHORT = (('lib/labcase.uc', 'const MIN_S = 30,', 'const MIN_S = 2,'), ('lib/labcase.uc', 'const SETTLE_S = 10;', 'const SETTLE_S = 2;'),
+SHORT = (('lib/labcase.uc', 'const MIN_S = 30,', 'const MIN_S = 2,'), ('lib/labcase.uc', 'least: { vals: [ 0, 1 ], s: 300 }', 'least: { vals: [ 0, 1 ], s: 3 }'), ('lib/labcase.uc', 'const SETTLE_S = 10;', 'const SETTLE_S = 2;'),
 	('lib/labcase.uc', 'const RECOVER_S = 20;', 'const RECOVER_S = 3;'), ('lib/labcase.uc', 'const SLACK_S = 25;', 'const SLACK_S = 6;'),
 	('lab-run.uc', 'const RETURN_S = 130;', 'const RETURN_S = 8;'),
 	('lib/labcase.uc', 'const LONG = [ 10800,', 'const LONG = [ 60, 120, 10800,'), ('lib/lablong.uc', 'max(300, min(3600, int(secs / 8)))', 'max(5, min(3600, int(secs / 8)))'), ('lib/lablong.uc', 'max(on, 135)', 'max(on, 5)'),
@@ -191,7 +191,7 @@ def done(r, sp, v, why, **more):
 def p_pass(new):
 	"""three decoders on two channels, nothing happens"""
 	r = new()
-	rep = done(r, spec(SNOOP), 'PASS', ['same'])
+	rep = done(r, spec(SNOOP), 'LITTLE', ['snoop_short'])
 	assert rep['before'] == rep['after'] and not rep['diff'] and rep['back'] is True, rep
 	assert [x['what'] for x in rep['log'] if x['what'] in ('baseline', 'changed', 'soak', 'rollback', 'recover')] == ['baseline', 'changed', 'soak', 'rollback', 'recover']
 	assert rep['rule_out'] > 1000 and rep['candidate']['watch_s'] >= 4 and rep['candidate']['ports']['lan1']['kbps'] > 6000, rep
@@ -239,7 +239,7 @@ def p_busy_before(new):
 	"""as busy without the change: not its doing"""
 	r = new()
 	r.tv = lambda snoop: {'cpu': 100, 'flood': 82000}
-	rep = done(r, spec(SNOOP, soak=14), 'PASS', ['same'])
+	rep = done(r, spec(SNOOP, soak=14), 'LITTLE', ['snoop_short'])
 	assert [x.get('at') or x['port'] for x in rep['log'] if x['what'] == 'busy_before'][:2] == ['cpu', 'lan1'], rep['log']
 
 
@@ -346,7 +346,7 @@ def p_long(new):
 		time.sleep(0.05)
 	rep = r.finish()
 	assert ('on', True) in seen and ('off', False) in seen, seen
-	assert (rep['verdict'], rep['why']) == ('PASS', ['fz_none']), rep
+	assert (rep['verdict'], rep['why']) == ('LITTLE', ['fz_none', 'snoop_short']), rep
 	assert rep['long']['turns'] >= 3 and 58 <= rep['secs'] < 75, rep['long']
 	assert min(rep['long'][k]['watch'] for k in 'ab') > 12 and not rep['diff'], rep['long']
 	r.same()
@@ -385,7 +385,7 @@ def p_long_nobody_watches(new):
 	r.tv = lambda snoop: {}
 	r.phase('off')
 	rep = r.finish(120)
-	assert rep['verdict'] == 'PASS' and rep['why'] == ['fz_none'], (rep['why'], rep['freezes'])
+	assert rep['verdict'] == 'LITTLE' and rep['why'] == ['fz_none', 'snoop_short'], (rep['why'], rep['freezes'])
 	assert rep['long']['a']['watch'] + rep['long']['b']['watch'] >= 58, rep['long']
 	r.same()
 
@@ -509,7 +509,7 @@ def self_guard(r):
 
 def p_bad_specs(new):
 	r = new()
-	for sp, more in ((spec({'id': 'snooping', 'value': 2}), {}), (spec(SNOOP, soak=121), {}), (spec(SNOOP, tv_stop_s=0), {}), (spec(), {}), (dict(spec(SNOOP), v=2), {}),
+	for sp, more in ((spec({'id': 'snooping', 'value': 2}), {}), (spec(SNOOP, soak=121), {}), (spec({'id': 'querier', 'value': 0}, soak=2), {}), (spec(SNOOP, tv_stop_s=0), {}), (spec(), {}), (dict(spec(SNOOP), v=2), {}),
 			(spec({'id': 'port_flood', 'port': 'eth9', 'value': 0}, kind='ports', ports=['eth9']), {}), (spec(SNOOP), {'br': 'br0; x'}), (spec(SNOOP), {'vid': 0}), (spec(SNOOP), {'ports': ['../x']})):
 		r.go(sp, **more)
 		assert r.p.wait(10) == 2, (sp, more)

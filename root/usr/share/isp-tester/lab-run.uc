@@ -462,7 +462,7 @@ function finish_long(before, end) {
 	let after = lab_snapshot(S, S.ports), diff = [];
 	for (let c in P.changes) if (R.turns && lab_read(S, c) === c.value) push(diff, c.port ? `${c.id} ${c.port}` : c.id);
 	let secs = int(mono() - R.m0), A = window_end(R.A), B = window_end(R.B);
-	let res = verdict_long({ end, A, B, n: D.n, same: !length(diff), changes: P.changes }, compare(A, B));
+	let res = verdict_long({ end, A, B, n: D.n, same: !length(diff), changes: P.changes, chip: is_switch_port(S.up) }, compare(A, B));
 	let long = { ...sums(), secs, by: P.long.by };
 	R.phase = 'done'; R.until = null; R.live = null;
 	write_atomic(`${OUT}.report`, sprintf('%J', { v: 1, ts: R.ts, secs, spec: P, on: R.on, off: R.off, end,
@@ -562,7 +562,7 @@ function run(file) {
 		if (secs != null) { back = true; note('tv_back', { secs }); }
 		else if (!e && known) { back = false; note('no_return'); }
 	}
-	let res = verdict({ end: R.end, A, B, same: !length(diff), back, changes: P.changes });
+	let res = verdict({ end: R.end, A, B, same: !length(diff), back, changes: P.changes, chip: is_switch_port(S.up) });
 	R.phase = 'done'; R.until = null; R.live = null;
 	write_atomic(`${OUT}.report`, sprintf('%J', { v: 1, ts: R.ts, secs: int(mono() - R.m0), spec: P, on: R.on, off: R.off, end: R.end,
 		verdict: res.v, why: res.why, compare: res.cmp, rule_out: res.rule_out, unseen: res.unseen, receivers: S.receivers, viewer: R.viewer,

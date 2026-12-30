@@ -58,8 +58,8 @@ var CSS = [
 	'.ispt-lab .bar label{display:inline-flex;gap:.4em;align-items:center;margin:0}',
 	'.ispt-card{border:1px solid rgba(128,128,128,.35);border-radius:6px;padding:var(--p);margin:var(--p) 0}',
 	'.ispt-card>h3{margin:0 0 .4em;font-size:1.1em}',
-	'.ispt-card.PASS,.ispt-card.DEGRADED,.ispt-card.REGRESS,.ispt-card.ABORTED{border-left-width:5px}',
-	'.ispt-card.PASS{border-left-color:#1e7d3c}.ispt-card.DEGRADED{border-left-color:#f0ad4e}.ispt-card.REGRESS{border-left-color:#b3261e}',
+	'.ispt-card.PASS,.ispt-card.DEGRADED,.ispt-card.REGRESS,.ispt-card.ABORTED,.ispt-card.LITTLE{border-left-width:5px}',
+	'.ispt-card.PASS{border-left-color:#1e7d3c}.ispt-card.DEGRADED{border-left-color:#f0ad4e}.ispt-card.REGRESS{border-left-color:#b3261e}.ispt-card.LITTLE{border-left-color:#3b82c4}',
 	'.ispt-sub{font-size:.92em;opacity:.85;line-height:1.45;overflow-wrap:anywhere}',
 	'.ispt-big{font-size:1.3em;font-weight:700;line-height:1.25}',
 	'.ispt-lab p{margin:.35em 0}',
@@ -109,9 +109,9 @@ function fill(info, f) {
 	o.vals = vals;
 	o.value = vals.indexOf(+f.value) >= 0 ? +f.value : vals.length ? vals[id === 'port_router' ? vals.length - 1 : 0] : null;
 	if (o.value == null && !o.why) o.why = 'already';
-	var most = k.max && !o.value ? k.max : info.max;
-	o.soaks = TIMES.filter(function(t) { return t >= info.min && t <= most; });
-	o.soak = o.soaks.indexOf(+f.soak) >= 0 ? +f.soak : o.soaks[Math.min(2, o.soaks.length - 1)];
+	var most = k.max && !o.value ? k.max : info.max, least = k.least && k.least.vals.indexOf(o.value) >= 0 ? k.least.s : info.min;
+	o.soaks = TIMES.filter(function(t) { return t >= least && t <= most; });
+	o.soak = o.soaks.indexOf(+f.soak) >= 0 ? +f.soak : o.soaks[least > info.min ? 0 : Math.min(2, o.soaks.length - 1)];
 	o.base = TIMES.indexOf(+f.base) >= 0 ? +f.base : 120;
 	o.mode = info.long && (f.mode === 'clock' || f.mode === 'watch') ? f.mode : 'quick';
 	if (o.mode !== 'quick') o.long = info.long.indexOf(+f.long) >= 0 ? +f.long : info.long[info.long.length - 1];
