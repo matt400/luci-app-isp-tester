@@ -1721,8 +1721,9 @@ static void write_json(FILE *o, double t, double up, const char *dev, int vid, t
 	char ip[INET_ADDRSTRLEN];
 	int first = 1;
 
-	/* tsw: the same moment with its fraction (a stop is dated from "idle") */
-	fprintf(o, "{\"v\":1,\"pid\":%d,\"ts\":%lld,\"tsw\":%.3f,\"up\":%.1f,", (int)getpid(), (long long)wall, pcap_mode ? t : wall_now(), up);
+	/* tsw: the same moment with its fraction (a stop is dated from "idle"),
+	 * mono: by the clock nobody sets */
+	fprintf(o, "{\"v\":1,\"pid\":%d,\"ts\":%lld,\"tsw\":%.3f,\"mono\":%.3f,\"up\":%.1f,", (int)getpid(), (long long)wall, pcap_mode ? t : wall_now(), pcap_mode ? t : mono_now(), up);
 	fputs("\"dev\":", o);
 	json_str(o, dev ? dev : "");
 	fprintf(o, ",\"vid\":%d,\"gap_ms\":%u,\"drops\":%llu,\"other\":%llu,\"groups\":[",

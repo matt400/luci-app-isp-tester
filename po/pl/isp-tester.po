@@ -8176,3 +8176,6 @@ msgstr "%s wyłączone z liczenia TV (fazy ze zmianą: %d); Internet liczony ca�
 
 msgid "%s left out of every count (%d times with the change on)"
 msgstr "%s wyłączone z całego liczenia (fazy ze zmianą: %d)"
+
+msgid "The router's clock was set during the test (%s): both sides were kept apart by another clock."
+msgstr "Zegar routera został przestawiony w trakcie testu (%s): strony rozdzielał inny zegar, więc wynik jest ważny."

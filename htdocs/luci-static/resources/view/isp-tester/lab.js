@@ -327,6 +327,7 @@ return view.extend({
 		].concat((r.why || []).map(function(w) { return E('p', { 'class': w === 'not_same' || w === 'no_return' ? 'ispt-warn-text' : '' }, lab.why(w, r.end)); }), [
 			(r.unseen || []).length && r.verdict !== 'ABORTED' ? E('p', { 'class': 'ispt-sub' }, _('Not judged, no data from these ports: %s.').format(r.unseen.join(', '))) : '',
 			r.long ? sideTable(r.long) : '',
+			(r.clock || []).length ? E('p', { 'class': 'ispt-sub' }, _('The router\'s clock was set during the test (%s): both sides were kept apart by another clock.').format(r.clock.map(function(c) { return (c.by > 0 ? '+' : '−') + tv.secs(Math.abs(c.by)); }).join(', '))) : '',
 			r.long && r.long.swap ? E('p', { 'class': 'ispt-sub' }, _('Freezes while it was being switched, not counted: %d.').format(r.long.swap)) : '',
 			r.long && r.rule_out && r.verdict !== 'ABORTED' ? E('p', { 'class': 'ispt-sub' }, _('No freeze with the change in %s of watching: only freezes rarer than about one every %s could have been missed. The setting was put back – change it in the settings if you want to keep it.').format(tv.secs(r.long.b.watch), tv.secs(r.long.b.watch / 3))) : '',
 			!r.long && r.verdict === 'PASS' && r.rule_out ? E('p', { 'class': 'ispt-sub' }, _('Too short to rule out rare freezes: fewer than about %s an hour would not have shown. The setting was put back – change it in the settings if you want to keep it.').format(tv.num(r.rule_out, r.rule_out < 10 ? 1 : 0))) : '',

@@ -16,7 +16,7 @@
  */
 
 import * as fs from 'fs';
-import { VARDIR, SYSNET, PROC, now, mono, num, valid_dev, valid_group, write_atomic, kill_pids, is_collector } from './lib/common.uc';
+import { VARDIR, SYSNET, PROC, now, mono, num, absf, valid_dev, valid_group, write_atomic, kill_pids, is_collector } from './lib/common.uc';
 import { rd, read_cpus, is_switch_port } from './lib/sysinfo.uc';
 import { pq_read } from './lib/portq.uc';
 import { qdisc_tick } from './lib/qdisc.uc';
@@ -126,17 +126,47 @@ function exp_more() {
 			for (let g in l) if (!D.left[g] && index(M.exp[p] ??= [], g) < 0) push(M.exp[p], g);
 }
 
+function note(what, more) { push(R.log, { t: int((mono() - R.m0) * 10) / 10.0, what, ...(more ?? {}) }); }
+
+/* the clock of the wall, with its fraction */
+function wallf() { let c = clock(); return c[0] + c[1] / 1e9; }
+
+/*
+ * The helper writes the time of the wall. Here everything is by the monotonic
+ * clock: set back by an hour in the middle of a day, the freezes after it fell
+ * to the side that was on an hour before. -> { t: its last look, at(w): any
+ * time of its journal }. An entry of the second before the step has the old
+ * time: it is new, so it lies within the last looks by one of the two
+ */
+function times(j) {
+	let tsw = j.tsw ?? j.ts, ofs = j.mono != null ? tsw - j.mono : wallf() - mono(), was = M.ofs ?? ofs, t = tsw - ofs;
+	M.ofs = ofs;
+	if (absf(ofs - was) >= 2) M.old = { ofs: was, m: t };
+	let near = (v) => v <= t + 2 && v >= t - 30;
+	return { t, at: (w) => (M.old && t - M.old.m < 30 && !near(w - ofs) && near(w - M.old.ofs)) ? w - M.old.ofs : w - ofs };
+}
+
+/* the clock was set during the test: said in the result */
+function clock_look(t) {
+	let o = wallf() - t, by = o - (M.wall ?? o);
+	M.wall = o;
+	if (absf(by) < 2) return;
+	push(R.clock ??= [], { s: int(t - R.m0), by: int(by + (by < 0 ? -0.5 : 0.5)) });
+	if (length(R.clock) <= 20) note('clock', { by: R.clock[length(R.clock) - 1].by });
+}
+
 /* the picture as it comes from the ISP. x.tv = null: the helper says nothing now */
 function look_tv(x, dt) {
 	let j;
 	try { j = json(fs.readfile(TSMON) || 'null'); } catch (e) { j = null; }
-	if (type(j?.groups) != 'array' || now() - (j.ts ?? 0) > 5) { add('blind_s', dt); return; }
+	if (type(j?.groups) != 'array' || (j.mono != null ? mono() - j.mono : now() - (j.ts ?? 0)) > 5) { add('blind_s', dt); return; }
 	let live = {}, cc = 0, gaps = 0, kbps = 0, fresh = [], idle = {};
 	x.tv = 0;
 	for (let e in (j.jrn ?? [])) if (M.js != null && (j.pid != M.pid || e.s > M.js)) push(fresh, e);
 	for (let g in j.groups) if (index(S.grps, g.grp) >= 0 || index([ 'video', 'audio' ], g.av) >= 0) idle[g.grp] = min(idle[g.grp] ?? 999, g.idle ?? 99);
 	/* (before a leave takes the channel off its ports) */
-	if (D) for (let p in fz_look(D, { t: j.tsw ?? j.ts, groups: idle, jrn: fresh, exp: M.exp, short: M.short, side: side_at })) M.exp[p] = [];
+	let T = D ? times(j) : null;
+	if (D) for (let p in fz_look(D, { t: T.t, groups: idle, jrn: map(fresh, (e) => ({ ...e, w: T.at(e.w) })), exp: M.exp, short: M.short, side: side_at })) M.exp[p] = [];
 	for (let e in (j.jrn ?? [])) {
 		if (M.js != null && j.pid == M.pid && e.s <= M.js) continue;
 		/* a decoder leaves: nobody says any more on which ports it is needed */
@@ -227,6 +257,7 @@ function look() {
 	let t = mono(), dt = M.m != null ? min(t - M.m, 5) : 0;
 	let x = { tv: null, short: null, ports: S.ports, load: {}, drops: {}, cpu: null, out: 0 };
 	M.m = t;
+	clock_look(t);
 	add('secs', dt);
 	look_tv(x, dt);
 	for (let p in S.ports) look_port(p, x, dt);
@@ -270,7 +301,6 @@ function put() {
 		id: int(S.tag), on_m: R.on_m, off_m: R.off_m, turn: R.wn, tv: R.tv, what: map(P.changes, (c) => ({ id: c.id, port: c.port, value: c.value })),
 		long: D ? sums() : null }));
 }
-function note(what, more) { push(R.log, { t: int((mono() - R.m0) * 10) / 10.0, what, ...(more ?? {}) }); }
 function phase(name, secs) { R.phase = name; R.until = D ? R.over : secs != null ? mono() + secs : null; if (!D) note(name); put(); }
 
 /* secs long, a look a second. each(x, dt): something = over, with that reason */
@@ -333,7 +363,7 @@ function long_run() {
 	R.A = window_new(); R.B = window_new();
 	R.turns = 0; R.bands = [];
 	R.over = P.long.by == 'clock' ? R.m0 + wall : null;
-	let side = (name) => { push(sides, { t: now(), side: name }); if (length(sides) > 200) shift(sides); };
+	let side = (name) => { push(sides, { t: mono(), side: name }); if (length(sides) > 200) shift(sides); };
 	let full = () => mono() - R.m0 >= wall || (P.long.by == 'watch' && R.A.watch_s + R.B.watch_s >= P.long.secs);
 	/* nobody watches: no channel, and no stop that is not explained yet */
 	let none = (x, dt) => {
@@ -437,7 +467,7 @@ function finish_long(before, end) {
 	R.phase = 'done'; R.until = null; R.live = null;
 	write_atomic(`${OUT}.report`, sprintf('%J', { v: 1, ts: R.ts, secs, spec: P, on: R.on, off: R.off, end,
 		verdict: res.v, why: res.why, compare: res.cmp, rule_out: res.rule_out, unseen: res.unseen, receivers: S.receivers, viewer: R.viewer,
-		long, freezes: fz_list(D, R.ts, R.ts), bands: R.bands, baseline: A, candidate: B, before, after, diff, back: null, log: R.log,
+		long, clock: R.clock, freezes: fz_list(D, R.m0, R.ts), bands: R.bands, baseline: A, candidate: B, before, after, diff, back: null, log: R.log,
 		axis: [ 's', 'channels', 'kbps', 'cc', 'gaps', 'ports_kbps', 'ports_short', 'cpu' ], rows: thin(rows) }));
 	put();
 }
@@ -536,7 +566,7 @@ function run(file) {
 	R.phase = 'done'; R.until = null; R.live = null;
 	write_atomic(`${OUT}.report`, sprintf('%J', { v: 1, ts: R.ts, secs: int(mono() - R.m0), spec: P, on: R.on, off: R.off, end: R.end,
 		verdict: res.v, why: res.why, compare: res.cmp, rule_out: res.rule_out, unseen: res.unseen, receivers: S.receivers, viewer: R.viewer,
-		baseline: A, candidate: B, before, after, diff, back, log: R.log,
+		clock: R.clock, baseline: A, candidate: B, before, after, diff, back, log: R.log,
 		axis: [ 's', 'channels', 'kbps', 'cc', 'gaps', 'ports_kbps', 'ports_short', 'cpu' ], rows: thin(rows) }));
 	put();
 }

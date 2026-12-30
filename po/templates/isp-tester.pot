@@ -8173,3 +8173,6 @@ msgstr ""
 
 msgid "%s left out of every count (%d times with the change on)"
 msgstr ""
+
+msgid "The router's clock was set during the test (%s): both sides were kept apart by another clock."
+msgstr ""

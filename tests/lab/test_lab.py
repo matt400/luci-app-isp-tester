@@ -103,6 +103,7 @@ class Paper(Common):
 		self.watch = {'lan1': [A], 'lan2': [A], 'lan3': [B]}
 		self.cc = 0
 		self.jrn, self.over = [], False
+		self.skew = 0       # the clock of the wall was set by this
 		# what the TV does: gone = channels that stop, starve = ports that get nothing, flood = kbit/s more on every port
 		self.tv = lambda snoop: {}
 		self.beat = threading.Thread(target=self.live, daemon=True)
@@ -149,7 +150,7 @@ class Paper(Common):
 				sent[p] += (kbps + s.get('flood', 0)) * 125 * dt
 				self.put(p + '/statistics/tx_bytes', int(sent[p]))
 			if not s.get('blind'):
-				j = {'pid': 77, 'ts': int(t), 'tsw': t, 'drops': 0, 'jrn': self.jrn, 'groups': [{'grp': g, 'id': i, 'idle': round(idle[g], 1), 'kbps': 8000, 'av': 'video',
+				j = {'pid': 77, 'ts': int(t + self.skew), 'tsw': t + self.skew, 'mono': time.monotonic(), 'drops': 0, 'jrn': self.jrn, 'groups': [{'grp': g, 'id': i, 'idle': round(idle[g], 1), 'kbps': 8000, 'av': 'video',
 					'cc': self.cc if g == A else 0, 'tei': 0, 'gaps': 0} for i, g in enumerate((A, B))]}
 				with open(self.dir + '/var/tsmon.new', 'w') as f:
 					json.dump(j, f)
@@ -386,6 +387,23 @@ def p_long_nobody_watches(new):
 	rep = r.finish(120)
 	assert rep['verdict'] == 'PASS' and rep['why'] == ['fz_none'], (rep['why'], rep['freezes'])
 	assert rep['long']['a']['watch'] + rep['long']['b']['watch'] >= 58, rep['long']
+	r.same()
+
+
+def p_long_clock_set(new):
+	"""an hour back with the change on, an hour on without it: each freeze on its own side"""
+	r = new()
+	r.go(long())
+	for ph, by in (('on', -3600), ('off', 3600)):
+		r.phase(ph)
+		time.sleep(2.5 if by < 0 else 4)
+		r.skew += by
+		r.tv = lambda snoop: {'gone': (A, B)}
+		time.sleep(3.4)
+		r.tv = lambda snoop: {}
+	rep = r.finish(90)
+	assert (rep['long']['a']['f'], rep['long']['b']['f']) == (1, 1), (rep['long'], rep['freezes'], rep['bands'], rep['ts'], rep['log'])
+	assert all(0 < f['ts'] - rep['ts'] < 70 for f in rep['freezes']), rep['freezes']
 	r.same()
 
 
