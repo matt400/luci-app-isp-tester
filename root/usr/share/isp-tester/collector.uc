@@ -639,7 +639,7 @@ function hist_add(h, t, vals, max) {
 
 /* 1-minute aggregates for the long (24 h) history */
 const AGG_MODE = { rtt: 'avg', rttmax: 'max', loss: 'max', jit: 'max',
-	'iptv:kbps': 'avg', 'iptv:min': 'min', 'iptv:cc': 'sum', 'iptv:df': 'max', 'iptv:mlr': 'max', err: 'sum', drop: 'sum', lvl: 'max', maint: 'max', 'self:cpu': 'max',
+	'iptv:kbps': 'avg', 'iptv:min': 'min', 'iptv:cc': 'sum', 'iptv:w': 'sum', 'iptv:u': 'sum', 'iptv:df': 'max', 'iptv:mlr': 'max', err: 'sum', drop: 'sum', lvl: 'max', maint: 'max', 'self:cpu': 'max',
 	'sfp:rx': 'min', 'sfp:tx': 'min', 'sfp:temp': 'max', use: 'max', qdrop: 'sum' };
 
 let agg = null;
@@ -2251,6 +2251,8 @@ function tick() {
 				if (tsq.df_acc != null) { hv['iptv:df'] = tsq.df_acc; hv['iptv:mlr'] = tsq.mlr_acc; }
 				mdi_row = { df: tsq.df_acc, mlr: tsq.mlr_acc };
 				tsq.df_acc = tsq.mlr_acc = null;
+				/* s watched, and those of them without a measured quality */
+				if (tsq.known) { hv['iptv:w'] = tsq.known.all; hv['iptv:u'] = tsq.known.un; tsq.known = null; }
 			}
 		}
 		for (let d in devs) {

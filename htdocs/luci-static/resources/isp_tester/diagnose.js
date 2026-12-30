@@ -982,9 +982,12 @@ return baseclass.extend({
 		/* (not those of a freeze: a stop shorter than 5 s leaves one step in the
 		 * counter of each of its PIDs, a dozen at most. That is the freeze, judged
 		 * above - a channel the router let expire was "not your home network" too) */
-		var tsFrom = function(e) { return e.ts - ((e.d && e.d.win) || 0); };
+		/* (d.at: the losses with their own time, else only when they were read) */
+		var tsAt = function(e) { return e.d && e.d.at && e.d.at.length ? e.d.at : null; };
+		var tsFrom = function(e) { return tsAt(e) ? e.d.at[0] : e.ts - ((e.d && e.d.win) || 0); };
+		var tsTo = function(e) { return tsAt(e) ? e.ts + ((e.d && e.d.win) || 0) : e.ts; };
 		var tsFree = tsErr.filter(function(e) {
-			var n = allStalls.filter(function(s) { return s.ts >= tsFrom(e) - 10 && s.ts <= e.ts + 2; }).length;
+			var n = allStalls.filter(function(s) { return s.ts >= tsFrom(e) - (tsAt(e) ? 3 : 10) && s.ts <= tsTo(e) + 2; }).length;
 			return !n || (e.d && (e.d.cc || 0) + (e.d.tei || 0) > 16 * n);
 		});
 		/* nor those lost on the cable to the ISP: errors or a link drop of that port at the time */
@@ -992,7 +995,14 @@ return baseclass.extend({
 		var lineBad = by(function(e) { return upPs.indexOf(e.src) >= 0 && (e.type === 'errors' || e.type === 'link_down' || e.type === 'link_flap' ||
 			(e.type === 'drops' && e.d && e.d.buf > 0)); });
 		var onLine = function(e) {
-			return byWanLink(e.ts) || lineBad.some(function(b) { return ((b.d && b.d.from) || b.ts) - 15 <= e.ts && b.ts + 15 >= tsFrom(e); });
+			/* the port's counters are read every 10 s or so (d.from: since when they
+			 * grew), the link as it happens: with the losses' own time half a minute
+			 * around is not needed - a CRC error of 20 s before explained them */
+			return byWanLink(e.ts) || lineBad.some(function(b) {
+				var a = (b.d && b.d.from) || b.ts, at = tsAt(e);
+				if (at) return at.some(function(t) { return t >= a - 3 && t <= b.ts + 3; });
+				return a - 15 <= e.ts && b.ts + 15 >= tsFrom(e);
+			});
 		};
 		/* only a pause (q_gap): nothing was lost */
 		var isPause = function(e) { return !!(e.d && !e.d.cc && !e.d.tei && e.d.gap); };

@@ -604,8 +604,16 @@ function proofText(p) {
 	return _('%d with proof, %d with a clue, %d undetermined').format(p.direct, p.clue, p.open);
 }
 
+/* how much of the time watched the picture quality was measured, by the 1-minute
+ * history (24 h at most); hist: { t, s } */
+function knownIn(hist, from, to) {
+	var w = hist && hist.s && hist.s['iptv:w'], u = hist && hist.s && hist.s['iptv:u'], all = 0, un = 0;
+	(w || []).forEach(function(v, i) { if (v > 0 && hist.t[i] >= from && hist.t[i] <= to) { all += v; un += (u && u[i]) || 0; } });
+	return all > 0 ? { all: all, pct: 100 - un * 100 / all } : null;
+}
+
 /* report: what the stream itself looked like (needs the picture quality) */
-function reportTv(st, evs, count, x, row) {
+function reportTv(st, evs, count, x, row, known) {
 	var t = st.iptv;
 	if (!t) return '';
 	var q = t.quality, rows = '';
@@ -632,6 +640,7 @@ function reportTv(st, evs, count, x, row) {
 		rows += row(_('Channel change time (median, 95th percentile)'), _('%s to the first packet, %s to the picture, %d changes').format(
 			msPair(t.zap.med, t.zap.p95), t.zap.pmt_n ? msPair(t.zap.pmt_med, t.zap.pmt_p95) : '–', t.zap.n));
 	rows += row(_('Channel started slowly at the ISP (over 3 s)'), _('%d×').format(n('join_slow')));
+	if (known) rows += row(_('Picture quality known'), _('%s%% of the time watched (%s of the last 24 h); the rest: packets the router itself did not keep up with, or a channel change').format(num(known.pct, known.pct >= 99.95 ? 0 : 1), fmtDur(known.all)));
 	if (!q) rows += row(_('Picture quality'), _('not measured (needs the isp-tester-tsmon package and the option)'));
 	return '<h2>' + x(_('TV stream quality')) + '</h2><table>' + rows + '</table>';
 }
@@ -909,6 +918,8 @@ function eventText0(e) {
 	case 'stream_jitter':   return _('%s: uneven delivery – the decoder needed up to %d ms of buffer to play it smoothly (in %d of %d seconds), no packet was lost (Delay Factor, MDI)').format(d.ch || d.grp || '?', d.df, d.secs, d.of) +
 		' · ' + _('if the picture froze then, the network between the operator\'s source and the router delivers unevenly');
 	/* below the limit, but far above what the channel usually has */
+	case 'ts_order':        return _('%s: IPTV datagrams arrived in the wrong order (%d×) or twice (%d×). Nothing was lost; some decoders cope badly with it – it comes from two ways through the ISP\'s network').format(d.ch || d.grp || '?', d.n || 0, d.dup || 0);
+	case 'ts_maybe':        return _('%s: possibly %d–%d IPTV packets lost at once (%d×). The counters start over after 16 datagrams and show nothing; the stream\'s own clock says so. No proof').format(d.ch || d.grp || '?', d.lo || 0, d.hi || 0, d.n || 1);
 	case 'df_rise':         return _('%s: the delivery is getting less even – the decoder needed %d ms of buffer in the last %d min, usually %d ms (Delay Factor, MDI); no packet was lost').format(d.ch || d.grp || '?', d.df, d.min, d.usual);
 	case 'tr290':           return _('%s: stream structure error (TR 101 290, priority %d): PAT missing %d×, PMT missing %d×, PCR more than 100 ms apart %d×').format(d.ch || d.grp || '?', d.prio, d.pat || 0, d.pmt || 0, d.pcr_gap || 0) +
 		(d.pcr_ac ? ' · ' + _('PCR inaccurate %d× (constant-rate stream)').format(d.pcr_ac) : '') +
@@ -996,8 +1007,12 @@ function eventText0(e) {
 		? _('%s: the stream paused for %d ms and went on elsewhere – a channel change or a loss; the main router judges it').format(d.ch ? '%s (%s)'.format(d.ch, d.grp) : (d.grp || '?'), d.gap || 0)
 		: (!d.cc && !d.tei && d.gap)
 		? _('%s: the IPTV stream paused for up to %d ms, no packet lost – possible short freeze').format(d.ch ? '%s (%s)'.format(d.ch, d.grp) : (d.grp || '?'), d.gap)
-		: _('%s: ~%d IPTV packets lost in %s (%d gaps) – possible picture glitch').format(
-			d.ch ? '%s (%s)'.format(d.ch, d.grp) : (d.grp || '?'), d.lost, fmtDur(d.win), d.cc + (d.tei || 0)) +
+		: (d.rtp > 0 ? _('%s: %d IPTV datagrams lost in %s, counted by their numbers – possible picture glitch').format(d.ch ? '%s (%s)'.format(d.ch, d.grp) : (d.grp || '?'), d.rtp, fmtDur(d.win))
+		: _('%s: at least %d IPTV packets lost in %s (%d gaps) – possible picture glitch').format(
+			d.ch ? '%s (%s)'.format(d.ch, d.grp) : (d.grp || '?'), Math.max(d.lost, d.lo || 0), fmtDur(d.win), d.cc + (d.tei || 0)) +
+			(d.hi > Math.max(d.lost, d.lo || 0) ? ' · ' + _('by the stream\'s own clock up to %d').format(d.hi) : '')) +
+		(d.pids > 1 ? ' · ' + _('picture, sound and tables at once: one larger loss') : '') +
+		(d.late ? ' · ' + _('the router read it %d ms late: pauses are uncertain').format(d.late) : '') +
 		(d.gap >= 100 ? ' · ' + _('longest pause %d ms').format(d.gap) : '') +
 		(d.both ? ' · ' + _('both routers saw it: lost before the main router or at its input') : '');
 	case 'wan_if_down':     return _('WAN interface %s DOWN (PPPoE/DHCP session lost)').format(d.iface);
@@ -3479,7 +3494,7 @@ return view.extend({
 			(st.wan && st.wan.sfp && (st.wan.sfp.ok || st.wan.sfp.gone || own.some(function(e) { return e.src === 'sfp'; })) ? row(_('Optical signal (SFP)'), _('weaker %d×, no light %d×').format(count(function(e) { return e.type === 'sfp_rx_drop'; }), count(function(e) { return e.type === 'sfp_los'; })) +
 				(st.wan.sfp.gone ? ' · ' + _('the module does not answer now') : st.wan.sfp.rx != null ? ' · ' + _('now RX %s dBm, usually %s dBm, weakest %s dBm since start').format(dnum(st.wan.sfp.rx), dnum(st.wan.sfp.base), dnum(st.wan.sfp.min_rx)) : '')) : '') +
 			row(_('Problems reported by the user'), _('%d×').format(count(function(e) { return e.type === 'user_mark'; }))) +
-			'</table>' + reportTv(st, evs, count, x, row) + (st.iptv_test ? reportTest(st, x, row) : '') + reportPorts(st, evs, count, x, row) +
+			'</table>' + reportTv(st, evs, count, x, row, knownIn(this.minHist, w.from, w.to)) + (st.iptv_test ? reportTest(st, x, row) : '') + reportPorts(st, evs, count, x, row) +
 			outage.report(this.outData, w.from, w.to, x, row, Object.assign(this.outFmt(), { time: fmtTime })) +
 			'<h2>' + x(_('Assessment')) + '</h2><p><b>' + x(diagnose.verdictText(r.verdict)) + '</b> (' + x(diagnose.confidenceText(r.confidence)) + ')' + (r.stalls ? ' · ' + x(_('IPTV freezes') + ': ' + proofText(r.proof)) : '') + '</p><ul>' +
 			r.findings.slice().sort(function(a, b) { return (b.last || 0) - (a.last || 0); }).map(function(f) {

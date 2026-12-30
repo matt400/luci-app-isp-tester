@@ -389,7 +389,7 @@ class TestStream(unittest.TestCase):
 		self.assertTrue(j['loss'][0]['lo'] <= 114 and j['loss'][0]['hi'] >= 98, j['loss'])
 		# with numbers there is nothing to guess
 		j = self.clocked(16, at=101, n=180, use_rtp=True)
-		self.assertEqual((one_group(j)['rtp_lost'], j['loss'][0]['rtp']), (16, 16))
+		self.assertEqual((one_group(j)['rtp_lost'], j['loss'][0]['rtp'], j['loss'][0]['sn']), (16, 16, 101))
 
 	def test_several_pids_at_once_are_one_loss(self):
 		j = self.clocked(2, pids=(0x100, 0x100, 0x101))

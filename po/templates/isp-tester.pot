@@ -1197,9 +1197,6 @@ msgstr ""
 msgid "Fault from (errors per minute)"
 msgstr ""
 
-msgid "%s: ~%d IPTV packets lost in %s (%d gaps) – possible picture glitch"
-msgstr ""
-
 msgid "Lost packets were counted in the IPTV stream (%d×) – the picture glitches come with the stream itself: ISP IPTV/multicast side, not your home network."
 msgstr ""
 
@@ -8298,4 +8295,31 @@ msgid "%d of %d IPTV freezes: the channel stopped arriving from the ISP, but not
 msgstr ""
 
 msgid "%d with proof, %d with a clue, %d undetermined"
+msgstr ""
+
+msgid "%s: %d IPTV datagrams lost in %s, counted by their numbers – possible picture glitch"
+msgstr ""
+
+msgid "%s: at least %d IPTV packets lost in %s (%d gaps) – possible picture glitch"
+msgstr ""
+
+msgid "by the stream's own clock up to %d"
+msgstr ""
+
+msgid "picture, sound and tables at once: one larger loss"
+msgstr ""
+
+msgid "the router read it %d ms late: pauses are uncertain"
+msgstr ""
+
+msgid "%s: IPTV datagrams arrived in the wrong order (%d×) or twice (%d×). Nothing was lost; some decoders cope badly with it – it comes from two ways through the ISP's network"
+msgstr ""
+
+msgid "%s: possibly %d–%d IPTV packets lost at once (%d×). The counters start over after 16 datagrams and show nothing; the stream's own clock says so. No proof"
+msgstr ""
+
+msgid "Picture quality known"
+msgstr ""
+
+msgid "%s%% of the time watched (%s of the last 24 h); the rest: packets the router itself did not keep up with, or a channel change"
 msgstr ""

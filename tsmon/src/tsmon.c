@@ -1370,6 +1370,7 @@ struct loss_ev {
 	uint32_t grp;
 	double t, t_end;         /* the last datagram before it, the first after it */
 	unsigned n, rtp;         /* packets by the 4 bit counters, datagrams by the RTP numbers */
+	int sn;                  /* the first RTP number that is missing, -1 = none */
 	unsigned lo, hi;         /* packets by the stream's clock and usual rate, 0 = not known */
 	unsigned n_est;          /* of n: already in lo and hi */
 	int pid[8], npid;        /* where the counters jumped */
@@ -1393,7 +1394,7 @@ static struct loss_ev *loss_note(struct group *g, char k, double from, double to
 		return e;
 	}
 	struct loss_ev *e = &losses[++loss_seq % LOSS_RING];
-	*e = (struct loss_ev){ .seq = loss_seq, .k = k, .grp = g->addr, .t = from, .t_end = to, .delay_ms = (unsigned)(rx.delay * 1000 + 0.5) };
+	*e = (struct loss_ev){ .seq = loss_seq, .k = k, .grp = g->addr, .sn = -1, .t = from, .t_end = to, .delay_ms = (unsigned)(rx.delay * 1000 + 0.5) };
 	return e;
 }
 
@@ -1789,6 +1790,7 @@ static void ts_next(struct group *g, const uint8_t *ts, int tlen, int seq, doubl
 		if (d > 1) {
 			struct loss_ev *e = loss_note(g, 'L', g->t_done, t);
 			g->rtp_lost += d - 1;
+			if (e->sn < 0) e->sn = (g->rtp_seq + 1) & 0xffff;
 			e->rtp += d - 1;
 			g->ev = e->seq;
 		}
@@ -2154,15 +2156,16 @@ static void write_json(FILE *o, double t, double up, const char *dev, int vid, t
 	}
 	fputs("]", o);
 
-	/* those that are over (more of it may still come); at the end of a capture all */
+	/* o: not over yet, more of it may come (one still held back is not in it) */
 	fprintf(o, ",\"loss_seq\":%u,\"loss\":[", loss_seq);
 	first = 1;
 	for (unsigned q = loss_seq > LOSS_RING ? loss_seq - LOSS_RING + 1 : 1; q <= loss_seq; q++) {
 		const struct loss_ev *e = loss_get(q);
-		if (!e || (!pcap_mode && (t - e->t_end < LOSS_JOIN + HOLD_S + 0.1 || t - e->t_end > LOSS_KEEP))) continue;
+		if (!e || (!pcap_mode && t - e->t_end > LOSS_KEEP)) continue;
 		inet_ntop(AF_INET, &e->grp, ip, sizeof(ip));
-		fprintf(o, "%s{\"s\":%u,\"k\":\"%c\",\"grp\":\"%s\",\"w\":%.3f,\"m\":%.3f,\"ms\":%u,\"n\":%u,\"rtp\":%u,\"lo\":%u,\"hi\":%u,\"delay\":%u,\"pids\":[",
-			first ? "" : ",", e->seq, e->k, ip, jrn_wall(e->t), e->t, (unsigned)((e->t_end - e->t) * 1000 + 0.5), e->n, e->rtp, e->lo, e->hi, e->delay_ms);
+		fprintf(o, "%s{\"s\":%u,\"k\":\"%c\",\"grp\":\"%s\",\"w\":%.3f,\"m\":%.3f,\"ms\":%u,\"n\":%u,\"rtp\":%u,\"sn\":%d,\"lo\":%u,\"hi\":%u,\"delay\":%u%s,\"pids\":[",
+			first ? "" : ",", e->seq, e->k, ip, jrn_wall(e->t), e->t, (unsigned)((e->t_end - e->t) * 1000 + 0.5), e->n, e->rtp, e->sn, e->lo, e->hi, e->delay_ms,
+			!pcap_mode && t - e->t_end < LOSS_JOIN + HOLD_S + 0.1 ? ",\"o\":1" : "");
 		for (int i = 0; i < e->npid; i++) fprintf(o, "%s%d", i ? "," : "", e->pid[i]);
 		fputs("]}", o);
 		first = 0;

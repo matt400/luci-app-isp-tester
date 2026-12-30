@@ -1200,9 +1200,6 @@ msgstr "Liczy zgubione pakiety (błędy ciągłości MPEG-TS) w strumieniu IPTV 
 msgid "Fault from (errors per minute)"
 msgstr "Awaria od (błędów na minutę)"
 
-msgid "%s: ~%d IPTV packets lost in %s (%d gaps) – possible picture glitch"
-msgstr "%s: zgubione pakiety IPTV ~%d w %s (przerw: %d) – możliwe zakłócenie obrazu"
-
 msgid "Lost packets were counted in the IPTV stream (%d×) – the picture glitches come with the stream itself: ISP IPTV/multicast side, not your home network."
 msgstr "Zgubione pakiety w strumieniu IPTV (%d×) – przyszły już od operatora, nie z sieci domowej."
 
@@ -8302,3 +8299,30 @@ msgstr "%d z %d zacięć IPTV: kanał przestał przychodzić od operatora, ale n
 
 msgid "%d with proof, %d with a clue, %d undetermined"
 msgstr "z dowodem: %d, z poszlaką: %d, nieustalone: %d"
+
+msgid "%s: %d IPTV datagrams lost in %s, counted by their numbers – possible picture glitch"
+msgstr "%s: zgubione datagramy IPTV: %d w %s, policzone po numerach – możliwe zakłócenie obrazu"
+
+msgid "%s: at least %d IPTV packets lost in %s (%d gaps) – possible picture glitch"
+msgstr "%s: zgubione pakiety IPTV: co najmniej %d w %s (przerw: %d) – możliwe zakłócenie obrazu"
+
+msgid "by the stream's own clock up to %d"
+msgstr "według zegara strumienia nawet %d"
+
+msgid "picture, sound and tables at once: one larger loss"
+msgstr "obraz, dźwięk i tablice naraz: jedna większa strata"
+
+msgid "the router read it %d ms late: pauses are uncertain"
+msgstr "router odczytał to %d ms za późno: przerwy są niepewne"
+
+msgid "%s: IPTV datagrams arrived in the wrong order (%d×) or twice (%d×). Nothing was lost; some decoders cope badly with it – it comes from two ways through the ISP's network"
+msgstr "%s: datagramy IPTV przyszły w złej kolejności (%d×) albo podwójnie (%d×). Nic nie zginęło; część dekoderów źle to znosi – bierze się to z dwóch dróg przez sieć operatora"
+
+msgid "%s: possibly %d–%d IPTV packets lost at once (%d×). The counters start over after 16 datagrams and show nothing; the stream's own clock says so. No proof"
+msgstr "%s: możliwe, że naraz zginęło %d–%d pakietów IPTV (%d×). Liczniki zawijają się po 16 datagramach i nic nie pokazują; mówi o tym zegar strumienia. To nie dowód"
+
+msgid "Picture quality known"
+msgstr "Jakość obrazu znana"
+
+msgid "%s%% of the time watched (%s of the last 24 h); the rest: packets the router itself did not keep up with, or a channel change"
+msgstr "przez %s%% czasu oglądania (%s z ostatnich 24 h); reszta: pakiety, z którymi nie nadążył sam router, albo zmiana kanału"
