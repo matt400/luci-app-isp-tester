@@ -18,7 +18,7 @@ wan_init({ cfg, emit: (lvl, area, src, type, d) => push(evs, { type, d }) });
 let left = null;
 global.ULOOP_PROCESS = (bin, args, env, cb) => {
 	push(runs, args[1]);
-	fs.writefile(trace_file(), ' 1  192.0.2.1  1.0 ms  1.1 ms  1.0 ms\n');
+	fs.writefile(trace_file(), MTR ? '  1.|-- 192.0.2.1   0.0%    10    1.0   1.1   1.0   1.2   0.1\n' : ' 1  192.0.2.1  1.0 ms  1.1 ms  1.0 ms\n');
 	left = cb;
 	return { pid: () => 0 };
 };
