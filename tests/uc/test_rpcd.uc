@@ -8,7 +8,7 @@ import { eq, ok, done } from './t.uc';
 
 let dir = `/tmp/ispt-rpcd-${time()}`;
 fs.mkdir(dir);
-global.ISPT_TEST = { rundir: dir, vardir: dir, pidfile: `${dir}/pid` };
+global.ISPT_TEST = { rundir: dir, vardir: dir, pidfile: `${dir}/pid`, capout: `${dir}/out.pcap`, tsmon: `${dir}/mask` };
 let plugin = loadfile('root/usr/share/rpcd/ucode/luci.isp_tester')();
 let m = plugin['luci.isp_tester'];
 
@@ -138,6 +138,24 @@ eq('clear: the collector is asked', [ m.clear.call(), fs.stat(`${dir}/clear`) !=
 fs.unlink(`${dir}/pid`);
 eq('clear: monitoring off', [ m.clear.call(), fs.stat(`${dir}/clear`), fs.stat(`${dir}/events.json`), fs.stat(`${dir}/samples.csv`) ],
 	[ { result: true, done: true }, null, null, null ]);
+
+/* C1, C2: a capture for a download, and what may be asked of the evidence */
+{
+	fs.mkdir(`${dir}/pcap`);
+	fs.writefile(`${dir}/pcap/1700000000.pcap`, 'REAL');
+	fs.writefile(`${dir}/mask`, '#!/bin/sh\necho "$*" > "$0.args"\nprintf masked > "$4"\n'); fs.chmod(`${dir}/mask`, 0755);
+	let mk = (a) => m.capture_make.call({ args: { id: 1700000000, groups: false, raw: false, confirm: false, ...a } }), r = mk({ groups: true });
+	eq('masked, with its sum', [ r.result, r.masked, fs.readfile(r.path), r.sha256, match(fs.readfile(`${dir}/mask.args`), / -G\n$/) != null ],
+		[ true, true, 'masked', trim(split(fs.popen(`printf masked | sha256sum`, 'r').read('all'), ' ')[0]), true ]);
+	eq('the original only when it was confirmed', [ mk({ raw: true }).error, fs.readfile(mk({ raw: true, confirm: true }).path) ], [ 'confirm', 'REAL' ]);
+	eq('one that is gone, a name that is none', [ mk({ id: 5 }).error, mk({ id: '../x' }).error ], [ 'gone', 'gone' ]);
+	eq('readable by root alone', fs.stat(r.path).mode & 0077, 0);
+	fs.writefile(`${dir}/pid`, `${fs.readlink('/proc/self')}\n`);
+	let act = (op, port) => m.proof_act.call({ args: { op, port, on: true } });
+	eq('only what is known is passed on', [ act('rm', 'lan4').error, act('start', 'lan4; x').error, act('start', 'lan4').result ], [ 'bad_test', 'no_port', true ]);
+	eq('... as a request', map(split(trim(fs.readfile(`${dir}/proof.req`)), '\n'), (l) => { let j = json(l); return [ j.op, j.port ]; }), [ [ 'start', 'lan4' ] ]);
+	system(`rm -rf ${dir}/pcap ${dir}/mask ${dir}/mask.args ${dir}/proof.req ${dir}/out.pcap ${dir}/pid`);
+}
 
 /* F3: ping targets of how many operators? */
 {

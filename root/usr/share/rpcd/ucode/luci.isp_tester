@@ -427,6 +427,22 @@ function lab_request(o) {
 	return { result: true };
 }
 
+/* the evidence (lib/proof.uc): captures, and the copy of the ISP's line */
+const CAP_OUT = global.ISPT_TEST?.capout ?? '/tmp/isp-tester-capture.pcap';
+function proof_request(o) {
+	mkdir(VARDIR);
+	let f = open(`${VARDIR}/proof.req`, 'a');
+	if (!f) return { result: false, error: 'write' };
+	f.write(sprintf('%J\n', { ...o, ts: time() }));
+	f.close();
+	return { result: true };
+}
+function sha256(path) {
+	let p = popen(`sha256sum '${path}' 2>/dev/null`, 'r'), t = p?.read('all') ?? '';
+	p?.close();
+	return match(t, /^[0-9a-f]{64}/)?.[0] ?? null;
+}
+
 /* for the unit test */
 if (global.ISPT_TEST) {
 	global.ISPT_TEST.ct_command = ct_command;
@@ -912,6 +928,42 @@ return {
 				if (type(id) != 'int' || id < 1) return { result: false, error: 'bad_id' };
 				let j = read_json(`lab/${id}.json`, null);
 				return type(j) == 'object' ? { report: j } : { result: false, error: 'gone' };
+			}
+		},
+
+		proof_status: {
+			call: function() {
+				let run = service_running(), st = read_json('proof.json', null, VARDIR);
+				return { running: run, now: time(), tz: router_tz(), state: run && type(st) == 'object' ? st : null };
+			}
+		},
+
+		/* op: check | start (port), stop, switch (on: the switch is in the line now) */
+		proof_act: {
+			args: { op: '', port: '', on: false },
+			call: function(req) {
+				let a = req.args;
+				if (index([ 'check', 'start', 'stop', 'switch' ], a.op) < 0) return { result: false, error: 'bad_test' };
+				if (!service_running()) return { result: false, error: 'not_running' };
+				if (a.op == 'check' || a.op == 'start') return valid_dev(a.port) ? proof_request({ op: a.op, port: a.port }) : { result: false, error: 'no_port' };
+				return proof_request({ op: a.op, ...(a.op == 'switch' ? { on: a.on === true } : {}) });
+			}
+		},
+
+		/* a capture, ready to be downloaded from CAP_OUT for 10 minutes. With other
+		 * addresses, unless the user has seen what is in it (raw + confirm) */
+		capture_make: {
+			args: { id: 0, groups: false, raw: false, confirm: false },
+			call: function(req) {
+				let a = req.args, src = `${VARDIR}/pcap/${a.id}.pcap`;
+				if (type(a.id) != 'int' || a.id < 1 || stat(src)?.type != 'file') return { result: false, error: 'gone' };
+				if (a.raw && a.confirm !== true) return { result: false, error: 'confirm' };
+				unlink(CAP_OUT);
+				let bin = global.ISPT_TEST?.tsmon ?? TSMON_BIN;
+				let rc = system(a.raw ? `umask 077; cp '${src}' '${CAP_OUT}'` : `umask 077; '${bin}' -r '${src}' -W '${CAP_OUT}'${a.groups ? ' -G' : ''} >/dev/null 2>&1`);
+				let st = stat(CAP_OUT);
+				if (rc != 0 || !st) { unlink(CAP_OUT); return { result: false, error: 'failed' }; }
+				return { result: true, path: CAP_OUT, size: st.size, sha256: sha256(CAP_OUT), masked: !a.raw };
 			}
 		},
 

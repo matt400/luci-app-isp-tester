@@ -227,6 +227,18 @@ function compare() {
 	return { ts: c.ts, k: c.k, n: c.n ?? c.to, before: a, after: b, enough: a.days >= MIN_DAYS && b.days >= MIN_DAYS };
 }
 
+/* freezes a day before and after a day (the switch put into the line, proof.uc) */
+function days_around(ts) {
+	let at = date_of(ts), a = { days: 0.0, freezes: 0 }, b = { days: 0.0, freezes: 0 };
+	for (let d, x in J.day) {
+		if (d == at) continue;
+		let s = (d < at) ? a : b;
+		s.days += (x.h ?? 0) / 24.0; s.freezes += x.z ?? 0;
+	}
+	for (let s in [ a, b ]) s.days = int(s.days * 10 + 0.5) / 10.0;
+	return { before: a, after: b };
+}
+
 /* ------------------------------------------------------------ patterns */
 
 /* what at least three outages have in common. list = [ { from, renew, load, tv } ] */
@@ -305,4 +317,4 @@ function journal_exit() { if (dirty) journal_save(true); }
 function journal_clear() { J.out = []; J.chg = []; J.day = {}; journal_save(true); }
 function journal_shift(by) { for (let o in J.out) if (o._run) { o.from += by; if (o.to != null) o.to += by; } }
 
-export { J as journal, changes_tick, journal_init, journal_load, journal_save, journal_put, journal_tick, journal_exit, journal_clear, journal_shift, day_add, compare, patterns, hints, same_count, diff, facts, offload_mode, date_of, FILE as JOURNAL_FILE };
+export { days_around, J as journal, changes_tick, journal_init, journal_load, journal_save, journal_put, journal_tick, journal_exit, journal_clear, journal_shift, day_add, compare, patterns, hints, same_count, diff, facts, offload_mode, date_of, FILE as JOURNAL_FILE };

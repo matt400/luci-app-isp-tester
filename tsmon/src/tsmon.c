@@ -52,7 +52,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 #define _GNU_SOURCE
+#include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdarg.h>
@@ -67,6 +69,7 @@
 #include <net/if.h>
 #include <sys/prctl.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/time.h>
 #include <linux/filter.h>
 #include <linux/if_ether.h>
@@ -126,6 +129,7 @@ struct group {
 	int used;
 	uint32_t addr;           /* network byte order */
 	unsigned id;             /* unique in this run, lets the reader see a new group */
+	double cap_stop;         /* the stop that has been captured: its t_last */
 	double t_first, t_last, t_psi;
 	uint64_t pkts, bytes, ts_pkts;
 	uint64_t cc_err, lost, tei, sync_err;
@@ -293,6 +297,8 @@ static struct {
 } ans = { .t_miss = -1 };
 /* -r: no direction in a capture, every IGMP message is taken both ways */
 static int pcap_mode;
+/* no direction in what is read: a capture, or a copy of a switch port (-m) */
+static int both_ways;
 /* tests only (TSMON_PCAP_IN = source MAC): this frame of a capture counts as received */
 static int pcap_in;
 static unsigned next_id = 1;
@@ -1318,7 +1324,7 @@ static void igmp_frame(const uint8_t *g, int n, const uint8_t *src, double t)
 	/* a report coming in: another subscriber answered (not in a capture,
 	 * where the decoders' own come this way too) */
 	if (g[0] != 0x11) {
-		if (!pcap_mode || pcap_in) {
+		if (!both_ways || pcap_in) {
 			ans_frame(g, n, t, 0);
 			if (g[0] == 0x12 || g[0] == 0x16) { uint32_t rg; memcpy(&rg, g + 4, 4); jrn_add('r', rg, t, NULL, 0); }
 		}
@@ -1350,6 +1356,17 @@ static void igmp_frame(const uint8_t *g, int n, const uint8_t *src, double t)
 	}
 	/* IGMPv1 has no max response time: 10 s */
 	ans_query(t, igmpq.max_resp_ds ? igmpq.max_resp_ds / 10.0 : 10.0);
+}
+
+/* did a decoder leave the channel since then? */
+static int jrn_left(uint32_t grp, double since)
+{
+	for (unsigned s = jrn_seq; s && s + JRN_RING > jrn_seq; s--) {
+		const struct jrn_ev *e = &jrn[s % JRN_RING];
+		if (e->t < since) break;
+		if (e->k == 'L' && e->grp == grp) return 1;
+	}
+	return 0;
 }
 
 /* ------------------------------------------------------- the losses */
@@ -1385,6 +1402,7 @@ static struct loss_ev *loss_get(unsigned seq)
 	return seq && e->seq == seq ? e : NULL;
 }
 
+static void cap_trigger(char why, uint32_t grp, double t);
 static struct loss_ev *loss_note(struct group *g, char k, double from, double to)
 {
 	for (unsigned s = loss_seq; s && s + 8 > loss_seq; s--) {
@@ -1395,6 +1413,7 @@ static struct loss_ev *loss_note(struct group *g, char k, double from, double to
 	}
 	struct loss_ev *e = &losses[++loss_seq % LOSS_RING];
 	*e = (struct loss_ev){ .seq = loss_seq, .k = k, .grp = g->addr, .sn = -1, .t = from, .t_end = to, .delay_ms = (unsigned)(rx.delay * 1000 + 0.5) };
+	cap_trigger(k, g->addr, to);
 	return e;
 }
 
@@ -1613,6 +1632,378 @@ static int rtp_hdr(const uint8_t *r, int n)
 	return hdr;
 }
 
+/* ------------------------------------------- the capture (-P DIR) */
+
+/*
+ * What came just before and after a freeze, as evidence: the last CAP_BEFORE s
+ * are kept in RAM, and when something is lost, pauses or stops they go to a file,
+ * with the CAP_AFTER s that follow. Of every datagram only what tells where a
+ * packet is missing: the headers (Ethernet, VLAN, IP, UDP, RTP) and the 4 byte
+ * header of each TS packet, one after the other where the picture and sound
+ * were; IGMP whole. "orig_len" is the real length, so a reader knows it is cut.
+ *   DIR/<time>.pcap   DIR/<time>.json: why, the channel, and the packets this
+ * program itself did not keep up with then - with any the file proves no loss
+ */
+#define CAP_BEFORE 10.0
+#define CAP_AFTER  10.0
+#define CAP_PAUSE  60.0                 /* s between two files */
+#define CAP_SNAP   256
+#define CAP_RING   (3u << 20)           /* 10 s of 25 Mbit/s */
+#define CAP_ONE    (4u << 20)
+#define CAP_ALL    (8u << 20)
+#define CAP_FILES  5
+struct cap_rec { double t; uint16_t cap; uint32_t orig; };
+static struct {
+	const char *dir;
+	uint8_t *ring;
+	size_t head, tail, wrap;            /* wrap: end of the records before the ring began anew, 0 = it did not */
+	int vid;                            /* the tag the kernel took off, 0 = none */
+	FILE *f;
+	char name[1100];
+	double t, t_first, end;
+	long long id;
+	char why;
+	uint32_t grp;
+	unsigned n, bytes, skipped, files;
+	uint64_t drops[12], drops0;         /* the socket's lost packets, second by second */
+	unsigned dn;
+	int cut;
+	double nstop;
+} cap;
+
+static double jrn_wall(double t);
+
+static void cap_header(FILE *f)
+{
+	uint32_t h[6] = { 0xa1b2c3d4, 0x00040002, 0, 0, CAP_SNAP, 1 };
+	uint16_t v[2] = { 2, 4 };
+	memcpy(&h[1], v, 4);
+	fwrite(h, 1, sizeof(h), f);
+}
+
+static void cap_write(FILE *f, const struct cap_rec *r, const uint8_t *p)
+{
+	double w = jrn_wall(r->t);
+	uint32_t s = (uint32_t)w, h[4] = { s, (uint32_t)((w - s) * 1e6), r->cap, r->orig };
+	fwrite(h, 1, sizeof(h), f);
+	fwrite(p, 1, r->cap, f);
+}
+
+/* is one of our files: only digits before the dot */
+static long long cap_id(const char *n, const char *ext)
+{
+	char *e;
+	if (*n < '0' || *n > '9') return 0;
+	long long id = strtoll(n, &e, 10);
+	return strcmp(e, ext) ? 0 : id;
+}
+
+/* the oldest ones go until there are at most n files of size bytes together */
+static void cap_prune(unsigned n, unsigned size)
+{
+	for (;;) {
+		DIR *d = opendir(cap.dir);
+		struct dirent *e;
+		long long old = 0, id;
+		unsigned files = 0;
+		off_t sum = 0;
+		char p[1100];
+		if (!d) return;
+		while ((e = readdir(d))) {
+			struct stat st;
+			if (!(id = cap_id(e->d_name, ".pcap"))) continue;
+			snprintf(p, sizeof(p), "%s/%lld.pcap", cap.dir, id);
+			if (stat(p, &st)) continue;
+			files++;
+			sum += st.st_size;
+			if (!old || id < old) old = id;
+		}
+		closedir(d);
+		if (!old || (files <= n && sum <= (off_t)size)) return;
+		snprintf(p, sizeof(p), "%s/%lld.pcap", cap.dir, old);
+		if (unlink(p)) return;
+		snprintf(p, sizeof(p), "%s/%lld.json", cap.dir, old);
+		unlink(p);
+	}
+}
+
+/* the packets the socket has lost since about 10 s ago */
+static uint64_t cap_drops_before(void) { return cap.dn < 12 ? cap.drops[0] : cap.drops[cap.dn % 12]; }
+
+static void cap_finish(double t)
+{
+	char p[1100], ip[16];
+	if (!cap.f) return;
+	int ok = !ferror(cap.f);
+	if (fclose(cap.f)) ok = 0;
+	cap.f = NULL;
+	snprintf(p, sizeof(p), "%s/%lld.pcap", cap.dir, cap.id);
+	if (!ok || rename(cap.name, p)) { unlink(cap.name); cap.skipped++; return; }
+	inet_ntop(AF_INET, &cap.grp, ip, sizeof(ip));
+	snprintf(p, sizeof(p), "%s/%lld.json", cap.dir, cap.id);
+	FILE *o = fopen(p, "w");
+	if (o) {
+		fprintf(o, "{\"v\":1,\"id\":%lld,\"ts\":%.3f,\"why\":\"%c\",\"grp\":%s%s%s,\"before\":%.1f,\"after\":%.1f,\"n\":%u,\"bytes\":%u,\"drops\":%llu,\"cut\":%d}\n",
+			cap.id, jrn_wall(cap.t), cap.why, cap.grp ? "\"" : "", cap.grp ? ip : "null", cap.grp ? "\"" : "", cap.t - cap.t_first, t - cap.t,
+			cap.n, cap.bytes, (unsigned long long)(sock_drops - cap.drops0), cap.cut);
+		fclose(o);
+	}
+	cap.files++;
+	cap.end = t;
+	cap_prune(CAP_FILES, CAP_ALL);
+}
+
+/* L lost, S possibly, G a pause, E the channel stopped, U the user or the collector asks */
+static void cap_trigger(char why, uint32_t grp, double t)
+{
+	if (!cap.dir || cap.f) return;
+	if (cap.end && t - cap.end < CAP_PAUSE && why != 'U') { cap.skipped++; return; }
+	cap_prune(CAP_FILES - 1, CAP_ALL - CAP_ONE);
+	long long id = (long long)jrn_wall(t);
+	if (id <= cap.id) id = cap.id + 1;
+	snprintf(cap.name, sizeof(cap.name), "%s/%lld.tmp", cap.dir, id);
+	int fd = open(cap.name, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+	if (fd < 0 || !(cap.f = fdopen(fd, "wb"))) { if (fd >= 0) close(fd); cap.skipped++; return; }
+	cap.id = id; cap.why = why; cap.grp = grp; cap.t = cap.t_first = t;
+	cap.n = cap.cut = 0; cap.bytes = 24;
+	cap.drops0 = cap_drops_before();
+	cap_header(cap.f);
+	size_t i = cap.tail;
+	while (i != cap.head) {
+		struct cap_rec r;
+		if (cap.wrap && i == cap.wrap) { i = 0; if (i == cap.head) break; }
+		memcpy(&r, cap.ring + i, sizeof(r));
+		if (r.t >= t - CAP_BEFORE) {
+			if (r.t < cap.t_first) cap.t_first = r.t;
+			cap_write(cap.f, &r, cap.ring + i + sizeof(r));
+			cap.n++; cap.bytes += 16 + r.cap;
+		}
+		i += sizeof(r) + r.cap;
+	}
+}
+
+static void cap_put(const uint8_t *p, int len, int orig, double t)
+{
+	struct cap_rec r = { .t = t, .cap = (uint16_t)len, .orig = (uint32_t)orig };
+	size_t need = sizeof(r) + len;
+	if (cap.f) {
+		if (t - cap.t >= CAP_AFTER) cap_finish(t);
+		else if (cap.bytes + 16 + len > CAP_ONE) { cap.cut = 1; cap_finish(t); }
+		else { cap_write(cap.f, &r, p); cap.n++; cap.bytes += 16 + len; }
+	}
+	/* room for it: what is older goes. (One byte always stays free: head ==
+	 * tail means empty) */
+	if (cap.head + need >= CAP_RING) { cap.wrap = cap.head; cap.head = 0; if (cap.tail >= cap.wrap) cap.tail = 0; }
+	while (cap.wrap && cap.tail >= cap.head && cap.tail < cap.wrap && cap.tail - cap.head <= need) {
+		struct cap_rec o;
+		memcpy(&o, cap.ring + cap.tail, sizeof(o));
+		cap.tail += sizeof(o) + o.cap;
+		if (cap.tail >= cap.wrap) { cap.tail = 0; cap.wrap = 0; }
+	}
+	memcpy(cap.ring + cap.head, &r, sizeof(r));
+	memcpy(cap.ring + cap.head + sizeof(r), p, len);
+	cap.head += need;
+}
+
+static uint16_t ip_sum(const uint8_t *p, int n)
+{
+	uint32_t s = 0;
+	for (int i = 0; i + 1 < n; i += 2) s += be16(p + i);
+	if (n & 1) s += p[n - 1] << 8;
+	while (s >> 16) s = (s & 0xffff) + (s >> 16);
+	return (uint16_t)~s;
+}
+static void wr16(uint8_t *p, unsigned v) { p[0] = v >> 8; p[1] = v; }
+
+/* the Ethernet header, with the tag the kernel has taken off. Its length */
+static int cap_eth(uint8_t *o, const uint8_t *f, int ip)
+{
+	if (ip != 14 || !cap.vid) { memcpy(o, f, ip); return ip; }
+	memcpy(o, f, 12);
+	wr16(o + 12, 0x8100);
+	wr16(o + 14, cap.vid);
+	wr16(o + 16, be16(f + 12));
+	return 18;
+}
+
+static void cap_igmp(const uint8_t *f, int ip, int len, double t)
+{
+	uint8_t o[CAP_SNAP + 4];
+	int e = cap_eth(o, f, ip), n = len - ip;
+	if (n > CAP_SNAP - e) n = CAP_SNAP - e;
+	memcpy(o + e, f + ip, n);
+	cap_put(o, e + n, e + len - ip, t);
+}
+
+/* one datagram: the frame's headers up to and with UDP, r = its data (rtp: bytes
+ * of the RTP header, 0 = none), n bytes */
+static void cap_stream(const uint8_t *f, int ip, int ihl, const uint8_t *r, int rtp, int n, double t)
+{
+	uint8_t o[CAP_SNAP + 4];
+	int e = cap_eth(o, f, ip), k = e + ihl + 8, tot = n;
+	if (k + rtp > CAP_SNAP) return;
+	memcpy(o + e, f + ip, ihl + 8);
+	/* (its own length: the kernel may have joined several into one) */
+	wr16(o + e + 2, ihl + 8 + tot);
+	wr16(o + e + ihl + 4, 8 + tot);
+	wr16(o + e + ihl + 6, 0);
+	wr16(o + e + 10, 0);
+	wr16(o + e + 10, ip_sum(o + e, ihl));
+	memcpy(o + k, r, rtp);
+	k += rtp;
+	for (int i = rtp; i + 188 <= n && k + 4 <= CAP_SNAP; i += 188, k += 4) memcpy(o + k, r + i, 4);
+	cap_put(o, k, e + ihl + 8 + tot, t);
+}
+
+/* once a second: channels that stopped without a decoder having left them, the
+ * end of a file nothing arrives for any more, the packets lost here */
+static int jrn_left(uint32_t grp, double since);
+static void cap_tick(double t)
+{
+	if (!cap.dir) return;
+	for (int i = 0; i < MAX_GROUPS; i++) {
+		struct group *g = &groups[i];
+		double idle = g->used && g->t_last >= 0 ? t - g->t_last : -1;
+		if (idle < 1.5 || idle >= 4 || g->t_last - g->t_first < 5 || g->cap_stop == g->t_last) continue;
+		g->cap_stop = g->t_last;
+		if (!jrn_left(g->addr, g->t_last - 3)) cap_trigger('E', g->addr, t);
+	}
+	cap.drops[cap.dn++ % 12] = sock_drops;
+	if (cap.f && t - cap.t >= CAP_AFTER) cap_finish(t);
+}
+
+static int cap_open(const char *dir)
+{
+	struct dirent *e;
+	mkdir(dir, 0700);
+	DIR *d = opendir(dir);
+	if (!d || !(cap.ring = malloc(CAP_RING))) { if (d) closedir(d); return -1; }
+	/* one that was cut short */
+	while ((e = readdir(d))) if (cap_id(e->d_name, ".tmp")) unlinkat(dirfd(d), e->d_name, 0);
+	closedir(d);
+	cap.dir = dir;
+	return 0;
+}
+
+/*
+ * -W OUT: a capture with other addresses, to be passed on. The same one gets the
+ * same new one all through the file: 02:00:00:00:00:N, 192.0.2.N, VLAN N; the
+ * channels' groups only with -G (233.252.0.N). Kept are times, lengths, ports and
+ * all counters. A frame that is no IPv4 stream or IGMP is left out
+ */
+#define MASK_N 250
+static struct { uint8_t mac[MASK_N][6]; uint32_t ip[MASK_N], grp[MASK_N]; int vid[MASK_N], nm, ni, ng, nv; } mk;
+static int mask_groups;
+
+static void mask_mac(uint8_t *m, uint32_t grp)
+{
+	static const uint8_t none[6], all[6] = { 255, 255, 255, 255, 255, 255 };
+	int i = 0;
+	if (!memcmp(m, none, 6) || !memcmp(m, all, 6)) return;
+	if (m[0] == 0x01 && m[1] == 0x00 && m[2] == 0x5e) {
+		const uint8_t *g = (const uint8_t *)&grp;
+		if (grp) { m[3] = g[1] & 0x7f; m[4] = g[2]; m[5] = g[3]; }
+		return;
+	}
+	while (i < mk.nm && memcmp(mk.mac[i], m, 6)) i++;
+	if (i == mk.nm && mk.nm < MASK_N) memcpy(mk.mac[mk.nm++], m, 6);
+	memset(m, 0, 6);
+	m[0] = 2; m[5] = i + 1;
+}
+static uint32_t mask_ip(uint32_t a)
+{
+	uint8_t *b = (uint8_t *)&a;
+	int mc = (b[0] & 0xf0) == 0xe0, i = 0;
+	uint32_t *l = mc ? mk.grp : mk.ip;
+	int *n = mc ? &mk.ng : &mk.ni;
+	if (!a || (mc && (!mask_groups || (b[0] == 224 && !b[1] && !b[2])))) return a;
+	while (i < *n && l[i] != a) i++;
+	if (i == *n && *n < MASK_N) l[(*n)++] = a;
+	if (mc) { b[0] = 233; b[1] = 252; b[2] = 0; } else { b[0] = 192; b[1] = 0; b[2] = 2; }
+	b[3] = i + 1;
+	return a;
+}
+static void mask_at(uint8_t *p) { uint32_t a; memcpy(&a, p, 4); a = mask_ip(a); memcpy(p, &a, 4); }
+
+/* 0 = leave it out */
+static int mask_frame(uint8_t *f, int n)
+{
+	int ip = 14, v, i = 0;
+	if (n < 14) return 0;
+	if (be16(f + 12) == 0x8100 && n >= 18) {
+		v = be16(f + 14) & 0xfff;
+		while (i < mk.nv && mk.vid[i] != v) i++;
+		if (i == mk.nv && mk.nv < MASK_N) mk.vid[mk.nv++] = v;
+		wr16(f + 14, i + 1);
+		ip = 18;
+	}
+	if (be16(f + ip - 2) != 0x0800 || n < ip + 28) return 0;
+	uint8_t *h = f + ip, *g;
+	int ihl = (h[0] & 15) * 4, len = n - ip - ihl;
+	if ((h[0] >> 4) != 4 || ihl < 20 || len < 8 || (h[9] != 2 && h[9] != 17) || (h[9] == 17 && (h[16] & 0xf0) != 0xe0)) return 0;
+	mask_at(h + 12); mask_at(h + 16);
+	uint32_t dst;
+	memcpy(&dst, h + 16, 4);
+	mask_mac(f, dst); mask_mac(f + 6, 0);
+	/* the options of IP may hold addresses (record route): only "router alert" stays */
+	int keep = ihl >= 24 && h[20] == 0x94 && h[21] == 4 ? 24 : 20;
+	memset(h + keep, 1, ihl - keep);
+	wr16(h + 10, 0);
+	wr16(h + 10, ip_sum(h, ihl));
+	g = h + ihl;
+	if (h[9] == 17) { wr16(g + 6, 0); return 1; }
+	/* what is not known how to read is not passed on */
+	int p = 8;
+	if (g[0] == 0x22) {
+		for (int r = 0; r < (int)be16(g + 6) && p + 8 <= len; r++) {
+			int ns = be16(g + p + 2), aux = 4 * g[p + 1], q = p + 8;
+			mask_at(g + p + 4);
+			for (; ns && q + 4 <= len; ns--, q += 4) mask_at(g + q);
+			p = q;
+			if (ns) break;
+			if (aux > len - p) aux = len - p;
+			memset(g + p, 0, aux);
+			p += aux;
+		}
+	}
+	else if (g[0] == 0x11 || g[0] == 0x12 || g[0] == 0x16 || g[0] == 0x17) {
+		mask_at(g + 4);
+		if (g[0] == 0x11 && len >= 12) {
+			p = 12;
+			for (int n4 = be16(g + 10); n4 && p + 4 <= len; n4--, p += 4) mask_at(g + p);
+		}
+	}
+	else return 0;
+	memset(g + p, 0, len - p);
+	wr16(g + 2, 0);
+	/* (padding behind a short packet is no part of it) */
+	int real = (int)be16(h + 2) - ihl;
+	wr16(g + 2, ip_sum(g, real > 0 && real < len ? real : len));
+	return 1;
+}
+
+/* the TS headers of a capture of ours put back where they were, the rest empty,
+ * so it can be read like any other (-r). Its new length */
+static int cap_unpack(uint8_t *f, int n, int orig, int max, unsigned serial)
+{
+	uint8_t h[CAP_SNAP + 4];
+	int ip = n >= 18 && be16(f + 12) == 0x8100 ? 18 : 14;
+	if (n >= orig || orig > max || n > (int)sizeof(h) || n < ip + 28 || be16(f + ip - 2) != 0x0800 || f[ip + 9] != 17) return n;
+	int d = ip + (f[ip] & 15) * 4 + 8, real = orig - d, have = n - d, rtp = 0;
+	if (d > n || real < 188) return n;
+	if (real % 188 || have != real / 188 * 4) {
+		if (have < 12 || (f[d] >> 6) != 2) return n;
+		rtp = rtp_hdr(f + d, have);
+		if (rtp > have || (real - rtp) % 188 || have - rtp != (real - rtp) / 188 * 4) return n;
+	}
+	memcpy(h, f, n);
+	memset(f + d + rtp, 0, real - rtp);
+	for (int i = 0; i < (real - rtp) / 188; i++) memcpy(f + d + rtp + i * 188, h + d + rtp + i * 4, 4);
+	/* (without the picture two datagrams 16 apart look the same: no repetition) */
+	memcpy(f + orig - 4, &serial, 4);
+	return orig;
+}
+
 /* frame: Ethernet frame as received (VLAN tag inline or already removed by
  * the kernel), caplen bytes of it present, wirelen its real length; rev =
  * it went the other way than the stream (a decoder's IGMP towards the ISP) */
@@ -1631,6 +2022,8 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 	const uint8_t *h = f + ip;
 	if ((want_igmp || want_members) && (h[0] >> 4) == 4 && h[9] == 2) {
 		int l4 = (h[0] & 15) * 4, tot = (int)be16(h + 2) - l4;
+		/* (a capture, and a copy of a port, show each frame to both directions) */
+		if (cap.dir && l4 >= 20 && !(both_ways && rev)) cap_igmp(f, ip, caplen, t);
 		if (l4 >= 20 && tot >= 8 && ip + l4 + 8 <= caplen) {
 			int len = tot > caplen - ip - l4 ? caplen - ip - l4 : tot;
 			/* the operator's queries come with the stream, the decoders'
@@ -1686,6 +2079,7 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 		 * with it, and its own sequence numbers made a restart and thousands
 		 * of "lost" packets) */
 		if (plen <= hdr || r[hdr] != 0x47 || (dl >= hdr + 2 * 188 && r[hdr + 188] != 0x47)) { other++; nonts_note(addr, t); return; }
+		if (cap.dir) cap_stream(f, ip, ihl, r, hdr, dl, t);
 		ts_datagram(addr, r + hdr, dl - hdr, 1, be16(r + 2), wirelen - (plen - dl), t);
 		for (int o = dl; o + 12 < plen; o += dl) {
 			int n = plen - o < dl ? plen - o : dl;
@@ -1693,11 +2087,13 @@ static void handle_frame(const uint8_t *f, int caplen, int wirelen, double t, in
 			 * only, and the shorter one without it ends the joined frame) */
 			hdr = rtp_hdr(r + o, n);
 			if (n <= hdr) continue;
+			if (cap.dir) cap_stream(f, ip, ihl, r + o, hdr, n, t);
 			ts_datagram(addr, r + o + hdr, n - hdr, 1, be16(r + o + 2), pl + n, t);
 		}
 		return;
 	}
 	/* (joined ones without RTP are just a longer run of TS packets) */
+	if (cap.dir) for (int o = 0; o < plen; o += 7 * 188) cap_stream(f, ip, ihl, ts + o, 0, plen - o > 7 * 188 ? 7 * 188 : plen - o, t);
 	ts_datagram(addr, ts, plen, 0, 0, wirelen, t);
 }
 
@@ -2103,7 +2499,9 @@ static void write_json(FILE *o, double t, double up, const char *dev, int vid, t
 
 	/* tsw: the same moment with its fraction (a stop is dated from "idle"),
 	 * mono: by the clock nobody sets */
-	fprintf(o, "{\"v\":1,\"pid\":%d,\"ts\":%lld,\"tsw\":%.3f,\"mono\":%.3f,\"up\":%.1f,", (int)getpid(), (long long)wall, pcap_mode ? t : wall_now(), pcap_mode ? t : mono_now(), up);
+	fprintf(o, "{\"v\":1,");
+	if (cap.dir) fprintf(o, "\"cap\":{\"busy\":%d,\"files\":%u,\"skipped\":%u},", cap.f != NULL, cap.files, cap.skipped);
+	fprintf(o, "\"pid\":%d,\"ts\":%lld,\"tsw\":%.3f,\"mono\":%.3f,\"up\":%.1f,", (int)getpid(), (long long)wall, pcap_mode ? t : wall_now(), pcap_mode ? t : mono_now(), up);
 	fputs("\"dev\":", o);
 	json_str(o, dev ? dev : "");
 	fprintf(o, ",\"vid\":%d,\"gap_ms\":%u,\"drops\":%llu,\"other\":%llu,\"delay_ms\":%u,\"groups\":[",
@@ -2952,13 +3350,43 @@ static int run_lanw(const char *path, char *ips)
 	return 0;
 }
 
+/* -r FILE -W OUT: see mask_frame */
+static int run_mask(const char *file, const char *out)
+{
+	FILE *f = fopen(file, "rb"), *o;
+	uint8_t hdr[24], rec[16];
+	static uint8_t buf[262144];
+	unsigned n = 0, gone = 0;
+	if (!f) die(1, "cannot open %s: %s", file, strerror(errno));
+	if (fread(hdr, 1, 24, f) != 24 || (rd32(hdr, 1) != 0xa1b2c3d4 && rd32(hdr, 0) != 0xa1b2c3d4)) die(1, "%s: not a pcap file", file);
+	int le = rd32(hdr, 1) == 0xa1b2c3d4, fd = open(out, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+	if (fd < 0 || !(o = fdopen(fd, "wb"))) die(1, "cannot write %s: %s", out, strerror(errno));
+	fwrite(hdr, 1, 24, o);
+	while (fread(rec, 1, 16, f) == 16) {
+		uint32_t incl = rd32(rec + 8, le);
+		if (incl > sizeof(buf) || fread(buf, 1, incl, f) != incl) break;
+		if (!mask_frame(buf, (int)incl)) { gone++; continue; }
+		fwrite(rec, 1, 16, o);
+		fwrite(buf, 1, incl, o);
+		n++;
+	}
+	fclose(f);
+	int bad = ferror(o);
+	if (fclose(o)) bad = 1;
+	if (bad) { unlink(out); die(1, "cannot write %s", out); }
+	printf("{\"n\":%u,\"left_out\":%u}\n", n, gone);
+	return 0;
+}
+
 static int run_pcap(const char *file)
 {
 	FILE *f = fopen(file, "rb");
 	if (!f) die(1, "cannot open %s: %s", file, strerror(errno));
 	uint8_t hdr[24], rec[16];
 	static uint8_t buf[262144];
-	pcap_mode = 1;
+	unsigned serial = 0;
+	double t_cap = -1;
+	pcap_mode = both_ways = 1;
 	if (fread(hdr, 1, 24, f) != 24) die(1, "%s: not a pcap file", file);
 	int le = 0;
 	double tdiv = 1e6;
@@ -2977,6 +3405,9 @@ static int run_pcap(const char *file)
 		t = rd32(rec, le) + rd32(rec + 4, le) / tdiv;
 		if (t0 < 0) t0 = t;
 		if (scan_mode) { vscan_frame(buf, (int)incl, (int)orig, -1); continue; }
+		incl = (uint32_t)cap_unpack(buf, (int)incl, (int)orig, (int)sizeof(buf), ++serial);
+		if (t_cap < 0) t_cap = t;
+		for (; t - t_cap >= 1; t_cap += 1) cap_tick(t_cap + 1);
 		/* no direction in a capture: queries and reports are told by type */
 		const char *in = getenv("TSMON_PCAP_IN");
 		char mac[18] = "";
@@ -2998,6 +3429,7 @@ static int run_pcap(const char *file)
 	for (int i = 0; i < MAX_GROUPS; i++)
 		if (groups[i].used) groups[i].rep_t = groups[i].t_first;
 	hold_expire(t, 1);
+	cap_finish(t);
 	members_expire(t);
 	ans_expire(t);
 	join_expire(t);
@@ -3253,6 +3685,9 @@ static void build_filter(struct prog *p, int vid)
 }
 
 static void on_signal(int sig) { (void)sig; stop = 1; }
+/* SIGUSR1: capture now ("TV froze now") */
+static volatile sig_atomic_t cap_ask;
+static void on_ask(int sig) { (void)sig; cap_ask = 1; }
 
 /* datagrams per recvmmsg (at 20 Mbit/s ~1900 a second); RX_SNAP holds the
  * longest IP packet whole: datagrams joined by the kernel (GRO, see
@@ -3384,12 +3819,15 @@ static int run_live(const char *dev, int vid, int dir_out, const char *state)
 				ssize_t n = rx_mm[i].msg_len;
 				int outgoing = rx_from[i].sll_pkttype == PACKET_OUTGOING;
 				int rev = outgoing != dir_out;
+				/* (a copy of a port: nothing is sent there) */
+				if (both_ways && outgoing) continue;
 				if (rev && !want_members && !want_igmp) continue;
 				int caplen = (n > (ssize_t)sizeof(rx_buf[i])) ? (int)sizeof(rx_buf[i]) : (int)n;
 				int wire = (int)n;
 				/* the kernel removed the VLAN tag: count it in the length */
 				if (vid && !untagged && caplen >= 14 && be16(rx_buf[i] + 12) != 0x8100) wire += 4;
 				handle_frame(rx_buf[i], caplen, wire, tnow, rev);
+				if (both_ways && (want_members || want_igmp)) handle_frame(rx_buf[i], caplen, wire, tnow, 1);
 			}
 			if (got < RX_BATCH) break;
 		}
@@ -3401,6 +3839,8 @@ static int run_live(const char *dev, int vid, int dir_out, const char *state)
 			if (getsockopt(fd, SOL_PACKET, PACKET_STATISTICS, &ps, &pl) == 0)
 				sock_drops += ps.tp_drops;
 			hold_expire(nowm, 0);
+			if (cap_ask) { cap_ask = 0; cap_trigger('U', 0, nowm); }
+			cap_tick(nowm);
 			ans_expire(nowm);
 			join_expire(nowm);
 			groups_expire(nowm);
@@ -3423,6 +3863,7 @@ static int run_live(const char *dev, int vid, int dir_out, const char *state)
 		}
 	}
 	close(fd);
+	if (cap.f) cap_finish(mono_now());
 	unlink(state);
 	if (vs_path) unlink(vs_path);
 	return 0;
@@ -3432,8 +3873,9 @@ __attribute__((noreturn))
 static void usage(void)
 {
 	fprintf(stderr,
-		"usage: isp-tester-tsmon -i DEV [-v VID [-u]] [-d in|out] -o STATE.json [-g GAP_MS] [-D] [-Q] [-M] [-I] [-B FILE]\n"
+		"usage: isp-tester-tsmon -i DEV [-v VID [-u]] [-d in|out] -o STATE.json [-g GAP_MS] [-D] [-Q] [-M] [-I] [-B FILE] [-P DIR] [-m]\n"
 		"       isp-tester-tsmon -r CAPTURE.pcap [-g GAP_MS] [-D] [-Q] [-M]\n"
+		"       isp-tester-tsmon -r CAPTURE.pcap -W OUT.pcap [-G]\n"
 		"       isp-tester-tsmon -i DEV -S SECS     (or -r CAPTURE.pcap -S 0)\n"
 		"       isp-tester-tsmon -i DEV -K FILE [-k]\n"
 		"       isp-tester-tsmon -X FILE [-a IP,IP]\n"
@@ -3443,6 +3885,9 @@ static void usage(void)
 		"  -I  with -Q / -M: only IGMP, do not look at the IPTV streams\n"
 		"  -u  with -v: VID is the port's PVID, also take its untagged frames\n"
 		"  -B  with -v: write the bridge's counters of VLAN VID per device to FILE once a second\n"
+		"  -P  keep the headers of the last 10 s, and write them and the next 10 s to DIR when packets are lost (or at SIGUSR1)\n"
+		"  -W  write the capture with other addresses and VLAN numbers, -G: and other groups\n"
+		"  -m  DEV is a copy of another port (port mirroring): both directions arrive on it\n"
 		"  -S  only list the VLANs arriving on DEV for SECS seconds (1-60), print JSON and end\n"
 		"  -K  count the frames that still arrive on DEV while it is silent, by VLAN and kind, to FILE\n"
 		"  -k  with -K: only link control frames (LLDP, STP)\n"
@@ -3453,10 +3898,11 @@ static void usage(void)
 int main(int argc, char **argv)
 {
 	const char *dev = NULL, *state = NULL, *pcap = NULL, *stray = NULL, *lan = NULL;
+	const char *cap_dir = NULL, *mask_out = NULL;
 	char *ips = NULL;
 	int vid = 0, dir_out = 0, scan_secs = 0, only_ctl = 0, c;
 
-	while ((c = getopt(argc, argv, "i:v:d:o:g:r:S:B:K:X:a:khDQMIu")) != -1) {
+	while ((c = getopt(argc, argv, "i:v:d:o:g:r:S:B:K:X:a:P:W:GkmhDQMIu")) != -1) {
 		switch (c) {
 		case 'D': want_dhcp = 1; break;
 		case 'Q': want_igmp = 1; break;
@@ -3468,6 +3914,10 @@ int main(int argc, char **argv)
 		case 'k': only_ctl = 1; break;
 		case 'X': lan = optarg; break;
 		case 'a': ips = optarg; break;
+		case 'P': cap_dir = optarg; break;
+		case 'W': mask_out = optarg; break;
+		case 'G': mask_groups = 1; break;
+		case 'm': both_ways = 1; break;
 		case 'i': dev = optarg; break;
 		case 'v': vid = atoi(optarg); if (vid < 1 || vid > 4094) usage(); break;
 		case 'd':
@@ -3488,6 +3938,12 @@ int main(int argc, char **argv)
 	}
 	if (!want_stream && !want_igmp && !want_members && !vs_path) usage();
 	crc_init();
+	if (mask_out) {
+		if (!pcap) usage();
+		return run_mask(pcap, mask_out);
+	}
+	/* (no room for it: all else goes on, and the state file has no "cap") */
+	if (cap_dir && (strlen(cap_dir) > 1000 || cap_open(cap_dir))) fprintf(stderr, "isp-tester-tsmon: no capture in %s: %s\n", cap_dir, strerror(errno));
 	if (pcap) return run_pcap(pcap);
 	if (scan_mode) {
 		if (!dev || strlen(dev) >= IFNAMSIZ || scan_secs < 1) usage();
@@ -3505,6 +3961,8 @@ int main(int argc, char **argv)
 	}
 	if (vs_path && !vid) usage();
 	vs_vid = vid;
+	if (!untagged) cap.vid = vid;
+	signal(SIGUSR1, on_ask);
 	prctl(PR_SET_PDEATHSIG, SIGTERM);
 	if (getppid() == 1) return 0;
 	signal(SIGTERM, on_signal);

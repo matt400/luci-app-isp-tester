@@ -1201,6 +1201,140 @@ class TestQuality(unittest.TestCase):
 		self.assertEqual((tr['pat'], tr['pmt']), (0, 0), tr)
 
 
+class TestCapture(unittest.TestCase):
+	"""-P: the headers around a loss, and -W: the same with other addresses"""
+
+	def capture(self, frames, *args, read=lambda d, l: (d, l)):
+		with tempfile.TemporaryDirectory() as d:
+			write_pcap(d + '/in.pcap', frames)
+			subprocess.run([TSMON, '-r', d + '/in.pcap', '-P', d + '/cap', *args], check=True, capture_output=True, timeout=60)
+			ids = sorted(int(f[:-5]) for f in os.listdir(d + '/cap') if f.endswith('.pcap'))
+			self.assertEqual(sorted(os.listdir(d + '/cap')), sorted('%d.%s' % (i, e) for i in ids for e in ('pcap', 'json')))
+			return read(d, ids)
+
+	@staticmethod
+	def again(path, *args):
+		return json.loads(subprocess.run([TSMON, '-r', path, *args], check=True, capture_output=True, text=True).stdout)
+
+	@staticmethod
+	def load(path):
+		with open(path, 'rb') as f:
+			return f.read()
+
+	def lossy(self, use_rtp=True, secs=40, at=20, vid=10, dt=0.01, lose=2):
+		s, fr = Stream(use_rtp=use_rtp), [(1000.2, igmp_report_v2(vid=vid))]
+		for i in range(int(secs / dt)):
+			d = s.datagram()
+			if not at <= i * dt < at + lose * dt:
+				fr.append((1000 + i * dt, stream_frame(d, vid=vid)))
+			if i % 500 == 250:
+				fr.append((1000 + i * dt + 0.001, igmp_report_v2(vid=vid)))
+		return fr
+
+	def test_ten_seconds_before_and_after(self):
+		def read(d, ids):
+			self.assertEqual(len(ids), 1)
+			with open('%s/cap/%d.json' % (d, ids[0])) as f:
+				m = json.load(f)
+			raw = self.load('%s/cap/%d.pcap' % (d, ids[0]))
+			self.assertEqual((m['why'], m['grp'], m['drops'], m['cut']), ('L', GRP, 0, 0))
+			self.assertTrue(9.5 <= m['before'] <= 10.1 and 9.9 <= m['after'] <= 10.2, m)
+			self.assertEqual(m['bytes'], len(raw))
+			# about 100 bytes of 1358, and nothing of the picture
+			self.assertLess(len(raw) / m['n'], 130)
+			self.assertNotIn(b'\xff' * 8, raw)
+			g = one_group(self.again('%s/cap/%d.pcap' % (d, ids[0]), '-M'))
+			self.assertEqual((g['rtp_lost'], g['cc'], g['reordered'] if 'reordered' in g else 0), (2, 1, 0))
+			return True
+		self.assertTrue(self.capture(self.lossy(), read=read))
+
+	def test_the_same_loss_without_rtp(self):
+		def read(d, ids):
+			return one_group(self.again('%s/cap/%d.pcap' % (d, ids[0])))
+		g = self.capture(self.lossy(use_rtp=False, lose=1), read=read)
+		self.assertEqual((g['cc'], g['lost'], g['duplicates'] if 'duplicates' in g else 0), (1, 7, 0))
+
+	def test_no_real_address_goes_out(self):
+		"""(the tests use 192.0.2.x and 02:00:... as -W does: other ones here)"""
+		dec, isp, dmac, imac = '203.0.113.50', '203.0.113.1', bytes.fromhex('0a1122334466'), bytes.fromhex('0a1122334455')
+		frames = self.lossy() + [(1041, eth(mcast_mac('224.0.0.22'), DEC_MAC, ipv4(DEC_IP, '224.0.0.22', 2, igmp(0x22, 0, '0.0.0.1', b'\x05\x00\x00\x01' + ip4(GRP) + ip4('198.51.100.9')), opts=RA), 10))]
+		for was, new in ((ip4(DEC_IP), ip4(dec)), (ip4(ISP_IP), ip4(isp)), (DEC_MAC, dmac), (ISP_MAC, imac)):
+			frames = [(t, f.replace(was, new)) for t, f in frames]
+
+		def read(d, ids):
+			for args, group in (((), True), (('-G',), False)):
+				subprocess.run([TSMON, '-r', d + '/in.pcap', '-W', d + '/out', *args], check=True, capture_output=True)
+				raw = self.load(d + '/out')
+				for what in (dmac, imac, ip4(dec), ip4(isp), ip4('198.51.100.9'), struct.pack('!HH', 0x8100, 10)):
+					self.assertNotIn(what, raw)
+				self.assertEqual((ip4(GRP) in raw, mcast_mac(GRP) in raw), (group, group))
+				self.assertEqual(one_group(self.again(d + '/out'))['rtp_lost'], 2)
+				# every checksum fits what it covers now
+				o = 24
+				while o < len(raw):
+					n = struct.unpack_from('<I', raw, o + 8)[0]
+					f = raw[o + 16:o + 16 + n]
+					o += 16 + n
+					ihl = (f[18] & 15) * 4
+					self.assertEqual(csum(f[18:18 + ihl]), 0)
+					if f[27] == 2:
+						self.assertEqual(csum(f[18 + ihl:]), 0)
+			return True
+		self.assertTrue(self.capture(frames, read=read))
+
+	def test_nor_one_in_an_odd_place(self):
+		"""IP options, a record's extra data, a record cut in the middle, IGMP nobody knows"""
+		ip, rr = ip4('203.0.113.77'), b'\x07\x07\x08' + ip4('203.0.113.77') + b'\0'
+		q = lambda typ, extra, opts=RA: (1001, eth(mcast_mac('224.0.0.22'), DEC_MAC, ipv4(DEC_IP, '224.0.0.22', 2, igmp(typ, 0, '0.0.0.1', extra), opts=opts), 10))
+		rec = lambda aux=0, ns=0: bytes([4, aux, 0, ns]) + ip4('239.77.77.77')
+		fr = self.lossy() + [q(0x16, b'', rr), q(0x22, rec(aux=1) + ip), q(0x13, ip * 3), q(0x22, rec()[:7]), q(0x22, rec(ns=2) + ip + ip[:3]), q(0x11, b'\0\0\0\5' + ip + ip[:2])]
+
+		def read(d, ids):
+			subprocess.run([TSMON, '-r', d + '/in.pcap', '-W', d + '/out', '-G'], check=True, capture_output=True)
+			raw = self.load(d + '/out')
+			for what in (ip, ip[:3], ip4('239.77.77.77')[:3]):
+				self.assertNotIn(what, raw)
+			return True
+		self.assertTrue(self.capture(sorted(fr, key=lambda x: x[0]), read=read))
+
+	def test_a_channel_that_stops(self):
+		s = Stream()
+		fr = [(1000 + i * 0.01, stream_frame(s.datagram())) for i in range(1500)]
+		quiet = [(1000 + 15 + i, igmp_query_v2()) for i in range(1, 20)]
+		why = lambda d, ids: [json.loads(self.load('%s/cap/%d.json' % (d, i)))['why'] for i in ids]
+		self.assertEqual(self.capture(fr + quiet, '-Q', '-M', read=why), ['E'])
+		# left by its decoder: nothing to keep
+		self.assertEqual(self.capture(fr[:-1] + [(1014.985, igmp_leave_v2())] + quiet, '-Q', '-M', read=why), [])
+
+	def test_five_files_the_newest(self):
+		fr, s = [], Stream(use_rtp=True)
+		for i in range(8 * 90 * 5):
+			d = s.datagram()
+			if i % (90 * 5) != 200:
+				fr.append((1000 + i * 0.2, stream_frame(d)))
+		ids = self.capture(fr, read=lambda d, ids: ids)
+		self.assertEqual(len(ids), 5)
+		self.assertGreater(ids[0], 1000 + 3 * 90)
+
+	def test_more_than_the_room_there_is(self):
+		"""40 000 datagrams a second for a while: less than 10 s fit, and it says so"""
+		s = Stream(use_rtp=True)
+		one = [stream_frame(s.datagram(), vid=10) for _ in range(300)]
+		fr = [(1000 + i / 20000, one[i % 300]) for i in range(60000)]
+		tail = Stream(use_rtp=True)
+		tail.seq, tail.cc = 0, 0
+		for i in range(100):
+			d = tail.datagram()
+			if i not in (50, 51):
+				fr.append((1003 + i * 0.001, stream_frame(d, grp='239.1.1.2', vid=10)))
+
+		def read(d, ids):
+			sizes = [os.path.getsize('%s/cap/%d.pcap' % (d, i)) for i in ids]
+			self.assertTrue(ids and sum(sizes) <= 8 << 20 and max(sizes) <= 4 << 20, sizes)
+			return True
+		self.assertTrue(self.capture(fr, read=read))
+
+
 class TestLive(unittest.TestCase):
 	"""the live capture (recvmmsg batches) on the loopback, where a packet socket is allowed"""
 

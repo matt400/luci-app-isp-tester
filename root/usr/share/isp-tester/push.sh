@@ -31,7 +31,7 @@ ETCDIR=${ISP_TESTER_ETC:-/etc/isp-tester}
 HERE=${0%/*}
 DATA_FILES="events.json history.json channels.json wanpeak.json lab.wins.json samples.csv samples.prev.csv"
 # the only files of /etc/isp-tester that go out (name there:name in the archive)
-ETC_FILES="outages.json:outages.json lab.json:change-tests.json tvtest.json:tv-tests.json"
+ETC_FILES="outages.json:outages.json lab.json:change-tests.json tvtest.json:tv-tests.json proof.json:before-the-router.json"
 DEF_KEY=/etc/dropbear/isp_tester_push_key
 
 fail() {

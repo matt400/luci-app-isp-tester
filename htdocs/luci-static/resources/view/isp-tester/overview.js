@@ -10,6 +10,8 @@
 'require isp_tester.tvtext as tv';
 'require isp_tester.labtext as lab';
 'require isp_tester.outage as outage';
+'require isp_tester.proof as proof';
+'require isp_tester.sha256 as sha256';
 
 /*
  * Text children of E() become text nodes. LuCI's dom.append() puts a plain
@@ -63,6 +65,12 @@ function callStatus() {
 		return r;
 	});
 }
+
+var callProof = rpc.declare({
+	object: 'luci.isp_tester',
+	method: 'proof_status',
+	expect: { '': {} }
+});
 
 var callEventsRpc = rpc.declare({
 	object: 'luci.isp_tester',
@@ -702,6 +710,55 @@ function reportTest(st, x, row) {
 	return '<h2>' + x(_('IPTV test')) + '</h2>' + h;
 }
 
+/* report: one line for every freeze, only what was measured. caps: the captures
+ * there are, end(e): s it lasted, null = not known */
+function reportFreezes(st, stalls, own, caps, end, x) {
+	if (!stalls.length) return '';
+	var ports = diagnose.wanPorts(st), known = ((st.ports && st.ports.list) || []).filter(function(p) { return ports.indexOf(p.dev) >= 0; })[0];
+	var input = function(d) { return d.up === 'gone' ? _('nothing arrived') : d.up === 'flowing' ? _('the channel went on arriving') : _('not known'); };
+	var igmp = function(d) {
+		if (!d.ev) return _('not measured');
+		if (d.ev.rep == null) return _('none seen');
+		return _('sent %s s before').format(num(d.ev.rep, d.ev.rep < 10 ? 1 : 0)) + (d.ev.gq != null ? ' · ' + _('last question of the ISP %s s before').format(num(d.ev.gq, 0)) : '');
+	};
+	var cable = function(e) {
+		var mine = own.filter(function(o) { return ports.indexOf((o.d && o.d.dev) || o.src) >= 0; });
+		/* (errors are logged up to a minute after they began to be counted) */
+		var near = mine.filter(function(o) { return [ 'link_down', 'link_flap', 'errors', 'speed_change' ].indexOf(o.type) >= 0 && (o.d && o.d.from != null ? o.d.from : o.ts) <= e.ts + 30 && o.ts >= e.ts - 30; });
+		var last = mine.filter(function(o) { return (o.type === 'link_down' || o.type === 'link_up') && o.ts < e.ts - 30; }).pop();
+		if (last && last.type === 'link_down') return _('no link since %s').format(fmtTime(last.ts));
+		if (near.length) return near.map(function(o) { return o.type === 'errors' ? _('damaged frames: %s').format(o.d.crc != null ? o.d.crc : o.d.err) : o.type === 'speed_change' ? _('the speed changed') : _('the link dropped'); }).join(', ');
+		return !known ? _('not measured') : known.counters && (known.counters.unknown || (known.counters.missing || []).indexOf('crc_rx') >= 0) ? _('link up, damaged frames not counted by this port') : _('link up, no damaged frames');
+	};
+	return '<h2>' + x(_('Every freeze: what was measured')) + '</h2><table class="ev"><tr>' + [ _('When'), _('Channel'), _('How long'), _('At the router\'s input'), _('IGMP report to the ISP'), _('Port towards the ISP'), _('Capture no.'), _('Clock') ].map(function(h) { return '<th style="width:auto">' + x(h) + '</th>'; }).join('') + '</tr>' +
+		stalls.map(function(e) {
+			var cap = (caps || []).filter(function(c) { return c.ts >= e.ts - 5 && c.ts <= e.ts + 15; })[0], s = end(e);
+			return '<tr>' + [ fmtTime(e.ts), e.d.ch || '–', s == null ? _('not known') : fmtDur(s), input(e.d), igmp(e.d), cable(e), cap ? String(cap.id) + (cap.drops ? ' (' + _('incomplete') + ')' : '') : '–',
+				e.nt === 1 ? _('NTP') : e.nt === 0 ? _('not synchronized') : _('not recorded') ].map(function(v) { return '<td>' + x(v) + '</td>'; }).join('') + '</tr>';
+		}).join('') + '</table>';
+}
+
+/* report: what this router cannot know, whatever it has measured */
+function reportLimits(copy, x) {
+	return '<h3>' + x(_('What cannot be told from this router')) + '</h3><ul>' + [
+		copy ? null : _('Whether a missing packet was lost at the ISP or on the cable just before the router: that takes a second measuring point before it.'),
+		_('Whether the picture really stopped on the screen: only what passed the router is seen.'),
+		_('What happens between the router\'s port and the decoder, and inside the decoder.'),
+		_('Why the ISP stopped a channel. Only what it was sent, and when, is known.'),
+		_('What the switch chip of the router passes on by itself, where its counters do not show it.')
+	].filter(function(v) { return v; }).map(function(v) { return '<li>' + x(v) + '</li>'; }).join('') + '</ul>';
+}
+
+/* report: the files that belong to it, with their sums */
+function reportFiles(sums, caps, w, x) {
+	var c = (caps || []).filter(function(v) { return v.ts >= w.from && v.ts <= w.to; });
+	if (!sums.length && !c.length) return '';
+	return '<h2>' + x(_('Files that belong to this report')) + '</h2>' + (sums.length ? '<table class="ev"><tr><th>' + x(_('File')) + '</th><th>SHA-256</th></tr>' + sums.map(function(s) {
+		return '<tr><td style="white-space:normal">' + x(s.name) + '</td><td style="font-family:monospace;overflow-wrap:anywhere">' + x(s.sum) + '</td></tr>'; }).join('') + '</table>' : '') +
+		(c.length ? '<p>' + x(_('Captures on the router: %s. Each has its sum when it is downloaded.').format(c.map(function(v) { return _('no. %s').format(v.id); }).join(', '))) + '</p>' : '') +
+		'<p class="muted">' + x(proof.sumNote()) + '</p>';
+}
+
 /* an entry that counts as a fault in the report, as in the analysis: not what
  * the router's own start did, a cable test, or the second router restarting */
 function isFault(e) {
@@ -1029,6 +1086,7 @@ function eventText0(e) {
 		? _('IPTV stream did not come back within %s (channel still subscribed: outage)').format(fmtDur(d.dur))
 		: _('IPTV stream did not come back within %s (decoder off or outage)').format(fmtDur(d.dur))) + chNote(d.ch) + mainNote(d.main) + endNote(d);
 	case 'stream_dip':      return _('IPTV bitrate dropped to %s (usual %s)').format(fmtRate(d.kbps), fmtRate(d.avg)) + chNote(d.ch) + mainNote(d.main);
+	case 'copy_test':       return d.op === 'start' ? _('Measuring before the router: started') : _('Measuring before the router, over: %s').format(proof.side(d.sum)[0]) + (d.why && d.why !== 'stopped' ? ' · ' + proof.problem(d.why, '?')[0] : '');
 	case 'out_loss':        return _('Packets of %s came in whole and did not go out to %s (%d×): lost inside the router (bridge, queue), not at the ISP').format(d.ch || d.grp || '?', d.port || '?', d.times || 1) +
 		(d.drops ? ' · ' + _('the port itself dropped %d packets').format(d.drops) : '');
 	case 'port_stall':      return _('The router stopped passing the channel to %s (%s) – it still arrives from the uplink and goes to %s').format(d.port, d.ch || d.grp || '?', (d.others || []).join(', ')) +
@@ -1903,6 +1961,20 @@ function download(name, text, mime) {
 	setTimeout(function() { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 
+/* a file that is evidence: its SHA-256 beside it, shown on the page, and named in
+ * the report made after it. (sessionStorage: until the page is closed) */
+function sumsOf() {
+	try { return JSON.parse(window.sessionStorage.getItem('ispt-sums') || '[]'); } catch (e) { return []; }
+}
+function downloadSum(name, text, mime) {
+	var bytes = new TextEncoder().encode(text), sum = sha256.hex(bytes);
+	download(name, bytes, mime);
+	download(name + '.sha256', sum + '  ' + name + '\n', 'text/plain');
+	try { window.sessionStorage.setItem('ispt-sums', JSON.stringify(sumsOf().concat({ name: name, sum: sum, ts: rnow() }).slice(-20))); } catch (e) {}
+	ui.addNotification(null, E('div', {}, [ E('p', {}, name), E('p', { 'style': 'font-family:monospace;overflow-wrap:anywhere' }, 'SHA-256 ' + sum), E('p', {}, proof.sumNote()) ]), 'info');
+	return sum;
+}
+
 function stamp() {
 	return isoTime(rnow()).replace(/[: ]/g, '-');
 }
@@ -1986,6 +2058,7 @@ return view.extend({
 	allEvents: [],
 	minHist: null,
 	evCache: null,
+	proofData: null,      /* the captures, the measurement before the router (ubus "proof_status") */
 	outData: null,        /* the journal of outages (ubus "outage") */
 	outKeep: {},          /* what is open on its card */
 
@@ -3369,6 +3442,7 @@ return view.extend({
 			E('div', { 'class': 'right', 'style': 'margin-top:1em' }, [
 				E('button', { 'class': 'cbi-button', 'click': ui.hideModal }, _('Cancel')), ' ',
 				btn('cbi-button-action', _('Download timeline (CSV)'), function(p) { self.exportRange(p.w, p.hr); }), ' ',
+				btn('cbi-button-action', _('Download report (HTML)'), function(p) { self.writeReport(p.w, null, p.hr); }), ' ',
 				btn('cbi-button-positive', _('Open report'), function(p) { self.openReport(p.w, p.hr); })
 			])
 		]);
@@ -3399,7 +3473,7 @@ return view.extend({
 		list.forEach(function(e) {
 			lines.push(eventRow(e, me));
 		});
-		download('isp-tester-events-' + dayStr(w.from) + '_' + dayStr(w.to) + (hr ? '_%02d-%02d'.format(hr.from, hr.to) : '') + '.csv', lines.join('\n') + '\n');
+		downloadSum('isp-tester-events-' + dayStr(w.from) + '_' + dayStr(w.to) + (hr ? '_%02d-%02d'.format(hr.from, hr.to) : '') + '.csv', lines.join('\n') + '\n');
 	},
 
 	writeReport: function(w, win, hr) {
@@ -3558,6 +3632,10 @@ return view.extend({
 			row(_('DNS failing (no answer from the upstream server)'), (function() { var v = sum('dns_fail', [ 'dns_ok' ]); return _('%d, total %s, longest %s').format(v.n, fmtDur(v.total), fmtDur(v.longest)); })() +
 				(count(function(e) { return e.type === 'dns_server_bad'; }) ? ' · ' + _('servers with many failed queries: %s').format(own.filter(function(e) { return e.type === 'dns_server_bad'; }).map(function(e) { return e.src; }).filter(function(v, i, a) { return a.indexOf(v) === i; }).join(', ')) : '')) +
 			row(_('IPTV freezes'), _('%d, total %s, longest %s').format(tv.n, fmtDur(tv.total), fmtDur(tv.longest)) + (r.zaps ? ' · ' + _('%d channel changes not counted').format(r.zaps) : '')) +
+			(function() {
+				var n = inWin.filter(function(e) { return !e.host && e.type === 'stream_stall' && e.d && e.d.fault === 'lab' && inHours(e.ts, hr); }).length;
+				return n ? row(_('IPTV freezes while a setting was being tried (not counted)'), _('%d×').format(n)) : '';
+			})() +
 			row(_('Decoder restarts'), _('%d×').format(diagnose.oneRestart(evs.filter(function(e) { return e.type === 'decoder_restart'; })).length)) +
 			row(_('Router overloaded'), _('%d×').format(count(function(e) { return e.type === 'cpu_high' || e.type === 'mem_low' || e.type === 'conntrack_full'; }))) +
 			/* (also when the module does not answer now: the faults are what the row is for) */
@@ -3567,11 +3645,21 @@ return view.extend({
 			(function() { var v = viewerSum(allEv, w.from, w.to); return v.n ? row(_('The tester against the viewer'), viewerText(v)) : ''; })() +
 			'</table>' + reportTv(st, evs, count, x, row, knownIn(this.minHist, w.from, w.to)) + (st.iptv_test ? reportTest(st, x, row) : '') + reportPorts(st, evs, count, x, row) +
 			outage.report(this.outData, w.from, w.to, x, row, Object.assign(this.outFmt(), { time: fmtTime })) +
-			'<h2>' + x(_('Assessment')) + '</h2><p><b>' + x(diagnose.verdictText(r.verdict)) + '</b> (' + x(diagnose.confidenceText(r.confidence)) + ')' + (r.stalls ? ' · ' + x(_('IPTV freezes') + ': ' + proofText(r.proof)) : '') + '</p><ul>' +
+			reportFreezes(st, r.counted.filter(function(e) { return !e.host && e.type === 'stream_stall' && e.ts >= w.from && e.ts <= w.to && inHours(e.ts, hr); }), ownAll, this.proofData && this.proofData.capture && this.proofData.capture.list, function(e) {
+				var i = ownAll.indexOf(e), f = i < 0 ? null : diagnose.faultEnd(ownAll, i, function(o) { return o.type === 'stream_stall' && !startEv(o); }, function(o) { return o.type === 'stream_resume' || o.type === 'stream_lost'; }, w.to);
+				return !f ? null : f.end && f.end.d && f.end.d.dur ? f.end.d.dur : f.end ? f.ts - e.ts : null;
+			}, x) +
+			(function(c) {
+				if (!c) return '';
+				var m = c.run || c.last;
+				return m && m.sum ? '<h2>' + x(_('Measured before the router')) + '</h2><table>' + [ 'before', 'between', 'router', 'home', 'isp', 'unknown' ].filter(function(k) { return (m.n || {})[k]; }).map(function(k) { return row(proof.side(k)[0], _('%d×').format(m.n[k])); }).join('') + '</table>' : '';
+			})(this.proofData && this.proofData.copy) +
+			'<h2>' + x(_('Conclusions')) + '</h2><p class="muted">' + x(_('Everything above was measured. What follows is what the tester makes of it.')) + '</p><p><b>' + x(diagnose.verdictText(r.verdict)) + '</b> (' + x(diagnose.confidenceText(r.confidence)) + ')' + (r.stalls ? ' · ' + x(_('IPTV freezes') + ': ' + proofText(r.proof)) : '') + '</p><ul>' +
 			r.findings.slice().sort(function(a, b) { return (b.last || 0) - (a.last || 0); }).map(function(f) {
 				return '<li>[' + x(diagnose.sideText(f.side)) + '] ' + x(diagnose.findingText(f)) + (f.last ? ' <span class="muted">(' + x(_('last %s').format(fmtShort(f.last))) + ')</span>' : '') + '</li>';
 			}).join('') +
-			'</ul><h2>' + x(_('Problems by hour of day')) + '</h2><div class="hours">' +
+			'</ul>' + (function(c) { var m = c && (c.run || c.last); return m && m.sum ? '<p>' + x(proof.sumText(m.sum)) + '</p>' : ''; })(this.proofData && this.proofData.copy) +
+			reportLimits(this.proofData && this.proofData.copy && (this.proofData.copy.run || this.proofData.copy.last), x) + '<h2>' + x(_('Problems by hour of day')) + '</h2><div class="hours">' +
 			h.map(function(n) { return '<div style="height:' + Math.max(1, Math.round(n * 100 / hmax)) + '%" title="' + n + '"></div>'; }).join('') +
 			'</div><div class="hl">' + h.map(function(n, i) { return '<span>' + i + '</span>'; }).join('') + '</div>' +
 			(function() {
@@ -3592,10 +3680,11 @@ return view.extend({
 			evs.filter(function(e) { return e.lvl !== 'info'; }).map(function(e) {
 				return '<tr class="' + (e.lvl === 'err' ? 'err' : '') + '"><td>' + x(fmtTime(e.ts)) + '</td><td>' + x(hostArea(e)) + '</td><td>' + x(eventText(e) + journalText(e.d)) + '</td></tr>';
 			}).join('') + '</table>' +
+			reportFiles(sumsOf().filter(function(s) { return !/report/.test(s.name); }), this.proofData && this.proofData.capture && this.proofData.capture.list, w, x) +
 			'<p class="muted">' + x(_('Measured continuously on the customer\'s router. Times are local router time.')) + '</p></body></html>';
 
 		if (!win) {
-			download('isp-tester-report-' + stamp() + '.html', html, 'text/html');
+			downloadSum('isp-tester-report-' + stamp() + '.html', html, 'text/html');
 			return;
 		}
 		win.document.open();
@@ -3750,11 +3839,11 @@ return view.extend({
 		return fs.read_direct('/tmp/isp-tester/samples.csv').then(function(data) {
 			return fs.read_direct('/tmp/isp-tester/samples.prev.csv').catch(function() { return ''; }).then(function(prev) {
 				var j = joinSamples(prev, data, keep, rnow());
-				download('isp-tester-samples-' + stamp() + '.csv', samplesCsv(j.csv));
+				downloadSum('isp-tester-samples-' + stamp() + '.csv', samplesCsv(j.csv));
 				/* the measurements from before the columns last changed (a ping
 				 * target or a port added): their own file */
 				if (j.other)
-					download('isp-tester-samples-' + stamp() + '-previous.csv', samplesCsv(j.other));
+					downloadSum('isp-tester-samples-' + stamp() + '-previous.csv', samplesCsv(j.other));
 			});
 		}).catch(function(e) {
 			ui.addNotification(null, E('p', _('Unable to read measurements: %s').format(e.message)), 'error');
@@ -3773,7 +3862,7 @@ return view.extend({
 			self.events().slice().reverse().forEach(function(e) {
 				lines.push(eventRow(e, me));
 			});
-			download('isp-tester-events-' + stamp() + '.csv', lines.join('\n') + '\n');
+			downloadSum('isp-tester-events-' + stamp() + '.csv', lines.join('\n') + '\n');
 		}).catch(function(e) {
 			/* (as for the measurements: it failed without a word) */
 			ui.addNotification(null, E('p', _('Unable to read the timeline: %s').format(e.message)), 'error');
@@ -3864,7 +3953,9 @@ return view.extend({
 
 	refreshSlow: function() {
 		var self = this;
-		return Promise.all([ readJson('/tmp/isp-tester/events.json'), readJson('/tmp/isp-tester/history.json'), this.refreshOutage(), readJson('/tmp/isp-tester/lab.wins.json') ]).then(function(d) {
+		return Promise.all([ readJson('/tmp/isp-tester/events.json'), readJson('/tmp/isp-tester/history.json'), this.refreshOutage(), readJson('/tmp/isp-tester/lab.wins.json'),
+			callProof().catch(function() { return null; }) ]).then(function(d) {
+			if (d[4] && d[4].state) self.proofData = d[4].state;
 			if (d[3] !== undefined) self.labLog = d[3];
 			if (Array.isArray(d[0])) self.allEvents = d[0];
 			/* (gone after "Clear logs", also one asked for in another tab: the old

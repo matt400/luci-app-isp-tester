@@ -41,7 +41,7 @@ import * as uloop from 'uloop';
 import { RUNDIR, NO_UBUS, VARDIR, SYSNET, PROC, LOGREAD, MTR, TRACEROUTE, LEVEL, now, mono, num, write_atomic, round, absf, worst, kill_pids, is_collector, cut_text, csv_text, hyst_low, hyst_high, cmd_read, TSMON } from './lib/common.uc';
 import { parse_log_line, cable_parse } from './lib/parsers.uc';
 import { log_rule, log_again, log_restep } from './lib/logrules.uc';
-import { read_dev, pid_usage, read_cpus, meminfo, local_addrs, versions } from './lib/sysinfo.uc';
+import { rd, read_dev, pid_usage, read_cpus, meminfo, local_addrs, versions } from './lib/sysinfo.uc';
 import { pq_init, pq_read, pq_delta, pq_sum, pq_forget, pq_link, link_news } from './lib/portq.uc';
 import { pu, peak_set, peak_tick, peak_take, peak_wanted, port_use } from './lib/portu.uc';
 import { TC, qdisc_devs, qdisc_tick } from './lib/qdisc.uc';
@@ -55,7 +55,7 @@ import { up, uplink_second } from './lib/uplink.uc';
 import { lease_line } from './lib/wanlease.uc';
 import { outage_init, outage_load, outage_tick, outage_out, outage_log, outage_exit, outage_shift, outage_result, ostate } from './lib/outage.uc';
 import { repair_init, repair_tick, repair_request, repair_out, repair_exit, sim_on, sim_at } from './lib/repair.uc';
-import { day_add } from './lib/journal.uc';
+import { day_add, days_around } from './lib/journal.uc';
 import { wl_tick, wan_init, wan_shift, targets, source, wansess, wanst, trace, bloat, sfp, target_why, target_level, bloat_load_peak, bloat_tick, bloat_out, sample_sfp, sfp_out, gateway_ip, sample_pings, ping_coarse, v6s, v6_out, dns_log_line, dns_judge_servers, sample_dns, refresh_wan6, refresh_wan_device } from './lib/wan.uc';
 import { clock_init, clk, ntp, clk_fields, clk_check, clk_fix_events, clk_shift_hist, clk_tail, ev_resort, ntp_poll, ntp_out, clk_init } from './lib/clock.uc';
 import { peer_rejudged, peer_update, peer_out_save, peer_out_load, peer_init, peer_local, peer_queue, peer_start, peer_hb, peer_tick, peer_out, peer_shift, peer_zap, peer_tv, peer_list, peer_ask } from './lib/peer.uc';
@@ -64,6 +64,7 @@ import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart
 import { tvport_init, tvport_tick, tvport_out } from './lib/tvport.uc';
 import { fault_at, fault_on, peer_ports } from './lib/tvfault.uc';
 import { um_init, um_take, um_tick, um_shift } from './lib/usermark.uc';
+import { proof_init, proof_tick, proof_event, proof_shift, proof_exit, cap_arg } from './lib/proof.uc';
 import { ow_init, ow_event, ow_tick, ow_out, ow_shift, ow_exit } from './lib/outwatch.uc';
 import { lab_event, lab_log, lab_init, lab_boot, lab_poll, lab_exit, lab_shift, lab_at, lab_on, lab_busy } from './lib/lab.uc';
 import { watched, home_ports, tvtest_init, tvtest_start, tvtest_poll, tvtest_entry, tvtest_exit, tvtest_shift, tvtest_out, tvtest_mark, tvtest_busy, test_chan, test_mac } from './lib/tvtest.uc';
@@ -306,6 +307,7 @@ function store_event(e) {
 	lab_event(e);
 	if (cfg.push?.enabled && !e.host && push_worth(e)) push_want = true;
 	ow_event(e);
+	proof_event(e);
 	notify_queue(e);
 }
 
@@ -330,6 +332,8 @@ function emit(lvl, area, src, typ, data, ts) {
 	/* an active TV test was going on (tvtest.uc) */
 	tvtest_mark(e);
 	if (clk.on) e._fix = clk_fields(typ, e.d);
+	/* how far its time can be trusted, for the report: known only now */
+	if (lvl != 'info' || typ == 'user_mark') e.nt = ntp.state == 'synced' ? 1 : 0;
 	/* the second router's copy of this DHCP entry came first: this one is kept */
 	if (match(typ, /^dhcp_/))
 		for (let i = length(events) - 1; i >= 0 && events[i].ts >= e.ts - 15; i--) {
@@ -1997,6 +2001,7 @@ function tick() {
 	notify_test();
 	handle_chn_forget();
 	try { ow_tick(lab_busy()); } catch (e) { warn(`isp-tester: the port's stream: ${e}\n`); }
+	try { proof_tick(); } catch (e) { warn(`isp-tester: the evidence: ${e}\n`); }
 	refresh_wan_device();
 	refresh_wan6();
 	sample_proxy();
@@ -2407,6 +2412,7 @@ function shift_state(by) {
 	tvtest_shift(by);
 	lab_shift(by);
 	ow_shift(by);
+	proof_shift(by);
 	um_shift(by);
 	if (outage_on) outage_shift(by);
 	for (let k in [ 'cron', 'link' ]) if (who[k] != null) who[k] += by;
@@ -2517,6 +2523,10 @@ tvtest_init({ cfg, emit, events: () => events, peer_tv, peers: peer_list, lab_bu
 lab_init({ cfg, emit, watched, home_ports, wan_dev: () => wansess.dev, maint: maint_on,
 	busy: () => tvtest_busy() || fs.stat(`${VARDIR}/outage.undo`) != null });
 um_init({ emit, events: () => events, save_events, measured: measured_around });
+proof_init({ cfg, helper: TSMON, emit, chn_name, in_state: () => tsq.r, up: () => vl.upstream, days: days_around,
+	/* what the port itself has lost: frames that did not get here */
+	crc: (p) => { let c = pq_read(p, 5)?.c, n = num(rd(p, 'statistics/rx_dropped'), 0) + num(rd(p, 'statistics/rx_errors'), 0); return n + (c?.crc_rx ?? 0) + (c?.err_rx ?? 0) + (c?.dropb_rx ?? 0); },
+	ask: () => { /* (only one that says it captures: an older helper would end) */ if (tsq.r?.cap && tsq.proc) kill_pids('USR1', [ tsq.proc.pid() ]); } });
 ow_init({ cfg, helper: TSMON, emit, watched, chn_name, in_state: () => tsq.r, port_drops: (p) => { let c = pq_read(p, 5)?.c; return c?.dropb_tx ?? null; },
 	/* (the journal is by the wall's clock) */
 	left: (grp, a, b) => { let o = now() - mono(); return length(filter(tsq.jrn ?? [], (e) => e.k == 'L' && e.grp == grp && e.ts - o >= a && e.ts - o <= b)) > 0; } });
@@ -2643,6 +2653,7 @@ function flush_waiting() {
 try { tvtest_exit(); } catch (e) {}
 try { lab_exit(); } catch (e) {}
 try { ow_exit(); } catch (e) {}
+try { proof_exit(); } catch (e) {}
 try { um_tick(true); } catch (e) {}
 if (outage_on) try { repair_exit(); outage_exit(); } catch (e) {}
 try { flush_waiting(); } catch (e) {}

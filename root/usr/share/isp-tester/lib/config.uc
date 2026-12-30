@@ -107,6 +107,9 @@ function default_config() {
 			df_warn: 100,
 			/* what goes out of a decoder's port, after a freeze (outwatch.uc) */
 			out_check: true,
+			/* the headers of the last 10 s are kept in RAM and written to a PCAP file
+			 * when packets are lost (proof.uc): 3 MB more, and up to 8 MB of files */
+			capture: false,
 			names: true, channels: {},
 			/* decoder restarts: bridge MAC table (bridged VLAN) + port link; decoders = { mac: label } */
 			decoders: true, dec_silence: 40, dec_off: 600, dec_labels: {},
@@ -317,6 +320,7 @@ function load_config() {
 		c.iptv.q_repeat   = num(t.q_repeat, c.iptv.q_repeat);
 		c.iptv.df_warn    = num(t.df_warn, c.iptv.df_warn);
 		c.iptv.out_check  = bool(t.out_check, true);
+		c.iptv.capture    = bool(t.capture, false);
 		c.iptv.names      = bool(t.names, true);
 
 		/* channel names set by hand (they win over the names in the stream) */
