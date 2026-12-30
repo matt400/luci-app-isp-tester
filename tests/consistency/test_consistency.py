@@ -8,6 +8,7 @@
     (overview.js) and in the notifications / syslog (lib/messages.uc)
   - the notifications have the same texts and placeholders in both languages
   - every ubus method the pages call is in the rpcd plugin and in the ACL
+  - the proofs named in docs/REQUIREMENTS.md are there
 
     python3 tests/consistency/test_consistency.py
 """
@@ -215,6 +216,34 @@ class TestEventTypes(unittest.TestCase):
 		self.assertGreater(len(self.en), 50)
 		self.assertEqual(sorted(set(self.en) ^ set(self.pl)), [])
 		self.assertEqual([k for k in self.en if specs(self.en[k]) != specs(self.pl[k])], [])
+
+
+class TestRequirements(unittest.TestCase):
+
+	def test_every_proof_is_there(self):
+		doc = read(os.path.join(ROOT, 'docs/REQUIREMENTS.md'))
+		rows = re.findall(r'^\| R(\d+) \| (.+?) \| (.+?) \| (.*?) \|$', doc, re.M)
+		self.assertEqual([int(r[0]) for r in rows], list(range(1, doc.count('\n| R') + 1)))
+		self.assertGreater(len(rows), 40)
+		jobs = read(os.path.join(UC, 'selfcheck.uc'))
+		checks = set(re.findall(r"'(\w+)'", ' '.join(re.findall(r'ids: \[ (.*?) \]', jobs)))) | {'who'}
+		shown = set(re.findall(r"^\t\[ '(?:run|measure|judge)', '(\w+)'", read(os.path.join(ROOT, 'htdocs/luci-static/resources/isp_tester/selftest.js')), re.M))
+		self.assertEqual(shown, checks, 'the checks of the router and those the page shows')
+		bad = []
+		for n, _, _, proof in rows:
+			for p in proof.split('; '):
+				m = re.match(r'(tests/[\w./-]+)(?:: (.+))?$', p)
+				if p in ('manual', 'unverified'):
+					continue
+				if p.startswith('check '):
+					ok = p[6:] in checks
+				elif m and os.path.isfile(os.path.join(ROOT, m.group(1))):
+					ok = not m.group(2) or m.group(2) in read(os.path.join(ROOT, m.group(1))).replace("\\'", "'")
+				else:
+					ok = False
+				if not ok:
+					bad.append('R%s: %s' % (n, p))
+		self.assertEqual(bad, [])
 
 
 if __name__ == '__main__':
