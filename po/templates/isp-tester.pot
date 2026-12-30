@@ -9004,3 +9004,6 @@ msgstr ""
 
 msgid "The commands last until the router is restarted: take the cable with the copy out before any restart."
 msgstr ""
+
+msgid "or, without it (tc-full):"
+msgstr ""

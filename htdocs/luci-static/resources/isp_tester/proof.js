@@ -47,7 +47,7 @@ function problem(c, p) {
 	case 'has_vlan':    return [ _('The port belongs to a VLAN.'), _('Network → Interfaces → Devices: remove %s from the bridge\'s VLANs and delete the VLAN devices on it.').format(p) ];
 	case 'has_address': return [ _('The port has an address.'), _('Delete the interface that uses %s, then: ip addr flush dev %s').format(p, p) ];
 	case 'ipv6_on':     return [ _('IPv6 is on at this port: the router would introduce itself to the ISP.'), 'echo 1 > /proc/sys/net/ipv6/conf/' + p + '/disable_ipv6' ];
-	case 'may_send':    return [ _('Nothing keeps the router from sending on this port.'), 'nft add table netdev isp_mirror\nnft add chain netdev isp_mirror out \'{ type filter hook egress device "' + p + '" priority 0; policy drop; }\'\n# ' + _('needs kmod-nft-netdev') ];
+	case 'may_send':    return [ _('Nothing keeps the router from sending on this port.'), 'nft add table netdev isp_mirror\nnft add chain netdev isp_mirror out \'{ type filter hook egress device "' + p + '" priority 0; policy drop; }\'\n# ' + _('needs kmod-nft-netdev') + '\n# ' + _('or, without it (tc-full):') + '\ntc qdisc add dev ' + p + ' clsact\ntc filter add dev ' + p + ' egress matchall action drop' ];
 	case 'is_down':     return [ _('The port is switched off.'), 'ip link set dev ' + p + ' up' ];
 	case 'unknown':     return [ _('The router could not be asked about this port (ip-full and ip-bridge are needed).'), '' ];
 	case 'no_helper':   return [ _('The package isp-tester-tsmon is missing.'), '' ];

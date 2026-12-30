@@ -9007,3 +9007,6 @@ msgstr "Suma SHA-256 pokazuje, czy plik zmieniono po pobraniu. Nie dowodzi, że 
 
 msgid "The commands last until the router is restarted: take the cable with the copy out before any restart."
 msgstr "Polecenia działają do restartu routera: przed każdym restartem wyjmij kabel z kopią."
+
+msgid "or, without it (tc-full):"
+msgstr "albo bez tego (tc-full):"
