@@ -17,6 +17,7 @@ Works on OpenWrt 24.10 and 25.12+.
 - **Try a change** – changes one setting (IGMP snooping, querier, multicast flooding, offloading, SQM) while the TV plays, for a few minutes or a whole day, compares and puts it back. Also answers whether IGMP snooping should be on in your setup.
 - **Report for the ISP** – printable, plus CSV export, each file with its SHA-256.
 - **Where packets are lost** – saves the packet headers around a freeze (PCAP, addresses hidden, off by default) and can measure before the router, through a switch with port mirroring.
+- **Self-check** – one button tells whether the tester itself works, measures and judges rightly on your router.
 - **Notifications** – ntfy, Telegram or a webhook.
 
 <details>

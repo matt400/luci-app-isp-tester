@@ -8,9 +8,11 @@
 'require isp_tester.outage as outage';
 'require isp_tester.nettest as nettest';
 'require isp_tester.proof as proof';
+'require isp_tester.selftest as selftest';
 
 /*
- * The Tests tab, in two parts: the Internet (nettest.js) and the TV.
+ * The Tests tab, in three parts: the Internet (nettest.js), the TV, and the
+ * tester itself (selftest.js).
  * The TV's: finds out which of the possible causes of TV freezes is there.
  * One button and one answer on top; the thorough test of the ISP, failures
  * brought about by hand and the single tests are folded below. The quick check
@@ -303,17 +305,18 @@ return view.extend({
 			self.tabs[k].setAttribute('aria-selected', k === which ? 'true' : 'false');
 		});
 		try { window.sessionStorage.setItem('ispt-tests', which); } catch (e) {}
-		if (which === 'net') this.nextNet(0);
+		if (this.own_parts[which]) this.nextPart(which, 0);
 		/* (not on the page yet: LuCI puts it there after render()) */
 		else this.next(document.body.contains(this.root) ? 0 : null);
 	},
 
-	nextNet: function(ms) {
+	/* the parts that ask the router by themselves (net, self) */
+	nextPart: function(k, ms) {
 		var self = this;
-		window.clearTimeout(this.netTimer);
-		this.netTimer = window.setTimeout(function() {
-			if (self.which !== 'net' || (self.shown && !document.body.contains(self.root))) return;
-			self.net.refresh().then(function(again) { self.shown = document.body.contains(self.root); self.nextNet(again); });
+		window.clearTimeout(this.partTimer);
+		this.partTimer = window.setTimeout(function() {
+			if (self.which !== k || (self.shown && !document.body.contains(self.root))) return;
+			self.own_parts[k].refresh().then(function(again) { if (self.which !== k) return; self.shown = document.body.contains(self.root); self.nextPart(k, again); });
 		}, ms);
 	},
 
@@ -321,7 +324,7 @@ return view.extend({
 	next: function(ms) {
 		var self = this;
 		window.clearTimeout(this.timer);
-		if (this.which === 'net') return;
+		if (this.own_parts[this.which]) return;
 		this.timer = window.setTimeout(function() {
 			if (!document.body.contains(self.root)) return;
 			callStatus().then(function(r) { self.st = r; self.channels(); self.draw(); self.next(); }).catch(function() { self.next(5000); });
@@ -819,18 +822,18 @@ return view.extend({
 			])
 		]);
 		this.channels();
-		this.net = nettest.create();
-		this.net.soon = function() { self.nextNet(1000); };
-		this.parts = { net: this.net.node, tv: E('div', {}, [ this.top, this.body ]) };
+		this.own_parts = { net: nettest.create(), self: selftest.create() };
+		Object.keys(this.own_parts).forEach(function(k) { self.own_parts[k].soon = function() { self.nextPart(k, 1000); }; });
+		this.parts = { net: this.own_parts.net.node, tv: E('div', {}, [ this.top, this.body ]), self: this.own_parts.self.node };
 		this.tabs = {};
-		[ [ 'net', _('Internet') ], [ 'tv', _('TV') ] ].forEach(function(p) {
+		[ [ 'net', _('Internet') ], [ 'tv', _('TV') ], [ 'self', _('Tester') ] ].forEach(function(p) {
 			self.tabs[p[0]] = E('button', { 'type': 'button', 'role': 'tab', 'click': function() { self.part(p[0]); } }, p[1]);
 		});
-		this.root = E('div', {}, [ E('style', {}, outage.CSS + '\n' + CSS + '\n' + nettest.CSS), E('h2', {}, _('Tests')), E('div', { 'class': 'ispt-part', 'role': 'tablist' }, [ this.tabs.net, this.tabs.tv ]), this.parts.net, this.parts.tv ]);
+		this.root = E('div', {}, [ E('style', {}, outage.CSS + '\n' + CSS + '\n' + nettest.CSS + '\n' + selftest.CSS), E('h2', {}, _('Tests')), E('div', { 'class': 'ispt-part', 'role': 'tablist' }, [ this.tabs.net, this.tabs.tv, this.tabs.self ]), this.parts.net, this.parts.tv, this.parts.self ]);
 		this.draw();
 		var was = null;
 		try { was = window.sessionStorage.getItem('ispt-tests'); } catch (e) {}
-		this.part(this.run() || was === 'tv' ? 'tv' : 'net');
+		this.part(this.run() ? 'tv' : this.parts[was] ? was : 'net');
 		return this.root;
 	},
 
