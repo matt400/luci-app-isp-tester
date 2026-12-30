@@ -22,6 +22,7 @@ import { load_config } from './lib/config.uc';
 import { versions, pkg_version } from './lib/sysinfo.uc';
 import { mask_new, mask_line } from './lib/mask.uc';
 import { read_json, res } from './lib/scbase.uc';
+import { sc_service, sc_watchdog, sc_tsmon, sc_collectd, sc_files, sc_folder, sc_clock, sc_log } from './lib/scrun.uc';
 
 const OUT = `${VARDIR}/selfcheck.json`, REQ = `${VARDIR}/selfcheck.req`;
 const ALL_S = 58;           /* s for all of it */
@@ -30,6 +31,14 @@ const ALL_S = 58;           /* s for all of it */
  * collector (nothing to look at while the user has it switched off); s: its limit;
  * lane: the lanes run side by side, the jobs of one lane after each other */
 const JOBS = [
+	{ id: 'service', g: 'run', ids: [ 'service' ], s: 12, lane: 1, fn: sc_service },
+	{ id: 'watchdog', g: 'run', ids: [ 'watchdog' ], col: true, s: 5, lane: 1, fn: sc_watchdog },
+	{ id: 'tsmon', g: 'run', ids: [ 'tsmon', 'versions' ], s: 18, lane: 1, fn: sc_tsmon },
+	{ id: 'collectd', g: 'run', ids: [ 'collectd' ], s: 12, lane: 1, fn: sc_collectd },
+	{ id: 'files', g: 'run', ids: [ 'files' ], s: 15, lane: 2, fn: sc_files },
+	{ id: 'folder', g: 'run', ids: [ 'folder' ], s: 8, lane: 2, fn: sc_folder },
+	{ id: 'clock', g: 'run', ids: [ 'clock' ], s: 5, lane: 2, fn: sc_clock },
+	{ id: 'log', g: 'run', ids: [ 'log' ], s: 10, lane: 2, fn: sc_log }
 ];
 
 /* this program as it was started: the interpreter's own options too */
