@@ -28,6 +28,7 @@ const LIST_MAX = 100;       /* freezes kept with their time */
  * freezes, three in a row passed for an effect of the change in 40 % of the
  * tests that had none */
 const EPISODE_S = 120;
+const OFF_MIN = 135;        /* s without the change between two turns with it (turns) */
 const KEEP_MAX = 600;       /* freezes held apart; the oldest half is only summed up then */
 const CHANCE = 0.025;       /* on each of the two sides: 5 % together */
 const MIN_WATCH = 600;      /* s watched on each side, else there is no result */
@@ -180,7 +181,30 @@ function fz_look(D, x) {
 function turns(secs, most) {
 	let on = max(300, min(3600, int(secs / 8)));
 	if (most) on = min(on, most);
-	return { on, off: max(on, 135) };
+	return { on, off: max(on, OFF_MIN) };
+}
+
+/*
+ * The order of the turns, by chance. Strictly by turns they may run in step with
+ * what else comes at fixed times (the ISP's queries every 125 s, a cron job
+ * every hour), and its freezes all fall on one side. So: in pairs, each of them
+ * the change first or last, and of a length of their own. A pair is of one
+ * length, and between two turns with the change there are always OFF_MIN s
+ * without it. The seed makes the same order again: it is in the report.
+ * plan_next() -> { side, secs }
+ */
+function plan_new(seed, turn) { return { x: (seed ^ 0x2545f491) & 0x7fffffff, turn, q: [], last: 'b' }; }
+function chance(G) { G.x = (G.x * 1103515245 + 12345) & 0x7fffffff; return (G.x >> 8) / 8388608.0; }
+function plan_next(G) {
+	if (!length(G.q)) {
+		let f = 0.8 + 0.2 * chance(G), on = max(min(300, G.turn.on), int(G.turn.on * f)), off = max(OFF_MIN, int(G.turn.off * f));
+		for (let side in (chance(G) < 0.5 ? [ 'a', 'b' ] : [ 'b', 'a' ])) {
+			if (side == 'b' && G.last == 'b') push(G.q, { side: 'a', secs: OFF_MIN + int(20 * chance(G)) });
+			push(G.q, { side, secs: side == 'b' ? on : off });
+			G.last = side;
+		}
+	}
+	return shift(G.q);
 }
 
 /* the sum of p(i) for i = lo..hi: n freezes fall on a side that has the part q
@@ -281,4 +305,4 @@ function verdict_long(R, cmp) {
 	return out();
 }
 
-export { MIN_WATCH, STRIKES, EPISODE_S, fz_new, fz_look, fz_list, fz_why, turns, fz_compare, fz_worth, verdict_long };
+export { MIN_WATCH, STRIKES, EPISODE_S, OFF_MIN, plan_new, plan_next, fz_new, fz_look, fz_list, fz_why, turns, fz_compare, fz_worth, verdict_long };

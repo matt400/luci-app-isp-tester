@@ -35,7 +35,7 @@ A, B = '239.0.0.1', '239.0.0.2'
 SHORT = (('lib/labcase.uc', 'const MIN_S = 30,', 'const MIN_S = 2,'), ('lib/labcase.uc', 'least: { vals: [ 0, 1 ], s: 300 }', 'least: { vals: [ 0, 1 ], s: 3 }'), ('lib/labcase.uc', 'const SETTLE_S = 10;', 'const SETTLE_S = 2;'),
 	('lib/labcase.uc', 'const WASH_S = 270;', 'const WASH_S = 7;'), ('lib/labcase.uc', 'const RECOVER_S = 20;', 'const RECOVER_S = 3;'), ('lib/labcase.uc', 'const SLACK_S = 25;', 'const SLACK_S = 6;'),
 	('lab-run.uc', 'const RETURN_S = 130;', 'const RETURN_S = 8;'),
-	('lib/labcase.uc', 'const LONG = [ 10800,', 'const LONG = [ 60, 120, 10800,'), ('lib/lablong.uc', 'max(300, min(3600, int(secs / 8)))', 'max(5, min(3600, int(secs / 8)))'), ('lib/lablong.uc', 'max(on, 135)', 'max(on, 5)'),
+	('lib/labcase.uc', 'const LONG = [ 10800,', 'const LONG = [ 60, 120, 10800,'), ('lib/lablong.uc', 'max(300, min(3600, int(secs / 8)))', 'max(5, min(3600, int(secs / 8)))'), ('lib/lablong.uc', 'const OFF_MIN = 135;', 'const OFF_MIN = 5;'), ('lib/lablong.uc', 'int(20 * chance(G))', '0'),
 	('lib/lablong.uc', 'const EPISODE_S = 120;', 'const EPISODE_S = 3;'), ('lib/lablong.uc', 'const MIN_WATCH = 600;', 'const MIN_WATCH = 5;'), ('lab-run.uc', 'const NOBODY_S = 10;', 'const NOBODY_S = 6;'), ('lab-run.uc', 'const ROW_S = 300;', 'const ROW_S = 2;'))
 
 
@@ -239,7 +239,7 @@ def p_busy_before(new):
 	"""as busy without the change: not its doing"""
 	r = new()
 	r.tv = lambda snoop: {'cpu': 100, 'flood': 82000}
-	rep = done(r, spec(SNOOP, soak=14), 'LITTLE', ['snoop_short'])
+	rep = done(r, spec(SNOOP, base=9, soak=14), 'LITTLE', ['snoop_short'])
 	assert [x.get('at') or x['port'] for x in rep['log'] if x['what'] == 'busy_before'][:2] == ['cpu', 'lan1'], rep['log']
 
 
@@ -347,8 +347,8 @@ def p_long(new):
 	rep = r.finish()
 	assert ('on', True) in seen and ('off', False) in seen, seen
 	assert (rep['verdict'], rep['why']) == ('LITTLE', ['fz_none', 'snoop_short']), rep
-	assert rep['long']['turns'] >= 3 and 58 <= rep['secs'] < 75, rep['long']
-	assert min(rep['long'][k]['watch'] for k in 'ab') > 12 and not rep['diff'], rep['long']
+	assert rep['long']['turns'] >= 2 and 58 <= rep['secs'] < 75, rep['long']
+	assert min(rep['long'][k]['watch'] for k in 'ab') > 8 and not rep['diff'], rep['long']
 	r.same()
 
 

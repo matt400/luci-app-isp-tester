@@ -21,7 +21,7 @@ import { rd, read_cpus, is_switch_port } from './lib/sysinfo.uc';
 import { pq_read } from './lib/portq.uc';
 import { qdisc_tick } from './lib/qdisc.uc';
 import { CHANGES, spec_wash, SETTLE_S, RECOVER_S, SLACK_S, LONG_WALL, spec_clean, spec_secs, spec_most, trip, compare, verdict } from './lib/labcase.uc';
-import { STRIKES, fz_new, fz_look, fz_list, fz_why, fz_worth, turns, verdict_long } from './lib/lablong.uc';
+import { STRIKES, fz_new, fz_look, fz_list, fz_why, fz_worth, OFF_MIN, turns, plan_new, plan_next, verdict_long } from './lib/lablong.uc';
 import { quote, tool, lab_read, lab_set, lab_snapshot } from './lib/labadapt.uc';
 
 const UNDO = `${VARDIR}/lab.undo`, OUT = `${VARDIR}/lab.run`, TSMON = `${VARDIR}/tsmon.json`, WATCH = `${VARDIR}/lab.watch`;
@@ -374,9 +374,11 @@ function guard(tag, secs) {
  */
 function long_run() {
 	let turn = turns(P.long.secs, spec_most(P)), wash = spec_wash(P), wall = P.long.by == 'clock' ? P.long.secs : LONG_WALL, pol = P.rollback_policy;
-	let last = null, back_m = null, hit = null, strikes = 0, over = 0, base = {}, waited = false, tv = 0;
+	let back_m = null, hit = null, strikes = 0, over = 0, base = {}, waited = false, tv = 0, G, step = null;
 	R.A = window_new(); R.B = window_new();
 	R.turns = 0; R.bands = [];
+	R.seed = P.long.seed ?? (now() * 7919 + R.pid) & 0x7fffffff;
+	G = plan_new(R.seed, turn);
 	R.over = P.long.by == 'clock' ? R.m0 + wall : null;
 	let side = (name) => { push(sides, { t: mono(), side: name }); if (length(sides) > 200) shift(sides); };
 	let full = () => mono() - R.m0 >= wall || (P.long.by == 'watch' && R.A.watch_s + R.B.watch_s >= P.long.secs);
@@ -394,8 +396,10 @@ function long_run() {
 			tv = 0; waited = true;
 			continue;
 		}
-		let on = last != null && (back_m == null || mono() - back_m >= turn.off + wash) && (last == 'a' ? R.B.watch_s <= R.A.watch_s : false);
-		if (!on) {
+		step ??= plan_next(G);
+		/* (a turn cut short, a viewer that came back: still not sooner than that) */
+		let early = step.side == 'b' ? (back_m ?? R.m0) + OFF_MIN - mono() : 0;
+		if (step.side == 'a' || early > 0) {
 			phase('off');
 			let rest = back_m != null ? back_m + wash - mono() : 0;
 			if (rest > 0 || waited) {
@@ -403,25 +407,28 @@ function long_run() {
 				let e = during(max(SETTLE_S, rest), none);
 				if (e && index([ 'nobody', 'full' ], e.code) < 0) return e;
 			}
-			waited = false; last = 'a';
+			waited = false;
 			side('a');
 			W = R.A;
-			let st = {}, e = during(turn.off, (x, dt) => {
+			let st = {}, e = during(step.side == 'a' ? step.secs : max(1, early), (x, dt) => {
 				let t = trip(pol, st, x, dt);
 				if (t) base[t.code] = true;
 				return none(x, dt);
 			});
 			W = null;
 			if (e && index([ 'nobody', 'full' ], e.code) < 0) return e;
+			if (step.side == 'a') step = null;
 			continue;
 		}
+		let secs = step.secs;
+		step = null;
 		/* was the turn before cut short, and did anybody miss the picture? */
 		if (hit) strikes = (hit.hard || D.f.b > hit.b) ? strikes + 1 : 0;
 		if (hit && strikes >= STRIKES && (hit.hard || D.n.b > 3 * D.n.a)) return hit.e;
 		hit = null;
 		undo = { ...undo, tag: `${S.tag}${R.turns}`, steps: [] };
 		if (!write_atomic(UNDO, sprintf('%J', undo))) return { code: 'apply', why: 'note' };
-		guard(undo.tag, SETTLE_S + turn.on + SLACK_S);
+		guard(undo.tag, SETTLE_S + secs + SLACK_S);
 		R.on = now(); R.on_m = mono(); R.off = R.off_m = null;
 		R.wn = (R.wn ?? 0) + 1;
 		phase('on');
@@ -435,14 +442,14 @@ function long_run() {
 			if (!e) {
 				side('b');
 				W = R.B;
-				e = during(turn.on, watch);
+				e = during(secs, watch);
 				W = null;
 			}
 		}
 		undo_all(undo);
 		R.changed = false;
 		fs.unlink(UNDO);
-		R.off = now(); R.off_m = back_m = mono(); last = 'b';
+		R.off = now(); R.off_m = back_m = mono();
 		if (length(R.bands) < 400) push(R.bands, [ int(m0 - R.m0), int(back_m - R.m0) ]);
 		put();
 		if (!e || e.code == 'nobody' || e.code == 'full' || e.code == 'viewer_left') { strikes = over = 0; continue; }
@@ -482,7 +489,7 @@ function finish_long(before, end) {
 	for (let c in P.changes) if (R.turns && lab_read(S, c) === c.value) push(diff, c.port ? `${c.id} ${c.port}` : c.id);
 	let secs = int(mono() - R.m0), A = window_end(R.A), B = window_end(R.B);
 	let res = verdict_long({ end, A, B, n: D.n, same: !length(diff), changes: P.changes, chip: is_switch_port(S.up) }, compare(A, B));
-	let long = { ...sums(), secs, by: P.long.by, worth: res.worth };
+	let long = { ...sums(), secs, by: P.long.by, seed: R.seed, worth: res.worth };
 	R.phase = 'done'; R.until = null; R.live = null;
 	write_atomic(`${OUT}.report`, sprintf('%J', { v: 1, ts: R.ts, secs, spec: P, on: R.on, off: R.off, end,
 		verdict: res.v, why: res.why, compare: res.cmp, rule_out: res.rule_out, unseen: res.unseen, receivers: S.receivers, viewer: R.viewer,

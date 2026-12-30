@@ -5,7 +5,7 @@
 import * as fs from 'fs';
 import { eq, ok, done } from './t.uc';
 import { CHANGES, IDS, LIMITS, spec_clean, spec_secs, spec_most, flood_pct, trip, compare, verdict } from '../../root/usr/share/isp-tester/lib/labcase.uc';
-import { fz_new, fz_look, fz_list, fz_why, turns, fz_compare, fz_worth, verdict_long } from '../../root/usr/share/isp-tester/lib/lablong.uc';
+import { fz_new, fz_look, fz_list, fz_why, OFF_MIN, turns, plan_new, plan_next, fz_compare, fz_worth, verdict_long } from '../../root/usr/share/isp-tester/lib/lablong.uc';
 import { event_text } from '../../root/usr/share/isp-tester/lib/messages.uc';
 
 /* ---- the spec */
@@ -159,6 +159,23 @@ eq('chance or not', [ fz_compare(0, 9, 0, 9), fz_compare(4, 9, 1, 9), fz_compare
 		for (let i = 0; i < 400; i++) if (trial(each)) n++;
 		ok(`no effect, freezes by ${each}: found in ${n / 4.0} %`, n <= 24);
 	}
+}
+
+/* ---- the order of the turns: by chance, within the limits, for any seed */
+{
+	let bad = 0, first = {}, ab = 0, n = 0, order = (seed, t) => { let G = plan_new(seed, t), l = []; for (let i = 0; i < 40; i++) push(l, plan_next(G)); return l; };
+	for (let seed = 1; seed <= 1000; seed++) {
+		let most = [ 120, 540, null ][seed % 3], t = turns(86400, most), l = order(seed * 7919, t), gap = 0;
+		for (let x in l) {
+			if (x.side == 'a') { gap += x.secs; if (x.secs < 135) bad++; }
+			else { if (x.secs > (most ?? 3600) || x.secs < min(t.on, 300) * 0.8 || gap < OFF_MIN) bad++; gap = 0; ab++; }
+			n++;
+		}
+		first[sprintf('%J', slice(l, 0, 8))] = 1;
+	}
+	eq('1000 seeds: never longer than allowed, never less than 135 s in between', [ bad, OFF_MIN ], [ 0, 135 ]);
+	ok(`... and not always the same order (${length(first)} of them)`, length(first) >= 800 && ab > n / 4);
+	eq('the same seed, the same order', sprintf('%J', order(5, turns(86400, null))), sprintf('%J', order(5, turns(86400, null))));
 }
 
 /* ---- texts */
