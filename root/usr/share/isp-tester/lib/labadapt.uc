@@ -58,6 +58,25 @@ function global_opt(vlan_name, sys_name) {
 		set: (S, c, v) => S.per_vlan ? sh([ BRIDGE, 'vlan', 'global', 'set', 'vid', S.vid, 'dev', S.br, vlan_name, v ]) == 0 : sys_set(`${S.br}/bridge/${sys_name}`, v)
 	};
 }
+const ADAPT_SN = global_opt('mcast_snooping', 'multicast_snooping'), ADAPT_Q = global_opt('mcast_querier', 'multicast_querier');
+
+/*
+ * Snooping on again without a gap in the picture. The table is empty by then,
+ * and with a querier of its own the bridge would send every channel nowhere until
+ * the decoders have answered (up to 10 s). But when its querier is switched on it
+ * asks at once and sends everything everywhere for as long as the answers may
+ * take (br_multicast_set_querier: delay_timer), so that comes last. Without one it
+ * does so by itself, until the operator has asked and been answered
+ * (br_multicast_update_query_timer): then nothing is sent from here
+ */
+function snoop_on(S, querier) {
+	let q = ADAPT_Q.read(S);
+	if (q === 1 && querier === 1) ADAPT_Q.set(S, null, 0);
+	let ok = ADAPT_SN.set(S, null, 1);
+	if (querier != null && ADAPT_Q.read(S) !== querier) ADAPT_Q.set(S, null, querier);
+	return ok;
+}
+
 function port_flag(name) {
 	return { read: (S, c) => sys_read(`${c.port}/brport/${name}`), set: (S, c, v) => sys_set(`${c.port}/brport/${name}`, v) };
 }
@@ -77,8 +96,8 @@ let none = 1;
 
 const ADAPT = {
 	none: { read: () => none, set: (S, c, v) => { none = v; return true; } },
-	snooping: global_opt('mcast_snooping', 'multicast_snooping'),
-	querier: global_opt('mcast_querier', 'multicast_querier'),
+	snooping: ADAPT_SN,
+	querier: ADAPT_Q,
 	port_router: {
 		read: (S, c) => S.per_vlan ? vlan_opts(S, c.port)?.mcast_router : sys_read(`${c.port}/brport/multicast_router`),
 		set: (S, c, v) => S.per_vlan ? sh([ BRIDGE, 'vlan', 'set', 'vid', S.vid, 'dev', c.port, 'mcast_router', v ]) == 0 : sys_set(`${c.port}/brport/multicast_router`, v)
@@ -131,4 +150,4 @@ function lab_snapshot(S, ports) {
 	return o;
 }
 
-export { ADAPT, quote, tool, lab_read, lab_set, lab_snapshot };
+export { snoop_on, ADAPT, quote, tool, lab_read, lab_set, lab_snapshot };

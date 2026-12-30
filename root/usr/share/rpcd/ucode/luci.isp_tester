@@ -397,6 +397,8 @@ const LAB_LEAST = { querier: [ 0, 1 ], port_router: [ 0, 1 ] }, LAB_LEAST_S = 30
 const LAB_LIMITS = [ 'tv_stop_s', 'port_short_s', 'cpu_pct', 'port_load_pct', 'drops_s' ];
 
 function lab_spec(s) {
+	/* the question about IGMP snooping: nothing in it is chosen here (lib/labsnoop.uc) */
+	if (type(s) == 'object' && s.ask != null) return s.ask == 'snooping' ? { v: 1, ask: 'snooping' } : null;
 	if (type(s) != 'object' || type(s.changes) != 'array' || !length(s.changes) || length(s.changes) > 2 || type(s.target_scope) != 'object') return null;
 	let changes = [], ports = s.target_scope.ports ?? [], pol = {};
 	for (let c in s.changes) {

@@ -497,7 +497,6 @@ msgstr "Łącze"
 msgid "Up for"
 msgstr "Od"
 
-
 msgid "Flaps"
 msgstr "Mrug."
 
@@ -3798,7 +3797,6 @@ msgstr "Duże nierówności dostarczania bez zgubionych pakietów (%d×, w tym %
 msgid "Errors in the structure of the IPTV stream itself (%d×: PAT/PMT missing or PCR gaps, TR 101 290) – made where the stream is made, the operator's side."
 msgstr "Błędy w strukturze samego strumienia IPTV (%d×: brak PAT/PMT lub przerwy PCR, TR 101 290) – powstają tam, gdzie powstaje strumień, po stronie operatora."
 
-
 msgid "PAT missing %d×"
 msgstr "brak PAT %d×"
 
@@ -3886,7 +3884,6 @@ msgstr "Dostarczanie IPTV (MDI): delay factor i media loss rate – najgorsza se
 msgid "PCR inaccurate %d× (constant-rate stream)"
 msgstr "niedokładny PCR %d× (strumień o stałej przepływności)"
 
-
 msgid "PCR accuracy (TR 101 290)"
 msgstr "Dokładność PCR (TR 101 290)"
 
@@ -3904,7 +3901,6 @@ msgstr "MDI (RFC 4445), najgorsza sekunda ostatniej minuty. DF = Delay Factor: j
 
 msgid "ETSI TR 101 290 checks since the channel started: PAT / PMT missing for over 0.5 s (priority 1), PCR more than 100 ms apart and PCR inaccurate (priority 2)."
 msgstr "Testy ETSI TR 101 290 od włączenia kanału: brak PAT / PMT dłużej niż 0,5 s (priorytet 1), PCR rzadziej niż co 100 ms i niedokładny PCR (priorytet 2)."
-
 
 msgid "TR 101 290 judges the PCR accuracy only on a constant-rate stream. This channel comes at a variable bitrate (as IPTV usually does), so the check does not apply – it is no fault."
 msgstr "TR 101 290 ocenia dokładność PCR tylko na strumieniu o stałej przepływności. Ten kanał ma zmienną przepływność (jak zwykle IPTV), więc ten test nie dotyczy go – to nie jest usterka."
@@ -7865,9 +7861,6 @@ msgstr "Snooping nie jest tu ustawiany osobno dla VLAN-ów: to zmienia cały mos
 msgid "This holds for all VLANs of the port, not only for the TV."
 msgstr "Dotyczy to wszystkich VLAN-ów na porcie, nie tylko TV."
 
-msgid "The port towards the ISP belongs to the switch chip, which is not told about it: it may go on by its old table for up to 4 minutes, so “no difference” proves little."
-msgstr "Port operatora należy do układu przełącznika, który nie dowiaduje się o zmianie: do 4 minut może działać według starej tablicy, więc „bez różnicy” niewiele dowodzi."
-
 msgid "A Wi-Fi network is in the same bridge: its speed is not known, so the overload is not checked beforehand."
 msgstr "W tym samym moście jest sieć Wi-Fi: jej prędkość nie jest znana, więc przeciążenia nie da się sprawdzić zawczasu."
 
@@ -8159,9 +8152,6 @@ msgstr "Zegar routera został przestawiony w trakcie testu (%s): strony rozdziel
 msgid "Too little data"
 msgstr "Za mało danych"
 
-msgid "No difference, but this test is too short to say so about snooping: when it matters, the TV stops only after about 4 minutes."
-msgstr "Bez różnicy, ale ten test jest za krótki, żeby to stwierdzić o snoopingu: jeśli ma on znaczenie, TV staje dopiero po ok. 4 minutach."
-
 msgid "this change shows only after about 4 minutes: measure for 5 minutes at least"
 msgstr "skutek tej zmiany widać dopiero po ok. 4 minutach: mierz co najmniej 5 minut"
 
@@ -8435,8 +8425,194 @@ msgstr "nie ustawione"
 msgid "Sends the timeline, history, CSV, recorded outages and test results as one .tar.gz over SSH (dropbear's own client, no extra package) to another device in your network, e.g. a PC or a NAS with an SSH server. That device keeps the files, so the long history lives there and not on this router. Also sent after an outage or a long test, at most once an hour. The settings, keys and tokens are never in it."
 msgstr "Wysyła oś czasu, historię, CSV, zapisane zaniki i wyniki testów jako jeden plik .tar.gz przez SSH (własny klient dropbear, bez dodatkowych pakietów) na inne urządzenie w sieci, np. PC lub NAS z serwerem SSH. To urządzenie przechowuje pliki, więc długa historia jest tam, a nie na routerze. Wysyła też po zaniku lub długim teście, najwyżej raz na godzinę. Ustawień, kluczy i tokenów nigdy w nim nie ma."
 
+msgid "The port towards the ISP belongs to the switch chip, which is not told about it: it may go on by its old table for up to 4 minutes, so “no difference” proves little. Use the check “Should IGMP snooping be on?” instead."
+msgstr "Port operatora należy do układu przełącznika, który o tym nie wie: może działać według starej tabeli jeszcze do 4 minut, więc „bez różnicy” niewiele znaczy. Użyj sprawdzenia „Czy IGMP snooping ma być włączony?”."
+
+msgid "No difference, but this test is too short to say so about snooping: when it matters, the TV stops only after about 4 minutes. Use the check “Should IGMP snooping be on?” instead."
+msgstr "Bez różnicy, ale ten test jest za krótki, żeby tak powiedzieć o snoopingu: gdy ma to znaczenie, TV staje dopiero po ok. 4 minutach. Użyj sprawdzenia „Czy IGMP snooping ma być włączony?”."
+
+msgid "IGMP snooping is off now: switch it on first, the check compares with that"
+msgstr "IGMP snooping jest teraz wyłączony: najpierw go włącz, sprawdzenie porównuje z takim stanem"
+
+msgid "the router asks the decoders itself, and nothing keeps its queries from the ISP: choose a mode under Settings → IPTV → IGMP querier"
+msgstr "router sam odpytuje dekodery i nic nie zatrzymuje tych zapytań przed operatorem: wybierz tryb w Ustawienia → IPTV → IGMP querier"
+
+msgid "Without IGMP snooping: does the TV stop?"
+msgstr "Bez IGMP snoopingu: czy TV stanie?"
+
+msgid "With IGMP snooping again: does the TV go on?"
+msgstr "Znów z IGMP snoopingiem: czy TV działa dalej?"
+
+msgid "Leave IGMP snooping on"
+msgstr "Zostaw IGMP snooping włączony"
+
+msgid "Better off"
+msgstr "Lepiej wyłączony"
+
+msgid "It makes no difference to the freezes"
+msgstr "Bez znaczenia dla zacięć"
+
+msgid "Without it the TV stops after about %s."
+msgstr "Bez niego TV staje po ok. %s."
+
+msgid "Without it the TV stops."
+msgstr "Bez niego TV staje."
+
+msgid "Without it a TV port fills up or loses packets: the ports cannot carry all channels at once."
+msgstr "Bez niego port TV się zapełnia albo gubi pakiety: porty nie mieszczą wszystkich kanałów naraz."
+
+msgid "The picture froze more often without it than chance explains."
+msgstr "Bez niego obraz zacinał się częściej, niż tłumaczy przypadek."
+
+msgid "The picture froze less often without it than chance explains. The cause is most likely the list of who watches what: look at who asks (querier) and at the decoders' answers before you switch it off for good."
+msgstr "Bez niego obraz zacinał się rzadziej, niż tłumaczy przypadek. Przyczyną jest najpewniej lista, kto co ogląda: zanim wyłączysz go na stałe, sprawdź, kto odpytuje dekodery (querier) i czy odpowiadają."
+
+msgid "Enough was watched to notice half as many or twice as many freezes, and there was no such difference. Leave it on: that loads the ports less."
+msgstr "Obejrzano dość, żeby zauważyć dwa razy mniej lub dwa razy więcej zacięć, i takiej różnicy nie było. Zostaw go włączony: mniej obciąża porty."
+
+msgid "Not one freeze in days, with it or without it. Leave it on: that loads the ports less."
+msgstr "Przez kilka dni ani jednego zacięcia, z nim ani bez niego. Zostaw go włączony: mniej obciąża porty."
+
+msgid "The TV stopped, but not twice after about the same time, or it stopped with snooping on, too. That may be chance. Repeat the check."
+msgstr "TV stanęła, ale nie dwa razy po podobnym czasie, albo stanęła też z włączonym snoopingiem. To może być przypadek. Powtórz sprawdzenie."
+
+msgid "The check ended before there was an answer."
+msgstr "Sprawdzenie skończyło się, zanim była odpowiedź."
+
+msgid "No difference that could not be chance."
+msgstr "Brak różnicy, której nie tłumaczy przypadek."
+
+msgid "Keep watching for about %s more."
+msgstr "Oglądaj jeszcze ok. %s."
+
+msgid "No answer of a decoder had gone out to the ISP for minutes before that: at home nobody asked, or nobody answered."
+msgstr "Przez kilka minut przed tym do operatora nie wyszła żadna odpowiedź dekodera: w domu nikt nie pytał albo nikt nie odpowiedział."
+
+msgid "The decoders' answers had gone out to the ISP, and he stopped the channel all the same."
+msgstr "Odpowiedzi dekoderów wychodziły do operatora, a mimo to zatrzymał kanał."
+
+msgid "The channel still came in from the ISP, but the router did not pass it on."
+msgstr "Kanał nadal przychodził od operatora, ale router go nie przekazał."
+
+msgid "All channels watched now do not fit on the slowest TV port."
+msgstr "Wszystkie oglądane teraz kanały nie mieszczą się na najwolniejszym porcie TV."
+
+msgid "All channels watched now fit on every TV port."
+msgstr "Wszystkie oglądane teraz kanały mieszczą się na każdym porcie TV."
+
+msgid "It is not known whether all channels fit on every TV port."
+msgstr "Nie wiadomo, czy wszystkie kanały mieszczą się na każdym porcie TV."
+
+msgid "A Wi-Fi network is in the TV's bridge: it would get every channel."
+msgstr "W moście TV jest sieć Wi-Fi: dostawałaby każdy kanał."
+
+msgid "Ports without a decoder are in the TV's network: they would get every channel."
+msgstr "W sieci TV są porty bez dekodera: dostawałyby każdy kanał."
+
+msgid "Only the router asks the decoders, and it does so only while snooping is on: the TV will most likely stop after about 4 minutes."
+msgstr "Dekodery odpytuje tylko router, i to wyłącznie przy włączonym snoopingu: TV najpewniej stanie po ok. 4 minutach."
+
+msgid "The ISP asks the decoders: that goes on without snooping."
+msgstr "Dekodery odpytuje operator: bez snoopingu to się nie zmieni."
+
+msgid "Nobody asks the decoders."
+msgstr "Nikt nie odpytuje dekoderów."
+
+msgid "It is not known who asks the decoders."
+msgstr "Nie wiadomo, kto odpytuje dekodery."
+
+msgid "The decoders' answers go out to the ISP."
+msgstr "Odpowiedzi dekoderów wychodzą do operatora."
+
+msgid "No answer of a decoder was seen going out to the ISP."
+msgstr "Nie widać, żeby odpowiedzi dekoderów wychodziły do operatora."
+
+msgid "who asks the decoders"
+msgstr "kto odpytuje dekodery"
+
+msgid "the ports that are always fed"
+msgstr "porty zasilane na stałe"
+
+msgid "the number of decoders"
+msgstr "liczba dekoderów"
+
+msgid "the TV ports or their speed"
+msgstr "porty TV lub ich prędkość"
+
+msgid "the OpenWrt version"
+msgstr "wersja OpenWrt"
+
+msgid "Should IGMP snooping be on?"
+msgstr "Czy IGMP snooping ma być włączony?"
+
+msgid "Check again"
+msgstr "Sprawdź ponownie"
+
+msgid "To be repeated, this has changed since: %s."
+msgstr "Do powtórzenia, od tego czasu zmieniło się: %s."
+
+msgid "To be expected (not measured): %s"
+msgstr "Przewidywanie (bez pomiaru): %s"
+
+msgid "First snooping is switched off for %s, up to %d times. Keep one channel on: another channel starts that part again."
+msgstr "Najpierw snooping zostanie wyłączony na %s, najwyżej %d razy. Zostaw włączony jeden kanał: zmiana kanału zaczyna tę część od nowa."
+
+msgid "If nothing stops, it goes on for days, a few hours with snooping and a few without. Watch as usual; while nobody watches it waits, and you can stop it at any time."
+msgstr "Jeśli nic nie stanie, potrwa to kilka dni, po kilka godzin ze snoopingiem i bez. Oglądaj jak zwykle; gdy nikt nie ogląda, test czeka, i możesz go przerwać w każdej chwili."
+
+msgid "When the TV stops, snooping comes back at once. Nothing is saved: Stop, or a restart of the router, puts everything back."
+msgstr "Gdy TV stanie, snooping od razu wraca. Nic nie jest zapisywane: Stop albo restart routera przywraca wszystko."
+
+msgid "The setting itself is never changed. The answer says what to do."
+msgstr "Samo ustawienie nigdy nie jest zmieniane. Odpowiedź powie, co zrobić."
+
+msgid "The TV may stop a few times. I accept that."
+msgstr "TV może kilka razy stanąć. Zgadzam się na to."
+
+msgid "Stage %d of 2"
+msgstr "Etap %d z 2"
+
+msgid "This holds for the setup as it was then. The setting was put back; it is in Network → Interfaces → Devices (the bridge) or in Settings → IPTV → IGMP querier."
+msgstr "Dotyczy to układu z tamtej chwili. Ustawienie zostało przywrócone; znajdziesz je w Sieć → Interfejsy → Urządzenia (most) albo w Ustawienia → IPTV → IGMP querier."
+
+msgid "trial %d: %s"
+msgstr "próba %d: %s"
+
+msgid "went on"
+msgstr "działała dalej"
+
+msgid "port %s full after %s"
+msgstr "port %s pełny po %s"
+
+msgid "stopped after %s"
+msgstr "stanęła po %s"
+
+msgid "stopped with snooping on in between: %d×"
+msgstr "stanęła też ze snoopingiem w przerwach: %d×"
+
+msgid "With snooping"
+msgstr "Ze snoopingiem"
+
+msgid "Without"
+msgstr "Bez"
+
+msgid "The channel stopped coming in"
+msgstr "Kanał przestał przychodzić"
+
+msgid "Stopped only at a port at home"
+msgstr "Stanął tylko na porcie w domu"
+
+msgid "A port was full"
+msgstr "Port był pełny"
+
+msgid "Check it"
+msgstr "Sprawdź"
+
 msgid "A few damaged frames were counted on the port towards the ISP (%d). Too few to be the reason."
 msgstr "Na porcie w stronę operatora policzono kilka uszkodzonych ramek (%d). To za mało, żeby były przyczyną."
 
 msgid "many damaged frames (CRC errors) while it lasts: %d"
 msgstr "dużo uszkodzonych ramek (błędy CRC) w trakcie: %d"
+
+msgid "The setting could not be put back at once. The tester tries again every half minute; restarting the router puts it back too."
+msgstr "Nie udało się od razu przywrócić ustawienia. Tester próbuje co pół minuty; restart routera też je przywraca."

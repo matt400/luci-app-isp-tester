@@ -19,8 +19,9 @@ import { rd, is_switch_port, versions } from './sysinfo.uc';
 import { tsq, vl, dec, chn_name, hwp } from './iptv.uc';
 import { querier_out } from './querier.uc';
 import { clk } from './clock.uc';
-import { CHANGES, IDS, LIMITS, MIN_S, MAX_S, LONG, LONG_WALL, SETTLE_S, RECOVER_S, real, spec_wash, spec_clean, spec_secs, flood_pct } from './labcase.uc';
+import { CHANGES, IDS, LIMITS, MIN_S, MAX_S, LONG, SETTLE_S, RECOVER_S, real, spec_wall, spec_wash, spec_clean, spec_secs, flood_pct } from './labcase.uc';
 import { quote, lab_read } from './labadapt.uc';
+import { TRIAL_S, TRIES, REST_S, forecast, redo } from './labsnoop.uc';
 
 const ETC = getenv('ISP_TESTER_ETC') || '/etc/isp-tester';
 const REQ = `${VARDIR}/lab.req`, STATE = `${VARDIR}/lab.json`, PAGE = `${VARDIR}/lab.page`;
@@ -99,7 +100,10 @@ function facts() {
 function about(f) {
 	let Q = querier_out(), n = 0;
 	for (let r in f.recv) n += r.decoders;
-	return { ver: versions(), offload: lab_read(f.S, { id: 'offload' }), snooping: lab_read(f.S, { id: 'snooping' }), querier: Q?.mode ?? null, who: Q?.who ?? null, decoders: n };
+	/* (what an answer about snooping rests on: labsnoop.uc, redo) */
+	let ports = {}, router = { up: lab_read(f.S, { id: 'port_router', port: f.up }) };
+	for (let r in f.recv) { ports[r.port] = r.speed; router[r.port] = lab_read(f.S, { id: 'port_router', port: r.port }); }
+	return { ports, router, ver: versions(), offload: lab_read(f.S, { id: 'offload' }), snooping: lab_read(f.S, { id: 'snooping' }), querier: Q?.mode ?? null, who: Q?.who ?? null, decoders: n };
 }
 
 /* what keeps every experiment from starting, null = nothing */
@@ -139,6 +143,29 @@ function hints(f, id) {
 	return out;
 }
 
+/* (as redo compares it) */
+function ask_setup(a) { return a ? { querier: a.querier, router: a.router, decoders: a.decoders, ports: a.ports, openwrt: a.ver?.o } : null; }
+
+/* the question "should IGMP snooping be on?": what is to be expected, why it cannot
+ * be tried, and whether the last answer still holds */
+function ask_info(f) {
+	let i = change_info(f, 'snooping'), Q = querier_out(), jrn = tsq.r?.jrn ?? [], rep = null, ask = null, no = not_now(f);
+	for (let e in jrn) { if (e.k == 'R') rep = e.w; else if (e.k == 'G') ask = e.w; }
+	let shared = [];
+	if (length(filter(vl.ports ?? [], (p) => fs.stat(`${SYSNET}/${p}/phy80211`)))) push(shared, 'wifi');
+	if (length(filter(f.recv, (r) => !r.decoders && !length(r.channels)))) push(shared, 'others');
+	/* set for the whole bridge, it would be off for the home network as well */
+	if (!no && f.known && !f.S.per_vlan) no = 'bridge_wide';
+	if (!no) no = i.why ?? (i.now === 0 ? 'snoop_off' : null);
+	/* its own queries must not get out to the operator */
+	if (!no && lab_read(f.S, { id: 'querier' }) === 1 && !Q?.nft?.out_ok) no = 'no_filter';
+	let last = null;
+	for (let r in L.res) if (r.ask) last = r;
+	let now_about = last ? about(f) : null;
+	return { no, trial: TRIAL_S, tries: TRIES, rest: REST_S,
+		cast: forecast({ flood: f.flood, flood_max: FLOOD_MAX, who: Q?.who == 'off' ? null : Q?.who, reports: rep != null ? true : (ask != null && now() - ask > 20) ? false : null, shared }),
+		last: last?.ts, redo: last ? redo(ask_setup(last.about), ask_setup(now_about)) : null };
+}
 function info_out(f) {
 	let cs = {};
 	for (let id, k in CHANGES) {
@@ -151,7 +178,7 @@ function info_out(f) {
 		else o = { ...o, ...change_info(f, id) };
 		cs[id] = o;
 	}
-	return { changes: cs, receivers: f.recv, channels: uniq(f.names), kbps: f.kbps, flood: f.flood, per_vlan: f.S.per_vlan, no: not_now(f),
+	return { ask: ask_info(f), changes: cs, receivers: f.recv, channels: uniq(f.names), kbps: f.kbps, flood: f.flood, per_vlan: f.S.per_vlan, no: not_now(f),
 		limits: LIMITS, min: MIN_S, max: MAX_S, long: LONG, settle: SETTLE_S, recover: RECOVER_S };
 }
 
@@ -173,7 +200,7 @@ function record(r) {
 	fs.mkdir(DIR);
 	write_atomic(`${DIR}/${r.ts}.json`, sprintf('%J', r));
 	for (let f in PARTS) fs.unlink(f);
-	push(L.res, { long: r.long, upto: r.upto, ts: r.ts, secs: r.secs, spec: r.spec, verdict: r.verdict, why: r.why, end: r.end, compare: r.compare, rule_out: r.rule_out, unseen: r.unseen, clock: r.clock, about: r.about, receivers: r.receivers,
+	push(L.res, { ask: r.ask, long: r.long, upto: r.upto, ts: r.ts, secs: r.secs, spec: r.spec, verdict: r.verdict, why: r.why, end: r.end, compare: r.compare, rule_out: r.rule_out, unseen: r.unseen, clock: r.clock, about: r.about, receivers: r.receivers,
 		viewer: r.viewer, diff: r.diff, back: r.back, ver: r.ver });
 	L.res = slice(L.res, -KEEP);
 	for (let f in (fs.lsdir(DIR) ?? []))
@@ -189,7 +216,7 @@ function read_out(f) {
 
 function part_for(spec) {
 	if (!spec.long) return null;
-	let wall = spec.long.by == 'clock' ? spec.long.secs : LONG_WALL;
+	let wall = spec_wall(spec);
 	if (fs.lstat(RUNDIR)?.type == 'link') return { file: PARTS[0], every: PART_S, wall };
 	fs.mkdir(ETC);
 	return { file: PARTS[1], every: max(PART_S, int(wall / (PART_MAX - 4))), max: PART_MAX, wall };
@@ -210,7 +237,7 @@ function part_take(code) {
 
 function state_write() {
 	let r = L.run?.st, o = { v: 1, ts: now(), err: L.err, info: L.info,
-		run: L.run ? { ts: L.run.ts, spec: L.run.spec, phase: r?.phase ?? 'check', left: r?.left, total: r?.total ?? spec_secs(L.run.spec), live: r?.live, log: r?.log, long: r?.long, stopping: L.run.stopping ? 1 : null } : null,
+		run: L.run ? { ts: L.run.ts, spec: L.run.spec, phase: r?.phase ?? 'check', left: r?.left, total: r?.total ?? spec_secs(L.run.spec), live: r?.live, log: r?.log, ask: r?.ask, long: r?.long, stopping: L.run.stopping ? 1 : null } : null,
 		cleaning: (!L.run && fs.stat(UNDO)) ? 1 : null };
 	write_atomic(STATE, sprintf('%J', o));
 }
@@ -313,6 +340,7 @@ function start(q) {
 	if (x.err) return x.err;
 	let f = facts(), no = not_now(f), spec = x.spec, kind = spec.target_scope.kind;
 	if (no) return no;
+	if (spec.ask && (no = ask_info(f).no)) return no;
 	for (let c in spec.changes) {
 		if (c.port != null && index(f.ports, c.port) < 0) return 'bad_scope';
 		/* wider than what was agreed to */
@@ -368,6 +396,8 @@ function requests() {
 function lab_poll() {
 	requests();
 	let r = L.run;
+	/* something could not be put back: again until it is */
+	if (!r && mono() - (L.clean_m ?? 0) >= 30 && fs.stat(UNDO)) { L.clean_m = mono(); clean_up(); L.wrote = null; }
 	if (r) {
 		let st = read_out(OUT);
 		if (st?.tag == r.tag) r.st = st;

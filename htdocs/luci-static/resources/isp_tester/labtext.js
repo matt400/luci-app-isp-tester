@@ -32,7 +32,7 @@ function hint(h) {
 	switch (h) {
 	case 'bridge_wide': return _('Snooping is not set per VLAN here: this changes the whole bridge, your home network too.');
 	case 'port_wide':   return _('This holds for all VLANs of the port, not only for the TV.');
-	case 'chip_table':  return _('The port towards the ISP belongs to the switch chip, which is not told about it: it may go on by its old table for up to 4 minutes, so “no difference” proves little.');
+	case 'chip_table':  return _('The port towards the ISP belongs to the switch chip, which is not told about it: it may go on by its old table for up to 4 minutes, so “no difference” proves little. Use the check “Should IGMP snooping be on?” instead.');
 	case 'wifi':        return _('A Wi-Fi network is in the same bridge: its speed is not known, so the overload is not checked beforehand.');
 	case 'shared_port': return _('Several decoders are behind one port: fast leave will interrupt the others.');
 	default:            return h;
@@ -63,6 +63,7 @@ function why(c, e) {
 	case 'sirq':        return _('The network took more of the processor.');
 	case 'load':        return _('A port was much busier.');
 	case 'not_same':    return _('Not everything is as before. Restart the router.');
+	case 'no_undo':     return _('The setting could not be put back at once. The tester tries again every half minute; restarting the router puts it back too.');
 	case 'no_return':   return _('The TV did not come back after everything was put back. Change the channel, or restart the router.');
 	case 'stopped':     return _('Stopped by you.');
 	case 'collector': case 'restart': return _('The monitor ended or was restarted.');
@@ -80,7 +81,7 @@ function why(c, e) {
 	case 'fz_same':     return _('Freezes with and without the change: the difference may be chance.');
 	case 'fz_better':   return _('Fewer freezes with the change than chance explains.');
 	case 'fz_worse':    return _('More freezes with the change than chance explains.');
-	case 'snoop_short': return _('No difference, but this test is too short to say so about snooping: when it matters, the TV stops only after about 4 minutes.');
+	case 'snoop_short': return _('No difference, but this test is too short to say so about snooping: when it matters, the TV stops only after about 4 minutes. Use the check “Should IGMP snooping be on?” instead.');
 	case 'little_tv':   return _('Too little was watched: at least 10 minutes with and without the change are needed.');
 	case 'overridden':  return _('Something else changed the setting back during the test (a script, or somebody in the settings).');
 	default:            return c;
@@ -110,6 +111,8 @@ function errText(c) {
 	case 'flood':         return _('all channels together would fill the slowest TV port');
 	case 'too_long':      return _('with snooping off 2 minutes at most');
 	case 'too_short':     return _('this change shows only after about 4 minutes: measure for 5 minutes at least');
+	case 'snoop_off':     return _('IGMP snooping is off now: switch it on first, the check compares with that');
+	case 'no_filter':     return _('the router asks the decoders itself, and nothing keeps its queries from the ISP: choose a mode under Settings → IPTV → IGMP querier');
 	case 'confirm':       return _('it was not confirmed');
 	case 'bad_scope': case 'port_wide': case 'bridge_wide': case 'bad_change': case 'bad_time': case 'bad_policy': case 'bad_spec': return _('this choice is not possible here');
 	default:              return _('it failed (%s)').format(c);
@@ -126,6 +129,8 @@ function phase(p) {
 	case 'wait':     return _('Nobody is watching – waiting');
 	case 'rollback': return _('Putting everything back');
 	case 'recover':  return _('Checking that the TV is back');
+	case 'try':      return _('Without IGMP snooping: does the TV stop?');
+	case 'rest':     return _('With IGMP snooping again: does the TV go on?');
 	default:         return _('Starting');
 	}
 }
@@ -175,6 +180,56 @@ function about(a, channels) {
 		_('decoders: %d').format(a.decoders || 0) ].concat(channels && channels[0] != null ? [ _('channels: %d without the change, %d with it').format(channels[0], channels[1]) ] : []).join(' · ');
 }
 
+/* ---- "should IGMP snooping be on?" (lib/labsnoop.uc) */
+
+/* the answer in one sentence */
+function answer(a) {
+	return a.a === 'on' ? _('Leave IGMP snooping on') : a.a === 'off' ? _('Better off') : a.a === 'same' ? _('It makes no difference to the freezes') : _('Not known yet');
+}
+/* why, and what to do about it. secs: how durations are written */
+function answerWhy(a, secs) {
+	switch (a.why) {
+	case 'stops': return (a.s != null ? _('Without it the TV stops after about %s.').format(secs(a.s)) : _('Without it the TV stops.')) + (a.who ? ' ' + stopWho(a.who) : '');
+	case 'full':  return _('Without it a TV port fills up or loses packets: the ports cannot carry all channels at once.');
+	case 'worse': return _('The picture froze more often without it than chance explains.');
+	case 'fewer': return _('The picture froze less often without it than chance explains. The cause is most likely the list of who watches what: look at who asks (querier) and at the decoders\' answers before you switch it off for good.');
+	case 'same':  return _('Enough was watched to notice half as many or twice as many freezes, and there was no such difference. Leave it on: that loads the ports less.');
+	case 'quiet': return _('Not one freeze in days, with it or without it. Leave it on: that loads the ports less.');
+	case 'once':  return _('The TV stopped, but not twice after about the same time, or it stopped with snooping on, too. That may be chance. Repeat the check.');
+	case 'early': return _('The check ended before there was an answer.');
+	case 'little': return _('No difference that could not be chance.') + (a.more ? ' ' + _('Keep watching for about %s more.').format(secs(a.more)) : '');
+	default:      return a.why || '';
+	}
+}
+/* whose turn it is when a channel has stopped */
+function stopWho(w) {
+	return w === 'home' ? _('No answer of a decoder had gone out to the ISP for minutes before that: at home nobody asked, or nobody answered.')
+		: w === 'isp' ? _('The decoders\' answers had gone out to the ISP, and he stopped the channel all the same.')
+		: w === 'router' ? _('The channel still came in from the ISP, but the router did not pass it on.') : '';
+}
+/* what is to be expected before anything is tried */
+function cast(c) {
+	switch (c) {
+	case 'flood':         return _('All channels watched now do not fit on the slowest TV port.');
+	case 'fits':          return _('All channels watched now fit on every TV port.');
+	case 'flood_unknown': return _('It is not known whether all channels fit on every TV port.');
+	case 'wifi':          return _('A Wi-Fi network is in the TV\'s bridge: it would get every channel.');
+	case 'others':        return _('Ports without a decoder are in the TV\'s network: they would get every channel.');
+	case 'router_asks':   return _('Only the router asks the decoders, and it does so only while snooping is on: the TV will most likely stop after about 4 minutes.');
+	case 'isp_asks':      return _('The ISP asks the decoders: that goes on without snooping.');
+	case 'nobody_asks':   return _('Nobody asks the decoders.');
+	case 'who_unknown':   return _('It is not known who asks the decoders.');
+	case 'reports':       return _('The decoders\' answers go out to the ISP.');
+	case 'no_reports':    return _('No answer of a decoder was seen going out to the ISP.');
+	default:              return c;
+	}
+}
+/* what is different since the answer */
+function redo(k) {
+	return k === 'querier' ? _('who asks the decoders') : k === 'router' ? _('the ports that are always fed') : k === 'decoders' ? _('the number of decoders') : k === 'ports' ? _('the TV ports or their speed')
+		: k === 'openwrt' ? _('the OpenWrt version') : k;
+}
+
 /* what else stopped the TV during a long test */
 function cause(k) {
 	return k === 'link' ? _('the link to the ISP dropped') : k === 'net' ? _('an Internet outage') : k === 'wan' ? _('the WAN was restarted')
@@ -192,4 +247,4 @@ function eventText(d) {
 }
 
 return baseclass.extend({ change: change, value: value, changeText: changeText, risk: risk, hint: hint, verdict: verdict, why: why, errText: errText,
-	phase: phase, metric: metric, res: res, worth: worth, mixed: mixed, about: about, cause: cause, eventText: eventText });
+	phase: phase, metric: metric, res: res, worth: worth, mixed: mixed, about: about, answer: answer, answerWhy: answerWhy, stopWho: stopWho, cast: cast, redo: redo, cause: cause, eventText: eventText });

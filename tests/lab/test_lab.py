@@ -36,7 +36,10 @@ SHORT = (('lib/labcase.uc', 'const MIN_S = 30,', 'const MIN_S = 2,'), ('lib/labc
 	('lib/labcase.uc', 'const WASH_S = 270;', 'const WASH_S = 7;'), ('lib/labcase.uc', 'const RECOVER_S = 20;', 'const RECOVER_S = 3;'), ('lib/labcase.uc', 'const SLACK_S = 25;', 'const SLACK_S = 6;'),
 	('lab-run.uc', 'const RETURN_S = 130;', 'const RETURN_S = 8;'),
 	('lib/labcase.uc', 'const LONG = [ 10800,', 'const LONG = [ 60, 120, 10800,'), ('lib/lablong.uc', 'max(300, min(3600, int(secs / 8)))', 'max(5, min(3600, int(secs / 8)))'), ('lib/lablong.uc', 'const OFF_MIN = 135;', 'const OFF_MIN = 5;'), ('lib/lablong.uc', 'int(20 * chance(G))', '0'),
-	('lib/lablong.uc', 'const EPISODE_S = 120;', 'const EPISODE_S = 3;'), ('lib/lablong.uc', 'const MIN_WATCH = 600;', 'const MIN_WATCH = 5;'), ('lab-run.uc', 'const NOBODY_S = 10;', 'const NOBODY_S = 6;'), ('lab-run.uc', 'const ROW_S = 300;', 'const ROW_S = 2;'))
+	('lib/lablong.uc', 'const EPISODE_S = 120;', 'const EPISODE_S = 3;'), ('lib/lablong.uc', 'const MIN_WATCH = 600;', 'const MIN_WATCH = 5;'), ('lab-run.uc', 'const NOBODY_S = 10;', 'const NOBODY_S = 6;'), ('lab-run.uc', 'const ROW_S = 300;', 'const ROW_S = 2;'),
+	('lib/labsnoop.uc', 'const TRIAL_S = 900;', 'const TRIAL_S = 12;'), ('lib/labsnoop.uc', 'const REST_S = 600;', 'const REST_S = 5;'), ('lib/labsnoop.uc', 'const BACK_S = 60;', 'const BACK_S = 2;'), ('lib/labsnoop.uc', 'const NEAR_S = 30;', 'const NEAR_S = 3;'),
+	('lib/labsnoop.uc', 'const TURN_S = 10800;', 'const TURN_S = 8;'), ('lib/labsnoop.uc', 'const WATCH_S = 7 * 86400;', 'const WATCH_S = 30;'), ('lib/labsnoop.uc', 'const WALL_S = 14 * 86400;', 'const WALL_S = 240;'), ('lib/labsnoop.uc', 'const FRESH_S = 150;', 'const FRESH_S = 3;'),
+	('lib/labcase.uc', "ask: 'snooping', baseline_sec: 60", "ask: 'snooping', baseline_sec: 4"))
 
 
 def spec(*changes, base=4, soak=5, kind='bridge', ports=(), **policy):
@@ -524,6 +527,188 @@ def p_long_killed(new):
 	r.same()
 
 
+class Operator:
+	"""asks every second and cuts a channel nobody has reported for `keep` s. While
+	snooping is on the decoders answer; off, nobody asks them (the router's own
+	querier is part of its snooping)"""
+
+	def __init__(self, r, keep=5, answered=lambda snoop: snoop):
+		self.r, self.keep, self.answered, self.rep, self.last = r, keep, answered, time.time(), 0
+		self.also = lambda snoop: {}
+
+	def __call__(self, snoop):
+		t, r = time.time(), self.r
+		if t - self.last >= 1:
+			self.last = t
+			r.jrn.append({'s': len(r.jrn) + 1, 'w': t, 'k': 'G', 'grp': None})
+			if self.answered(snoop):
+				self.rep = t
+				for i, g in enumerate((A, A, B)):
+					r.join(g, i + 1)
+		return dict({'gone': (A, B)} if t - self.rep > self.keep else {}, **self.also(snoop))
+
+
+ASK = {'v': 1, 'ask': 'snooping'}
+
+
+def p_ask_it_stops(new):
+	"""the operator cuts the channels off without reports: two trials, and the answer"""
+	r = new()
+	r.tv = Operator(r)
+	rep = r.go(ASK).finish(120)
+	a = rep['ask']
+	assert (a['answer']['a'], a['answer']['why'], a['answer']['who']) == ('on', 'stops', 'home') and rep['verdict'] == 'PASS', (a, rep['log'])
+	assert len(a['tries']) == 2 and a['rests'] == 0 and a['stage'] == 1 and all(3 <= t['s'] <= 7 and t['back'] <= 4 for t in a['tries']), a
+	r.same()
+
+
+def p_ask_operator_drops_it(new):
+	"""the reports go out all the time, and it stops all the same"""
+	r = new()
+	r.tv = Operator(r, answered=lambda snoop: True)
+	t = [0]
+
+	def also(snoop):
+		t[0] = 0 if snoop else t[0] or time.time()
+		return {'gone': (A,)} if t[0] and time.time() - t[0] > 5 else {}
+	r.tv.also = also
+	a = r.go(ASK).finish(120)['ask']
+	assert (a['answer']['why'], a['answer']['who']) == ('stops', 'isp'), a
+	r.same()
+
+
+def p_ask_once_is_chance(new):
+	"""one stop, and none in the two trials after it"""
+	r = new()
+	r.tv = Operator(r, answered=lambda snoop: True)
+	t = [0, 0]
+
+	def also(snoop):
+		if snoop:
+			t[0] = 0
+			return {}
+		if not t[0]:
+			t[0], t[1] = time.time(), t[1] + 1
+		return {'gone': (A, B)} if t[1] == 1 and time.time() - t[0] > 4 else {}
+	r.tv.also = also
+	rep = r.go(ASK).finish(150)
+	a = rep['ask']
+	assert (a['answer']['a'], a['answer']['why'], len(a['tries']), rep['verdict']) == ('unknown', 'once', 3, 'LITTLE'), a
+	r.same()
+
+
+def p_ask_begun_anew(new):
+	"""another channel in the first trial, a script that sets it back in the second: neither counts"""
+	r = new()
+	r.tv = Operator(r, answered=lambda snoop: True)
+	r.go(ASK)
+	r.phase('try')
+	time.sleep(3)
+	r.leave(B, 3)
+	r.tv.also = lambda snoop: {'gone': (B,)}
+	r.phase('rest')
+	r.tv.also = lambda snoop: {}
+	r.join(B, 3)
+	r.phase('try')
+	time.sleep(2)
+	r.put('br0/bridge/multicast_snooping', 1)
+	r.phase('rest')
+	assert r.load('lab.run')['ask'] == {'stage': 1, 'tries': [], 'rests': 0, 'again': 2}, r.load('lab.run')['ask']
+	r.p.send_signal(signal.SIGTERM)
+	rep = r.finish()
+	assert (rep['ask']['answer']['a'], rep['ask']['answer']['why'], rep['why']) == ('unknown', 'early', ['stopped']), rep['ask']
+	r.same()
+
+
+def p_ask_both_stages(new):
+	"""nothing stops: by turns, and what little there is gives no answer"""
+	r = new()
+	r.tv = Operator(r, answered=lambda snoop: True)
+	r.go(ASK)
+	r.phase('try')
+	r.phase('off', secs=40)
+	rep = r.finish(260)
+	a = rep['ask']
+	assert (a['stage'], a['tries'], a['answer']['a'], a['answer']['why']) == (2, [{'s': None}], 'unknown', 'little') and a['answer']['more'] > 0, a
+	assert min(rep['long'][k]['watch'] for k in 'ab') >= 5 and rep['verdict'] == 'LITTLE', rep['long']
+	r.same()
+
+
+def p_ask_killed_in_the_return(new):
+	"""snooping comes back in three moves: cut short in the middle, the querier is not left off"""
+	r = new()
+	for snoop in (0, 1):
+		r.put('br0/bridge/multicast_snooping', snoop)
+		r.put('br0/bridge/multicast_querier', 0)
+		with open(r.dir + '/var/lab.undo', 'w') as f:
+			json.dump({'tag': '1', 'pid': 0, 'S': {'br': 'br0', 'vid': 10, 'per_vlan': False}, 'steps': [{'id': 'snooping', 'value': 0, 'was': 1, 'querier': 1, 'back': 1}]}, f)
+		subprocess.run(UCODE + [r.pkg + '/lab-run.uc', 'restore'], env=r.env(), check=True)
+		r.same()
+
+
+def p_bridge_fails_for_a_moment(new):
+	"""a read or a write that fails once is no "somebody else's"; and what stays wrong stays noted"""
+	for fail, back in ((1, True), (99, False)):
+		r = new()
+		st, br = r.dir + '/st', r.dir + '/bridge'
+		with open(st, 'w') as f:
+			f.write('0 1 %d' % fail)
+		with open(br, 'w') as f:
+			f.write('''#!%s
+import sys
+a = sys.argv[1:]
+s, q, bad = map(int, open('%s').read().split())
+if bad:
+	open('%s', 'w').write('%%d %%d %%d' %% (s, q, bad - 1))
+	sys.exit(1)
+if 'show' in a:
+	print('[{"ifname":"br0","vlans":[{"vlan":10,"mcast_snooping":%%d,"mcast_querier":%%d}]}]' %% (s, q))
+elif 'mcast_snooping' in a: s = int(a[-1])
+elif 'mcast_querier' in a: q = int(a[-1])
+open('%s', 'w').write('%%d %%d 0' %% (s, q))
+''' % (sys.executable, st, st, st))
+		os.chmod(br, 0o755)
+		with open(r.dir + '/var/lab.undo', 'w') as f:
+			json.dump({'tag': '1', 'pid': 0, 'S': {'br': 'br0', 'vid': 10, 'per_vlan': True}, 'steps': [{'id': 'snooping', 'value': 0, 'was': 1, 'querier': 1}]}, f)
+		subprocess.run(UCODE + [r.pkg + '/lab-run.uc', 'restore'], env=dict(r.env(), ISP_TESTER_BRIDGE=br), check=True)
+		with open(st) as f:
+			assert (f.read()[:3] == '1 1') == back
+		assert os.path.exists(r.dir + '/var/lab.undo') != back
+
+
+def p_ask_cut_short(new):
+	"""the collector gone, or the runner killed, in every phase"""
+	for ph in ('baseline', 'try', 'rest', 'on'):
+		for how in ('collector', 'runner'):
+			r = new()
+			r.tv = Operator(r, answered=lambda snoop: True)
+			t = [0, 0]
+
+			def also(snoop, t=t, ph=ph):
+				# (a rest comes after a stop, and no second one)
+				if snoop:
+					t[0] = 0
+					return {}
+				t[0] = t[0] or time.time()
+				return {'gone': (A, B)} if ph == 'rest' and time.time() - t[0] > 3 else {}
+			r.tv.also = also
+			r.go(ASK)
+			r.phase(ph, secs=60)
+			time.sleep(0.5)
+			if how == 'collector':
+				r.collector.kill()
+				r.collector.wait()
+				assert r.finish()['why'] == ['collector']
+			else:
+				r.p.kill()
+				r.p.wait()
+				end = time.time() + 6
+				while os.path.exists(r.dir + '/var/lab.undo'):
+					assert time.time() < end, 'the guard did nothing'
+					time.sleep(0.05)
+			r.same()
+
+
 def p_already_so(new):
 	r = new()
 	rep = done(r, spec({'id': 'snooping', 'value': 1}), 'ABORTED', ['apply'])
@@ -645,6 +830,44 @@ def b_snooping(new):
 	for p in ('lan1', 'lan2'):
 		assert F.gap(r, p, rep['on'], rep['off'] + 2) < 1.5, p
 	r.same()
+
+
+SNIFF = '''
+import socket, sys, time
+s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(3))
+s.settimeout(0.5)
+n, end = 0, time.time() + float(sys.argv[1])
+while time.time() < end:
+	try:
+		f, a = s.recvfrom(2048)
+	except socket.timeout:
+		continue
+	if a[2] == socket.PACKET_OUTGOING:
+		continue
+	o = 18 if f[12:14] == b'\\x81\\x00' else 14
+	if f[o - 2:o] == b'\\x08\\x00' and f[o + 9] == 2 and f[o + (f[o] & 15) * 4] == 0x11:
+		n += 1
+print(n)
+'''
+
+
+def b_snooping_own_querier(new):
+	"""the router may ask, too: the picture goes on when snooping is back, and the operator never hears it"""
+	r = new()
+	r.bridge('vlan', 'global', 'set', 'vid', '10', 'dev', 'br0', 'mcast_querier', '1')
+	rule = 'oifname "wan1" ether type 8021q vlan id 10 @ll,216,8 2 @ll,272,32 0xe0000001 drop'
+	subprocess.run(r.cmd + ['nft', '-f', '-'], check=True, text=True, input='table bridge isp_tester {\n%s}\n' % ''.join(
+		'chain %s {\ntype filter hook %s priority -300; policy accept;\n%s\n}\n' % (h, h, rule) for h in ('output', 'postrouting')))
+	r.before = r.state()
+	r.go(spec(SNOOP, kind='vlan', soak=6))
+	r.phase('soak')
+	assert r.snoop() == 0
+	p = subprocess.Popen(['ip', 'netns', 'exec', r.far['wan1'], sys.executable, '-c', SNIFF, '14'], stdout=subprocess.PIPE, text=True)
+	rep = r.finish()
+	for port in ('lan1', 'lan2'):
+		assert F.gap(r, port, rep['on'], rep['off'] + 4) < 1.5, (port, F.gap(r, port, rep['on'], rep['off'] + 4))
+	r.same()
+	assert p.communicate(timeout=30)[0].strip() == '0', 'a query of the router got out to the operator'
 
 
 def b_port_flood_and_router(new):
