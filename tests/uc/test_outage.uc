@@ -13,7 +13,7 @@ import { up } from '../../root/usr/share/isp-tester/lib/uplink.uc';
 import { wansess, wanst, targets, wan_init, dns, sample_dns } from '../../root/usr/share/isp-tester/lib/wan.uc';
 import { lease_line } from '../../root/usr/share/isp-tester/lib/wanlease.uc';
 import { journal, patterns, compare, diff, journal_put, changes_tick } from '../../root/usr/share/isp-tester/lib/journal.uc';
-import { outage_init, outage_load, outage_tick, outage_out, outage_exit, outage_now, ostate, crc_sig } from '../../root/usr/share/isp-tester/lib/outage.uc';
+import { outage_scripted, outage_init, outage_load, outage_tick, outage_out, outage_exit, outage_now, ostate, crc_sig } from '../../root/usr/share/isp-tester/lib/outage.uc';
 
 if (index(SYSNET, '/tmp/') != 0) { print('outage: skipped (tests/run.sh sets the folders)\n'); exit(0); }
 
@@ -191,6 +191,17 @@ run(12, 20000, 1200000, true);
 	flap(); run(2, 20000, 1200000, true);
 	run(12, 0, 0, false);
 	ok('one right before it is evidence', outage_out().sig.flap_near === true);
+	/* a script run from cron resets the port because the Internet is down */
+	ostate.cc = [ [ t() - 600, cc ] ];
+	let from = t();
+	flap(); run(1, 0, 0, false);
+	ok('a flap in the outage is evidence too', outage_out().sig.flap_near === true);
+	outage_scripted(from, t());
+	run(2, 0, 0, false);
+	ok('... unless the script made it', outage_out().sig.flap_near === false && !outage_out().sig.flaps_old);
+	run(4, 0, 0, false);
+	flap(); run(1, 0, 0, false);
+	ok('... and only that one', outage_out().sig.flap_near === true);
 	run(12, 20000, 1200000, true);
 }
 

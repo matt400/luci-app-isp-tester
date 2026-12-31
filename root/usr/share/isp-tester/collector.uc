@@ -53,7 +53,7 @@ import { tstamp_off } from './lib/messages.uc';
 import { zap_back, dec_off_now, late_run, iptv, zap_stats, link_mark, iptv_init, iptv_shift, vl, tsq, dec, igmp_poll, sample_proxy, dhcp_log_line, dhcp_tick, dec_poll, iptv_on, iptv_fast, chn_load, chn_name, chn_now, handle_chn_forget, iptv_fast_sample, igmp, igq, sample_iptv, tsm_poll, port_blind, port_hw } from './lib/iptv.uc';
 import { up, uplink_second } from './lib/uplink.uc';
 import { lease_line } from './lib/wanlease.uc';
-import { outage_init, outage_load, outage_tick, outage_out, outage_log, outage_exit, outage_shift, outage_result, ostate } from './lib/outage.uc';
+import { outage_init, outage_load, outage_tick, outage_out, outage_log, outage_exit, outage_shift, outage_result, outage_scripted, ostate } from './lib/outage.uc';
 import { repair_init, repair_tick, repair_request, repair_out, repair_exit, sim_on, sim_at } from './lib/repair.uc';
 import { day_add, days_around } from './lib/journal.uc';
 import { wl_tick, wan_init, wan_shift, targets, source, wansess, wanst, trace, bloat, sfp, target_why, target_level, bloat_load_peak, bloat_tick, bloat_out, sample_sfp, sfp_out, gateway_ip, sample_pings, ping_coarse, v6s, v6_out, dns_log_line, dns_judge_servers, sample_dns, refresh_wan6, refresh_wan_device } from './lib/wan.uc';
@@ -1566,6 +1566,7 @@ function wan_who(l) {
 	if (m[2] != cfg.wan.interface) return;
 	let near = (t, s) => t != null && l.ts - t >= 0 && l.ts - t <= s;
 	let w = near(ostate.own_restart, 30) ? 'tester' : near(who.link, 5) ? 'netifd' : near(who.cron, 90) ? 'cron' : null;
+	if (w == 'cron') outage_scripted(who.cron, l.ts);
 	/* the start of the router brings it up, that is no restart */
 	if (!su.on) emit('info', 'wan', 'netifd', 'wan_restarted', { who: w }, l.ts);
 }
