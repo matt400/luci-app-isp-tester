@@ -4191,15 +4191,23 @@ function order_note(g, d, t) {
 	tsq.ord[g.grp] = { reord: 0, dup: 0, ts: t };
 }
 /* 16 datagrams lost at once leave the counters where they stood: only the
- * stream's own clock says that something is missing. Possible, no proof */
+ * stream's own clock says that something is missing. Possible, no proof.
+ * Only one loss in 16 hides like that: again and again without a single one the
+ * counters saw, it is the channel's uneven rate and no loss */
+const MAYBE_MANY = 3, MAYBE_WIN = 3600;
 function maybe_note(t) {
 	for (let x in (tsq.loss ?? [])) {
+		if (x.k == 'L') (tsq.may_vis ??= {})[x.grp] = x.w;
 		if (x.k != 'S' || x.told || t - x.w < 2) continue;
 		x.told = true;
 		let a = (tsq.may ??= {})[x.grp] ??= { lo: 0, hi: 0, n: 0, ts: null };
 		a.lo += x.lo; a.hi += x.hi; a.n++;
+		push((tsq.may_at ??= {})[x.grp] ??= [], x.w);
 	}
+	let recent = (w) => w != null && absf(t - w) < MAYBE_WIN;
 	for (let grp, a in (tsq.may ?? {})) {
+		let at = (tsq.may_at ??= {})[grp] = filter(tsq.may_at[grp] ?? [], recent);
+		if (length(at) >= MAYBE_MANY && !recent(tsq.may_vis?.[grp])) { a.lo = a.hi = a.n = 0; continue; }
 		if (!a.n || (a.ts != null && t >= a.ts && t - a.ts < QM_EVERY)) continue;
 		let f = ch_fields(grp);
 		C.emit('info', 'iptv', 'quality', 'ts_maybe', { ch: f.ch, grp: f.grp, lo: a.lo, hi: a.hi, n: a.n }, t);
@@ -4515,6 +4523,8 @@ function iptv_shift(by) {
 	for (let e in tsq.win) e.ts += by;
 	for (let e in (tsq.loss ?? [])) e.w += by;
 	for (let g, a in (tsq.ord ?? {})) if (a.ts != null) a.ts += by;
+	for (let g, l in (tsq.may_at ?? {})) tsq.may_at[g] = map(l, (w) => w + by);
+	for (let g in keys(tsq.may_vis ?? {})) tsq.may_vis[g] += by;
 	mv(tsq, [ 'read_t' ]);
 	for (let g, t in tsq.last_ev) tsq.last_ev[g] = t + by;
 	for (let g, l in tsq.reps) tsq.reps[g] = map(l, (x) => x + by);
