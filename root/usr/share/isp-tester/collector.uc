@@ -316,7 +316,9 @@ function uptime_s() {
 }
 
 function emit(lvl, area, src, typ, data, ts) {
-	let e = { ts: ts ?? now(), lvl, area, src, type: typ, d: data ?? {} };
+	/* whole seconds: one worked out with round() is a double, written as
+	 * 1797000250.0, and the self-check took the timeline for a damaged file */
+	let e = { ts: int(ts ?? now()), lvl, area, src, type: typ, d: data ?? {} };
 	/* the clock was set back (a trusted one: nothing is moved) since the
 	 * fault began: "back after -58m" */
 	if (e.d.dur < 0) e.d.dur = 0;
@@ -2493,6 +2495,8 @@ try { merge_ram(); } catch (e) { warn(`isp-tester: the data from RAM could not b
 let old;
 try { old = json(fs.readfile(`${RUNDIR}/events.json`) || '[]'); } catch (e) { old = null; }
 if (type(old) == 'array') events = old;
+/* (written by a version before emit() made them whole) */
+for (let e in events) if (type(e?.ts) == 'double') e.ts = int(e.ts);
 
 /* keep chart history across collector restarts (e.g. after saving settings) */
 let load_hist = (name, max) => {

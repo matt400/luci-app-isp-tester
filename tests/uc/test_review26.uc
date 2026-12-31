@@ -27,9 +27,9 @@ notify_save();
 ok('nothing sent and nothing waiting: no file', fs.stat(`${VARDIR}/notify.pending`) == null);
 
 /* ---- a hanging helper is no silence of the operator */
-let evs = [];
+let evs = [], ats = [];
 iptv_init({ cfg: { iptv: { igmp: true, igmp_query: true, vlan: 10, dec_silence: 40 }, querier: { mode: 'unmanaged' } },
-	emit: (lvl, area, src, typ, d, ts) => push(evs, typ), querier_router: () => false, querier_none: () => false, querier_query: () => null });
+	emit: (lvl, area, src, typ, d, ts) => { push(evs, typ); push(ats, ts); }, querier_router: () => false, querier_none: () => false, querier_query: () => null });
 igq.on = true; igq.ever = true; igq.ivals = [ 20, 20, 20, 20 ]; igq.max_resp = 100;
 igq.last_ts = t - 70; igq.since = t - 1000;
 tsq.flow = { ts: t - 60, groups: [] };
@@ -39,6 +39,7 @@ ok('nor are the memberships taken for expired', !igq_expired(t));
 tsq.flow = { ts: t, groups: [] };
 igmpq_check(t);
 eq('it reports and there was no query: silent', evs, [ 'igmp_noquery' ]);
+eq('dated in whole seconds', [ type(ats[0]), ats[0] ], [ 'int', t - 30 ]);
 
 /* ---- a decoder that speaks only when it answers a query (every ~125 s) */
 igq.ivals = [ 125, 125, 125, 125 ];
