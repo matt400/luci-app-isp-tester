@@ -1005,6 +1005,21 @@ class TestPorts(unittest.TestCase):
 		self.assertAlmostEqual(s.state()['maint']['until'], t + 1700, delta=1, msg=s.log)
 		self.assertNotIn('maint_end', self.types())
 
+	def test_times_that_are_no_whole_seconds(self):
+		"""a time written as 1797000250.0 by an older version: put right at the
+		start, or the self-check calls the timeline damaged until it is cleared"""
+		s = self.s
+		s.port('eth1')
+		t = int(time.time()) - 600
+		with open(os.path.join(s.dir, 'run/events.json'), 'w') as f:
+			json.dump([{'ts': t + 0.0, 'lvl': 'warn', 'area': 'iptv', 'src': 'igmp', 'type': 'igmp_noquery', 'd': {}}], f)
+		s.start()
+		s.wait(3)
+		log = s.stop()
+		ev = s.events()
+		self.assertIn(t, [e['ts'] for e in ev if e['type'] == 'igmp_noquery'], log)
+		self.assertEqual([e['type'] for e in ev if type(e['ts']) is not int], [], log)
+
 	def test_full_timeline_keeps_the_start(self):
 		"""a full timeline from USB, the clock days behind until NTP: what is
 		logged at the start is older than all of it, and was thrown away"""

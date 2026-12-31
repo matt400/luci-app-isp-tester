@@ -1929,7 +1929,7 @@ function igmpq_check(t) {
 		igq.silent_router = C.querier_router();
 		/* dated from when the memberships began to expire, so a freeze at that moment falls inside the period */
 		C.emit(igq.silent_router ? 'info' : 'warn', 'iptv', 'igmp', 'igmp_noquery', { silent: round(sil, 0), expected: igmpq_expected(), src: igq.src,
-			ver: igq.ver, since: ref, router: igq.silent_router ? 1 : null }, min(t, ref + 2 * igmpq_expected()));
+			ver: igq.ver, since: ref, router: igq.silent_router ? 1 : null }, min(t, int(ref + 2 * igmpq_expected())));
 	}
 }
 
