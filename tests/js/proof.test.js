@@ -69,3 +69,16 @@ test('the report names its files with their sums, and what it cannot know', () =
 	assert.ok(rep.reportLimits(null, x).length > rep.reportLimits({}, x).length);
 	assert.ok(page.indexOf("x(_('Conclusions'))") > page.indexOf('reportFreezes(st, r.counted'));
 });
+
+test('one click, one file: the checksum is a download of its own', () => {
+	const js = read('htdocs/luci-static/resources/isp_tester/proof.js');
+	assert.doesNotMatch(fn('downloadSum'), /\.sha256'/);
+	assert.match(fn('downloadSum'), /proof\.sumButton\(name, sum\)/);
+	const got = [];
+	const make = new Function('E', '_', 'save', 'Blob', js.match(/^function sumButton\([^]*?^}/m)[0] + 'return sumButton;')(
+		(tag, attr) => attr, _, (name, blob) => got.push(name, blob.parts[0]), function(parts) { this.parts = parts; });
+	const b = make('a.csv', 'ab12');
+	assert.deepEqual(got, []);
+	b.click();
+	assert.deepEqual(got, [ 'a.csv.sha256', 'ab12  a.csv\n' ]);
+});

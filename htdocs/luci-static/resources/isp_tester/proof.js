@@ -97,6 +97,13 @@ function save(name, blob) {
 	window.setTimeout(function() { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 
+/* the sum as a file, for sha256sum -c: a click of its own */
+function sumButton(name, sum) {
+	return E('button', { 'type': 'button', 'class': 'cbi-button', 'click': function() {
+		save(name + '.sha256', new Blob([ sum + '  ' + name + '\n' ], { type: 'text/plain' }));
+	} }, _('Download the checksum'));
+}
+
 function create() {
 	var st = {}, port = '', node = E('div', { 'class': 'ispt-proof' }), caps = E('div'), copy = E('div'), key = {}, timer = null, sums = {}, groups = false;
 	var fmt = function(ts) { return ts ? tz.format(ts, st.tz, tv.LOCALE) : '–'; };
@@ -130,8 +137,7 @@ function create() {
 					var sum = sha256.hex(a), name = 'isp-tester-capture-' + c.id + (raw ? '-original' : '') + '.pcap';
 					if (r.sha256 && r.sha256 !== sum) { say(_('The download is damaged, try again.')); return; }
 					save(name, new Blob([ a ], { type: 'application/vnd.tcpdump.pcap' }));
-					save(name + '.sha256', new Blob([ sum + '  ' + name + '\n' ], { type: 'text/plain' }));
-					sums[c.id] = sum;
+					sums[c.id] = { name: name, sum: sum };
 					/* (named in the report, overview.js) */
 					try {
 						var l = JSON.parse(window.sessionStorage.getItem('ispt-sums') || '[]').filter(function(s) { return s.name !== name; });
@@ -161,7 +167,7 @@ function create() {
 			return E('tr', {}, [ E('td', {}, [ E('div', {}, fmt(x.ts)), E('div', { 'class': 'ispt-sub' }, _('no. %s').format(x.id)) ]), E('td', {}, x.ch || '–'),
 				E('td', {}, [ E('div', {}, capWhy(x.why)), x.drops ? E('div', { 'class': 'bad' }, _('the router itself did not keep up with %d packets: no proof of a loss on the line').format(x.drops)) : '', x.cut ? E('div', { 'class': 'ispt-sub' }, _('cut short, too much data')) : '' ]),
 				E('td', {}, _('%s before, %s after').format(tv.num(x.before, 0), tv.num(x.after, 0))),
-				E('td', {}, [ button(_('Download, addresses hidden'), function() { return fetchCap(x); }), ' ', button(_('Original…'), function() { askRaw(x); }), sums[x.id] ? E('div', { 'class': 'hash' }, 'SHA-256 ' + sums[x.id]) : '' ]) ]);
+				E('td', {}, [ button(_('Download, addresses hidden'), function() { return fetchCap(x); }), ' ', button(_('Original…'), function() { askRaw(x); }), sums[x.id] ? E('div', { 'class': 'hash' }, [ 'SHA-256 ' + sums[x.id].sum, ' ', sumButton(sums[x.id].name, sums[x.id].sum) ]) : '' ]) ]);
 		}))));
 		else if (c.on && !c.no) out.push(E('p', {}, _('Nothing saved yet.')));
 		if (c.list.length) out.push(E('label', {}, [ E('input', { 'type': 'checkbox', 'checked': groups ? '' : null, 'change': function(ev) { groups = ev.target.checked; } }), ' ', _('Hide the channels\' group addresses too') ]), sub(sumNote()));
@@ -243,4 +249,4 @@ function sumNote() {
 	return _('The SHA-256 sum shows whether the file was changed after the download. It proves neither that the data is true nor when it was made. For the time: e-mail the sum to yourself or to the ISP.');
 }
 
-return baseclass.extend({ create: create, problem: problem, side: side, sumText: sumText, switchText: switchText, capWhy: capWhy, sumNote: sumNote });
+return baseclass.extend({ create: create, problem: problem, side: side, sumText: sumText, switchText: switchText, capWhy: capWhy, sumNote: sumNote, sumButton: sumButton });
