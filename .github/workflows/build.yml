@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+# sdk: a release, not the branch (openwrt-24.10): those images hold no SDK, and
+# each of the 20 jobs downloaded it from openwrt.org (an hour on a slow day).
+# To be raised by hand with a new OpenWrt release
 jobs:
   # no release from code that fails the lint / tests
   test:
@@ -22,8 +25,10 @@ jobs:
       matrix:
         include:
           - release: '24.10'
+            sdk: '24.10.8'
             ext: ipk
           - release: '25.12'
+            sdk: '25.12.7'
             ext: apk
     steps:
       - uses: actions/checkout@v7
@@ -41,7 +46,7 @@ jobs:
       # pull with retries first, so one network hiccup does not fail the build
       - name: Pull OpenWrt SDK image
         run: |
-          img=ghcr.io/openwrt/sdk:x86_64-openwrt-${{ matrix.release }}
+          img=ghcr.io/openwrt/sdk:x86_64-v${{ matrix.sdk }}
           for i in 1 2 3 4 5; do
             docker pull -q "$img" && exit 0
             echo "::warning::docker pull failed (attempt $i/5), retrying in $((i * 15)) s"
@@ -55,10 +60,10 @@ jobs:
           docker run --rm \
             -v "$PWD/src:/src:ro" \
             -v "$PWD/out:/out" \
-            ghcr.io/openwrt/sdk:x86_64-openwrt-${{ matrix.release }} \
+            ghcr.io/openwrt/sdk:x86_64-v${{ matrix.sdk }} \
             bash -ec '
-              # setup.sh: see the tsmon job (SNAPSHOT republished meanwhile)
-              if [ -f setup.sh ]; then
+              # no SDK in the image: see the tsmon job
+              if [ ! -d scripts ]; then
                 for i in 1 2 3 4 5; do
                   bash setup.sh && break
                   [ "$i" = 5 ] && exit 1
@@ -123,8 +128,10 @@ jobs:
         release: ['24.10', '25.12']
         include:
           - release: '24.10'
+            sdk: '24.10.8'
             ext: ipk
           - release: '25.12'
+            sdk: '25.12.7'
             ext: apk
     steps:
       - uses: actions/checkout@v7
@@ -142,7 +149,7 @@ jobs:
       # pull with retries first, so one network hiccup does not fail the build
       - name: Pull OpenWrt SDK image
         run: |
-          img=ghcr.io/openwrt/sdk:${{ matrix.arch }}-openwrt-${{ matrix.release }}
+          img=ghcr.io/openwrt/sdk:${{ matrix.arch }}-v${{ matrix.sdk }}
           for i in 1 2 3 4 5; do
             docker pull -q "$img" && exit 0
             echo "::warning::docker pull failed (attempt $i/5), retrying in $((i * 15)) s"
@@ -156,14 +163,15 @@ jobs:
           docker run --rm \
             -v "$PWD/src:/src:ro" \
             -v "$PWD/out:/out" \
-            ghcr.io/openwrt/sdk:${{ matrix.arch }}-openwrt-${{ matrix.release }} \
+            ghcr.io/openwrt/sdk:${{ matrix.arch }}-v${{ matrix.sdk }} \
             bash -ec '
-              # setup.sh downloads the SDK of a SNAPSHOT release and checks it
+              # the images of a release have the SDK inside. Without it (a
+              # branch image) setup.sh downloads the SDK and checks it
               # against sha256sums(.asc): while openwrt.org republishes a
               # target the three do not match for a while ("computed
               # checksum did NOT match", a bad signature) - wait and retry,
               # from the main server instead of the CDN
-              if [ -f setup.sh ]; then
+              if [ ! -d scripts ]; then
                 for i in 1 2 3 4 5; do
                   bash setup.sh && break
                   [ "$i" = 5 ] && exit 1
