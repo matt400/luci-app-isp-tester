@@ -293,6 +293,7 @@ return view.extend({
 		Object.keys(this.parts).forEach(function(k) {
 			self.parts[k].style.display = k === which ? '' : 'none';
 			self.tabs[k].setAttribute('aria-selected', k === which ? 'true' : 'false');
+			self.tabs[k].setAttribute('tabindex', k === which ? '0' : '-1');
 		});
 		try { window.sessionStorage.setItem('ispt-tests', which); } catch (e) {}
 		if (this.own_parts[which]) this.nextPart(which, 0);
@@ -816,8 +817,19 @@ return view.extend({
 		Object.keys(this.own_parts).forEach(function(k) { self.own_parts[k].soon = function() { self.nextPart(k, 1000); }; });
 		this.parts = { net: this.own_parts.net.node, tv: E('div', {}, [ this.top, this.body ]), self: this.own_parts.self.node };
 		this.tabs = {};
-		[ [ 'net', _('Internet') ], [ 'tv', _('TV') ], [ 'self', _('Tester') ] ].forEach(function(p) {
-			self.tabs[p[0]] = E('button', { 'type': 'button', 'role': 'tab', 'click': function() { self.part(p[0]); } }, p[1]);
+		[ [ 'net', _('Internet') ], [ 'tv', _('TV') ], [ 'self', _('Tester') ] ].forEach(function(p, i, all) {
+			self.tabs[p[0]] = E('button', { 'type': 'button', 'role': 'tab', 'id': 'ispt-tab-' + p[0], 'aria-controls': 'ispt-part-' + p[0], 'click': function() { self.part(p[0]); },
+				'keydown': function(ev) {
+					var to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: all.length - 1 }[ev.key];
+					if (to == null) return;
+					ev.preventDefault();
+					to = all[(to + all.length) % all.length][0];
+					self.part(to);
+					self.tabs[to].focus();
+				} }, p[1]);
+			self.parts[p[0]].setAttribute('id', 'ispt-part-' + p[0]);
+			self.parts[p[0]].setAttribute('role', 'tabpanel');
+			self.parts[p[0]].setAttribute('aria-labelledby', 'ispt-tab-' + p[0]);
 		});
 		this.root = E('div', {}, [ E('style', {}, style.CSS + '\n' + outage.CSS + '\n' + CSS + '\n' + nettest.CSS + '\n' + selftest.CSS), E('h2', {}, _('Tests')), E('div', { 'class': 'ispt-part', 'role': 'tablist' }, [ this.tabs.net, this.tabs.tv, this.tabs.self ]), this.parts.net, this.parts.tv, this.parts.self ]);
 		this.draw();
