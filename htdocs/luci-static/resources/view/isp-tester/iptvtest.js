@@ -9,6 +9,7 @@
 'require isp_tester.nettest as nettest';
 'require isp_tester.proof as proof';
 'require isp_tester.selftest as selftest';
+'require isp_tester.style as style';
 
 /*
  * The Tests tab, in three parts: the Internet (nettest.js), the TV, and the
@@ -59,41 +60,30 @@ var callStop = rpc.declare({
 });
 
 var CSS = [
-	'.ispt-t{margin:.6em 0;border:1px solid rgba(128,128,128,.3);border-radius:6px}',
+	'.ispt-t{margin:.6em 0;border:1px solid rgba(128,128,128,.3);border-radius:8px}',
 	'.ispt-t>div{padding:.55em .7em;border-top:1px solid rgba(128,128,128,.2)}',
 	'.ispt-t>div:first-child{border-top:0}',
 	'.ispt-t .hd{display:flex;gap:.6em;align-items:baseline;justify-content:space-between}',
 	'.ispt-t .hd b{overflow-wrap:anywhere}',
 	'.ispt-t label.hd{justify-content:flex-start;margin:0;cursor:pointer}',
-	'.ispt-sub{font-size:.92em;opacity:.85;line-height:1.45;overflow-wrap:anywhere}',
-	'.ispt-sub li{color:inherit}',
-	'.ispt-chip{flex:none;font-size:.85em;font-weight:600;border-radius:1em;padding:.1em .7em;white-space:nowrap;background:rgba(128,128,128,.2)}',
-	'.ispt-chip.ok,.ispt-chip.excluded{background:#1e7d3c;color:#fff}',
-	'.ispt-chip.problem,.ispt-chip.confirmed{background:#b3261e;color:#fff}',
-	'.ispt-chip.likely{background:#f0ad4e;color:#222}',
 	'.ispt-actions{display:flex;gap:.5em .8em;flex-wrap:wrap;align-items:center;margin:.8em 0}',
 	'.ispt-actions label{display:inline-flex;gap:.4em;align-items:center;flex-wrap:wrap}',
 	'.ispt-actions select{max-width:100%}',
 	'.ispt-bar{height:.6em;border-radius:.3em;background:rgba(128,128,128,.25);overflow:hidden;margin:.4em 0}',
-	'.ispt-bar>div{height:100%;background:#3b82c4}',
-	'.ispt-obs{width:100%;border-collapse:collapse;font-size:.92em}',
+	'.ispt-bar>div{height:100%;background:var(--ispt-info-line)}',
+	'.ispt-obs{width:100%;border-collapse:collapse;font-size:max(12px,.92em)}',
 	'.ispt-obs th,.ispt-obs td{text-align:left;vertical-align:top;padding:.35em .4em;border-top:1px solid rgba(128,128,128,.25)}',
 	'.ispt-obs th{border-top:0;font-weight:600}',
 	'.ispt-obs .n{text-align:right;white-space:nowrap}',
-	'.ispt-warn-text{color:#b3261e;font-weight:600}',
-	'[data-darkmode="true"] .ispt-warn-text{color:#ff8a80}',
 	'.ispt-part{display:flex;gap:.3em;margin:.6em 0 1em;padding:.25em;border-radius:10px;background:rgba(128,128,128,.15);max-width:26em}',
 	'.ispt-part button{flex:1;font:inherit;font-weight:600;color:inherit;height:auto;min-height:2.6em;margin:0;border:0;border-radius:8px;background:none;cursor:pointer}',
-	'.ispt-part button[aria-selected="true"]{background:#2b6ca3;color:#fff}',
+	'.ispt-part button[aria-selected="true"]{background:var(--ispt-accent);color:#fff}',
 	'.ispt-off{opacity:.5;pointer-events:none}',
-	'.ispt-main{border:1px solid rgba(128,128,128,.35);border-left:5px solid #8a8a8a;border-radius:6px;padding:.7em .9em;margin:.7em 0}',
-	'.ispt-main.isp,.ispt-main.router,.ispt-main.home{border-left-color:#b3261e}',
-	'.ispt-main.found{border-left-color:#f0ad4e}',
-	'.ispt-main.none{border-left-color:#1e7d3c}',
+	'.ispt-main{margin:.7em 0}',
 	'.ispt-main .big{font-size:1.3em;font-weight:700;line-height:1.25}',
 	'.ispt-main p{margin:.35em 0}',
 	'.ispt-main .ispt-actions{margin:.6em 0 0}',
-	'.ispt-fold{border:1px solid rgba(128,128,128,.3);border-radius:6px;margin:.5em 0}',
+	'.ispt-fold{border:1px solid rgba(128,128,128,.3);border-radius:8px;margin:.5em 0}',
 	'.ispt-fold>summary{display:flex;gap:.6em;align-items:center;justify-content:space-between;cursor:pointer;padding:.6em .8em;font-weight:600;list-style:none}',
 	'.ispt-fold>summary::-webkit-details-marker{display:none}',
 	'.ispt-fold>summary::before{content:"▸";flex:none;opacity:.6}',
@@ -103,12 +93,12 @@ var CSS = [
 	'.ispt-form{display:grid;grid-template-columns:minmax(0,1fr);gap:.5em;margin:.6em 0}',
 	'.ispt-form select{width:100%;max-width:100%;box-sizing:border-box}',
 	'.ispt-form .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5em}',
-	'.ispt-lines{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.25em .8em;font-size:.92em;line-height:1.45;margin:.4em 0;overflow-wrap:anywhere}',
+	'.ispt-lines{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.25em .8em;font-size:max(12px,.92em);line-height:1.45;margin:.4em 0;overflow-wrap:anywhere}',
 	'.ispt-goals{display:grid;gap:.45em}',
 	'.ispt-goals label{display:flex;gap:.5em;align-items:baseline;margin:0;cursor:pointer}',
 	'.ispt-modes{display:flex;gap:.3em 1.2em;flex-wrap:wrap}',
 	'.ispt-modes label{display:inline-flex;gap:.4em;align-items:center}',
-	'@media(max-width:600px){.ispt-obs{font-size:.85em}.ispt-obs th,.ispt-obs td{padding:.3em .25em}}'
+	'@media(max-width:600px){.ispt-obs{font-size:max(12px,.85em)}.ispt-obs th,.ispt-obs td{padding:.3em .25em}}'
 ].join('\n');
 
 /* the active tests: about how many seconds each takes (measured; an ISP that
@@ -303,6 +293,7 @@ return view.extend({
 		Object.keys(this.parts).forEach(function(k) {
 			self.parts[k].style.display = k === which ? '' : 'none';
 			self.tabs[k].setAttribute('aria-selected', k === which ? 'true' : 'false');
+			self.tabs[k].setAttribute('tabindex', k === which ? '0' : '-1');
 		});
 		try { window.sessionStorage.setItem('ispt-tests', which); } catch (e) {}
 		if (this.own_parts[which]) this.nextPart(which, 0);
@@ -826,10 +817,21 @@ return view.extend({
 		Object.keys(this.own_parts).forEach(function(k) { self.own_parts[k].soon = function() { self.nextPart(k, 1000); }; });
 		this.parts = { net: this.own_parts.net.node, tv: E('div', {}, [ this.top, this.body ]), self: this.own_parts.self.node };
 		this.tabs = {};
-		[ [ 'net', _('Internet') ], [ 'tv', _('TV') ], [ 'self', _('Tester') ] ].forEach(function(p) {
-			self.tabs[p[0]] = E('button', { 'type': 'button', 'role': 'tab', 'click': function() { self.part(p[0]); } }, p[1]);
+		[ [ 'net', _('Internet') ], [ 'tv', _('TV') ], [ 'self', _('Tester') ] ].forEach(function(p, i, all) {
+			self.tabs[p[0]] = E('button', { 'type': 'button', 'role': 'tab', 'id': 'ispt-tab-' + p[0], 'aria-controls': 'ispt-part-' + p[0], 'click': function() { self.part(p[0]); },
+				'keydown': function(ev) {
+					var to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: all.length - 1 }[ev.key];
+					if (to == null) return;
+					ev.preventDefault();
+					to = all[(to + all.length) % all.length][0];
+					self.part(to);
+					self.tabs[to].focus();
+				} }, p[1]);
+			self.parts[p[0]].setAttribute('id', 'ispt-part-' + p[0]);
+			self.parts[p[0]].setAttribute('role', 'tabpanel');
+			self.parts[p[0]].setAttribute('aria-labelledby', 'ispt-tab-' + p[0]);
 		});
-		this.root = E('div', {}, [ E('style', {}, outage.CSS + '\n' + CSS + '\n' + nettest.CSS + '\n' + selftest.CSS), E('h2', {}, _('Tests')), E('div', { 'class': 'ispt-part', 'role': 'tablist' }, [ this.tabs.net, this.tabs.tv, this.tabs.self ]), this.parts.net, this.parts.tv, this.parts.self ]);
+		this.root = E('div', {}, [ E('style', {}, style.CSS + '\n' + outage.CSS + '\n' + CSS + '\n' + nettest.CSS + '\n' + selftest.CSS), E('h2', {}, _('Tests')), E('div', { 'class': 'ispt-part', 'role': 'tablist' }, [ this.tabs.net, this.tabs.tv, this.tabs.self ]), this.parts.net, this.parts.tv, this.parts.self ]);
 		this.draw();
 		var was = null;
 		try { was = window.sessionStorage.getItem('ispt-tests'); } catch (e) {}

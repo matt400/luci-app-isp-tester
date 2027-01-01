@@ -9,6 +9,7 @@
 'require uci';
 'require isp_tester.wizard as wizard';
 'require isp_tester.tz as tz';
+'require isp_tester.style as style';
 
 var callTestNotify = rpc.declare({
 	object: 'luci.isp_tester',
@@ -212,7 +213,7 @@ function renderPush() {
 						}, 40).then(function(st) {
 							var res = st && st.test && st.test.ts >= t0 && st.test.state !== 'running' ? st.test : { result: false, error: 'timeout' };
 							test.textContent = res.result ? _('Login works.') : pushError(res);
-							test.style.color = res.result ? '#2e9d4f' : '#d64541';
+							test.style.color = res.result ? 'var(--ispt-ok-text)' : 'var(--ispt-fail-text)';
 							note(test.textContent, res.result ? 'info' : 'danger');
 						});
 					}, function(e) {
@@ -512,13 +513,13 @@ function advReveal() {
 
 var CSS = '.ispt-simple .ispt-adv{display:none!important}' +
 	'.ispt-advbar{display:flex;gap:1em;align-items:center;flex-wrap:wrap;margin:.5em 0 1em}' +
-	'.ispt-need{display:block;margin-top:.3em;color:#b26a00}' +
+	'.ispt-need{display:block;margin-top:.3em;color:var(--ispt-warn-text)}' +
 	'.ispt-need code{white-space:normal}' +
 	'.ispt-reset{margin:1em 0 .5em;text-align:right}' +
 	/* pointer-events: for browsers that do not know the inert attribute */
 	'.ispt-locked{opacity:.45;pointer-events:none}' +
 	'.ispt-locked-title>.cbi-value-title{pointer-events:none}' +
-	'.ispt-ap{margin:.5em 0 .8em;padding:.5em .8em;border-left:3px solid #b26a00}' +
+	'.ispt-ap{margin:.5em 0 .8em;padding:.5em .8em;border-left:3px solid var(--ispt-warn-line)}' +
 	'.ispt-ap>*{margin:.2em 0}' +
 	'.ispt-ap>label{display:block}';
 
@@ -540,7 +541,7 @@ var DEPS = null;
 /* a note under the option when what it needs is not installed */
 function need(o, ok, pkgs, text) {
 	if (!DEPS || ok) return o;
-	o.description = (o.description ? o.description : '') + '<span class="ispt-need">⚠ ' +
+	o.description = (o.description ? o.description : '') + '<span class="ispt-need"><span class="ispt-i warn"></span>' +
 		(text || _('Not installed – this part does not work without it:')) + ' <code>' +
 		wizard.installCmd(DEPS, pkgs) + '</code></span>';
 	return o;
@@ -560,7 +561,7 @@ function collectdNote() {
 		t = _('Fewer than two far ping targets of different operators: one server that is down itself looks like an Internet outage then. Add the ISP gateway and two servers, e.g. 1.1.1.1 and 8.8.8.8 (Statistics → Setup → Network plugins → Ping).');
 	else if (!c.unixsock)
 		t = _('Optional: enable the UnixSock plugin of collectd (package collectd-mod-unixsock) for live ping values.');
-	return t ? '<span class="ispt-need">⚠ ' + t + '</span>' : '';
+	return t ? '<span class="ispt-need"><span class="ispt-i warn"></span>' + t + '</span>' : '';
 }
 
 /* ------------------------------------------------------- restore defaults */
@@ -635,7 +636,7 @@ function decorate(node) {
 			_('Thresholds and special cases. The defaults suit most connections.'))
 	]);
 	var tabs = node.querySelector('.cbi-map-tabbed');
-	node.insertBefore(E('style', {}, CSS), node.firstChild);
+	node.insertBefore(E('style', {}, style.CSS + CSS), node.firstChild);
 	/* LuCI puts the tab menu right before the panes and, on a click, takes
 	 * menu.nextElementSibling as the panes: the bar must go above the menu,
 	 * never between the menu and the panes, or no tab can be opened */

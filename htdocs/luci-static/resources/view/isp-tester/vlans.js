@@ -4,6 +4,7 @@
 'require ui';
 'require dom';
 'require isp_tester.tz as tz';
+'require isp_tester.style as style';
 
 /*
  * VLANs from the ISP: lists every VLAN tag that arrives on the port
@@ -61,12 +62,8 @@ function fmtBytes(b) {
 }
 
 var CSS = [
-	'.ispt-vnotes{margin:.6em 0 0 1.2em;padding:0;font-size:.9em;line-height:1.5}',
-	'.ispt-vnotes li{margin:.15em 0}',
-	'.ispt-warn-text{color:#b3261e;font-weight:600}',
-	'[data-darkmode="true"] .ispt-warn-text{color:#ff8a80}',
-	'.ispt-muted{opacity:.75}',
-	'.ispt-actions{display:flex;gap:.5em;flex-wrap:wrap;margin:1em 0}'
+	'.ispt-vnotes{margin:.6em 0 0 1.2em;padding:0;font-size:max(12px,.9em);line-height:1.5}',
+	'.ispt-vnotes li{margin:.15em 0}'
 ].join('\n');
 
 /* ---- VLAN scan result */
@@ -250,7 +247,7 @@ return view.extend({
 
 	render: function() {
 		return E([], [
-			E('style', {}, CSS),
+			E('style', {}, style.CSS + '\n' + CSS),
 			E('h2', {}, _('VLANs from the ISP')),
 			this.renderVlans()
 		]);
