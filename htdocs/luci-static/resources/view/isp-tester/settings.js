@@ -541,7 +541,7 @@ var DEPS = null;
 /* a note under the option when what it needs is not installed */
 function need(o, ok, pkgs, text) {
 	if (!DEPS || ok) return o;
-	o.description = (o.description ? o.description : '') + '<span class="ispt-need">⚠ ' +
+	o.description = (o.description ? o.description : '') + '<span class="ispt-need"><span class="ispt-i warn"></span>' +
 		(text || _('Not installed – this part does not work without it:')) + ' <code>' +
 		wizard.installCmd(DEPS, pkgs) + '</code></span>';
 	return o;
@@ -561,7 +561,7 @@ function collectdNote() {
 		t = _('Fewer than two far ping targets of different operators: one server that is down itself looks like an Internet outage then. Add the ISP gateway and two servers, e.g. 1.1.1.1 and 8.8.8.8 (Statistics → Setup → Network plugins → Ping).');
 	else if (!c.unixsock)
 		t = _('Optional: enable the UnixSock plugin of collectd (package collectd-mod-unixsock) for live ping values.');
-	return t ? '<span class="ispt-need">⚠ ' + t + '</span>' : '';
+	return t ? '<span class="ispt-need"><span class="ispt-i warn"></span>' + t + '</span>' : '';
 }
 
 /* ------------------------------------------------------- restore defaults */

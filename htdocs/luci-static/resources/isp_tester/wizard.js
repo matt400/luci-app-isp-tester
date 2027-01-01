@@ -31,7 +31,7 @@ function installText(deps, pkgs) {
 }
 
 function note(text) {
-	return E('p', { 'style': 'color:var(--ispt-warn-text);margin:.4em 0' }, [ '⚠ ', text ]);
+	return E('p', { 'style': 'color:var(--ispt-warn-text);margin:.4em 0' }, [ E('span', { 'class': 'ispt-i warn', 'aria-hidden': 'true' }), text ]);
 }
 
 function cmd(deps, pkgs) {
