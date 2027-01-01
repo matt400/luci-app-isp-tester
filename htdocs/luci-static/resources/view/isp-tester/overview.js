@@ -1945,17 +1945,18 @@ function download(name, text, mime) {
 	setTimeout(function() { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 
-/* a file that is evidence: its SHA-256 beside it, shown on the page, and named in
- * the report made after it. (sessionStorage: until the page is closed) */
+/* a file that is evidence: its SHA-256 shown on the page, a file of it on request
+ * (two downloads at once: the browser may let only one through, and it was the
+ * sum that came), and named in the report made after it. (sessionStorage: until the page is closed) */
 function sumsOf() {
 	try { return JSON.parse(window.sessionStorage.getItem('ispt-sums') || '[]'); } catch (e) { return []; }
 }
 function downloadSum(name, text, mime) {
 	var bytes = new TextEncoder().encode(text), sum = sha256.hex(bytes);
 	download(name, bytes, mime);
-	download(name + '.sha256', sum + '  ' + name + '\n', 'text/plain');
 	try { window.sessionStorage.setItem('ispt-sums', JSON.stringify(sumsOf().concat({ name: name, sum: sum, ts: rnow() }).slice(-20))); } catch (e) {}
-	ui.addNotification(null, E('div', {}, [ E('p', {}, name), E('p', { 'style': 'font-family:monospace;overflow-wrap:anywhere' }, 'SHA-256 ' + sum), E('p', {}, proof.sumNote()) ]), 'info');
+	ui.addNotification(null, E('div', {}, [ E('p', {}, name), E('p', { 'style': 'font-family:monospace;overflow-wrap:anywhere' }, 'SHA-256 ' + sum), E('p', {}, proof.sumNote()),
+		E('p', {}, proof.sumButton(name, sum)) ]), 'info');
 	return sum;
 }
 

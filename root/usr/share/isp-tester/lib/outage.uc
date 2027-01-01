@@ -83,6 +83,11 @@ function frames_of(port, q) {
 	return is_switch_port(port) ? null : num(rd(port, 'statistics/rx_packets'), null);
 }
 
+/* a flap is noticed at a reading, so up to this long after the restart it belongs to */
+const SCRIPT_S = 15;
+/* cron started something at from, and the WAN was restarted at to */
+function outage_scripted(from, to) { S.scripted = [ ...(S.scripted ?? []), [ from, to ] ]; }
+
 function port_sig(sig, port, t) {
 	let others = null, lost = 0, lrx = 0, nrx = 0;
 	for (let d in wired()) {
@@ -111,10 +116,13 @@ function port_sig(sig, port, t) {
 		while (length(S.cc) > 1 && t - S.cc[1][0] >= 3600) shift(S.cc);
 		sig.flaps_h = int(max(0, cc - S.cc[0][1]) / 2);
 		/* just before it began, or since then: only such a flap is its reason. (Not
-		 * one the tester made itself, see repair.uc) */
+		 * one the tester made itself, see repair.uc, nor one of a script that restarted
+		 * the WAN from cron: it resets the port because the Internet is down) */
 		let from = (O?.since ?? t) - FLAP_S, own = S.own_restart;
-		sig.flap_near = length(filter(slice(S.cc, 1), (x) => x[0] >= from && !(own != null && absf(x[0] - own) <= 40))) > 0;
-		if (sig.flaps_h >= 3 && !sig.flap_near) sig.flaps_old = true;
+		S.scripted = filter(S.scripted ?? [], (w) => t - w[1] < 3700);
+		let real = filter(slice(S.cc, 1), (x) => !length(filter(S.scripted, (w) => x[0] >= w[0] && x[0] <= w[1] + SCRIPT_S)));
+		sig.flap_near = length(filter(real, (x) => x[0] >= from && !(own != null && absf(x[0] - own) <= 40))) > 0;
+		if (sig.flaps_h >= 3 && !sig.flap_near && length(real)) sig.flaps_old = true;
 	}
 	let sp = num(rd(port, 'speed'), -1);
 	if (sig.link && sp > 0) {
@@ -811,8 +819,9 @@ function outage_shift(by) {
 	S.cc = map(S.cc, (x) => [ x[0] + by, x[1] ]);
 	S.crc = map(S.crc, (x) => [ x[0] + by, x[1], x[2], x[3] ]);
 	if (S.own_restart != null) S.own_restart += by;
+	if (S.scripted) S.scripted = map(S.scripted, (w) => [ w[0] + by, w[1] + by ]);
 	if (S.pool != null) S.pool += by;
 	if (S.blink != null) S.blink += by;
 }
 
-export { crc_sig, outage_init, outage_load, outage_ring, outage_tick, outage_out, outage_log, outage_exit, outage_shift, outage_note, outage_fix, outage_failed, outage_result, outage_now, outage_sig, outage_clear, outage_real, wire_mark, wire_forget, snap, probe, far_host, far_hosts, fix_sure, S as ostate };
+export { crc_sig, outage_scripted, outage_init, outage_load, outage_ring, outage_tick, outage_out, outage_log, outage_exit, outage_shift, outage_note, outage_fix, outage_failed, outage_result, outage_now, outage_sig, outage_clear, outage_real, wire_mark, wire_forget, snap, probe, far_host, far_hosts, fix_sure, S as ostate };

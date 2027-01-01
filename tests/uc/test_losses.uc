@@ -48,6 +48,17 @@ eq('entries of their own, no warning', map(evs, (x) => [ x.type, x.lvl, x.d.n ])
 read([ g(A, 1, { cc: 6, lost: 30, rtp: true, rtp_lost: 16, reord: 9, dup: 1 }), g(B, 2) ], { loss: [ L(4, -4, { k: 'S', n: 0, lo: 98, hi: 120 }) ] });
 eq('not again at every reading', length(evs), 2);
 
+/* ---- again and again, and the counters never saw one: an uneven channel */
+let S = (s, dt) => L(s, dt, { k: 'S', n: 0, lo: 98, hi: 120 });
+let many = (loss) => {
+	evs = []; tsq.may = tsq.may_at = tsq.may_vis = null; tsq.loss = []; tsq.loss_s = 0; pid++;
+	read([ g(A, 1), g(B, 2) ], { loss });
+	return map(of('ts_maybe'), (x) => x.d.n);
+};
+eq('one or two are told', [ many([ S(1, -9) ]), many([ S(1, -9), S(2, -6) ]) ], [ [ 1 ], [ 2 ] ]);
+eq('three and no other loss are not', many([ S(1, -9), S(2, -6), S(3, -4) ]), []);
+eq('... with a loss the counters saw they are', many([ S(1, -9), S(2, -6), S(3, -4), L(4, -5) ]), [ 3 ]);
+
 /* ---- the helper lost packets itself: not judged, and that is counted */
 evs = []; tsq.known = null; tsq.last_ev = {}; tsq.pend = {};
 tsq.read_t = now() - 10;

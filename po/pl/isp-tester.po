@@ -8995,6 +8995,9 @@ msgstr "Sam switch też zmienia układ. Jeśli z nim zacięcia ustąpią, to oso
 msgid "Packets around a freeze"
 msgstr "Pakiety z chwili zacięcia"
 
+msgid "Download the checksum"
+msgstr "Pobierz sumę kontrolną"
+
 msgid "Measuring before the router"
 msgstr "Pomiar przed routerem"
 
