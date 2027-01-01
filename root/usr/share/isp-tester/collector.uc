@@ -62,11 +62,11 @@ import { peer_rejudged, peer_update, peer_out_save, peer_out_load, peer_init, pe
 import { querier_init, querier_tick, querier_out, querier_shift, querier_none, querier_query, querier_router, querier_off } from './lib/querier.uc';
 import { boot_init, su, run, startup_init, startup_check, boot_mark, own_restart, run_start, boot_resume, restated, restate_on, full_dur, left_open, boot_step, prev_step, start_event, boot_shift, STARTUP_MAX } from './lib/boot.uc';
 import { tvport_init, tvport_tick, tvport_out } from './lib/tvport.uc';
-import { fault_at, fault_on, peer_ports } from './lib/tvfault.uc';
+import { fault_at, fault_on, fault_snoop, peer_ports } from './lib/tvfault.uc';
 import { um_init, um_take, um_tick, um_shift } from './lib/usermark.uc';
 import { proof_init, proof_tick, proof_event, proof_shift, proof_exit, cap_arg } from './lib/proof.uc';
 import { ow_init, ow_event, ow_tick, ow_out, ow_shift, ow_exit } from './lib/outwatch.uc';
-import { lab_event, lab_log, lab_init, lab_boot, lab_poll, lab_exit, lab_shift, lab_at, lab_on, lab_busy } from './lib/lab.uc';
+import { lab_event, lab_log, lab_init, lab_boot, lab_poll, lab_exit, lab_shift, lab_at, lab_on, lab_busy, lab_changes } from './lib/lab.uc';
 import { watched, home_ports, tvtest_init, tvtest_start, tvtest_poll, tvtest_entry, tvtest_exit, tvtest_shift, tvtest_out, tvtest_mark, tvtest_busy, test_chan, test_mac } from './lib/tvtest.uc';
 import { RECOVERY, notify_init, notify_known, notify_queue, notify_flush, notify_test, notify_status, notify_save, notify_load } from './lib/notify.uc';
 
@@ -2152,7 +2152,8 @@ function tick() {
 		if (qo) {
 			iptv_res.querier = qo;
 			for (let r in qo.reasons) {
-				iptv_res.level = worst(iptv_res.level, 'warn');
+				/* (changed by a test: said, no warning) */
+				if (r.c != 'querier_test') iptv_res.level = worst(iptv_res.level, 'warn');
 				push(iptv_res.reasons, r);
 			}
 			/* with per-VLAN snooping the bridge-wide snooping / querier / timers
@@ -2522,7 +2523,8 @@ iptv_init({ cfg, emit, recent_level, events: () => events, save_events, querier_
 	test_chan, test_mac, jrn_new: tvtest_entry, fault_at,
 	/* a part an access point has no use for, not unlocked by the user */
 	ap_skips: (part) => cfg.role == 'ap' && index(cfg.ap_keep, part) < 0 });
-querier_init({ cfg, emit, left_open: open_before });
+querier_init({ cfg, emit, left_open: open_before,
+	testing: () => [ ...lab_changes(), ...(fault_snoop() ? [ { id: 'snooping' } ] : []) ] });
 tvport_init({ cfg });
 tvtest_init({ cfg, emit, events: () => events, peer_tv, peers: peer_list, lab_busy });
 lab_init({ cfg, emit, watched, home_ports, wan_dev: () => wansess.dev, maint: maint_on,

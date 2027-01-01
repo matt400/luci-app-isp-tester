@@ -9792,3 +9792,9 @@ msgstr "brak odpowiedzi. Gdy obraz się zatnie, naciśnij „Zacięło się tera
 
 msgid "Checks whether the tester works as it was meant to. It will not find a mistake nobody has thought of."
 msgstr "Sprawdza, czy tester działa zgodnie z założeniami. Nie wykryje błędu, którego nikt nie przewidział."
+
+msgid "A test is running: the IGMP settings are changed for now (%s) and are put back when it ends. Nothing to fix."
+msgstr "Trwa test: ustawienia IGMP są chwilowo zmienione (%s) i wrócą po jego zakończeniu. Niczego nie naprawiaj."
+
+msgid "a test is running, changed for now: %s"
+msgstr "trwa test, chwilowo zmienione: %s"

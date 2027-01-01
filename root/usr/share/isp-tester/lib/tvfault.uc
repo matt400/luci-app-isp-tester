@@ -45,6 +45,8 @@ function fault_at(ts) {
 	return null;
 }
 function fault_on() { return F != null; }
+/* the simulated failure that switches IGMP snooping off is being shown */
+function fault_snoop() { return length(filter(F?.step ?? [], (c) => c.id == 'k5')) > 0; }
 
 /* ------------------------------------------------------------ what is there */
 
@@ -467,4 +469,4 @@ function fault_boot() {
 
 function fault_init(ctx) { C = ctx; res_load(); }
 
-export { peer_ports, fault_init, fault_boot, fault_exit, fault_shift, fault_start, fault_stop, fault_tick, fault_out, fault_info, fault_answer, fault_at, fault_on };
+export { peer_ports, fault_init, fault_boot, fault_exit, fault_shift, fault_start, fault_stop, fault_tick, fault_out, fault_info, fault_answer, fault_at, fault_on, fault_snoop };

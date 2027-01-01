@@ -857,6 +857,7 @@ function reasonText0(r) {
 		})[r.err] || _('The IGMP querier script cannot be written: %s (Settings → IPTV → IGMP querier)').format(r.err);
 	case 'tvport_diff':     return _('“Always feed TV to this port” is not in effect on %s – the port lost the setting (network restart, link down). It is set again when the port or an interface comes up.').format((r.ports || []).join(', '));
 	case 'querier_diff':    return _('The bridge does not match the IGMP querier setting (%s) – a network restart without the script, or the script was changed by hand').format((r.what || []).join(', '));
+	case 'querier_test':    return _('A test is running: the IGMP settings are changed for now (%s) and are put back when it ends. Nothing to fix.').format((r.what || []).join(', '));
 	case 'querier_membership_short': return _('The bridge forgets a channel after %d s without a report, but the ISP asks only every ~%d s (needs at least %d s) – the decoder\'s channel can drop out between two queries. Raise the IPTV VLAN\'s mcast_membership_interval or let the router ask (Settings → IPTV → IGMP querier).').format(r.membership, r.isp, r.need);
 	case 'querier_block_fail': return _('The ISP (%s) is still the IGMP querier although its queries should be blocked – the filter does not catch them').format(r.addr || '?');
 	case 'querier_none':    return _('No IGMP querier on VLAN %d for %s – the channels expire').format(r.vlan, fmtDur(rnow() - r.since));
@@ -2923,6 +2924,7 @@ return view.extend({
 			var bad = (qr.diff && qr.diff.length) || (qr.script && qr.script.err);
 			var msub = [];
 			if (qr.diff && qr.diff.length) msub.push(E('span', { 'class': 'ispt-warn-text' }, _('the bridge differs (%s)').format(qr.diff.join(', '))));
+			if (qr.test && qr.test.length) msub.push(_('a test is running, changed for now: %s').format(qr.test.join(', ')));
 			if (qr.nft && qr.nft.ok) msub.push(_('ISP queries blocked: %d').format(qr.nft.drops || 0) +
 				(qr.nft.last ? ' (' + _('last %s ago').format(fmtDur(rnow() - qr.nft.last)) + ')' : ''));
 			if (qr.nft && qr.nft.out_ok && qr.nft.out != null) msub.push(_('own queries kept from the ISP: %d').format(qr.nft.out));
@@ -3150,7 +3152,7 @@ return view.extend({
 	reasons: function(list) {
 		if (!list || !list.length) return '';
 		return E('ul', { 'class': 'ispt-reasons', 'role': 'alert' }, list.map(function(r) {
-			return E('li', {}, '⚠ ' + reasonText(r));
+			return E('li', {}, (r.c === 'querier_test' ? 'ℹ ' : '⚠ ') + reasonText(r));
 		}));
 	},
 
