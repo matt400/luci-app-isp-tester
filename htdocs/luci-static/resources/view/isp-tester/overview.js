@@ -12,6 +12,7 @@
 'require isp_tester.outage as outage';
 'require isp_tester.proof as proof';
 'require isp_tester.sha256 as sha256';
+'require isp_tester.style as style';
 
 /*
  * Text children of E() become text nodes. LuCI's dom.append() puts a plain
@@ -146,7 +147,8 @@ var CSS = [
 	'.ispt-hint p{margin:.4em 0}',
 	'.ispt-hint-head{display:flex;align-items:center;gap:.6em;flex-wrap:wrap}',
 	'.ispt-banner .sub{opacity:.8;margin-top:.2em}',
-	'.ispt-banner .meta{margin-left:auto;text-align:right;font-size:.9em;opacity:.8}',
+	'.ispt-banner .btns{display:flex;flex-wrap:wrap;gap:.5em}',
+	'.ispt-banner .meta{margin-left:auto;text-align:right;font-size:max(12px,.9em);opacity:.8}',
 	'.ispt-bg-ok{background:rgba(46,157,79,.12);border-color:rgba(46,157,79,.5)}',
 	'.ispt-bg-warn{background:rgba(224,161,0,.14);border-color:rgba(224,161,0,.6)}',
 	'.ispt-bg-fail{background:rgba(214,69,65,.14);border-color:rgba(214,69,65,.6)}',
@@ -154,37 +156,35 @@ var CSS = [
 	'.ispt-pulse{animation:ispt-pulse 1.2s ease-in-out infinite}',
 	'@keyframes ispt-pulse{0%,100%{opacity:1}50%{opacity:.35}}',
 	'.ispt-cards{display:flex;flex-wrap:wrap;gap:1em;margin-bottom:1em}',
-	'.ispt-card{flex:1 1 300px;min-width:0;border:1px solid rgba(128,128,128,.25);border-left-width:6px;border-radius:8px;padding:.8em 1em}',
-	'.ispt-card.l-ok{border-left-color:#2e9d4f}.ispt-card.l-warn{border-left-color:#e0a100}.ispt-card.l-fail{border-left-color:#d64541}.ispt-card.l-unknown{border-left-color:#999}',
-	'.ispt-card h3{margin:0 0 .5em 0;display:flex;align-items:center;gap:.4em;font-size:1.15em;border:0;padding:0}',
-	'.ispt-card h3 .chip{margin-left:auto;font-size:.75em;padding:.15em .6em;border-radius:1em;color:#fff;line-height:1.5}',
 	/* cards: status and the key numbers first, details below (folded) */
-	'.ispt-card{display:flex;flex-direction:column;line-height:1.45}',
+	'.ispt-card{display:flex;flex-direction:column;flex:1 1 300px;min-width:0}',
+	'.ispt-card>h3{display:flex;align-items:center;gap:.4em}.ispt-card>h3 .ispt-chip{margin-left:auto}',
 	/* one label and one value per row, a thin line between rows (easier to
 	 * follow a row across); labels at 75 %: still over 4.5:1 contrast */
-	'.ispt-kv{display:grid;grid-template-columns:min(13em,40%) minmax(0,1fr);column-gap:1em;font-size:.93em;align-items:baseline}',
+	'.ispt-kv{display:grid;grid-template-columns:min(13em,40%) minmax(0,1fr);column-gap:1em;font-size:max(12px,.93em);align-items:baseline}',
 	'.ispt-kv>span{padding:.32em 0;border-bottom:1px solid rgba(128,128,128,.13)}',
 	'.ispt-kv>span:nth-last-child(-n+2){border-bottom:0}',
 	'.ispt-kv .k{opacity:.75}',
-	'.ispt-subv{display:block;font-size:.9em;opacity:.75;margin-top:.1em}',
+	'.ispt-subv{display:block;font-size:max(12px,.9em);opacity:.75;margin-top:.1em}',
 	'.ispt-kv>span:nth-child(2n){overflow-wrap:anywhere}',
-	'.ispt-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(5.6em,1fr));gap:.5em;margin:.1em 0 .8em 0}',
-	'.ispt-kpi{border-radius:6px;padding:.4em .6em;background:rgba(128,128,128,.08);border-top:3px solid transparent;min-width:0}',
-	'.ispt-kpi.l-warn{border-top-color:#e0a100}.ispt-kpi.l-fail{border-top-color:#d64541;background:rgba(214,69,65,.08)}',
+	'.ispt-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(5.6em,1fr));gap:.35em;margin:.1em 0 .8em 0}',
+	'.ispt-kpi{border-radius:6px;padding:.4em .1em .4em .35em;background:rgba(128,128,128,.08);border-top:3px solid transparent;min-width:0}',
+	'.ispt-kpi.l-warn{border-top-color:var(--ispt-warn-line)}.ispt-kpi.l-fail{border-top-color:var(--ispt-fail-line);background:rgba(214,69,65,.08)}',
 	/* a label wraps rather than being cut ("Łącza akt…") */
-	'.ispt-kpi .l{font-size:.75em;opacity:.7;line-height:1.25;overflow-wrap:break-word;hyphens:auto}',
+	'.ispt-kpi .l{letter-spacing:-.03em;font-size:max(12px,.75em);opacity:.8;line-height:1.25;overflow-wrap:break-word;hyphens:auto}',
 	'.ispt-kpi .v{font-size:1.3em;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.25;white-space:nowrap}.ispt-kpi .v.long{font-size:1em}',
-	'.ispt-kpi .u{font-size:.65em;font-weight:normal;opacity:.7;margin-left:.2em}',
-	'.ispt-sec{font-size:.85em;font-weight:600;opacity:.85;margin:1em 0 .3em 0;padding-top:.55em;border-top:1px solid rgba(128,128,128,.25);text-transform:uppercase;letter-spacing:.03em}',
+	'.ispt-kpi .u{font-size:max(12px,.65em);font-weight:normal;opacity:.8;margin-left:.2em}',
+	'.ispt-sec{font-size:max(12px,.85em);font-weight:600;opacity:.85;margin:1em 0 .3em 0;padding-top:.55em;border-top:1px solid rgba(128,128,128,.25);text-transform:uppercase;letter-spacing:.03em}',
 	'.ispt-more{margin-top:.6em}',
-	'.ispt-more>summary{cursor:pointer;font-size:.9em;opacity:.8;padding:.2em 0;user-select:none}',
+	'.ispt-more>summary{cursor:pointer;font-size:max(12px,.9em);opacity:.8;padding:.2em 0;user-select:none}',
 	'.ispt-more>summary:hover{opacity:1}',
 	'.ispt-big{font-size:1.6em;font-weight:bold}',
-	'.ispt-reasons{margin:0 0 .7em 0;padding:.4em .7em;list-style:none;font-size:.92em;border-radius:6px;background:rgba(214,69,65,.08);border:1px solid rgba(214,69,65,.3)}',
+	'.ispt-reasons{margin:0 0 .7em 0;padding:.4em .7em;list-style:none;font-size:max(12px,.92em);border-radius:6px;background:rgba(128,128,128,.08);border:1px solid var(--ispt-border)}',
+	'.ispt-reasons.warn{background:rgba(224,161,0,.1);border-color:rgba(224,161,0,.6)}.ispt-reasons.fail{background:rgba(214,69,65,.08);border-color:rgba(214,69,65,.55)}',
 	'.ispt-reasons li{padding:.15em 0}',
-	'.ispt-mini{width:100%;border-collapse:collapse;font-size:.92em}',
+	'.ispt-mini{width:100%;border-collapse:collapse;font-size:max(12px,.92em)}',
 	'.ispt-mini td,.ispt-mini th{padding:.3em .35em;text-align:left;border-bottom:1px solid rgba(128,128,128,.15)}',
-	'.ispt-mini th{opacity:.65;font-weight:normal;font-size:.9em;white-space:nowrap}',
+	'.ispt-mini th{opacity:.8;font-weight:normal;font-size:max(12px,.9em);white-space:nowrap}',
 	'.ispt-mini .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}',
 	/* a table wider than its card scrolls inside it instead of spilling out
 	 * (the last resort: short headers and folded columns come first); a
@@ -192,84 +192,82 @@ var CSS = [
 	'.ispt-tscroll{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}',
 	'.ispt-mini .lbl{overflow-wrap:anywhere;min-width:6em}.ispt-dtab td{overflow-wrap:break-word}',
 	'.ispt-mini th[title],.ispt-dtab th[title]{cursor:help;text-decoration:underline dotted rgba(128,128,128,.5)}',
-	'.ispt-tnote{font-size:.8em;margin-top:.3em}',
-	'.ispt-pfoot{font-size:.8em;margin-top:.5em;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5em 1em}',
+	'.ispt-tnote{font-size:max(12px,.8em);margin-top:.3em}',
+	'.ispt-pfoot{font-size:max(12px,.8em);margin-top:.5em;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5em 1em}',
 	'.ispt-pfoot .cbi-button{font-size:1em;padding:.15em .7em;line-height:1.6}',
 	/* stream quality chips: a long one wraps inside the card */
 	'.ispt-qc{margin-top:.2em}.ispt-qc .ispt-stat{white-space:normal}',
 	/* a phone (~360 px): narrower labels, the cards' own padding smaller, the
 	 * banner's numbers and buttons under its text, the time over two lines */
-	'@media (max-width:480px){.ispt-kv{grid-template-columns:minmax(6em,9em) minmax(0,1fr);column-gap:.6em}.ispt-card{padding:.7em .7em}.ispt-mini td,.ispt-mini th{padding:.3em .25em}.ispt-mini .pk{display:none}.ispt-kpis{gap:.3em}.ispt-kpi{padding:.4em .35em}' +
-		'.ispt-banner{flex-wrap:wrap}.ispt-banner>div{flex:1 1 60%;min-width:0}.ispt-banner>.meta{flex-basis:100%}.ispt-diag .list li{flex-wrap:wrap}.ispt-diag .list li>span:nth-child(2){flex:1 1 60%}.ispt-tl td.when,.ispt-tl td.area{white-space:normal}}',
-	'.ispt-mini .zero{opacity:.4}',
-	'.ispt-mini .bad{color:#d64541;font-weight:600}',
+	'@media (max-width:480px){.ispt-kv{grid-template-columns:minmax(6em,9em) minmax(0,1fr);column-gap:.6em}.ispt-card{padding:.7em .7em}.ispt-mini td,.ispt-mini th{padding:.3em .25em}.ispt-mini .pk{display:none}.ispt-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ispt-kpi{padding:.4em .6em}' +
+		'.ispt-banner{flex-wrap:wrap}.ispt-banner>div{flex:1 1 60%;min-width:0}.ispt-banner>.meta,.ispt-banner>.btns{flex-basis:100%;text-align:left}.ispt-banner>.btns .cbi-button{flex:1 1 auto;padding-top:.45em;padding-bottom:.45em;height:auto}.ispt-diag .list li{flex-wrap:wrap}.ispt-diag .list li>span:nth-child(2){flex:1 1 60%}.ispt-tl td.when,.ispt-tl td.area{white-space:normal}}',
+	'.ispt-mini .zero{opacity:.75}',
+	'.ispt-mini .bad{color:var(--ispt-fail-text);font-weight:600}',
 	'.ispt-chart{margin:.3em 0 1em 0}',
 	'.ispt-chart svg{width:100%;height:auto;display:block}',
 	'.ispt-svgwrap{position:relative}',
-	'.ispt-tip{position:absolute;top:4px;z-index:5;pointer-events:none;background:rgba(30,30,30,.92);color:#fff;padding:.35em .6em;border-radius:5px;font-size:.82em;white-space:nowrap;line-height:1.4}',
+	'.ispt-tip{position:absolute;top:4px;z-index:5;pointer-events:none;background:rgba(30,30,30,.92);color:#fff;padding:.35em .6em;border-radius:5px;font-size:max(12px,.82em);white-space:nowrap;line-height:1.4}',
 	'.ispt-nav{display:flex;flex-wrap:wrap;align-items:center;gap:.4em;margin-bottom:.6em}',
 	'.ispt-nav .cbi-button.active{font-weight:bold;outline:2px solid currentColor}',
 	'.ispt-nav .win{margin-left:.6em;font-weight:bold}',
 	'.ispt-diag{display:flex;flex-wrap:wrap;gap:1em;border:1px solid rgba(128,128,128,.25);border-radius:8px;padding:.8em 1em;margin-bottom:1em}',
 	'.ispt-diag .head{flex:0 0 260px}',
+	'.ispt-diag .rep{flex-basis:100%}',
 	'.ispt-diag .verdict{font-size:1.2em;font-weight:bold;margin:.2em 0}',
 	'.ispt-diag .list{flex:1 1 380px;min-width:0;margin:0;padding:0;list-style:none}',
 	'.ispt-diag .list li{display:flex;gap:.5em;align-items:baseline;padding:.25em 0;border-bottom:1px solid rgba(128,128,128,.12)}.ispt-diag .list li>span:nth-child(2){overflow-wrap:anywhere}',
-	'.ispt-side{flex:none;font-size:.75em;padding:.1em .5em;border-radius:1em;color:#fff;white-space:nowrap}',
-	'.ispt-side.isp{background:#c0563b}.ispt-side.home{background:#3b6fc0}.ispt-side.edge{background:#8a6d3b}.ispt-side.info{background:#888}',
+	'.ispt-side{flex:none;font-size:max(12px,.75em);padding:.1em .5em;border-radius:1em;color:#fff;white-space:nowrap}',
+	'.ispt-side.isp{background:#c0563b}.ispt-side.home{background:#3b6fc0}.ispt-side.edge{background:#8a6d3b}.ispt-side.info{background:var(--ispt-off)}',
 	'.ispt-scale{display:flex;height:.6em;border-radius:.3em;overflow:hidden;margin:.5em 0 .2em 0;background:rgba(128,128,128,.15)}',
-	'.ispt-scale-lbl{display:flex;justify-content:space-between;font-size:.8em;opacity:.8}',
+	'.ispt-scale-lbl{display:flex;justify-content:space-between;font-size:max(12px,.8em);opacity:.8}',
 	'.ispt-tl tr.click{cursor:pointer}',
 	'.ispt-tl tr.click:hover td{background:rgba(128,128,128,.08)}',
-	'.ispt-chart .title{font-size:.9em;opacity:.8;margin-bottom:.2em}',
-	'.ispt-legend{font-size:.85em;opacity:.85}',
+	'.ispt-chart .title{font-size:max(12px,.9em);opacity:.8;margin-bottom:.2em}',
+	'.ispt-legend{font-size:max(12px,.85em);opacity:.85}',
 	'.ispt-legend span{margin-right:1em;white-space:nowrap}',
 	'.ispt-legend i{display:inline-block;width:1em;height:.25em;vertical-align:middle;margin-right:.3em}',
+	'.ispt-actions .end{display:flex;flex-wrap:wrap;gap:.5em;margin-left:auto}',
 	'.ispt-filter{display:flex;gap:.4em;flex-wrap:wrap;margin-bottom:.6em}',
 	'.ispt-filter .cbi-button.active{font-weight:bold;outline:2px solid currentColor}',
 	'.ispt-tl{width:100%;border-collapse:collapse}',
 	'.ispt-tl td{padding:.35em .5em;border-bottom:1px solid rgba(128,128,128,.15);vertical-align:top}',
-	'.ispt-tl tr.lvl-err td:first-child{border-left:4px solid #d64541}',
-	'.ispt-tl tr.lvl-warn td:first-child{border-left:4px solid #e0a100}',
-	'.ispt-tl tr.lvl-info td:first-child{border-left:4px solid #6a8caf}',
+	'.ispt-tl tr.lvl-err td:first-child{border-left:4px solid var(--ispt-fail-line)}',
+	'.ispt-tl tr.lvl-warn td:first-child{border-left:4px solid var(--ispt-warn-line)}',
+	'.ispt-tl tr.lvl-info td:first-child{border-left:4px solid var(--ispt-info-line)}',
 	'.ispt-tl td:last-child{overflow-wrap:anywhere}.ispt-tl .ispt-mini td:not(.lbl){overflow-wrap:normal}',
-	'.ispt-tl .when{white-space:nowrap;opacity:.8;font-size:.92em}',
-	'.ispt-tl .area{white-space:nowrap;font-size:.85em;opacity:.75}',
-	'.ispt-actions{display:flex;gap:.5em;flex-wrap:wrap;margin:1em 0}',
-	'.ispt-muted{opacity:.75}',
+	'.ispt-tl .when{white-space:nowrap;opacity:.8;font-size:max(12px,.92em)}',
+	'.ispt-tl .lv{width:1em;padding-right:0;white-space:nowrap}.ispt-tl .lv .ispt-dot{width:1em;height:1em;margin:0}',
+	'.ispt-tl .when button{font:inherit;color:inherit;height:auto;min-height:24px;margin:0;padding:0;border:0;background:none;box-shadow:none;text-align:left;white-space:inherit;overflow-wrap:normal;word-break:normal;cursor:pointer}.ispt-tl .when button:hover,.ispt-tl .when button:focus-visible{text-decoration:underline}.ispt-tl .when button:focus-visible{outline:2px solid currentColor;outline-offset:2px}',
+	'.ispt-tl .area{white-space:nowrap;font-size:max(12px,.85em);opacity:.75}',
 	'.ispt-hours{display:flex;align-items:flex-end;gap:2px;height:90px;margin:.4em 0 .2em 0}',
 	'.ispt-hours div{flex:1;background:#d4774a;min-height:1px;border-radius:2px 2px 0 0}',
 	'.ispt-hours div.zero{background:rgba(128,128,128,.2)}',
-	'.ispt-hours-lbl{display:flex;gap:2px;font-size:.75em;opacity:.7}',
+	'.ispt-hours-lbl{display:flex;gap:2px;font-size:max(12px,.75em);opacity:.8}',
 	'.ispt-hours-lbl span{flex:1;text-align:center}',
-	'.ispt-markbtn{font-weight:bold}',
 	'.ispt-choices{display:flex;flex-wrap:wrap;gap:.5em;margin:.6em 0}',
-	'.ispt-groups{font-family:monospace;font-size:.9em}',
-	/* darker red: #d64541 on white was 4.4:1, under the 4.5:1 of WCAG AA */
-	'.ispt-warn-text{color:#b3261e;font-weight:600}',
-	'[data-darkmode="true"] .ispt-warn-text{color:#ff8a80}',
+	'.ispt-groups{font-family:monospace;font-size:max(12px,.9em)}',
 	/* a hint with a fix: a box with an icon and a title, the text in the normal
 	 * colour (red is kept for faults; long red text is hard to read) */
 	'.ispt-path{font-weight:600}',
 	/* channels and ports as tags; a small table for lists of devices */
 	'.ispt-tags{display:flex;flex-wrap:wrap;gap:.3em}',
-	'.ispt-ch{display:inline-block;padding:.05em .5em;border-radius:4px;background:rgba(128,128,128,.12);font-size:.92em;white-space:nowrap}.ispt-kv .ispt-ch{white-space:normal}',
-	'.ispt-ch .ip{font-family:monospace;font-size:.92em;opacity:.75;margin-left:.3em}',
-	'.ispt-port{display:inline-block;padding:0 .45em;border-radius:4px;border:1px solid rgba(128,128,128,.35);font-family:monospace;font-size:.92em;white-space:nowrap}',
-	'.ispt-dtab{width:100%;border-collapse:collapse;font-size:.92em;margin:.2em 0 .3em 0}',
-	'.ispt-dtab th{text-align:left;font-weight:normal;opacity:.75;font-size:.9em;padding:.25em .4em;border-bottom:1px solid rgba(128,128,128,.25);white-space:nowrap}',
+	'.ispt-ch{display:inline-block;padding:.05em .5em;border-radius:4px;background:rgba(128,128,128,.12);font-size:max(12px,.92em);white-space:nowrap}.ispt-kv .ispt-ch{white-space:normal}',
+	'.ispt-ch .ip{font-family:monospace;font-size:max(12px,.92em);opacity:.75;margin-left:.3em}',
+	'.ispt-port{display:inline-block;padding:0 .45em;border-radius:4px;border:1px solid rgba(128,128,128,.35);font-family:monospace;font-size:max(12px,.92em);white-space:nowrap}',
+	'.ispt-dtab{width:100%;border-collapse:collapse;font-size:max(12px,.92em);margin:.2em 0 .3em 0}',
+	'.ispt-dtab th{text-align:left;font-weight:normal;opacity:.75;font-size:max(12px,.9em);padding:.25em .4em;border-bottom:1px solid rgba(128,128,128,.25);white-space:nowrap}',
 	'.ispt-dtab td{padding:.4em .4em;border-bottom:1px solid rgba(128,128,128,.13);vertical-align:top}',
 	'.ispt-dtab tr:last-child td{border-bottom:0}',
-	'.ispt-dtab .mac{font-family:monospace;font-size:.92em}',
+	'.ispt-dtab .mac{font-family:monospace;font-size:max(12px,.92em)}',
 	/* counters side by side: in time | late | none */
 	'.ispt-stats{display:inline-flex;flex-wrap:wrap;gap:.3em}',
 	'.ispt-stat{padding:.05em .5em;border-radius:4px;background:rgba(128,128,128,.12);white-space:nowrap}',
 	'.ispt-stat b{font-variant-numeric:tabular-nums;margin-left:.25em}',
 	'.ispt-stat.bad{background:rgba(214,69,65,.14)}',
-	'.ispt-host{display:inline-block;font-size:.8em;padding:0 .45em;margin-right:.35em;border-radius:1em;background:rgba(59,111,192,.18);white-space:nowrap}',
+	'.ispt-host{display:inline-block;font-size:max(12px,.8em);padding:0 .45em;margin-right:.35em;border-radius:1em;background:rgba(59,111,192,.18);white-space:nowrap}',
 	'.ispt-bg-maint{background:rgba(59,130,196,.12);border-color:rgba(59,130,196,.5)}',
-	'.ispt-tl tr.maint td{opacity:.55}',
-	'.ispt-mtag{display:inline-block;font-size:.75em;padding:0 .45em;margin-left:.4em;border-radius:1em;background:rgba(59,130,196,.2);white-space:nowrap}'
+	'.ispt-tl tr.maint td{opacity:.75}',
+	'.ispt-mtag{display:inline-block;font-size:max(12px,.75em);padding:0 .45em;margin-left:.4em;border-radius:1em;background:rgba(59,130,196,.2);white-space:nowrap}'
 ].join('\n');
 
 var COLORS = [ '#3b82c4', '#d4774a', '#7a59c0', '#2e9d8f', '#c44b8a', '#8a9a2e' ];
@@ -293,8 +291,14 @@ function dot(l, big) {
 	return E('span', { 'class': 'ispt-dot ispt-' + lvl(l) + (big ? ' big' : '') + (l === 'fail' ? ' ispt-pulse' : '') });
 }
 
+/* the same where nothing beside it says the state in words */
+function stateIcon(l) {
+	var text = l === 'info' ? _('Information') : levelText(l);
+	return E('span', { 'class': 'ispt-dot ispt-' + l, 'role': 'img', 'aria-label': text, 'title': text });
+}
+
 function chip(l) {
-	return E('span', { 'class': 'chip ispt-' + lvl(l) }, levelText(l));
+	return E('span', { 'class': 'ispt-chip ' + lvl(l) }, levelText(l));
 }
 
 function fmtDur(s) {
@@ -1431,7 +1435,7 @@ function vv(main, subs, cls) {
 
 /* a hint with a fix (title, what it means, how to fix it) */
 function note(level, title, text, fix) {
-	return E('div', { 'class': 'ispt-note ' + level, 'role': level === 'info' ? 'note' : 'alert' }, [
+	return E('div', { 'class': 'ispt-note ' + level, 'role': 'note' }, [
 		dot(level),
 		E('div', {}, [ E('span', { 'class': 't' }, title), text,
 			fix ? E('span', { 'class': 'fix' }, fix) : '' ])
@@ -1778,13 +1782,39 @@ function attachTooltip(wrap, svgEl, geo, t, lines) {
 	svgEl.addEventListener('mouseleave', function() { tip.style.display = 'none'; cross.style.display = 'none'; });
 }
 
+/* which control has the focus: what it is, what it says, and which one of
+ * those that say the same (none: null) */
+function controls(root) { return Array.prototype.slice.call(root.querySelectorAll('button,summary,input,select,a[href]')); }
+function controlName(n) { return n.tagName + '|' + (n.getAttribute('aria-label') || (n.tagName === 'INPUT' ? n.parentNode : n).textContent); }
+
+function focusKey(root) {
+	var a = document.activeElement;
+	if (!a || a === root || !root.contains || !root.contains(a)) return null;
+	var name = controlName(a);
+	return { name: name, nth: controls(root).filter(function(n) { return controlName(n) === name; }).indexOf(a) };
+}
+
+function focusBack(root, key) {
+	var n = controls(root).filter(function(x) { return controlName(x) === key.name; })[Math.max(0, key.nth)];
+	if (n) n.focus({ preventScroll: true });
+}
+
+/* the charts are drawn as wide as the page: scaled down from 800 to a phone,
+ * their text was under 5 px high, and on a big screen larger than the page's */
+function chartWidth(root) {
+	var w = root && root.clientWidth;
+	/* (the first time the page is not there yet: as wide as LuCI's part of it) */
+	if (!w && typeof document.getElementById === 'function') w = (document.getElementById('view') || {}).clientWidth;
+	return w ? Math.max(280, Math.min(1600, Math.round(w))) : 800;
+}
+
 /*
  * series: [{ name, color, data: [v|null], fmt }], t: [ts]
- * opts: { from, to, title, bands, fmt (axis), min_max, legend, height }
+ * opts: { from, to, title, bands, fmt (axis), min_max, legend, height, width }
  */
 function lineChart(t, series, opts) {
 	opts = opts || {};
-	var W = 800, H = opts.height || 140, L = 46, R = 8, T = 8, B = 20;
+	var W = opts.width || 800, H = opts.height || 150, L = 46, R = 8, T = 8, B = 20;
 	var n = t.length;
 
 	if (n < 2)
@@ -1809,7 +1839,7 @@ function lineChart(t, series, opts) {
 	var x = function(ts) { return L + (ts - t0) / span * (W - L - R); };
 	var y = function(v) { return T + (1 - Math.max(0, Math.min(v, max)) / max) * (H - T - B); };
 
-	var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg" font-size="11" fill="currentColor">';
+	var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg" font-size="12" fill="currentColor">';
 
 	/* highlighted bands (e.g. loss / stall) */
 	(opts.bands || []).forEach(function(b) {
@@ -1823,13 +1853,13 @@ function lineChart(t, series, opts) {
 	for (var i = 0; i <= divs; i++) {
 		var v = max * i / divs, yy = y(v);
 		svg += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yy + '" y2="' + yy + '" stroke="currentColor" opacity="0.12"/>';
-		svg += '<text x="' + (L - 4) + '" y="' + (yy + 4) + '" text-anchor="end" opacity="0.7">' + esc(opts.fmt ? opts.fmt(v) : Math.round(v)) + '</text>';
+		svg += '<text x="' + (L - 4) + '" y="' + (yy + 4) + '" text-anchor="end" opacity="0.8">' + esc(opts.fmt ? opts.fmt(v) : Math.round(v)) + '</text>';
 	}
 
-	var ticks = 4;
+	var ticks = W < 480 ? 2 : 4;
 	for (var j = 0; j <= ticks; j++) {
 		var ts = t0 + span * j / ticks;
-		svg += '<text x="' + x(ts) + '" y="' + (H - 5) + '" text-anchor="' + (j === 0 ? 'start' : j === ticks ? 'end' : 'middle') + '" opacity="0.7">' +
+		svg += '<text x="' + x(ts) + '" y="' + (H - 5) + '" text-anchor="' + (j === 0 ? 'start' : j === ticks ? 'end' : 'middle') + '" opacity="0.8">' +
 			hhmm(ts, span < 600) + '</text>';
 	}
 
@@ -1872,13 +1902,13 @@ function lineChart(t, series, opts) {
 
 /* thin green/yellow/red strip showing overall health over time; grey
  * hatched = not measured (router off, monitoring off) */
-function statusRibbon(t, lvls, from, to, gaps, maints, minutes) {
-	var W = 800, H = 22, L = 46, R = 8;
+function statusRibbon(t, lvls, from, to, gaps, maints, minutes, width) {
+	var W = width || 800, H = 22, L = 46, R = 8;
 	var span = Math.max(1, to - from), step = medianStep(t);
 	var x = function(ts) { return L + (ts - from) / span * (W - L - R); };
-	var col = [ '#2e9d4f', '#e0a100', '#d64541' ];
+	var col = [ 'var(--ispt-ok-line)', 'var(--ispt-warn-line)', 'var(--ispt-fail-line)' ];
 
-	var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg" font-size="11" fill="currentColor">' +
+	var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg" font-size="12" fill="currentColor">' +
 		'<rect x="' + L + '" y="4" width="' + (W - L - R) + '" height="14" fill="currentColor" opacity="0.08"/>';
 
 	for (var k = 0; k < t.length; k++) {
@@ -1904,7 +1934,7 @@ function statusRibbon(t, lvls, from, to, gaps, maints, minutes) {
 		svg += '<rect x="' + x0.toFixed(1) + '" y="4" width="' + Math.max(0.8, x1 - x0).toFixed(1) + '" height="14" fill="url(#ispt-hatch)">' +
 			'<title>' + esc(_('Not measured: %s').format(gapWhy(g.why))) + '</title></rect>';
 	});
-	svg += '<text x="' + (L - 4) + '" y="15" text-anchor="end" opacity="0.7">' + esc(_('State')) + '</text></svg>';
+	svg += '<text x="' + (L - 4) + '" y="15" text-anchor="end" opacity="0.8">' + esc(_('State')) + '</text></svg>';
 
 	var div = E('div', { 'class': 'ispt-svgwrap' });
 	div.innerHTML = svg;
@@ -2122,7 +2152,7 @@ return view.extend({
 	renderNav: function() {
 		var self = this, w = this.win();
 		var btn = function(label, active, fn, title) {
-			return E('button', { 'class': 'cbi-button' + (active ? ' active' : ''), 'title': title || '', 'click': fn }, label);
+			return E('button', { 'class': 'cbi-button' + (active ? ' active' : ''), 'aria-pressed': active ? 'true' : 'false', 'aria-label': title || null, 'title': title || '', 'click': fn }, label);
 		};
 		var winText = w.live
 			? _('last %s (live)').format(this.rangeName(this.range))
@@ -2140,7 +2170,7 @@ return view.extend({
 
 	/* ---- probable cause */
 	renderDiagnosis: function(st, w) {
-		var r = this.analyze(st, w);
+		var self = this, r = this.analyze(st, w);
 
 		var total = r.isp + r.home;
 		var ispPct = total ? Math.round(r.isp * 100 / total) : 0;
@@ -2157,13 +2187,13 @@ return view.extend({
 					E('span', {}, _('ISP %d%%').format(ispPct)),
 					E('span', {}, _('Router / home %d%%').format(100 - ispPct))
 				]),
-				E('div', { 'class': 'ispt-muted', 'style': 'font-size:.85em;margin-top:.3em' },
+				E('div', { 'class': 'ispt-muted', 'style': 'font-size:max(12px,.85em);margin-top:.3em' },
 					diagnose.confidenceText(r.confidence) + ' · ' + _('%d problems, %d IPTV freezes').format(r.problems, r.stalls) +
 					(r.stalls ? ' (' + proofText(r.proof) + ')' : '') +
 					(r.zaps ? ' · ' + _('%d channel changes ignored').format(r.zaps) : '') +
 					(r.decoder_stalls ? ' · ' + _('%d during decoder restarts').format(r.decoder_stalls) : '') +
 					(r.decoder_off_stalls ? ' · ' + _('%d when the decoder was switched off').format(r.decoder_off_stalls) : ''))
-			]) : E('div', { 'class': 'ispt-muted', 'style': 'font-size:.9em' }, _('Nothing was logged that points at a fault.'))
+			]) : E('div', { 'class': 'ispt-muted', 'style': 'font-size:max(12px,.9em)' }, _('Nothing was logged that points at a fault.'))
 		]);
 
 		/* the 8 that weigh most (the verdict rests on them), shown by time:
@@ -2174,7 +2204,7 @@ return view.extend({
 			return E('li', {}, [
 				E('span', { 'class': 'ispt-side ' + f.side }, diagnose.sideText(f.side)),
 				E('span', {}, diagnose.findingText(f)),
-				f.last ? E('span', { 'class': 'ispt-muted', 'style': 'margin-left:auto;white-space:nowrap;font-size:.85em;font-variant-numeric:tabular-nums',
+				f.last ? E('span', { 'class': 'ispt-muted', 'style': 'margin-left:auto;white-space:nowrap;font-size:max(12px,.85em);font-variant-numeric:tabular-nums',
 					'title': fmtTime(f.last) }, _('last %s').format(fmtWhen(f.last))) : ''
 			]);
 		});
@@ -2183,7 +2213,9 @@ return view.extend({
 			head,
 			items.length ? E('ul', { 'class': 'list' }, items) : '',
 			this.renderSuggestions(st, w),
-			E('div', { 'class': 'ispt-muted', 'style': 'flex-basis:100%;font-size:.8em' },
+			E('div', { 'class': 'rep' }, E('button', { 'class': 'cbi-button cbi-button-action', 'title': _('Summary of the selected period for your ISP; print it or save it as PDF.'),
+				'click': function() { self.reportDialog(); } }, _('Report for the ISP'))),
+			E('div', { 'class': 'ispt-muted', 'style': 'flex-basis:100%;font-size:max(12px,.8em)' },
 				_('Heuristic based on what happened at the same time; treat it as a hint, not proof. The timeline below is the evidence.'))
 		]);
 	},
@@ -2214,7 +2246,7 @@ return view.extend({
 		return E('div', { 'class': 'ispt-hint' }, [
 			E('div', { 'class': 'ispt-hint-head' }, [
 				E('strong', {}, _('Suggestion: IGMPv2 report suppression between decoders')),
-				E('span', { 'class': 'ispt-muted', 'style': 'margin-left:auto;font-size:.85em', 'title': fmtTime(h.last) }, _('last %s').format(fmtWhen(h.last))),
+				E('span', { 'class': 'ispt-muted', 'style': 'margin-left:auto;font-size:max(12px,.85em)', 'title': fmtTime(h.last) }, _('last %s').format(fmtWhen(h.last))),
 				E('button', { 'class': 'cbi-button', 'click': ui.createHandlerFn(this, close),
 					'title': _('Hidden until it happens again') }, _('Close'))
 			]),
@@ -2343,24 +2375,22 @@ return view.extend({
 			dot(o, true),
 			E('div', {}, [
 				E('div', { 'class': 'big' }, headline),
-				E('div', { 'class': 'sub' }, problems.length ? problems.join(' · ') : _('Internet, IPTV and ports look healthy.'))
+				E('div', { 'class': 'sub say' }, problems.length ? problems.join(' · ') : _('Internet, IPTV and ports look healthy.'))
 			]),
 			E('div', { 'class': 'meta' }, [
 				E('div', {}, _('Last hour: %d errors, %d warnings').format(c1.err, c1.warn)),
 				E('div', {}, _('Last 24 h: %d errors, %d warnings').format(c24.err, c24.warn)),
 				E('div', { 'class': stale > st.interval * 3 ? 'ispt-warn-text' : '' },
 					_('Updated %s ago · running for %s').format(fmtDur(stale), fmtDur(st.ts - st.started))),
-				st.self && st.self.cpu != null ? E('div', { 'class': 'ispt-muted', 'style': 'font-size:.85em',
-					'title': selfTitle(st.self) }, _('Tester itself: CPU %s%% · RAM %s').format(fmtPct(st.self.total), fmtKB(st.self.rss_total))) : '',
-				E('button', { 'class': 'cbi-button cbi-button-action ispt-markbtn', 'style': 'margin-top:.4em',
+			]),
+			/* what is pressed the moment something happens; the rest is below */
+			E('div', { 'class': 'btns' }, [
+				E('button', { 'class': 'cbi-button cbi-button-action important',
 					'title': _('Click the moment you notice a problem (TV freezes, Internet slow). It is logged and compared with the measurements.'),
-					'click': ui.createHandlerFn(this, 'showMark') }, _('⚑ Problem now')),
-				st.iptv ? E('button', { 'class': 'cbi-button cbi-button-action', 'style': 'margin-top:.4em;margin-left:.4em',
+					'click': ui.createHandlerFn(this, 'showMark') }, [ E('span', { 'class': 'ispt-i flag', 'aria-hidden': 'true' }), _('Problem now') ]),
+				st.iptv ? E('button', { 'class': 'cbi-button cbi-button-action',
 					'title': _('One click, nothing to choose: the TV picture stands still at this moment.'),
-					'click': ui.createHandlerFn(this, 'froze') }, _('TV froze now')) : '',
-				E('button', { 'class': 'cbi-button', 'style': 'margin-top:.4em;margin-left:.4em',
-					'title': _('You are about to re-plug cables or change settings: the next minutes are not counted as faults and send no notifications.'),
-					'click': ui.createHandlerFn(this, 'showMaint') }, _('🔧 Working on the network'))
+					'click': ui.createHandlerFn(this, 'froze') }, _('TV froze now')) : ''
 			])
 		]);
 	},
@@ -2571,7 +2601,7 @@ return view.extend({
 		var m = st.maint;
 		if (!m || !m.active) return '';
 		return E('div', { 'class': 'ispt-banner ispt-bg-maint', 'style': 'padding:.5em 1em' }, [
-			E('span', { 'style': 'font-size:1.4em' }, '🔧'),
+			E('span', { 'class': 'ispt-i tools', 'style': 'font-size:1.4em', 'aria-hidden': 'true' }),
 			E('div', {}, [ E('strong', {}, _('Maintenance until %s').format(hhmm(m.until))), ' – ',
 				_('not counted as faults, no notifications (for %s so far)').format(fmtDur(rnow() - m.since)) + (m.note ? ' · „' + m.note + '”' : '') ]),
 			E('div', { 'class': 'meta' }, [
@@ -2750,10 +2780,10 @@ return view.extend({
 			linekv.push(E('span', { 'class': 'k', 'title': _('From the SFP module itself (ethtool -m %s)').format(sp.dev || '') }, _('Optical signal')), E('span', {}, sv));
 		}
 
-		return E('div', { 'class': 'ispt-card l-' + lvl(w.level) }, [
+		return E('div', { 'class': 'ispt-card ispt-l l-' + lvl(w.level) }, [
 			E('h3', {}, [ _('Internet'), chip(w.level) ]),
 			skip ? E('div', { 'class': 'ispt-muted' }, _('This router is an access point: the main router watches the Internet, so this card can be switched off in Settings → Internet (WAN).')) : '',
-			this.reasons(w.reasons),
+			this.reasons(w.reasons, w.level),
 			kpis,
 			tscroll(E('table', { 'class': 'ispt-mini' }, [
 				E('tr', {}, [ E('th', {}, _('Target')), E('th', { 'class': 'n' }, _('Loss')), E('th', { 'class': 'n' }, _('Ping')),
@@ -2989,9 +3019,9 @@ return view.extend({
 					(ig.last_change ? ' · ' + _('changed %s ago').format(fmtDur(rnow() - ig.last_change)) : '')));
 		}
 
-		return E('div', { 'class': 'ispt-card l-' + lvl(t.level) }, [
+		return E('div', { 'class': 'ispt-card ispt-l l-' + lvl(t.level) }, [
 			E('h3', {}, [ _('IPTV'), chip(t.level) ]),
-			this.reasons(t.reasons),
+			this.reasons(t.reasons, t.level),
 			kpis,
 			this.details('iptv', head, [
 				[ _('Where it is measured'), where ], [ _('Picture quality'), kv ], [ _('Decoders'), decs ], [ _('DHCP of the decoders'), dhcp ],
@@ -3084,9 +3114,9 @@ return view.extend({
 			kpi(_('Link flaps'), noFlap === n ? '–' : num(flaps), '', 'ok', _('Link state changes since the router\'s start ended (the ports negotiating while it starts are not counted)'))
 		]);
 
-		return E('div', { 'class': 'ispt-card l-' + lvl(p.level) }, [
+		return E('div', { 'class': 'ispt-card ispt-l l-' + lvl(p.level) }, [
 			E('h3', {}, [ _('Ports'), chip(p.level) ]),
-			this.reasons(reasons),
+			this.reasons(reasons, p.level),
 			kpis,
 			tscroll(E('table', { 'class': 'ispt-mini' }, [
 				E('tr', {}, [ E('th', {}, _('Port')), E('th', {}, _('Link')),
@@ -3131,26 +3161,27 @@ return view.extend({
 				kv.push(E('span', { 'class': 'k' }, x.label && x.label !== x.dev ? '%s (%s)'.format(x.label, x.dev) : x.dev),
 					E('span', {}, [ dot(x.lvl), x.up ? fmtSpeed(x.speed) : _('down') ]));
 			});
-			return E('div', { 'class': 'ispt-card l-' + lvl(p.level) }, [
+			return E('div', { 'class': 'ispt-card ispt-l l-' + lvl(p.level) }, [
 				E('h3', {}, [ _('Router %s').format(p.name), chip(p.level) ]),
 				E('div', { 'class': 'ispt-kv' }, kv),
-				E('div', { 'class': 'ispt-muted', 'style': 'font-size:.85em;margin-top:.4em' },
+				E('div', { 'class': 'ispt-muted', 'style': 'font-size:max(12px,.85em);margin-top:.4em' },
 					_('Its events are on the timeline below, marked with its name.'))
 			]);
 		});
 	},
 
 	disabledCard: function(title, hint) {
-		return E('div', { 'class': 'ispt-card l-unknown' }, [
+		return E('div', { 'class': 'ispt-card ispt-l l-unknown' }, [
 			E('h3', {}, [ title, chip('unknown') ]),
 			E('div', { 'class': 'ispt-muted' }, hint || _('Disabled in Settings.'))
 		]);
 	},
 
-	reasons: function(list) {
+	/* in the colour of the card: a warning in a red box read as a fault */
+	reasons: function(list, level) {
 		if (!list || !list.length) return '';
-		return E('ul', { 'class': 'ispt-reasons', 'role': 'alert' }, list.map(function(r) {
-			return E('li', {}, '⚠ ' + reasonText(r));
+		return E('ul', { 'class': 'ispt-reasons ' + lvl(level) }, list.map(function(r) {
+			return E('li', {}, [ E('span', { 'class': 'ispt-i warn', 'aria-hidden': 'true' }), reasonText(r) ]);
 		}));
 	},
 
@@ -3192,14 +3223,14 @@ return view.extend({
 	renderCharts: function(st, w) {
 		var cd = this.chartData(st, w);
 		var h = cd.h, t = h.t || [], s = h.s || {};
-		var out = [];
+		var out = [], cw = this.chartW = chartWidth(this.root);
 		var lossMax = function(data) { return data.some(function(v, i) { return v >= 100 && t[i] >= w.from && t[i] <= w.to; }); };
 
 		if (s.lvl)
 			out.push(statusRibbon(t, s.lvl, w.from, w.to, gapsIn(this.events(), w.from, w.to), maintIn(this.events(), w.from, w.to, this.now())
 				.concat(Array.prototype.concat.apply([], labTests(this.labLog, this.events(), w.from, w.to, this.now()).map(function(l) {
 					return l.wins.map(function(p) { return { from: p.from, to: p.to, title: l.tv ? _('Trying a change (the TV is not counted)') : _('Trying a change (not counted)') }; });
-				}))), !cd.fine));
+				}))), !cd.fine, cw));
 
 		var targets = (st.wan && st.wan.targets) || [];
 		/* a target that never answers has only a loss series (rtt is always null) */
@@ -3218,9 +3249,9 @@ return view.extend({
 					fmt: (function(l, j) { return function(v, k) {
 						return fmtMs(v) + (j[k] != null ? ' · ' + _('jitter %s').format(fmtMs(j[k])) : '') + (l[k] > 0 ? ' · ' + _('loss %d%%').format(l[k]) : '');
 					}; })(loss, jit) });
-				lossBands = lossBands.concat(bandsFor(t, function(k) { return loss[k] > 0; }, lossMax(loss) ? '#d64541' : '#e0a100', _('Packet loss')));
+				lossBands = lossBands.concat(bandsFor(t, function(k) { return loss[k] > 0; }, lossMax(loss) ? 'var(--ispt-fail-line)' : 'var(--ispt-warn-line)', _('Packet loss')));
 			});
-			out.push(lineChart(t, series, { from: w.from, to: w.to, title: _('Ping (ms) – red/yellow background = packet loss'), bands: lossBands, min_max: 20, legend: true }));
+			out.push(lineChart(t, series, { from: w.from, to: w.to, width: cw, title: _('Ping (ms) – red/yellow background = packet loss'), bands: lossBands, min_max: 20, legend: true }));
 		}
 
 		if (s['iptv:kbps']) {
@@ -3235,7 +3266,7 @@ return view.extend({
 				var end = fe.ongoing ? null : fe.ts;
 				if (end == null) end = (st.iptv && st.iptv.state === 'stalled') ? st.ts : e.ts + (st.interval || 10);
 				if (end >= w.from && e.ts <= w.to)
-					stallBands.push({ from: e.ts, to: end, color: '#d64541', title: _('Stream stopped for %s').format(fmtDur(end - e.ts)) });
+					stallBands.push({ from: e.ts, to: end, color: 'var(--ispt-fail-line)', title: _('Stream stopped for %s').format(fmtDur(end - e.ts)) });
 			});
 			var ibr = [ {
 				name: cd.fine ? _('IPTV bitrate') : _('IPTV bitrate (1 min average)'), color: '#7a59c0',
@@ -3245,13 +3276,13 @@ return view.extend({
 			/* lowest 1 s value per point: shows freezes shorter than the chart step */
 			if (s['iptv:min'] && s['iptv:min'].some(function(v, k) { return v != null && kb[k] != null && v < kb[k] * 0.8; }))
 				ibr.push({
-					name: _('Lowest 1 s bitrate'), color: '#d64541',
+					name: _('Lowest 1 s bitrate'), color: 'var(--ispt-fail-line)',
 					data: s['iptv:min'].map(function(v) { return v == null ? null : v / 1000; }),
 					fmt: function(v) { return fmtRate(v * 1000); }
 				});
 			out.push(lineChart(t, ibr, {
 				legend: ibr.length > 1,
-				from: w.from, to: w.to,
+				from: w.from, to: w.to, width: cw,
 				title: _('IPTV bitrate (Mbit/s) – red = stream stopped while watching'),
 				bands: stallBands,
 				fmt: function(v) { return num(v, 1); },
@@ -3268,13 +3299,13 @@ return view.extend({
 				var end = fe.ongoing ? null : fe.ts;
 				if (end == null) end = (st.wan && st.wan.bloat && st.wan.bloat.active) ? st.ts : e.ts + 60;
 				if (end >= w.from && e.ts <= w.to)
-					bloatBands.push({ from: e.ts, to: end, color: '#e0a100', title: _('Bufferbloat: ping +%d ms').format(e.d.add) });
+					bloatBands.push({ from: e.ts, to: end, color: 'var(--ispt-warn-line)', title: _('Bufferbloat: ping +%d ms').format(e.d.add) });
 			});
 			var mb = function(v) { return v == null ? null : v / 1000; };
 			out.push(lineChart(t, [
 				{ name: _('Download'), color: '#3b6fc0', data: s['wan:rx'].map(mb), fmt: function(v) { return fmtRate(v * 1000); } },
 				{ name: _('Upload'), color: '#2a9d5b', data: (s['wan:tx'] || []).map(mb), fmt: function(v) { return fmtRate(v * 1000); } }
-			], { from: w.from, to: w.to, title: _('WAN traffic (Mbit/s) – yellow = bufferbloat (ping up while the link is full)'),
+			], { from: w.from, to: w.to, width: cw, title: _('WAN traffic (Mbit/s) – yellow = bufferbloat (ping up while the link is full)'),
 				bands: bloatBands, fmt: function(v) { return num(v, v < 10 ? 1 : 0); }, min_max: 1, legend: true }));
 		}
 
@@ -3288,13 +3319,13 @@ return view.extend({
 				var end = fe.ongoing ? null : fe.ts;
 				if (end == null) end = st.ts;
 				if (end >= w.from && e.ts <= w.to)
-					sfpBands.push({ from: e.ts, to: end, color: '#d64541', title: e.type === 'sfp_los' ? _('No light') : _('Weaker signal') });
+					sfpBands.push({ from: e.ts, to: end, color: 'var(--ispt-fail-line)', title: e.type === 'sfp_los' ? _('No light') : _('Weaker signal') });
 			});
 			var dbm = function(v) { return v == null ? null : v + 40; };
 			var sser = [ { name: _('RX power'), color: '#2a9d5b', data: s['sfp:rx'].map(dbm), fmt: function(v) { return num(v - 40, 1) + ' dBm'; } } ];
 			if (s['sfp:tx'] && s['sfp:tx'].some(function(v) { return v != null; }))
 				sser.push({ name: _('TX power'), color: '#7a59c0', data: s['sfp:tx'].map(dbm), fmt: function(v) { return num(v - 40, 1) + ' dBm'; } });
-			out.push(lineChart(t, sser, { from: w.from, to: w.to, bands: sfpBands, legend: true, min_max: 40,
+			out.push(lineChart(t, sser, { from: w.from, to: w.to, width: cw, bands: sfpBands, legend: true, min_max: 40,
 				title: _('Optical power of the SFP module (dBm) – red background = signal weaker / no light'),
 				fmt: function(v) { return Math.round(v - 40); } }));
 		}
@@ -3307,7 +3338,7 @@ return view.extend({
 			errSeries.push({ name: k.substr(4), color: COLORS[ci++ % COLORS.length], data: data });
 		});
 		if (errSeries.length)
-			out.push(lineChart(t, errSeries, { from: w.from, to: w.to, title: cd.fine ? _('Interface errors per interval') : _('Interface errors per minute'), min_max: 1, legend: true }));
+			out.push(lineChart(t, errSeries, { from: w.from, to: w.to, width: cw, title: cd.fine ? _('Interface errors per interval') : _('Interface errors per minute'), min_max: 1, legend: true }));
 
 		/* use of the ports (% of the link speed), where it was measured */
 		var useSeries = [], ui2 = 0;
@@ -3318,14 +3349,14 @@ return view.extend({
 			useSeries.push({ name: k.substr(4), color: COLORS[ui2++ % COLORS.length], data: data, fmt: function(v) { return Math.round(v) + ' %'; } });
 		});
 		if (useSeries.length)
-			out.push(lineChart(t, useSeries, { from: w.from, to: w.to, title: _('Use of the ports (% of the link speed) – shown when a port was at least half full'), min_max: 100, legend: true }));
+			out.push(lineChart(t, useSeries, { from: w.from, to: w.to, width: cw, title: _('Use of the ports (% of the link speed) – shown when a port was at least half full'), min_max: 100, legend: true }));
 
 		/* MDI of the IPTV stream: delay factor (ms) and lost packets per second */
 		if (s['iptv:df'] && s['iptv:df'].some(function(v, i) { return v != null && t[i] >= w.from && t[i] <= w.to; }))
 			out.push(lineChart(t, [
 				{ name: _('Delay factor (ms)'), color: '#7a59c0', data: s['iptv:df'] },
-				{ name: _('Lost packets/s'), color: '#d64541', data: s['iptv:mlr'] || [] }
-			], { from: w.from, to: w.to, title: _('IPTV delivery (MDI): delay factor and media loss rate – the worst second of each point'), min_max: 20, legend: true }));
+				{ name: _('Lost packets/s'), color: 'var(--ispt-fail-line)', data: s['iptv:mlr'] || [] }
+			], { from: w.from, to: w.to, width: cw, title: _('IPTV delivery (MDI): delay factor and media loss rate – the worst second of each point'), min_max: 20, legend: true }));
 
 		var hasData = t.some(function(ts) { return ts >= w.from && ts <= w.to; });
 
@@ -3347,7 +3378,7 @@ return view.extend({
 		for (var i = 0; i < 24; i++) lbl.push(E('span', {}, (i % 3 === 0) ? String(i) : ''));
 		return E('div', { 'class': 'cbi-section' }, [
 			E('h3', {}, _('When do problems happen')),
-			E('div', { 'class': 'ispt-muted', 'style': 'font-size:.9em' },
+			E('div', { 'class': 'ispt-muted', 'style': 'font-size:max(12px,.9em)' },
 				_('Problems per hour of the day (%s). A peak in the evening points at an overloaded ISP network.').format(
 					fmtShort(from) + ' – ' + fmtShort(w.to))),
 			E('div', { 'class': 'ispt-hours' }, h.map(function(n, i) {
@@ -3414,7 +3445,7 @@ return view.extend({
 			E('h4', {}, _('Days')),
 			radio('window', _('The period shown in the charts: %s').format(fmtShort(w.from, true) + ' – ' + fmtShort(w.to, true))),
 			radio('days', _('Chosen days')), days,
-			E('div', { 'class': 'ispt-muted', 'style': 'font-size:.85em' }, _('Only the measurements and the timeline kept on the router are available here (Settings → General → Keep measurements for). Older files are on the device the data is sent to (Settings → Integrations → Send data to another device).')),
+			E('div', { 'class': 'ispt-muted', 'style': 'font-size:max(12px,.85em)' }, _('Only the measurements and the timeline kept on the router are available here (Settings → General → Keep measurements for). Older files are on the device the data is sent to (Settings → Integrations → Send data to another device).')),
 			E('h4', {}, _('Hours of the day')),
 			E('label', { 'style': 'display:block;margin:.3em 0' }, [ allDay, ' ', _('The whole day') ]),
 			hours,
@@ -3695,7 +3726,7 @@ return view.extend({
 		var buttons = [ [ '', _('All') ], [ 'wan', _('Internet') ], [ 'iptv', _('IPTV') ], [ 'ports', _('Ports') ], [ 'system', _('Router') ], [ 'user', _('Your reports') ] ]
 			.map(function(f) {
 				return E('button', {
-					'class': 'cbi-button' + (self.filter === f[0] ? ' active' : ''),
+					'class': 'cbi-button' + (self.filter === f[0] ? ' active' : ''), 'aria-pressed': self.filter === f[0] ? 'true' : 'false',
 					'click': function() { self.filter = f[0]; self.redraw(); }
 				}, f[1]);
 			});
@@ -3704,7 +3735,7 @@ return view.extend({
 			buttons.push(E('span', { 'style': 'margin-left:.6em;display:flex;gap:.4em;flex-wrap:wrap' },
 				[ [ '', _('All routers') ], [ '-', _('This router') ] ].concat(hosts.sort().map(function(h) { return [ h, h ]; })).map(function(f) {
 					return E('button', {
-						'class': 'cbi-button' + ((self.hostFilter || '') === f[0] ? ' active' : ''),
+						'class': 'cbi-button' + ((self.hostFilter || '') === f[0] ? ' active' : ''), 'aria-pressed': (self.hostFilter || '') === f[0] ? 'true' : 'false',
 						'click': function() { self.hostFilter = f[0]; self.redraw(); }
 					}, f[1]);
 				})));
@@ -3737,7 +3768,9 @@ return view.extend({
 				: eventText(e);
 			return E('tr', { 'class': 'click lvl-' + e.lvl + (e.m ? ' maint' : ''), 'title': e.d && e.d.fault === 'loop' ? _('Port test – not counted') : e.d && e.d.fault === 'lab' ? _('While a change was tried – not counted') : e.d && e.d.fault ? _('Simulated – not counted') : e.m ? _('During maintenance – not counted') : _('Show this moment in the charts'),
 				'click': function() { self.setWindow(self.range > 3600 ? 3600 : self.range, e.ts + Math.min(self.range, 3600) / 2); } }, [
-				E('td', { 'class': 'when' }, fmtTime(e.ts)),
+				/* (the button's click goes on to the row) */
+				E('td', { 'class': 'lv' }, stateIcon(e.lvl === 'err' ? 'fail' : e.lvl === 'warn' ? 'warn' : 'info')),
+				E('td', { 'class': 'when' }, E('button', { 'type': 'button' }, fmtTime(e.ts))),
 				E('td', { 'class': 'area' }, [ hostBadge(e), areaName(e.area) ]),
 				E('td', {}, [ text, e.m ? E('span', { 'class': 'ispt-mtag' }, uncounted(e)) : '' ])
 			]);
@@ -3758,22 +3791,29 @@ return view.extend({
 
 	/* ---- actions */
 	renderActions: function() {
-		var self = this;
+		var self = this, r = (this.last && this.last[0]) || {};
 		return E('div', { 'class': 'ispt-actions' }, [
 			E('button', { 'class': 'cbi-button cbi-button-action', 'click': ui.createHandlerFn(this, 'exportSamples') }, _('Download measurements (CSV)')),
 			E('button', { 'class': 'cbi-button cbi-button-action', 'click': ui.createHandlerFn(this, 'exportEvents') }, _('Download timeline (CSV)')),
-			E('button', { 'class': 'cbi-button cbi-button-action', 'title': _('Summary of the selected period for your ISP; print it or save it as PDF.'),
+			/* (without a state there is no card with the probable cause) */
+			r.state ? '' : E('button', { 'class': 'cbi-button cbi-button-action', 'title': _('Summary of the selected period for your ISP; print it or save it as PDF.'),
 				'click': function() { self.reportDialog(); } }, _('Report for the ISP')),
-			E('button', { 'class': 'cbi-button cbi-button-negative', 'click': function() { self.confirmClear(); } }, _('Clear logs')),
-			(this.last && this.last[0] && this.last[0].enabled)
-				? E('button', { 'class': 'cbi-button', 'style': 'margin-left:auto', 'click': ui.createHandlerFn(this, 'toggleEnabled', false) }, _('Turn monitoring off'))
-				: ''
+			r.enabled ? E('button', { 'class': 'cbi-button',
+				'title': _('You are about to re-plug cables or change settings: the next minutes are not counted as faults and send no notifications.'),
+				'click': ui.createHandlerFn(this, 'showMaint') }, [ E('span', { 'class': 'ispt-i tools', 'aria-hidden': 'true' }), _('Working on the network') ]) : '',
+			/* away from the downloads: what is cleared is gone */
+			E('span', { 'class': 'end' }, [
+				r.enabled ? E('button', { 'class': 'cbi-button', 'click': ui.createHandlerFn(this, 'toggleEnabled', false) }, _('Turn monitoring off')) : '',
+				E('button', { 'class': 'cbi-button cbi-button-negative', 'click': function() { self.confirmClear(); } }, _('Clear logs'))
+			])
 		]);
 	},
 
 	renderFooter: function(st) {
 		var bits = [];
 		bits.push(st.data && st.data.link ? _('Data kept in %s (survives a reboot)').format(st.data.link) : _('Data kept in RAM (lost on reboot)'));
+		if (st.self && st.self.cpu != null)
+			bits.push(E('span', { 'title': selfTitle(st.self) }, _('Tester itself: CPU %s%% · RAM %s').format(fmtPct(st.self.total), fmtKB(st.self.rss_total))));
 		if (st.role && st.role.role === 'ap') bits.push(_('role: access point'));
 		if (st.wan && st.wan.trace)
 			bits.push(st.wan.trace.tool ? _('path snapshot at a loss: %s%s').format(st.wan.trace.tool,
@@ -3815,7 +3855,7 @@ return view.extend({
 		}
 		var parts = [];
 		bits.forEach(function(b, i) { if (i) parts.push(' · '); parts.push(b); });
-		return E('div', { 'class': 'ispt-muted', 'style': 'font-size:.85em' }, parts);
+		return E('div', { 'class': 'ispt-muted', 'style': 'font-size:max(12px,.85em)' }, parts);
 	},
 
 	exportSamples: function() {
@@ -3913,7 +3953,20 @@ return view.extend({
 		parts.push(this.renderActions());
 		if (st) parts.push(this.renderFooter(st));
 
+		/* everything is built anew every 5 s: who is on the page with the
+		 * keyboard stays on the same button */
+		var back = focusKey(this.root);
 		dom.content(this.root, parts);
+		if (back) focusBack(this.root, back);
+		this.say();
+	},
+
+	/* the state for a screen reader: once when it changes, not every 5 s */
+	say: function() {
+		if (!this.live) return;
+		var big = this.root.querySelector('.ispt-banner div.big'), sub = this.root.querySelector('.ispt-banner .sub.say');
+		var t = (big ? big.textContent : '') + (sub ? ': ' + sub.textContent : '');
+		if (t !== this.said) this.live.textContent = this.said = t;
 	},
 
 	/* ---- why the Internet is gone, directly under the banner */
@@ -3959,6 +4012,7 @@ return view.extend({
 		if (data[3] && data[3].t) this.minHist = data[3];
 		this.labLog = data[4];
 		this.root = E('div');
+		this.live = E('div', { 'class': 'ispt-sr', 'role': 'status' });
 
 		this.redraw();
 		this.refreshOutage().then(function() { self.redraw(); });
@@ -3986,15 +4040,23 @@ return view.extend({
 			});
 		}, 5);
 
+		/* the charts follow the width of the page (a phone that is turned) */
+		var late = null, fit = function() {
+			if (self.chartW && self.root.clientWidth && Math.abs(chartWidth(self.root) - self.chartW) > 8) self.redraw();
+		};
+		window.addEventListener('resize', function() { window.clearTimeout(late); late = window.setTimeout(fit, 200); });
+		window.setTimeout(fit, 0);
+
 		/* the setup wizard is offered until it was run or skipped */
 		var setup = E('div');
 		wizard.banner().then(function(b) { if (b) setup.appendChild(b); });
 
 		return E([], [
-			E('style', {}, CSS + '\n' + outage.CSS),
+			E('style', {}, style.CSS + '\n' + outage.CSS + '\n' + CSS),
 			E('h2', {}, _('ISP Tester')),
 			E('div', { 'class': 'cbi-map-descr' }, _('Watches the Internet connection, IPTV stream and switch ports, and records every problem with a timestamp – so you have proof when you call your ISP.')),
 			setup,
+			this.live,
 			this.root
 		]);
 	},

@@ -31,7 +31,7 @@ function installText(deps, pkgs) {
 }
 
 function note(text) {
-	return E('p', { 'style': 'color:#b26a00;margin:.4em 0' }, [ '⚠ ', text ]);
+	return E('p', { 'style': 'color:var(--ispt-warn-text);margin:.4em 0' }, [ E('span', { 'class': 'ispt-i warn', 'aria-hidden': 'true' }), text ]);
 }
 
 function cmd(deps, pkgs) {
@@ -169,7 +169,7 @@ return baseclass.extend({
 			];
 
 			var steps = [ [ _('Internet'), step1 ], [ 'IPTV', step2 ], [ _('Ports'), step3 ] ];
-			var i = 0, body = E('div'), err = E('p', { 'style': 'color:#d64541' });
+			var i = 0, body = E('div'), err = E('p', { 'style': 'color:var(--ispt-fail-text)' });
 			var back = E('button', { 'class': 'cbi-button' }, _('Back'));
 			var next = E('button', { 'class': 'cbi-button cbi-button-action' });
 			var head = E('h4', {});

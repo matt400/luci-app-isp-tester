@@ -21,9 +21,8 @@ var WAIT_S = 90;            /* s without a sign of the collector: said so */
 var CSS = [
 	'.ispt-tests{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,21em),1fr));gap:.8em;margin:.8em 0}',
 	'.ispt-test{display:flex;flex-direction:column;gap:.45em;border:1px solid rgba(128,128,128,.3);border-radius:8px;padding:.8em .9em}',
-	'.ispt-test h4{margin:0;padding:0;border:0;font-size:1.05em;font-weight:700}',
-	'.ispt-test .cost{font-size:.88em;font-weight:600}.ispt-test .cost.cut{color:#b3261e}.ispt-test .cost.none{color:#1e7d3c}',
-	'[data-darkmode="true"] .ispt-test .cost.cut{color:#ff8a80}[data-darkmode="true"] .ispt-test .cost.none{color:#7bd394}',
+	'.ispt-test h4{line-height:1.4;margin:0;padding:0;border:0;font-size:1.05em;font-weight:700}',
+	'.ispt-test .cost{font-size:max(12px,.88em);font-weight:600}.ispt-test .cost.cut{color:var(--ispt-fail-text)}.ispt-test .cost.none{color:var(--ispt-ok-text)}',
 	'.ispt-test .go{display:flex;gap:.5em;flex-wrap:wrap;margin-top:auto;padding-top:.3em}',
 	'.ispt-test .go .cbi-button{white-space:normal;height:auto;line-height:1.5}',
 	'.ispt-test .out{border-top:1px solid rgba(128,128,128,.25);padding-top:.5em}',

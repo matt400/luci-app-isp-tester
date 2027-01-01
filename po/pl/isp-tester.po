@@ -14,6 +14,9 @@ msgstr "Ostrzeżenie"
 msgid "Fault"
 msgstr "Awaria"
 
+msgid "Information"
+msgstr "Informacja"
+
 msgid "No data"
 msgstr "Brak danych"
 
@@ -359,8 +362,8 @@ msgstr "Aktualizacja %s temu · działa od %s"
 msgid "Click the moment you notice a problem (TV freezes, Internet slow). It is logged and compared with the measurements."
 msgstr "Kliknij w chwili, gdy zauważysz problem (TV stoi, Internet wolny). Zostanie to zapisane i porównane z pomiarami."
 
-msgid "⚑ Problem now"
-msgstr "⚑ Problem teraz"
+msgid "Problem now"
+msgstr "Problem teraz"
 
 msgid "Optional note, e.g. channel, room, what you saw"
 msgstr "Opcjonalna notatka, np. kanał, pokój, co widać"
@@ -1822,9 +1825,6 @@ msgstr "Sam tester: CPU %s%% · RAM %s"
 
 msgid "You are about to re-plug cables or change settings: the next minutes are not counted as faults and send no notifications."
 msgstr "Zaraz przepinasz kable lub zmieniasz ustawienia: najbliższe minuty nie będą liczone jako awarie i nie wyślą powiadomień."
-
-msgid "🔧 Working on the network"
-msgstr "🔧 Pracuję przy sieci"
 
 msgid "The monitor restarted %d× in the last hour"
 msgstr "Monitor uruchamiał się ponownie %d× w ostatniej godzinie"

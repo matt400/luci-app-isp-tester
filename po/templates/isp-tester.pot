@@ -11,6 +11,9 @@ msgstr ""
 msgid "Fault"
 msgstr ""
 
+msgid "Information"
+msgstr ""
+
 msgid "No data"
 msgstr ""
 
@@ -356,7 +359,7 @@ msgstr ""
 msgid "Click the moment you notice a problem (TV freezes, Internet slow). It is logged and compared with the measurements."
 msgstr ""
 
-msgid "⚑ Problem now"
+msgid "Problem now"
 msgstr ""
 
 msgid "Optional note, e.g. channel, room, what you saw"
@@ -1818,9 +1821,6 @@ msgid "Tester itself: CPU %s%% · RAM %s"
 msgstr ""
 
 msgid "You are about to re-plug cables or change settings: the next minutes are not counted as faults and send no notifications."
-msgstr ""
-
-msgid "🔧 Working on the network"
 msgstr ""
 
 msgid "The monitor restarted %d× in the last hour"

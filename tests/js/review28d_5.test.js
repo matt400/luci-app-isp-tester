@@ -15,7 +15,7 @@ String.prototype.format = function() {
 	return this.replace(/%(0?\d*)(\.\d+)?([dsf%])/g, (m, w, p, c) => c === '%' ? '%' : String(a[i++]).padStart(+w || 0, '0'));
 };
 global.Node = class {};
-global.window = { E: () => ({}), setTimeout: () => 0 };
+global.window = { E: () => ({}), setTimeout: () => 0, addEventListener() {} };
 global.document = { documentElement: { getAttribute: () => 'en' } };
 
 const _ = (s) => s, ext = { extend: (o) => o };
