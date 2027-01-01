@@ -167,11 +167,11 @@ var CSS = [
 	'.ispt-kv .k{opacity:.75}',
 	'.ispt-subv{display:block;font-size:max(12px,.9em);opacity:.75;margin-top:.1em}',
 	'.ispt-kv>span:nth-child(2n){overflow-wrap:anywhere}',
-	'.ispt-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(5.6em,1fr));gap:.5em;margin:.1em 0 .8em 0}',
-	'.ispt-kpi{border-radius:6px;padding:.4em .6em;background:rgba(128,128,128,.08);border-top:3px solid transparent;min-width:0}',
+	'.ispt-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(5.6em,1fr));gap:.35em;margin:.1em 0 .8em 0}',
+	'.ispt-kpi{border-radius:6px;padding:.4em .35em;background:rgba(128,128,128,.08);border-top:3px solid transparent;min-width:0}',
 	'.ispt-kpi.l-warn{border-top-color:var(--ispt-warn-line)}.ispt-kpi.l-fail{border-top-color:var(--ispt-fail-line);background:rgba(214,69,65,.08)}',
 	/* a label wraps rather than being cut ("Łącza akt…") */
-	'.ispt-kpi .l{font-size:max(12px,.75em);opacity:.8;line-height:1.25;overflow-wrap:break-word;hyphens:auto}',
+	'.ispt-kpi .l{letter-spacing:-.02em;font-size:max(12px,.75em);opacity:.8;line-height:1.25;overflow-wrap:break-word;hyphens:auto}',
 	'.ispt-kpi .v{font-size:1.3em;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.25;white-space:nowrap}.ispt-kpi .v.long{font-size:1em}',
 	'.ispt-kpi .u{font-size:max(12px,.65em);font-weight:normal;opacity:.8;margin-left:.2em}',
 	'.ispt-sec{font-size:max(12px,.85em);font-weight:600;opacity:.85;margin:1em 0 .3em 0;padding-top:.55em;border-top:1px solid rgba(128,128,128,.25);text-transform:uppercase;letter-spacing:.03em}',
@@ -199,7 +199,7 @@ var CSS = [
 	'.ispt-qc{margin-top:.2em}.ispt-qc .ispt-stat{white-space:normal}',
 	/* a phone (~360 px): narrower labels, the cards' own padding smaller, the
 	 * banner's numbers and buttons under its text, the time over two lines */
-	'@media (max-width:480px){.ispt-kv{grid-template-columns:minmax(6em,9em) minmax(0,1fr);column-gap:.6em}.ispt-card{padding:.7em .7em}.ispt-mini td,.ispt-mini th{padding:.3em .25em}.ispt-mini .pk{display:none}.ispt-kpis{gap:.3em}.ispt-kpi{padding:.4em .35em}' +
+	'@media (max-width:480px){.ispt-kv{grid-template-columns:minmax(6em,9em) minmax(0,1fr);column-gap:.6em}.ispt-card{padding:.7em .7em}.ispt-mini td,.ispt-mini th{padding:.3em .25em}.ispt-mini .pk{display:none}.ispt-kpis{gap:.3em}.ispt-kpi{padding:.4em .2em .4em .3em}' +
 		'.ispt-banner{flex-wrap:wrap}.ispt-banner>div{flex:1 1 60%;min-width:0}.ispt-banner>.meta,.ispt-banner>.btns{flex-basis:100%;text-align:left}.ispt-banner>.btns .cbi-button{flex:1 1 auto;padding-top:.45em;padding-bottom:.45em;height:auto}.ispt-diag .list li{flex-wrap:wrap}.ispt-diag .list li>span:nth-child(2){flex:1 1 60%}.ispt-tl td.when,.ispt-tl td.area{white-space:normal}}',
 	'.ispt-mini .zero{opacity:.75}',
 	'.ispt-mini .bad{color:var(--ispt-fail-text);font-weight:600}',
@@ -236,6 +236,7 @@ var CSS = [
 	'.ispt-tl tr.lvl-info td:first-child{border-left:4px solid var(--ispt-info-line)}',
 	'.ispt-tl td:last-child{overflow-wrap:anywhere}.ispt-tl .ispt-mini td:not(.lbl){overflow-wrap:normal}',
 	'.ispt-tl .when{white-space:nowrap;opacity:.8;font-size:max(12px,.92em)}',
+	'.ispt-tl .lv{width:1em;padding-right:0;white-space:nowrap}.ispt-tl .lv .ispt-dot{width:1em;height:1em;margin:0}',
 	'.ispt-tl .when button{font:inherit;color:inherit;height:auto;min-height:24px;margin:0;padding:0;border:0;background:none;box-shadow:none;text-align:left;white-space:inherit;cursor:pointer}.ispt-tl .when button:hover,.ispt-tl .when button:focus-visible{text-decoration:underline}.ispt-tl .when button:focus-visible{outline:2px solid currentColor;outline-offset:2px}',
 	'.ispt-tl .area{white-space:nowrap;font-size:max(12px,.85em);opacity:.75}',
 	'.ispt-hours{display:flex;align-items:flex-end;gap:2px;height:90px;margin:.4em 0 .2em 0}',
@@ -2151,7 +2152,7 @@ return view.extend({
 	renderNav: function() {
 		var self = this, w = this.win();
 		var btn = function(label, active, fn, title) {
-			return E('button', { 'class': 'cbi-button' + (active ? ' active' : ''), 'title': title || '', 'click': fn }, label);
+			return E('button', { 'class': 'cbi-button' + (active ? ' active' : ''), 'aria-pressed': active ? 'true' : 'false', 'aria-label': title || null, 'title': title || '', 'click': fn }, label);
 		};
 		var winText = w.live
 			? _('last %s (live)').format(this.rangeName(this.range))
@@ -3725,7 +3726,7 @@ return view.extend({
 		var buttons = [ [ '', _('All') ], [ 'wan', _('Internet') ], [ 'iptv', _('IPTV') ], [ 'ports', _('Ports') ], [ 'system', _('Router') ], [ 'user', _('Your reports') ] ]
 			.map(function(f) {
 				return E('button', {
-					'class': 'cbi-button' + (self.filter === f[0] ? ' active' : ''),
+					'class': 'cbi-button' + (self.filter === f[0] ? ' active' : ''), 'aria-pressed': self.filter === f[0] ? 'true' : 'false',
 					'click': function() { self.filter = f[0]; self.redraw(); }
 				}, f[1]);
 			});
@@ -3734,7 +3735,7 @@ return view.extend({
 			buttons.push(E('span', { 'style': 'margin-left:.6em;display:flex;gap:.4em;flex-wrap:wrap' },
 				[ [ '', _('All routers') ], [ '-', _('This router') ] ].concat(hosts.sort().map(function(h) { return [ h, h ]; })).map(function(f) {
 					return E('button', {
-						'class': 'cbi-button' + ((self.hostFilter || '') === f[0] ? ' active' : ''),
+						'class': 'cbi-button' + ((self.hostFilter || '') === f[0] ? ' active' : ''), 'aria-pressed': (self.hostFilter || '') === f[0] ? 'true' : 'false',
 						'click': function() { self.hostFilter = f[0]; self.redraw(); }
 					}, f[1]);
 				})));
@@ -3768,7 +3769,8 @@ return view.extend({
 			return E('tr', { 'class': 'click lvl-' + e.lvl + (e.m ? ' maint' : ''), 'title': e.d && e.d.fault === 'loop' ? _('Port test – not counted') : e.d && e.d.fault === 'lab' ? _('While a change was tried – not counted') : e.d && e.d.fault ? _('Simulated – not counted') : e.m ? _('During maintenance – not counted') : _('Show this moment in the charts'),
 				'click': function() { self.setWindow(self.range > 3600 ? 3600 : self.range, e.ts + Math.min(self.range, 3600) / 2); } }, [
 				/* (the button's click goes on to the row) */
-				E('td', { 'class': 'when' }, [ stateIcon(e.lvl === 'err' ? 'fail' : e.lvl === 'warn' ? 'warn' : 'info'), E('button', { 'type': 'button' }, fmtTime(e.ts)) ]),
+				E('td', { 'class': 'lv' }, stateIcon(e.lvl === 'err' ? 'fail' : e.lvl === 'warn' ? 'warn' : 'info')),
+				E('td', { 'class': 'when' }, E('button', { 'type': 'button' }, fmtTime(e.ts))),
 				E('td', { 'class': 'area' }, [ hostBadge(e), areaName(e.area) ]),
 				E('td', {}, [ text, e.m ? E('span', { 'class': 'ispt-mtag' }, uncounted(e)) : '' ])
 			]);
@@ -3962,7 +3964,7 @@ return view.extend({
 	/* the state for a screen reader: once when it changes, not every 5 s */
 	say: function() {
 		if (!this.live) return;
-		var big = this.root.querySelector('.ispt-banner .big'), sub = this.root.querySelector('.ispt-banner .sub.say');
+		var big = this.root.querySelector('.ispt-banner div.big'), sub = this.root.querySelector('.ispt-banner .sub.say');
 		var t = (big ? big.textContent : '') + (sub ? ': ' + sub.textContent : '');
 		if (t !== this.said) this.live.textContent = this.said = t;
 	},

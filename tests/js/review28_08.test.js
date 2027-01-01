@@ -53,7 +53,7 @@ test('reports of other decoders are not "a port lost a channel"', () => {
 });
 
 const svg = (data, opts) => V.lineChart(data.map((v, i) => T + i * 60), [ { name: 'x', color: 'c', data } ], opts).kids[1].innerHTML;
-const axis = (s) => [ ...s.matchAll(/text-anchor="end" opacity="0\.7">([^<]*)<\/text>/g) ].map((m) => m[1]).filter((x) => !/:/.test(x));
+const axis = (s) => [ ...s.matchAll(/text-anchor="end" opacity="0\.8">([^<]*)<\/text>/g) ].map((m) => m[1]).filter((x) => !/:/.test(x));
 
 test('the axis of a chart names its lines right', () => {
 	assert.deepEqual(axis(svg([ 0, 1, 0 ], { min_max: 1 })), [ '0', '1' ]);

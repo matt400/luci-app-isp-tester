@@ -40,7 +40,7 @@ class N {
 const E = (tag, attr, kids) => (attr instanceof N || typeof attr !== 'object' || Array.isArray(attr) || attr == null) && kids === undefined
 	? new N(tag, {}, attr) : new N(tag, attr, kids);
 global.Node = N;
-global.window = { E, setTimeout: () => 0 };
+global.window = { E, setTimeout: () => 0, addEventListener() {} };
 global.document = { documentElement: { getAttribute: () => 'en' } };
 const _ = (s) => s;
 const ext = { extend: (o) => o };
