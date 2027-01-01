@@ -1263,6 +1263,7 @@ return view.extend({
 					(sc.err === 'apply_failed' && sc.detail ? '<br><small>' + esc(sc.detail) + '</small>' : ''));
 			}
 			if (q.diff && q.diff.length) out.push('<strong>' + _('The bridge differs from the setting: %s').format(q.diff.map(diffText).join(', ')) + '</strong>');
+			if (q.test && q.test.length) out.push(_('a test is running, changed for now: %s').format(q.test.map(diffText).join(', ')));
 			if (q.nft && q.nft.ok) out.push(_('ISP queries dropped so far: %d').format(q.nft.drops || 0));
 			if (q.nft && q.nft.out_ok && q.nft.out != null) out.push(_('The router\'s own queries kept from the ISP so far: %d').format(q.nft.out));
 			return out.join('<br>');

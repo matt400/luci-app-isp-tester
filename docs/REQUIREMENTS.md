@@ -91,7 +91,7 @@ Proof:
 |---|---|---|---|
 | R49 | Tests that interrupt something say so first and need a yes. | README | tests/uc/test_outage_rpcd.uc: no simulation without a yes |
 | R50 | Everything a test or a simulated fault has changed is put back, also when it is killed. | tvfault-run.uc, outage-run.uc | tests/fault/test_fault.py: killed in the middle, started again; tests/outage/test_run.py: test_killed |
-| R51 | *Try a change* changes one setting, compares, and takes it back, also after a crash. | README | tests/lab/test_lab.py |
+| R51 | *Try a change* changes one setting, compares, and takes it back, also after a crash. | README | tests/lab/test_lab.py; tests/uc/test_querier_lab.uc: snooping off by a test |
 | R52 | Seeing nothing is never a pass of *Try a change*. | lab.uc | tests/uc/test_lab.uc: nothing seen is never a PASS |
 
 ## Notifications, second router, data

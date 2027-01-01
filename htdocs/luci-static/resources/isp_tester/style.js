@@ -49,7 +49,7 @@ var CSS = [
 	'.ispt-dot.ispt-fail{border-radius:0;background:var(--ispt-fail-line);' + mask(ICON.fail) + '}',
 	'.ispt-dot.ispt-info{border-radius:0;background:var(--ispt-info-line);' + mask(ICON.info) + '}',
 	'.ispt-i{width:1.1em;height:1.1em;vertical-align:-.2em;margin-right:.35em;background:currentColor}',
-	'.ispt-i.warn{' + mask(ICON.warn) + '}.ispt-i.flag{' + mask(ICON.flag) + '}.ispt-i.tools{' + mask(ICON.tools) + '}',
+	'.ispt-i.warn{' + mask(ICON.warn) + '}.ispt-i.info{' + mask(ICON.info) + '}.ispt-i.flag{' + mask(ICON.flag) + '}.ispt-i.tools{' + mask(ICON.tools) + '}',
 
 	'.ispt-chip{display:inline-block;flex:none;font-size:max(12px,.85em);font-weight:600;line-height:1.5;border-radius:1em;padding:.1em .7em;white-space:nowrap;background:rgba(128,128,128,.2)}',
 	'.ispt-chip.ok,.ispt-chip.excluded,.ispt-chip.PASS,.ispt-chip.better{background:var(--ispt-ok);color:var(--ispt-on-ok)}',

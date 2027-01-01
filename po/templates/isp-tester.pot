@@ -9789,3 +9789,9 @@ msgstr ""
 
 msgid "Checks whether the tester works as it was meant to. It will not find a mistake nobody has thought of."
 msgstr ""
+
+msgid "A test is running: the IGMP settings are changed for now (%s) and are put back when it ends. Nothing to fix."
+msgstr ""
+
+msgid "a test is running, changed for now: %s"
+msgstr ""

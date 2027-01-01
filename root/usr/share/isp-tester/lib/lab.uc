@@ -67,6 +67,14 @@ function lab_busy(wan) { return (wan && long_tv()) ? false : L.run != null || fs
 /* a change is on, or its traces are still coming in */
 function lab_on() { return lab_at(now()) != null; }
 
+/* what the test that runs changes: [ { id, port, value } ]. Also right after it,
+ * until what it has left is taken back; what is still different then is a fault */
+function lab_changes() {
+	if (L.run) return L.run.spec.changes;
+	let t = L.tests[length(L.tests) - 1];
+	return (t?.end != null && absf(now() - t.end) <= CLEAN_S) ? t.what ?? [] : [];
+}
+
 /* --------------------------------------------------------- what is there */
 
 function tv_speeds(ports) {
@@ -494,4 +502,4 @@ function lab_shift(by) {
 	if (L.err) L.err.ts += by;
 }
 
-export { L, lab_event, lab_log, lab_init, lab_boot, lab_poll, lab_exit, lab_shift, lab_at, lab_on, lab_busy, facts, info_out, start as lab_start };
+export { L, lab_event, lab_log, lab_init, lab_boot, lab_poll, lab_exit, lab_shift, lab_at, lab_on, lab_busy, lab_changes, facts, info_out, start as lab_start };

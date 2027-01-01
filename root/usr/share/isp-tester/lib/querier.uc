@@ -230,6 +230,20 @@ function mismatch(mode, conf) {
 	return out;
 }
 
+/* of these, what a test of the tester's own has changed for now (C.testing():
+ * [ { id, port } ]). Snooping off in the VLAN takes the port towards the ISP off
+ * the kernel's list of router ports too, and its querier is set again when it
+ * comes back (labadapt.uc, snoop_on) */
+function by_test(diff) {
+	let mine = [];
+	for (let c in (length(diff) ? C.testing?.() ?? [] : [])) {
+		if (c.id == 'snooping') push(mine, 'snooping', 'router_port', 'querier');
+		else if (c.id == 'querier') push(mine, 'querier');
+		else if (c.id == 'port_router' && c.port == q.up) push(mine, 'router_port');
+	}
+	return filter(diff, (d) => index(mine, d) >= 0);
+}
+
 /* ------------------------------------------------------------- events */
 
 function take(t, el) { q.who = el.who; q.addr = el.addr; q.port = el.port; q.since = t; }
@@ -362,7 +376,9 @@ function querier_tick(vl, iq) {
 		q.script_m = m;
 		try { q.script = json(fs.readfile(SCRIPT_STATUS) || 'null'); } catch (e) { q.script = null; }
 	}
-	q.diff = mismatch(Q.mode, q.conf);
+	let diff = mismatch(Q.mode, q.conf);
+	q.test = by_test(diff);
+	q.diff = filter(diff, (d) => index(q.test, d) < 0);
 }
 
 /*
@@ -401,11 +417,13 @@ function querier_out() {
 	o.version = Q.igmp_version;
 	o.script = q.script;
 	o.diff = q.diff;
+	o.test = q.test;
 	if (q.nft_ok || q.out_ok || Q.mode == 'router' || Q.mode == 'backup')
 		o.nft = { ok: q.nft_ok, drops: q.drops, last: q.drop_ts, out_ok: q.out_ok, out: q.out };
 	let reasons = [];
 	if (q.script?.err && Q.mode != 'unmanaged') push(reasons, { c: 'querier_script_err', err: q.script.err });
 	if (length(q.diff ?? [])) push(reasons, { c: 'querier_diff', what: q.diff, mode: Q.mode });
+	if (length(q.test ?? [])) push(reasons, { c: 'querier_test', what: q.test });
 	if (filter_failing(t)) push(reasons, { c: 'querier_block_fail', addr: q.addr, port: q.port });
 	if (q.none_open) push(reasons, { c: 'querier_none', since: q.none_since, vlan: q.vlan });
 	let ms = membership_short();
@@ -443,4 +461,4 @@ function querier_query() {
 	return (q.br != null && q.who == 'router' && q.conf?.query > 0) ? q.conf.query : null;
 }
 
-export { querier_init, querier_tick, querier_out, querier_shift, querier_none, querier_query, querier_router, querier_off };
+export { q, by_test, querier_init, querier_tick, querier_out, querier_shift, querier_none, querier_query, querier_router, querier_off };
