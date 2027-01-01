@@ -12,6 +12,7 @@
 'require isp_tester.outage as outage';
 'require isp_tester.proof as proof';
 'require isp_tester.sha256 as sha256';
+'require isp_tester.style as style';
 
 /*
  * Text children of E() become text nodes. LuCI's dom.append() puts a plain
@@ -154,12 +155,9 @@ var CSS = [
 	'.ispt-pulse{animation:ispt-pulse 1.2s ease-in-out infinite}',
 	'@keyframes ispt-pulse{0%,100%{opacity:1}50%{opacity:.35}}',
 	'.ispt-cards{display:flex;flex-wrap:wrap;gap:1em;margin-bottom:1em}',
-	'.ispt-card{flex:1 1 300px;min-width:0;border:1px solid rgba(128,128,128,.25);border-left-width:6px;border-radius:8px;padding:.8em 1em}',
-	'.ispt-card.l-ok{border-left-color:#2e9d4f}.ispt-card.l-warn{border-left-color:#e0a100}.ispt-card.l-fail{border-left-color:#d64541}.ispt-card.l-unknown{border-left-color:#999}',
-	'.ispt-card h3{margin:0 0 .5em 0;display:flex;align-items:center;gap:.4em;font-size:1.15em;border:0;padding:0}',
-	'.ispt-card h3 .chip{margin-left:auto;font-size:.75em;padding:.15em .6em;border-radius:1em;color:#fff;line-height:1.5}',
 	/* cards: status and the key numbers first, details below (folded) */
-	'.ispt-card{display:flex;flex-direction:column;line-height:1.45}',
+	'.ispt-card{display:flex;flex-direction:column;flex:1 1 300px;min-width:0}',
+	'.ispt-card>h3{display:flex;align-items:center;gap:.4em}.ispt-card>h3 .ispt-chip{margin-left:auto}',
 	/* one label and one value per row, a thin line between rows (easier to
 	 * follow a row across); labels at 75 %: still over 4.5:1 contrast */
 	'.ispt-kv{display:grid;grid-template-columns:min(13em,40%) minmax(0,1fr);column-gap:1em;font-size:.93em;align-items:baseline}',
@@ -170,7 +168,7 @@ var CSS = [
 	'.ispt-kv>span:nth-child(2n){overflow-wrap:anywhere}',
 	'.ispt-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(5.6em,1fr));gap:.5em;margin:.1em 0 .8em 0}',
 	'.ispt-kpi{border-radius:6px;padding:.4em .6em;background:rgba(128,128,128,.08);border-top:3px solid transparent;min-width:0}',
-	'.ispt-kpi.l-warn{border-top-color:#e0a100}.ispt-kpi.l-fail{border-top-color:#d64541;background:rgba(214,69,65,.08)}',
+	'.ispt-kpi.l-warn{border-top-color:var(--ispt-warn-line)}.ispt-kpi.l-fail{border-top-color:var(--ispt-fail-line);background:rgba(214,69,65,.08)}',
 	/* a label wraps rather than being cut ("Łącza akt…") */
 	'.ispt-kpi .l{font-size:.75em;opacity:.7;line-height:1.25;overflow-wrap:break-word;hyphens:auto}',
 	'.ispt-kpi .v{font-size:1.3em;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.25;white-space:nowrap}.ispt-kpi .v.long{font-size:1em}',
@@ -180,7 +178,8 @@ var CSS = [
 	'.ispt-more>summary{cursor:pointer;font-size:.9em;opacity:.8;padding:.2em 0;user-select:none}',
 	'.ispt-more>summary:hover{opacity:1}',
 	'.ispt-big{font-size:1.6em;font-weight:bold}',
-	'.ispt-reasons{margin:0 0 .7em 0;padding:.4em .7em;list-style:none;font-size:.92em;border-radius:6px;background:rgba(214,69,65,.08);border:1px solid rgba(214,69,65,.3)}',
+	'.ispt-reasons{margin:0 0 .7em 0;padding:.4em .7em;list-style:none;font-size:.92em;border-radius:6px;background:rgba(128,128,128,.08);border:1px solid var(--ispt-border)}',
+	'.ispt-reasons.warn{background:rgba(224,161,0,.1);border-color:rgba(224,161,0,.6)}.ispt-reasons.fail{background:rgba(214,69,65,.08);border-color:rgba(214,69,65,.55)}',
 	'.ispt-reasons li{padding:.15em 0}',
 	'.ispt-mini{width:100%;border-collapse:collapse;font-size:.92em}',
 	'.ispt-mini td,.ispt-mini th{padding:.3em .35em;text-align:left;border-bottom:1px solid rgba(128,128,128,.15)}',
@@ -202,7 +201,7 @@ var CSS = [
 	'@media (max-width:480px){.ispt-kv{grid-template-columns:minmax(6em,9em) minmax(0,1fr);column-gap:.6em}.ispt-card{padding:.7em .7em}.ispt-mini td,.ispt-mini th{padding:.3em .25em}.ispt-mini .pk{display:none}.ispt-kpis{gap:.3em}.ispt-kpi{padding:.4em .35em}' +
 		'.ispt-banner{flex-wrap:wrap}.ispt-banner>div{flex:1 1 60%;min-width:0}.ispt-banner>.meta{flex-basis:100%}.ispt-diag .list li{flex-wrap:wrap}.ispt-diag .list li>span:nth-child(2){flex:1 1 60%}.ispt-tl td.when,.ispt-tl td.area{white-space:normal}}',
 	'.ispt-mini .zero{opacity:.4}',
-	'.ispt-mini .bad{color:#d64541;font-weight:600}',
+	'.ispt-mini .bad{color:var(--ispt-fail-text);font-weight:600}',
 	'.ispt-chart{margin:.3em 0 1em 0}',
 	'.ispt-chart svg{width:100%;height:auto;display:block}',
 	'.ispt-svgwrap{position:relative}',
@@ -216,7 +215,7 @@ var CSS = [
 	'.ispt-diag .list{flex:1 1 380px;min-width:0;margin:0;padding:0;list-style:none}',
 	'.ispt-diag .list li{display:flex;gap:.5em;align-items:baseline;padding:.25em 0;border-bottom:1px solid rgba(128,128,128,.12)}.ispt-diag .list li>span:nth-child(2){overflow-wrap:anywhere}',
 	'.ispt-side{flex:none;font-size:.75em;padding:.1em .5em;border-radius:1em;color:#fff;white-space:nowrap}',
-	'.ispt-side.isp{background:#c0563b}.ispt-side.home{background:#3b6fc0}.ispt-side.edge{background:#8a6d3b}.ispt-side.info{background:#888}',
+	'.ispt-side.isp{background:#c0563b}.ispt-side.home{background:#3b6fc0}.ispt-side.edge{background:#8a6d3b}.ispt-side.info{background:var(--ispt-off)}',
 	'.ispt-scale{display:flex;height:.6em;border-radius:.3em;overflow:hidden;margin:.5em 0 .2em 0;background:rgba(128,128,128,.15)}',
 	'.ispt-scale-lbl{display:flex;justify-content:space-between;font-size:.8em;opacity:.8}',
 	'.ispt-tl tr.click{cursor:pointer}',
@@ -229,14 +228,12 @@ var CSS = [
 	'.ispt-filter .cbi-button.active{font-weight:bold;outline:2px solid currentColor}',
 	'.ispt-tl{width:100%;border-collapse:collapse}',
 	'.ispt-tl td{padding:.35em .5em;border-bottom:1px solid rgba(128,128,128,.15);vertical-align:top}',
-	'.ispt-tl tr.lvl-err td:first-child{border-left:4px solid #d64541}',
-	'.ispt-tl tr.lvl-warn td:first-child{border-left:4px solid #e0a100}',
-	'.ispt-tl tr.lvl-info td:first-child{border-left:4px solid #6a8caf}',
+	'.ispt-tl tr.lvl-err td:first-child{border-left:4px solid var(--ispt-fail-line)}',
+	'.ispt-tl tr.lvl-warn td:first-child{border-left:4px solid var(--ispt-warn-line)}',
+	'.ispt-tl tr.lvl-info td:first-child{border-left:4px solid var(--ispt-info-line)}',
 	'.ispt-tl td:last-child{overflow-wrap:anywhere}.ispt-tl .ispt-mini td:not(.lbl){overflow-wrap:normal}',
 	'.ispt-tl .when{white-space:nowrap;opacity:.8;font-size:.92em}',
 	'.ispt-tl .area{white-space:nowrap;font-size:.85em;opacity:.75}',
-	'.ispt-actions{display:flex;gap:.5em;flex-wrap:wrap;margin:1em 0}',
-	'.ispt-muted{opacity:.75}',
 	'.ispt-hours{display:flex;align-items:flex-end;gap:2px;height:90px;margin:.4em 0 .2em 0}',
 	'.ispt-hours div{flex:1;background:#d4774a;min-height:1px;border-radius:2px 2px 0 0}',
 	'.ispt-hours div.zero{background:rgba(128,128,128,.2)}',
@@ -245,9 +242,6 @@ var CSS = [
 	'.ispt-markbtn{font-weight:bold}',
 	'.ispt-choices{display:flex;flex-wrap:wrap;gap:.5em;margin:.6em 0}',
 	'.ispt-groups{font-family:monospace;font-size:.9em}',
-	/* darker red: #d64541 on white was 4.4:1, under the 4.5:1 of WCAG AA */
-	'.ispt-warn-text{color:#b3261e;font-weight:600}',
-	'[data-darkmode="true"] .ispt-warn-text{color:#ff8a80}',
 	/* a hint with a fix: a box with an icon and a title, the text in the normal
 	 * colour (red is kept for faults; long red text is hard to read) */
 	'.ispt-path{font-weight:600}',
@@ -294,7 +288,7 @@ function dot(l, big) {
 }
 
 function chip(l) {
-	return E('span', { 'class': 'chip ispt-' + lvl(l) }, levelText(l));
+	return E('span', { 'class': 'ispt-chip ' + lvl(l) }, levelText(l));
 }
 
 function fmtDur(s) {
@@ -1876,7 +1870,7 @@ function statusRibbon(t, lvls, from, to, gaps, maints, minutes) {
 	var W = 800, H = 22, L = 46, R = 8;
 	var span = Math.max(1, to - from), step = medianStep(t);
 	var x = function(ts) { return L + (ts - from) / span * (W - L - R); };
-	var col = [ '#2e9d4f', '#e0a100', '#d64541' ];
+	var col = [ 'var(--ispt-ok-line)', 'var(--ispt-warn-line)', 'var(--ispt-fail-line)' ];
 
 	var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg" font-size="11" fill="currentColor">' +
 		'<rect x="' + L + '" y="4" width="' + (W - L - R) + '" height="14" fill="currentColor" opacity="0.08"/>';
@@ -2750,10 +2744,10 @@ return view.extend({
 			linekv.push(E('span', { 'class': 'k', 'title': _('From the SFP module itself (ethtool -m %s)').format(sp.dev || '') }, _('Optical signal')), E('span', {}, sv));
 		}
 
-		return E('div', { 'class': 'ispt-card l-' + lvl(w.level) }, [
+		return E('div', { 'class': 'ispt-card ispt-l l-' + lvl(w.level) }, [
 			E('h3', {}, [ _('Internet'), chip(w.level) ]),
 			skip ? E('div', { 'class': 'ispt-muted' }, _('This router is an access point: the main router watches the Internet, so this card can be switched off in Settings → Internet (WAN).')) : '',
-			this.reasons(w.reasons),
+			this.reasons(w.reasons, w.level),
 			kpis,
 			tscroll(E('table', { 'class': 'ispt-mini' }, [
 				E('tr', {}, [ E('th', {}, _('Target')), E('th', { 'class': 'n' }, _('Loss')), E('th', { 'class': 'n' }, _('Ping')),
@@ -2989,9 +2983,9 @@ return view.extend({
 					(ig.last_change ? ' · ' + _('changed %s ago').format(fmtDur(rnow() - ig.last_change)) : '')));
 		}
 
-		return E('div', { 'class': 'ispt-card l-' + lvl(t.level) }, [
+		return E('div', { 'class': 'ispt-card ispt-l l-' + lvl(t.level) }, [
 			E('h3', {}, [ _('IPTV'), chip(t.level) ]),
-			this.reasons(t.reasons),
+			this.reasons(t.reasons, t.level),
 			kpis,
 			this.details('iptv', head, [
 				[ _('Where it is measured'), where ], [ _('Picture quality'), kv ], [ _('Decoders'), decs ], [ _('DHCP of the decoders'), dhcp ],
@@ -3084,9 +3078,9 @@ return view.extend({
 			kpi(_('Link flaps'), noFlap === n ? '–' : num(flaps), '', 'ok', _('Link state changes since the router\'s start ended (the ports negotiating while it starts are not counted)'))
 		]);
 
-		return E('div', { 'class': 'ispt-card l-' + lvl(p.level) }, [
+		return E('div', { 'class': 'ispt-card ispt-l l-' + lvl(p.level) }, [
 			E('h3', {}, [ _('Ports'), chip(p.level) ]),
-			this.reasons(reasons),
+			this.reasons(reasons, p.level),
 			kpis,
 			tscroll(E('table', { 'class': 'ispt-mini' }, [
 				E('tr', {}, [ E('th', {}, _('Port')), E('th', {}, _('Link')),
@@ -3131,7 +3125,7 @@ return view.extend({
 				kv.push(E('span', { 'class': 'k' }, x.label && x.label !== x.dev ? '%s (%s)'.format(x.label, x.dev) : x.dev),
 					E('span', {}, [ dot(x.lvl), x.up ? fmtSpeed(x.speed) : _('down') ]));
 			});
-			return E('div', { 'class': 'ispt-card l-' + lvl(p.level) }, [
+			return E('div', { 'class': 'ispt-card ispt-l l-' + lvl(p.level) }, [
 				E('h3', {}, [ _('Router %s').format(p.name), chip(p.level) ]),
 				E('div', { 'class': 'ispt-kv' }, kv),
 				E('div', { 'class': 'ispt-muted', 'style': 'font-size:.85em;margin-top:.4em' },
@@ -3141,16 +3135,17 @@ return view.extend({
 	},
 
 	disabledCard: function(title, hint) {
-		return E('div', { 'class': 'ispt-card l-unknown' }, [
+		return E('div', { 'class': 'ispt-card ispt-l l-unknown' }, [
 			E('h3', {}, [ title, chip('unknown') ]),
 			E('div', { 'class': 'ispt-muted' }, hint || _('Disabled in Settings.'))
 		]);
 	},
 
-	reasons: function(list) {
+	/* in the colour of the card: a warning in a red box read as a fault */
+	reasons: function(list, level) {
 		if (!list || !list.length) return '';
-		return E('ul', { 'class': 'ispt-reasons', 'role': 'alert' }, list.map(function(r) {
-			return E('li', {}, '⚠ ' + reasonText(r));
+		return E('ul', { 'class': 'ispt-reasons ' + lvl(level) }, list.map(function(r) {
+			return E('li', {}, [ E('span', { 'class': 'ispt-i warn', 'aria-hidden': 'true' }), reasonText(r) ]);
 		}));
 	},
 
@@ -3218,7 +3213,7 @@ return view.extend({
 					fmt: (function(l, j) { return function(v, k) {
 						return fmtMs(v) + (j[k] != null ? ' · ' + _('jitter %s').format(fmtMs(j[k])) : '') + (l[k] > 0 ? ' · ' + _('loss %d%%').format(l[k]) : '');
 					}; })(loss, jit) });
-				lossBands = lossBands.concat(bandsFor(t, function(k) { return loss[k] > 0; }, lossMax(loss) ? '#d64541' : '#e0a100', _('Packet loss')));
+				lossBands = lossBands.concat(bandsFor(t, function(k) { return loss[k] > 0; }, lossMax(loss) ? 'var(--ispt-fail-line)' : 'var(--ispt-warn-line)', _('Packet loss')));
 			});
 			out.push(lineChart(t, series, { from: w.from, to: w.to, title: _('Ping (ms) – red/yellow background = packet loss'), bands: lossBands, min_max: 20, legend: true }));
 		}
@@ -3235,7 +3230,7 @@ return view.extend({
 				var end = fe.ongoing ? null : fe.ts;
 				if (end == null) end = (st.iptv && st.iptv.state === 'stalled') ? st.ts : e.ts + (st.interval || 10);
 				if (end >= w.from && e.ts <= w.to)
-					stallBands.push({ from: e.ts, to: end, color: '#d64541', title: _('Stream stopped for %s').format(fmtDur(end - e.ts)) });
+					stallBands.push({ from: e.ts, to: end, color: 'var(--ispt-fail-line)', title: _('Stream stopped for %s').format(fmtDur(end - e.ts)) });
 			});
 			var ibr = [ {
 				name: cd.fine ? _('IPTV bitrate') : _('IPTV bitrate (1 min average)'), color: '#7a59c0',
@@ -3245,7 +3240,7 @@ return view.extend({
 			/* lowest 1 s value per point: shows freezes shorter than the chart step */
 			if (s['iptv:min'] && s['iptv:min'].some(function(v, k) { return v != null && kb[k] != null && v < kb[k] * 0.8; }))
 				ibr.push({
-					name: _('Lowest 1 s bitrate'), color: '#d64541',
+					name: _('Lowest 1 s bitrate'), color: 'var(--ispt-fail-line)',
 					data: s['iptv:min'].map(function(v) { return v == null ? null : v / 1000; }),
 					fmt: function(v) { return fmtRate(v * 1000); }
 				});
@@ -3268,7 +3263,7 @@ return view.extend({
 				var end = fe.ongoing ? null : fe.ts;
 				if (end == null) end = (st.wan && st.wan.bloat && st.wan.bloat.active) ? st.ts : e.ts + 60;
 				if (end >= w.from && e.ts <= w.to)
-					bloatBands.push({ from: e.ts, to: end, color: '#e0a100', title: _('Bufferbloat: ping +%d ms').format(e.d.add) });
+					bloatBands.push({ from: e.ts, to: end, color: 'var(--ispt-warn-line)', title: _('Bufferbloat: ping +%d ms').format(e.d.add) });
 			});
 			var mb = function(v) { return v == null ? null : v / 1000; };
 			out.push(lineChart(t, [
@@ -3288,7 +3283,7 @@ return view.extend({
 				var end = fe.ongoing ? null : fe.ts;
 				if (end == null) end = st.ts;
 				if (end >= w.from && e.ts <= w.to)
-					sfpBands.push({ from: e.ts, to: end, color: '#d64541', title: e.type === 'sfp_los' ? _('No light') : _('Weaker signal') });
+					sfpBands.push({ from: e.ts, to: end, color: 'var(--ispt-fail-line)', title: e.type === 'sfp_los' ? _('No light') : _('Weaker signal') });
 			});
 			var dbm = function(v) { return v == null ? null : v + 40; };
 			var sser = [ { name: _('RX power'), color: '#2a9d5b', data: s['sfp:rx'].map(dbm), fmt: function(v) { return num(v - 40, 1) + ' dBm'; } } ];
@@ -3324,7 +3319,7 @@ return view.extend({
 		if (s['iptv:df'] && s['iptv:df'].some(function(v, i) { return v != null && t[i] >= w.from && t[i] <= w.to; }))
 			out.push(lineChart(t, [
 				{ name: _('Delay factor (ms)'), color: '#7a59c0', data: s['iptv:df'] },
-				{ name: _('Lost packets/s'), color: '#d64541', data: s['iptv:mlr'] || [] }
+				{ name: _('Lost packets/s'), color: 'var(--ispt-fail-line)', data: s['iptv:mlr'] || [] }
 			], { from: w.from, to: w.to, title: _('IPTV delivery (MDI): delay factor and media loss rate – the worst second of each point'), min_max: 20, legend: true }));
 
 		var hasData = t.some(function(ts) { return ts >= w.from && ts <= w.to; });
@@ -3991,7 +3986,7 @@ return view.extend({
 		wizard.banner().then(function(b) { if (b) setup.appendChild(b); });
 
 		return E([], [
-			E('style', {}, CSS + '\n' + outage.CSS),
+			E('style', {}, style.CSS + '\n' + outage.CSS + '\n' + CSS),
 			E('h2', {}, _('ISP Tester')),
 			E('div', { 'class': 'cbi-map-descr' }, _('Watches the Internet connection, IPTV stream and switch ports, and records every problem with a timestamp – so you have proof when you call your ISP.')),
 			setup,

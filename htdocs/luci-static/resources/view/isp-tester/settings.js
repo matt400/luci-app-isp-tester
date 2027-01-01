@@ -9,6 +9,7 @@
 'require uci';
 'require isp_tester.wizard as wizard';
 'require isp_tester.tz as tz';
+'require isp_tester.style as style';
 
 var callTestNotify = rpc.declare({
 	object: 'luci.isp_tester',
@@ -212,7 +213,7 @@ function renderPush() {
 						}, 40).then(function(st) {
 							var res = st && st.test && st.test.ts >= t0 && st.test.state !== 'running' ? st.test : { result: false, error: 'timeout' };
 							test.textContent = res.result ? _('Login works.') : pushError(res);
-							test.style.color = res.result ? '#2e9d4f' : '#d64541';
+							test.style.color = res.result ? 'var(--ispt-ok-text)' : 'var(--ispt-fail-text)';
 							note(test.textContent, res.result ? 'info' : 'danger');
 						});
 					}, function(e) {
@@ -512,13 +513,13 @@ function advReveal() {
 
 var CSS = '.ispt-simple .ispt-adv{display:none!important}' +
 	'.ispt-advbar{display:flex;gap:1em;align-items:center;flex-wrap:wrap;margin:.5em 0 1em}' +
-	'.ispt-need{display:block;margin-top:.3em;color:#b26a00}' +
+	'.ispt-need{display:block;margin-top:.3em;color:var(--ispt-warn-text)}' +
 	'.ispt-need code{white-space:normal}' +
 	'.ispt-reset{margin:1em 0 .5em;text-align:right}' +
 	/* pointer-events: for browsers that do not know the inert attribute */
 	'.ispt-locked{opacity:.45;pointer-events:none}' +
 	'.ispt-locked-title>.cbi-value-title{pointer-events:none}' +
-	'.ispt-ap{margin:.5em 0 .8em;padding:.5em .8em;border-left:3px solid #b26a00}' +
+	'.ispt-ap{margin:.5em 0 .8em;padding:.5em .8em;border-left:3px solid var(--ispt-warn-line)}' +
 	'.ispt-ap>*{margin:.2em 0}' +
 	'.ispt-ap>label{display:block}';
 
@@ -635,7 +636,7 @@ function decorate(node) {
 			_('Thresholds and special cases. The defaults suit most connections.'))
 	]);
 	var tabs = node.querySelector('.cbi-map-tabbed');
-	node.insertBefore(E('style', {}, CSS), node.firstChild);
+	node.insertBefore(E('style', {}, style.CSS + CSS), node.firstChild);
 	/* LuCI puts the tab menu right before the panes and, on a click, takes
 	 * menu.nextElementSibling as the panes: the bar must go above the menu,
 	 * never between the menu and the panes, or no tab can be opened */
