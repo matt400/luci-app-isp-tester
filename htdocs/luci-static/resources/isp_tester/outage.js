@@ -547,7 +547,7 @@ function strip(o, sig, keep, redraw) {
 				[ E('i', {}, l.st === 'ok' ? '✓' : l.st === 'bad' ? '✕' : '–'), E('span', {}, layerName(l.id)) ]);
 			})));
 		})),
-		sel ? E('div', { 'class': 'ispt-lay', 'role': 'status' }, [
+		sel ? E('div', { 'class': 'ispt-lay' }, [
 			E('strong', {}, layerName(sel.id) + ': ' + stText(sel.st)), ' – ' + layerHelp(sel.id) + '. ',
 			sel.ev && sel.ev.length ? _('Evidence: %s.').format(sel.ev.filter(function(n) { return (sig || {})[n] != null; }).map(function(n) { return sigText(n, sig); }).filter(once).join('; ') || '–') : _('Nothing is known about it.')
 		]) : E('div', { 'class': 'ispt-muted', 'style': 'font-size:max(12px,.85em)' }, _('✓ works · ✕ does not work · – no data. Touch one to see the evidence.'))

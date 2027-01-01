@@ -1425,7 +1425,7 @@ function vv(main, subs, cls) {
 
 /* a hint with a fix (title, what it means, how to fix it) */
 function note(level, title, text, fix) {
-	return E('div', { 'class': 'ispt-note ' + level, 'role': level === 'info' ? 'note' : 'alert' }, [
+	return E('div', { 'class': 'ispt-note ' + level, 'role': 'note' }, [
 		dot(level),
 		E('div', {}, [ E('span', { 'class': 't' }, title), text,
 			fix ? E('span', { 'class': 'fix' }, fix) : '' ])
@@ -1770,6 +1770,23 @@ function attachTooltip(wrap, svgEl, geo, t, lines) {
 		tip.style.left = (left > r.width * 0.6 ? left - tip.offsetWidth - 12 : left + 12) + 'px';
 	});
 	svgEl.addEventListener('mouseleave', function() { tip.style.display = 'none'; cross.style.display = 'none'; });
+}
+
+/* which control has the focus: what it is, what it says, and which one of
+ * those that say the same (none: null) */
+function controls(root) { return Array.prototype.slice.call(root.querySelectorAll('button,summary,input,select,a[href]')); }
+function controlName(n) { return n.tagName + '|' + (n.getAttribute('aria-label') || (n.tagName === 'INPUT' ? n.parentNode : n).textContent); }
+
+function focusKey(root) {
+	var a = document.activeElement;
+	if (!a || a === root || !root.contains || !root.contains(a)) return null;
+	var name = controlName(a);
+	return { name: name, nth: controls(root).filter(function(n) { return controlName(n) === name; }).indexOf(a) };
+}
+
+function focusBack(root, key) {
+	var n = controls(root).filter(function(x) { return controlName(x) === key.name; })[Math.max(0, key.nth)];
+	if (n) n.focus({ preventScroll: true });
 }
 
 /* the charts are drawn as wide as the page: scaled down from 800 to a phone,
@@ -2346,7 +2363,7 @@ return view.extend({
 			dot(o, true),
 			E('div', {}, [
 				E('div', { 'class': 'big' }, headline),
-				E('div', { 'class': 'sub' }, problems.length ? problems.join(' · ') : _('Internet, IPTV and ports look healthy.'))
+				E('div', { 'class': 'sub say' }, problems.length ? problems.join(' · ') : _('Internet, IPTV and ports look healthy.'))
 			]),
 			E('div', { 'class': 'meta' }, [
 				E('div', {}, _('Last hour: %d errors, %d warnings').format(c1.err, c1.warn)),
@@ -3917,7 +3934,20 @@ return view.extend({
 		parts.push(this.renderActions());
 		if (st) parts.push(this.renderFooter(st));
 
+		/* everything is built anew every 5 s: who is on the page with the
+		 * keyboard stays on the same button */
+		var back = focusKey(this.root);
 		dom.content(this.root, parts);
+		if (back) focusBack(this.root, back);
+		this.say();
+	},
+
+	/* the state for a screen reader: once when it changes, not every 5 s */
+	say: function() {
+		if (!this.live) return;
+		var big = this.root.querySelector('.ispt-banner .big'), sub = this.root.querySelector('.ispt-banner .sub.say');
+		var t = (big ? big.textContent : '') + (sub ? ': ' + sub.textContent : '');
+		if (t !== this.said) this.live.textContent = this.said = t;
 	},
 
 	/* ---- why the Internet is gone, directly under the banner */
@@ -3963,6 +3993,7 @@ return view.extend({
 		if (data[3] && data[3].t) this.minHist = data[3];
 		this.labLog = data[4];
 		this.root = E('div');
+		this.live = E('div', { 'class': 'ispt-sr', 'role': 'status' });
 
 		this.redraw();
 		this.refreshOutage().then(function() { self.redraw(); });
@@ -4006,6 +4037,7 @@ return view.extend({
 			E('h2', {}, _('ISP Tester')),
 			E('div', { 'class': 'cbi-map-descr' }, _('Watches the Internet connection, IPTV stream and switch ports, and records every problem with a timestamp – so you have proof when you call your ISP.')),
 			setup,
+			this.live,
 			this.root
 		]);
 	},
