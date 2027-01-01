@@ -147,6 +147,7 @@ var CSS = [
 	'.ispt-hint p{margin:.4em 0}',
 	'.ispt-hint-head{display:flex;align-items:center;gap:.6em;flex-wrap:wrap}',
 	'.ispt-banner .sub{opacity:.8;margin-top:.2em}',
+	'.ispt-banner .btns{display:flex;flex-wrap:wrap;gap:.5em}',
 	'.ispt-banner .meta{margin-left:auto;text-align:right;font-size:max(12px,.9em);opacity:.8}',
 	'.ispt-bg-ok{background:rgba(46,157,79,.12);border-color:rgba(46,157,79,.5)}',
 	'.ispt-bg-warn{background:rgba(224,161,0,.14);border-color:rgba(224,161,0,.6)}',
@@ -199,7 +200,7 @@ var CSS = [
 	/* a phone (~360 px): narrower labels, the cards' own padding smaller, the
 	 * banner's numbers and buttons under its text, the time over two lines */
 	'@media (max-width:480px){.ispt-kv{grid-template-columns:minmax(6em,9em) minmax(0,1fr);column-gap:.6em}.ispt-card{padding:.7em .7em}.ispt-mini td,.ispt-mini th{padding:.3em .25em}.ispt-mini .pk{display:none}.ispt-kpis{gap:.3em}.ispt-kpi{padding:.4em .35em}' +
-		'.ispt-banner{flex-wrap:wrap}.ispt-banner>div{flex:1 1 60%;min-width:0}.ispt-banner>.meta{flex-basis:100%}.ispt-diag .list li{flex-wrap:wrap}.ispt-diag .list li>span:nth-child(2){flex:1 1 60%}.ispt-tl td.when,.ispt-tl td.area{white-space:normal}}',
+		'.ispt-banner{flex-wrap:wrap}.ispt-banner>div{flex:1 1 60%;min-width:0}.ispt-banner>.meta,.ispt-banner>.btns{flex-basis:100%;text-align:left}.ispt-banner>.btns .cbi-button{flex:1 1 auto;padding-top:.45em;padding-bottom:.45em;height:auto}.ispt-diag .list li{flex-wrap:wrap}.ispt-diag .list li>span:nth-child(2){flex:1 1 60%}.ispt-tl td.when,.ispt-tl td.area{white-space:normal}}',
 	'.ispt-mini .zero{opacity:.75}',
 	'.ispt-mini .bad{color:var(--ispt-fail-text);font-weight:600}',
 	'.ispt-chart{margin:.3em 0 1em 0}',
@@ -211,6 +212,7 @@ var CSS = [
 	'.ispt-nav .win{margin-left:.6em;font-weight:bold}',
 	'.ispt-diag{display:flex;flex-wrap:wrap;gap:1em;border:1px solid rgba(128,128,128,.25);border-radius:8px;padding:.8em 1em;margin-bottom:1em}',
 	'.ispt-diag .head{flex:0 0 260px}',
+	'.ispt-diag .rep{flex-basis:100%}',
 	'.ispt-diag .verdict{font-size:1.2em;font-weight:bold;margin:.2em 0}',
 	'.ispt-diag .list{flex:1 1 380px;min-width:0;margin:0;padding:0;list-style:none}',
 	'.ispt-diag .list li{display:flex;gap:.5em;align-items:baseline;padding:.25em 0;border-bottom:1px solid rgba(128,128,128,.12)}.ispt-diag .list li>span:nth-child(2){overflow-wrap:anywhere}',
@@ -224,6 +226,7 @@ var CSS = [
 	'.ispt-legend{font-size:max(12px,.85em);opacity:.85}',
 	'.ispt-legend span{margin-right:1em;white-space:nowrap}',
 	'.ispt-legend i{display:inline-block;width:1em;height:.25em;vertical-align:middle;margin-right:.3em}',
+	'.ispt-actions .end{display:flex;flex-wrap:wrap;gap:.5em;margin-left:auto}',
 	'.ispt-filter{display:flex;gap:.4em;flex-wrap:wrap;margin-bottom:.6em}',
 	'.ispt-filter .cbi-button.active{font-weight:bold;outline:2px solid currentColor}',
 	'.ispt-tl{width:100%;border-collapse:collapse}',
@@ -239,7 +242,6 @@ var CSS = [
 	'.ispt-hours div.zero{background:rgba(128,128,128,.2)}',
 	'.ispt-hours-lbl{display:flex;gap:2px;font-size:max(12px,.75em);opacity:.8}',
 	'.ispt-hours-lbl span{flex:1;text-align:center}',
-	'.ispt-markbtn{font-weight:bold}',
 	'.ispt-choices{display:flex;flex-wrap:wrap;gap:.5em;margin:.6em 0}',
 	'.ispt-groups{font-family:monospace;font-size:max(12px,.9em)}',
 	/* a hint with a fix: a box with an icon and a title, the text in the normal
@@ -2160,7 +2162,7 @@ return view.extend({
 
 	/* ---- probable cause */
 	renderDiagnosis: function(st, w) {
-		var r = this.analyze(st, w);
+		var self = this, r = this.analyze(st, w);
 
 		var total = r.isp + r.home;
 		var ispPct = total ? Math.round(r.isp * 100 / total) : 0;
@@ -2203,6 +2205,8 @@ return view.extend({
 			head,
 			items.length ? E('ul', { 'class': 'list' }, items) : '',
 			this.renderSuggestions(st, w),
+			E('div', { 'class': 'rep' }, E('button', { 'class': 'cbi-button cbi-button-action', 'title': _('Summary of the selected period for your ISP; print it or save it as PDF.'),
+				'click': function() { self.reportDialog(); } }, _('Report for the ISP'))),
 			E('div', { 'class': 'ispt-muted', 'style': 'flex-basis:100%;font-size:max(12px,.8em)' },
 				_('Heuristic based on what happened at the same time; treat it as a hint, not proof. The timeline below is the evidence.'))
 		]);
@@ -2370,17 +2374,15 @@ return view.extend({
 				E('div', {}, _('Last 24 h: %d errors, %d warnings').format(c24.err, c24.warn)),
 				E('div', { 'class': stale > st.interval * 3 ? 'ispt-warn-text' : '' },
 					_('Updated %s ago · running for %s').format(fmtDur(stale), fmtDur(st.ts - st.started))),
-				st.self && st.self.cpu != null ? E('div', { 'class': 'ispt-muted', 'style': 'font-size:max(12px,.85em)',
-					'title': selfTitle(st.self) }, _('Tester itself: CPU %s%% · RAM %s').format(fmtPct(st.self.total), fmtKB(st.self.rss_total))) : '',
-				E('button', { 'class': 'cbi-button cbi-button-action ispt-markbtn', 'style': 'margin-top:.4em',
+			]),
+			/* what is pressed the moment something happens; the rest is below */
+			E('div', { 'class': 'btns' }, [
+				E('button', { 'class': 'cbi-button cbi-button-action important',
 					'title': _('Click the moment you notice a problem (TV freezes, Internet slow). It is logged and compared with the measurements.'),
-					'click': ui.createHandlerFn(this, 'showMark') }, _('⚑ Problem now')),
-				st.iptv ? E('button', { 'class': 'cbi-button cbi-button-action', 'style': 'margin-top:.4em;margin-left:.4em',
+					'click': ui.createHandlerFn(this, 'showMark') }, [ E('span', { 'class': 'ispt-i flag', 'aria-hidden': 'true' }), _('Problem now') ]),
+				st.iptv ? E('button', { 'class': 'cbi-button cbi-button-action',
 					'title': _('One click, nothing to choose: the TV picture stands still at this moment.'),
-					'click': ui.createHandlerFn(this, 'froze') }, _('TV froze now')) : '',
-				E('button', { 'class': 'cbi-button', 'style': 'margin-top:.4em;margin-left:.4em',
-					'title': _('You are about to re-plug cables or change settings: the next minutes are not counted as faults and send no notifications.'),
-					'click': ui.createHandlerFn(this, 'showMaint') }, _('🔧 Working on the network'))
+					'click': ui.createHandlerFn(this, 'froze') }, _('TV froze now')) : ''
 			])
 		]);
 	},
@@ -2591,7 +2593,7 @@ return view.extend({
 		var m = st.maint;
 		if (!m || !m.active) return '';
 		return E('div', { 'class': 'ispt-banner ispt-bg-maint', 'style': 'padding:.5em 1em' }, [
-			E('span', { 'style': 'font-size:1.4em' }, '🔧'),
+			E('span', { 'class': 'ispt-i tools', 'style': 'font-size:1.4em', 'aria-hidden': 'true' }),
 			E('div', {}, [ E('strong', {}, _('Maintenance until %s').format(hhmm(m.until))), ' – ',
 				_('not counted as faults, no notifications (for %s so far)').format(fmtDur(rnow() - m.since)) + (m.note ? ' · „' + m.note + '”' : '') ]),
 			E('div', { 'class': 'meta' }, [
@@ -3779,22 +3781,29 @@ return view.extend({
 
 	/* ---- actions */
 	renderActions: function() {
-		var self = this;
+		var self = this, r = (this.last && this.last[0]) || {};
 		return E('div', { 'class': 'ispt-actions' }, [
 			E('button', { 'class': 'cbi-button cbi-button-action', 'click': ui.createHandlerFn(this, 'exportSamples') }, _('Download measurements (CSV)')),
 			E('button', { 'class': 'cbi-button cbi-button-action', 'click': ui.createHandlerFn(this, 'exportEvents') }, _('Download timeline (CSV)')),
-			E('button', { 'class': 'cbi-button cbi-button-action', 'title': _('Summary of the selected period for your ISP; print it or save it as PDF.'),
+			/* (without a state there is no card with the probable cause) */
+			r.state ? '' : E('button', { 'class': 'cbi-button cbi-button-action', 'title': _('Summary of the selected period for your ISP; print it or save it as PDF.'),
 				'click': function() { self.reportDialog(); } }, _('Report for the ISP')),
-			E('button', { 'class': 'cbi-button cbi-button-negative', 'click': function() { self.confirmClear(); } }, _('Clear logs')),
-			(this.last && this.last[0] && this.last[0].enabled)
-				? E('button', { 'class': 'cbi-button', 'style': 'margin-left:auto', 'click': ui.createHandlerFn(this, 'toggleEnabled', false) }, _('Turn monitoring off'))
-				: ''
+			r.enabled ? E('button', { 'class': 'cbi-button',
+				'title': _('You are about to re-plug cables or change settings: the next minutes are not counted as faults and send no notifications.'),
+				'click': ui.createHandlerFn(this, 'showMaint') }, [ E('span', { 'class': 'ispt-i tools', 'aria-hidden': 'true' }), _('Working on the network') ]) : '',
+			/* away from the downloads: what is cleared is gone */
+			E('span', { 'class': 'end' }, [
+				r.enabled ? E('button', { 'class': 'cbi-button', 'click': ui.createHandlerFn(this, 'toggleEnabled', false) }, _('Turn monitoring off')) : '',
+				E('button', { 'class': 'cbi-button cbi-button-negative', 'click': function() { self.confirmClear(); } }, _('Clear logs'))
+			])
 		]);
 	},
 
 	renderFooter: function(st) {
 		var bits = [];
 		bits.push(st.data && st.data.link ? _('Data kept in %s (survives a reboot)').format(st.data.link) : _('Data kept in RAM (lost on reboot)'));
+		if (st.self && st.self.cpu != null)
+			bits.push(E('span', { 'title': selfTitle(st.self) }, _('Tester itself: CPU %s%% · RAM %s').format(fmtPct(st.self.total), fmtKB(st.self.rss_total))));
 		if (st.role && st.role.role === 'ap') bits.push(_('role: access point'));
 		if (st.wan && st.wan.trace)
 			bits.push(st.wan.trace.tool ? _('path snapshot at a loss: %s%s').format(st.wan.trace.tool,
