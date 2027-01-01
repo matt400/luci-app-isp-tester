@@ -168,10 +168,10 @@ var CSS = [
 	'.ispt-subv{display:block;font-size:max(12px,.9em);opacity:.75;margin-top:.1em}',
 	'.ispt-kv>span:nth-child(2n){overflow-wrap:anywhere}',
 	'.ispt-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(5.6em,1fr));gap:.35em;margin:.1em 0 .8em 0}',
-	'.ispt-kpi{border-radius:6px;padding:.4em .35em;background:rgba(128,128,128,.08);border-top:3px solid transparent;min-width:0}',
+	'.ispt-kpi{border-radius:6px;padding:.4em .1em .4em .35em;background:rgba(128,128,128,.08);border-top:3px solid transparent;min-width:0}',
 	'.ispt-kpi.l-warn{border-top-color:var(--ispt-warn-line)}.ispt-kpi.l-fail{border-top-color:var(--ispt-fail-line);background:rgba(214,69,65,.08)}',
 	/* a label wraps rather than being cut ("Łącza akt…") */
-	'.ispt-kpi .l{letter-spacing:-.02em;font-size:max(12px,.75em);opacity:.8;line-height:1.25;overflow-wrap:break-word;hyphens:auto}',
+	'.ispt-kpi .l{letter-spacing:-.03em;font-size:max(12px,.75em);opacity:.8;line-height:1.25;overflow-wrap:break-word;hyphens:auto}',
 	'.ispt-kpi .v{font-size:1.3em;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.25;white-space:nowrap}.ispt-kpi .v.long{font-size:1em}',
 	'.ispt-kpi .u{font-size:max(12px,.65em);font-weight:normal;opacity:.8;margin-left:.2em}',
 	'.ispt-sec{font-size:max(12px,.85em);font-weight:600;opacity:.85;margin:1em 0 .3em 0;padding-top:.55em;border-top:1px solid rgba(128,128,128,.25);text-transform:uppercase;letter-spacing:.03em}',
@@ -199,7 +199,7 @@ var CSS = [
 	'.ispt-qc{margin-top:.2em}.ispt-qc .ispt-stat{white-space:normal}',
 	/* a phone (~360 px): narrower labels, the cards' own padding smaller, the
 	 * banner's numbers and buttons under its text, the time over two lines */
-	'@media (max-width:480px){.ispt-kv{grid-template-columns:minmax(6em,9em) minmax(0,1fr);column-gap:.6em}.ispt-card{padding:.7em .7em}.ispt-mini td,.ispt-mini th{padding:.3em .25em}.ispt-mini .pk{display:none}.ispt-kpis{gap:.3em}.ispt-kpi{padding:.4em .2em .4em .3em}' +
+	'@media (max-width:480px){.ispt-kv{grid-template-columns:minmax(6em,9em) minmax(0,1fr);column-gap:.6em}.ispt-card{padding:.7em .7em}.ispt-mini td,.ispt-mini th{padding:.3em .25em}.ispt-mini .pk{display:none}.ispt-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ispt-kpi{padding:.4em .6em}' +
 		'.ispt-banner{flex-wrap:wrap}.ispt-banner>div{flex:1 1 60%;min-width:0}.ispt-banner>.meta,.ispt-banner>.btns{flex-basis:100%;text-align:left}.ispt-banner>.btns .cbi-button{flex:1 1 auto;padding-top:.45em;padding-bottom:.45em;height:auto}.ispt-diag .list li{flex-wrap:wrap}.ispt-diag .list li>span:nth-child(2){flex:1 1 60%}.ispt-tl td.when,.ispt-tl td.area{white-space:normal}}',
 	'.ispt-mini .zero{opacity:.75}',
 	'.ispt-mini .bad{color:var(--ispt-fail-text);font-weight:600}',
@@ -237,7 +237,7 @@ var CSS = [
 	'.ispt-tl td:last-child{overflow-wrap:anywhere}.ispt-tl .ispt-mini td:not(.lbl){overflow-wrap:normal}',
 	'.ispt-tl .when{white-space:nowrap;opacity:.8;font-size:max(12px,.92em)}',
 	'.ispt-tl .lv{width:1em;padding-right:0;white-space:nowrap}.ispt-tl .lv .ispt-dot{width:1em;height:1em;margin:0}',
-	'.ispt-tl .when button{font:inherit;color:inherit;height:auto;min-height:24px;margin:0;padding:0;border:0;background:none;box-shadow:none;text-align:left;white-space:inherit;cursor:pointer}.ispt-tl .when button:hover,.ispt-tl .when button:focus-visible{text-decoration:underline}.ispt-tl .when button:focus-visible{outline:2px solid currentColor;outline-offset:2px}',
+	'.ispt-tl .when button{font:inherit;color:inherit;height:auto;min-height:24px;margin:0;padding:0;border:0;background:none;box-shadow:none;text-align:left;white-space:inherit;overflow-wrap:normal;word-break:normal;cursor:pointer}.ispt-tl .when button:hover,.ispt-tl .when button:focus-visible{text-decoration:underline}.ispt-tl .when button:focus-visible{outline:2px solid currentColor;outline-offset:2px}',
 	'.ispt-tl .area{white-space:nowrap;font-size:max(12px,.85em);opacity:.75}',
 	'.ispt-hours{display:flex;align-items:flex-end;gap:2px;height:90px;margin:.4em 0 .2em 0}',
 	'.ispt-hours div{flex:1;background:#d4774a;min-height:1px;border-radius:2px 2px 0 0}',
