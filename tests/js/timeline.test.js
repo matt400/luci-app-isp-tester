@@ -50,7 +50,7 @@ const svg = (t, data, opts) => lineChart(t, [ { name: 'x', color: 'c', data } ],
 
 test('the scale of a chart is that of the shown window', () => {
 	const t = [ 0, 60, 120, 180, 240 ];
-	const labels = [ ...svg(t, [ 9000, 1, 8, 7, 9000 ], { from: 60, to: 180 }).matchAll(/text-anchor="end" opacity="0.7">(\d+)</g) ].map((m) => +m[1]);
+	const labels = [ ...svg(t, [ 9000, 1, 8, 7, 9000 ], { from: 60, to: 180 }).matchAll(/text-anchor="end" opacity="0.8">(\d+)</g) ].map((m) => +m[1]);
 	assert.equal(Math.max(...labels), 10);
 });
 
@@ -73,4 +73,11 @@ test('the tester against the viewer: found, missed, wrongly reported, with the n
 	assert.match(f.markFound({ found: 0, cut: { min: [ null, 7000, 8000 ], loss: [ [ 1, 'L', 5 ], [ 2, 'G', 0 ] ] } }), /not visible on the router.*at least/);
 	assert.match(f.markFound({ found: 1 }), /measured at that time/);
 	assert.equal(f.markFound({}), '');
+});
+
+test('a chart is as wide as the page: its text is not scaled down on a phone', () => {
+	const t = [ 0, 60, 120, 180, 240 ], times = (s) => s.match(/<text [^>]*y="145"/g).length;
+	assert.match(svg(t, [ 1, 2, 3, 4, 5 ], { width: 330 }), /viewBox="0 0 330 150"/);
+	assert.equal(times(svg(t, [ 1, 2, 3, 4, 5 ], { width: 330 })), 3);
+	assert.equal(times(svg(t, [ 1, 2, 3, 4, 5 ], { width: 1180 })), 5);
 });

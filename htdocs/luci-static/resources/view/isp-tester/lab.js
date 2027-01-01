@@ -126,7 +126,7 @@ function kbit(v) { return v == null ? '–' : v >= 10000 ? _('%s Mbit/s').format
 function lanes(rep) {
 	var rows = rep.rows || [];
 	if (rows.length < 3) return '';
-	var LANES = laneList(), W = window.innerWidth < 700 ? 400 : 760, L = 6, H = 46, G = 18, B = 18, end = rows[rows.length - 1][0] || 1, x = function(t) { return L + (W - 2 * L) * t / end; };
+	var LANES = laneList(), W = Math.max(280, Math.min(860, (window.innerWidth || 800) - 60)), L = 6, H = 46, G = 18, B = 18, end = rows[rows.length - 1][0] || 1, x = function(t) { return L + (W - 2 * L) * t / end; };
 	var at = function(w) { return (rep.log || []).filter(function(l) { return l.what === w; }).map(function(l) { return l.t; })[0]; };
 	var on = at('changed'), off = at('rollback'), h = LANES.length * (H + G) + B, s = '';
 	if (rep.long) {

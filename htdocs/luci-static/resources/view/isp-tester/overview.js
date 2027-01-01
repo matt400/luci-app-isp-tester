@@ -1772,13 +1772,22 @@ function attachTooltip(wrap, svgEl, geo, t, lines) {
 	svgEl.addEventListener('mouseleave', function() { tip.style.display = 'none'; cross.style.display = 'none'; });
 }
 
+/* the charts are drawn as wide as the page: scaled down from 800 to a phone,
+ * their text was under 5 px high, and on a big screen larger than the page's */
+function chartWidth(root) {
+	var w = root && root.clientWidth;
+	/* (the first time the page is not there yet: as wide as LuCI's part of it) */
+	if (!w && typeof document.getElementById === 'function') w = (document.getElementById('view') || {}).clientWidth;
+	return w ? Math.max(280, Math.min(1600, Math.round(w))) : 800;
+}
+
 /*
  * series: [{ name, color, data: [v|null], fmt }], t: [ts]
- * opts: { from, to, title, bands, fmt (axis), min_max, legend, height }
+ * opts: { from, to, title, bands, fmt (axis), min_max, legend, height, width }
  */
 function lineChart(t, series, opts) {
 	opts = opts || {};
-	var W = 800, H = opts.height || 140, L = 46, R = 8, T = 8, B = 20;
+	var W = opts.width || 800, H = opts.height || 150, L = 46, R = 8, T = 8, B = 20;
 	var n = t.length;
 
 	if (n < 2)
@@ -1803,7 +1812,7 @@ function lineChart(t, series, opts) {
 	var x = function(ts) { return L + (ts - t0) / span * (W - L - R); };
 	var y = function(v) { return T + (1 - Math.max(0, Math.min(v, max)) / max) * (H - T - B); };
 
-	var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg" font-size="11" fill="currentColor">';
+	var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg" font-size="12" fill="currentColor">';
 
 	/* highlighted bands (e.g. loss / stall) */
 	(opts.bands || []).forEach(function(b) {
@@ -1817,13 +1826,13 @@ function lineChart(t, series, opts) {
 	for (var i = 0; i <= divs; i++) {
 		var v = max * i / divs, yy = y(v);
 		svg += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yy + '" y2="' + yy + '" stroke="currentColor" opacity="0.12"/>';
-		svg += '<text x="' + (L - 4) + '" y="' + (yy + 4) + '" text-anchor="end" opacity="0.7">' + esc(opts.fmt ? opts.fmt(v) : Math.round(v)) + '</text>';
+		svg += '<text x="' + (L - 4) + '" y="' + (yy + 4) + '" text-anchor="end" opacity="0.8">' + esc(opts.fmt ? opts.fmt(v) : Math.round(v)) + '</text>';
 	}
 
-	var ticks = 4;
+	var ticks = W < 480 ? 2 : 4;
 	for (var j = 0; j <= ticks; j++) {
 		var ts = t0 + span * j / ticks;
-		svg += '<text x="' + x(ts) + '" y="' + (H - 5) + '" text-anchor="' + (j === 0 ? 'start' : j === ticks ? 'end' : 'middle') + '" opacity="0.7">' +
+		svg += '<text x="' + x(ts) + '" y="' + (H - 5) + '" text-anchor="' + (j === 0 ? 'start' : j === ticks ? 'end' : 'middle') + '" opacity="0.8">' +
 			hhmm(ts, span < 600) + '</text>';
 	}
 
@@ -1866,13 +1875,13 @@ function lineChart(t, series, opts) {
 
 /* thin green/yellow/red strip showing overall health over time; grey
  * hatched = not measured (router off, monitoring off) */
-function statusRibbon(t, lvls, from, to, gaps, maints, minutes) {
-	var W = 800, H = 22, L = 46, R = 8;
+function statusRibbon(t, lvls, from, to, gaps, maints, minutes, width) {
+	var W = width || 800, H = 22, L = 46, R = 8;
 	var span = Math.max(1, to - from), step = medianStep(t);
 	var x = function(ts) { return L + (ts - from) / span * (W - L - R); };
 	var col = [ 'var(--ispt-ok-line)', 'var(--ispt-warn-line)', 'var(--ispt-fail-line)' ];
 
-	var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg" font-size="11" fill="currentColor">' +
+	var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg" font-size="12" fill="currentColor">' +
 		'<rect x="' + L + '" y="4" width="' + (W - L - R) + '" height="14" fill="currentColor" opacity="0.08"/>';
 
 	for (var k = 0; k < t.length; k++) {
@@ -1898,7 +1907,7 @@ function statusRibbon(t, lvls, from, to, gaps, maints, minutes) {
 		svg += '<rect x="' + x0.toFixed(1) + '" y="4" width="' + Math.max(0.8, x1 - x0).toFixed(1) + '" height="14" fill="url(#ispt-hatch)">' +
 			'<title>' + esc(_('Not measured: %s').format(gapWhy(g.why))) + '</title></rect>';
 	});
-	svg += '<text x="' + (L - 4) + '" y="15" text-anchor="end" opacity="0.7">' + esc(_('State')) + '</text></svg>';
+	svg += '<text x="' + (L - 4) + '" y="15" text-anchor="end" opacity="0.8">' + esc(_('State')) + '</text></svg>';
 
 	var div = E('div', { 'class': 'ispt-svgwrap' });
 	div.innerHTML = svg;
@@ -3187,14 +3196,14 @@ return view.extend({
 	renderCharts: function(st, w) {
 		var cd = this.chartData(st, w);
 		var h = cd.h, t = h.t || [], s = h.s || {};
-		var out = [];
+		var out = [], cw = this.chartW = chartWidth(this.root);
 		var lossMax = function(data) { return data.some(function(v, i) { return v >= 100 && t[i] >= w.from && t[i] <= w.to; }); };
 
 		if (s.lvl)
 			out.push(statusRibbon(t, s.lvl, w.from, w.to, gapsIn(this.events(), w.from, w.to), maintIn(this.events(), w.from, w.to, this.now())
 				.concat(Array.prototype.concat.apply([], labTests(this.labLog, this.events(), w.from, w.to, this.now()).map(function(l) {
 					return l.wins.map(function(p) { return { from: p.from, to: p.to, title: l.tv ? _('Trying a change (the TV is not counted)') : _('Trying a change (not counted)') }; });
-				}))), !cd.fine));
+				}))), !cd.fine, cw));
 
 		var targets = (st.wan && st.wan.targets) || [];
 		/* a target that never answers has only a loss series (rtt is always null) */
@@ -3215,7 +3224,7 @@ return view.extend({
 					}; })(loss, jit) });
 				lossBands = lossBands.concat(bandsFor(t, function(k) { return loss[k] > 0; }, lossMax(loss) ? 'var(--ispt-fail-line)' : 'var(--ispt-warn-line)', _('Packet loss')));
 			});
-			out.push(lineChart(t, series, { from: w.from, to: w.to, title: _('Ping (ms) – red/yellow background = packet loss'), bands: lossBands, min_max: 20, legend: true }));
+			out.push(lineChart(t, series, { from: w.from, to: w.to, width: cw, title: _('Ping (ms) – red/yellow background = packet loss'), bands: lossBands, min_max: 20, legend: true }));
 		}
 
 		if (s['iptv:kbps']) {
@@ -3246,7 +3255,7 @@ return view.extend({
 				});
 			out.push(lineChart(t, ibr, {
 				legend: ibr.length > 1,
-				from: w.from, to: w.to,
+				from: w.from, to: w.to, width: cw,
 				title: _('IPTV bitrate (Mbit/s) – red = stream stopped while watching'),
 				bands: stallBands,
 				fmt: function(v) { return num(v, 1); },
@@ -3269,7 +3278,7 @@ return view.extend({
 			out.push(lineChart(t, [
 				{ name: _('Download'), color: '#3b6fc0', data: s['wan:rx'].map(mb), fmt: function(v) { return fmtRate(v * 1000); } },
 				{ name: _('Upload'), color: '#2a9d5b', data: (s['wan:tx'] || []).map(mb), fmt: function(v) { return fmtRate(v * 1000); } }
-			], { from: w.from, to: w.to, title: _('WAN traffic (Mbit/s) – yellow = bufferbloat (ping up while the link is full)'),
+			], { from: w.from, to: w.to, width: cw, title: _('WAN traffic (Mbit/s) – yellow = bufferbloat (ping up while the link is full)'),
 				bands: bloatBands, fmt: function(v) { return num(v, v < 10 ? 1 : 0); }, min_max: 1, legend: true }));
 		}
 
@@ -3289,7 +3298,7 @@ return view.extend({
 			var sser = [ { name: _('RX power'), color: '#2a9d5b', data: s['sfp:rx'].map(dbm), fmt: function(v) { return num(v - 40, 1) + ' dBm'; } } ];
 			if (s['sfp:tx'] && s['sfp:tx'].some(function(v) { return v != null; }))
 				sser.push({ name: _('TX power'), color: '#7a59c0', data: s['sfp:tx'].map(dbm), fmt: function(v) { return num(v - 40, 1) + ' dBm'; } });
-			out.push(lineChart(t, sser, { from: w.from, to: w.to, bands: sfpBands, legend: true, min_max: 40,
+			out.push(lineChart(t, sser, { from: w.from, to: w.to, width: cw, bands: sfpBands, legend: true, min_max: 40,
 				title: _('Optical power of the SFP module (dBm) – red background = signal weaker / no light'),
 				fmt: function(v) { return Math.round(v - 40); } }));
 		}
@@ -3302,7 +3311,7 @@ return view.extend({
 			errSeries.push({ name: k.substr(4), color: COLORS[ci++ % COLORS.length], data: data });
 		});
 		if (errSeries.length)
-			out.push(lineChart(t, errSeries, { from: w.from, to: w.to, title: cd.fine ? _('Interface errors per interval') : _('Interface errors per minute'), min_max: 1, legend: true }));
+			out.push(lineChart(t, errSeries, { from: w.from, to: w.to, width: cw, title: cd.fine ? _('Interface errors per interval') : _('Interface errors per minute'), min_max: 1, legend: true }));
 
 		/* use of the ports (% of the link speed), where it was measured */
 		var useSeries = [], ui2 = 0;
@@ -3313,14 +3322,14 @@ return view.extend({
 			useSeries.push({ name: k.substr(4), color: COLORS[ui2++ % COLORS.length], data: data, fmt: function(v) { return Math.round(v) + ' %'; } });
 		});
 		if (useSeries.length)
-			out.push(lineChart(t, useSeries, { from: w.from, to: w.to, title: _('Use of the ports (% of the link speed) – shown when a port was at least half full'), min_max: 100, legend: true }));
+			out.push(lineChart(t, useSeries, { from: w.from, to: w.to, width: cw, title: _('Use of the ports (% of the link speed) – shown when a port was at least half full'), min_max: 100, legend: true }));
 
 		/* MDI of the IPTV stream: delay factor (ms) and lost packets per second */
 		if (s['iptv:df'] && s['iptv:df'].some(function(v, i) { return v != null && t[i] >= w.from && t[i] <= w.to; }))
 			out.push(lineChart(t, [
 				{ name: _('Delay factor (ms)'), color: '#7a59c0', data: s['iptv:df'] },
 				{ name: _('Lost packets/s'), color: 'var(--ispt-fail-line)', data: s['iptv:mlr'] || [] }
-			], { from: w.from, to: w.to, title: _('IPTV delivery (MDI): delay factor and media loss rate – the worst second of each point'), min_max: 20, legend: true }));
+			], { from: w.from, to: w.to, width: cw, title: _('IPTV delivery (MDI): delay factor and media loss rate – the worst second of each point'), min_max: 20, legend: true }));
 
 		var hasData = t.some(function(ts) { return ts >= w.from && ts <= w.to; });
 
@@ -3980,6 +3989,13 @@ return view.extend({
 				self.redraw();
 			});
 		}, 5);
+
+		/* the charts follow the width of the page (a phone that is turned) */
+		var late = null, fit = function() {
+			if (self.chartW && self.root.clientWidth && Math.abs(chartWidth(self.root) - self.chartW) > 8) self.redraw();
+		};
+		window.addEventListener('resize', function() { window.clearTimeout(late); late = window.setTimeout(fit, 200); });
+		window.setTimeout(fit, 0);
 
 		/* the setup wizard is offered until it was run or skipped */
 		var setup = E('div');
