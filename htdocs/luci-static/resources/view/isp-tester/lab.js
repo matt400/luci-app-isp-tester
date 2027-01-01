@@ -54,22 +54,22 @@ var callReport = rpc.declare({
 /* one number sets all paddings: the compact mode changes only that */
 var CSS = [
 	'.ispt-lab{--p:.8em;--row:.45em}.ispt-lab .ispt-card{margin:var(--p) 0}',
-	'.ispt-lab.compact{--p:.4em;--row:.15em;font-size:.93em;line-height:1.3}',
+	'.ispt-lab.compact{--p:.4em;--row:.15em;font-size:max(12px,.93em);line-height:1.3}',
 	'.ispt-lab .bar{display:flex;gap:.5em 1em;flex-wrap:wrap;align-items:center;justify-content:space-between}',
 	'.ispt-lab .bar label{display:inline-flex;gap:.4em;align-items:center;margin:0}',
 	'.ispt-big{font-size:1.3em;font-weight:700;line-height:1.25}',
 	'.ispt-lab p{margin:.35em 0}',
-	'.ispt-lab table{width:100%;border-collapse:collapse;font-size:.93em}',
+	'.ispt-lab table{width:100%;border-collapse:collapse;font-size:max(12px,.93em)}',
 	'.ispt-lab th,.ispt-lab td{text-align:left;vertical-align:top;padding:var(--row) .5em var(--row) 0;border-top:1px solid rgba(128,128,128,.2);overflow-wrap:anywhere}',
 	'.ispt-lab th{border-top:0;font-weight:600}.ispt-lab .n{text-align:right;font-variant-numeric:tabular-nums}',
 	'.ispt-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13em),1fr));gap:.5em .8em;margin:.5em 0}',
 	'.ispt-form label{display:grid;gap:.2em;margin:0;align-content:start}',
 	'.ispt-form select,.ispt-form input{width:100%;max-width:100%;box-sizing:border-box}',
 	'.ispt-steps{display:flex;gap:.25em;margin:.5em 0}',
-	'.ispt-steps span{flex:1;border-top:4px solid rgba(128,128,128,.3);padding-top:.25em;font-size:.85em;opacity:.7;overflow-wrap:anywhere}',
+	'.ispt-steps span{flex:1;border-top:4px solid rgba(128,128,128,.3);padding-top:.25em;font-size:max(12px,.85em);opacity:.8;overflow-wrap:anywhere}',
 	'.ispt-steps .done{border-color:var(--ispt-info-line)}.ispt-steps .on{border-color:var(--ispt-accent);opacity:1;font-weight:600}',
 	'.ispt-axis{position:relative;max-width:900px}.ispt-axis svg{display:block;width:100%;height:auto;touch-action:pan-y}',
-	'.ispt-axis .tip{position:absolute;top:0;display:none;pointer-events:none;background:#222;color:#fff;border-radius:4px;padding:.3em .5em;font-size:.82em;line-height:1.4;white-space:nowrap;z-index:2}',
+	'.ispt-axis .tip{position:absolute;top:0;display:none;pointer-events:none;background:#222;color:#fff;border-radius:4px;padding:.3em .5em;font-size:max(12px,.82em);line-height:1.4;white-space:nowrap;z-index:2}',
 	'.ispt-lab button{white-space:nowrap}',
 	'.ispt-lab details>summary{cursor:pointer;font-weight:600;padding:.3em 0}'
 ].join('\n');
@@ -151,7 +151,7 @@ function lanes(rep) {
 	});
 	var div = E('div', { 'class': 'ispt-axis' });
 	div.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + h + '" xmlns="http://www.w3.org/2000/svg" font-size="12" fill="currentColor" role="img">' + s +
-		'<text class="e" x="' + (W - L) + '" y="' + (h - 4) + '" text-anchor="end" opacity=".7"></text><text class="b" x="' + L + '" y="' + (h - 4) + '" opacity=".7"></text><line class="c" y1="0" y2="' + (h - B) + '" stroke="currentColor" opacity=".5" visibility="hidden"/></svg>';
+		'<text class="e" x="' + (W - L) + '" y="' + (h - 4) + '" text-anchor="end" opacity=".8"></text><text class="b" x="' + L + '" y="' + (h - 4) + '" opacity=".8"></text><line class="c" y1="0" y2="' + (h - B) + '" stroke="currentColor" opacity=".5" visibility="hidden"/></svg>';
 	var svg = div.firstChild, texts = svg.querySelectorAll('text:not(.e):not(.b)'), cross = svg.querySelector('.c'), tip = E('div', { 'class': 'tip' });
 	var show = function(l, v) { return v == null ? '–' : l[2] === 'kbit' ? kbit(v) : l[2] === '%' ? v + ' %' : String(v); };
 	LANES.forEach(function(l, i) {

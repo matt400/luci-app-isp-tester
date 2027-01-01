@@ -23,14 +23,14 @@ var callAct = rpc.declare({ object: 'luci.isp_tester', method: 'proof_act', para
 var callMake = rpc.declare({ object: 'luci.isp_tester', method: 'capture_make', params: [ 'id', 'groups', 'raw', 'confirm' ], expect: { '': {} } });
 
 var CSS = [
-	'.ispt-proof pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85em;padding:.5em;margin:.3em 0}',
-	'.ispt-proof table{width:100%;border-collapse:collapse;font-size:.93em}',
+	'.ispt-proof pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:max(12px,.85em);padding:.5em;margin:.3em 0}',
+	'.ispt-proof table{width:100%;border-collapse:collapse;font-size:max(12px,.93em)}',
 	'.ispt-proof th,.ispt-proof td{text-align:left;vertical-align:top;padding:.35em .6em .35em 0;border-top:1px solid rgba(128,128,128,.2);overflow-wrap:anywhere}',
 	'.ispt-proof ol{margin:.4em 0 .4em 1.3em}.ispt-proof li{margin:.35em 0}',
 	'.ispt-proof .bad{color:var(--ispt-fail-text);font-weight:600}',
 	'.ispt-proof .sum{font-size:1.15em;font-weight:700}',
 	'@media(max-width:600px){.ispt-proof .caps th{display:none}.ispt-proof .caps tr{display:block;border-top:1px solid rgba(128,128,128,.3);padding:.4em 0}.ispt-proof .caps td{display:block;border:0;padding:.1em 0}}',
-	'.ispt-proof .hash{font-family:monospace;font-size:.85em;overflow-wrap:anywhere}'
+	'.ispt-proof .hash{font-family:monospace;font-size:max(12px,.85em);overflow-wrap:anywhere}'
 ].join('\n');
 
 /* why a capture was written */

@@ -62,7 +62,7 @@ function fmtBytes(b) {
 }
 
 var CSS = [
-	'.ispt-vnotes{margin:.6em 0 0 1.2em;padding:0;font-size:.9em;line-height:1.5}',
+	'.ispt-vnotes{margin:.6em 0 0 1.2em;padding:0;font-size:max(12px,.9em);line-height:1.5}',
 	'.ispt-vnotes li{margin:.15em 0}'
 ].join('\n');
 

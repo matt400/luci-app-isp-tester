@@ -147,7 +147,7 @@ var CSS = [
 	'.ispt-hint p{margin:.4em 0}',
 	'.ispt-hint-head{display:flex;align-items:center;gap:.6em;flex-wrap:wrap}',
 	'.ispt-banner .sub{opacity:.8;margin-top:.2em}',
-	'.ispt-banner .meta{margin-left:auto;text-align:right;font-size:.9em;opacity:.8}',
+	'.ispt-banner .meta{margin-left:auto;text-align:right;font-size:max(12px,.9em);opacity:.8}',
 	'.ispt-bg-ok{background:rgba(46,157,79,.12);border-color:rgba(46,157,79,.5)}',
 	'.ispt-bg-warn{background:rgba(224,161,0,.14);border-color:rgba(224,161,0,.6)}',
 	'.ispt-bg-fail{background:rgba(214,69,65,.14);border-color:rgba(214,69,65,.6)}',
@@ -160,30 +160,30 @@ var CSS = [
 	'.ispt-card>h3{display:flex;align-items:center;gap:.4em}.ispt-card>h3 .ispt-chip{margin-left:auto}',
 	/* one label and one value per row, a thin line between rows (easier to
 	 * follow a row across); labels at 75 %: still over 4.5:1 contrast */
-	'.ispt-kv{display:grid;grid-template-columns:min(13em,40%) minmax(0,1fr);column-gap:1em;font-size:.93em;align-items:baseline}',
+	'.ispt-kv{display:grid;grid-template-columns:min(13em,40%) minmax(0,1fr);column-gap:1em;font-size:max(12px,.93em);align-items:baseline}',
 	'.ispt-kv>span{padding:.32em 0;border-bottom:1px solid rgba(128,128,128,.13)}',
 	'.ispt-kv>span:nth-last-child(-n+2){border-bottom:0}',
 	'.ispt-kv .k{opacity:.75}',
-	'.ispt-subv{display:block;font-size:.9em;opacity:.75;margin-top:.1em}',
+	'.ispt-subv{display:block;font-size:max(12px,.9em);opacity:.75;margin-top:.1em}',
 	'.ispt-kv>span:nth-child(2n){overflow-wrap:anywhere}',
 	'.ispt-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(5.6em,1fr));gap:.5em;margin:.1em 0 .8em 0}',
 	'.ispt-kpi{border-radius:6px;padding:.4em .6em;background:rgba(128,128,128,.08);border-top:3px solid transparent;min-width:0}',
 	'.ispt-kpi.l-warn{border-top-color:var(--ispt-warn-line)}.ispt-kpi.l-fail{border-top-color:var(--ispt-fail-line);background:rgba(214,69,65,.08)}',
 	/* a label wraps rather than being cut ("Łącza akt…") */
-	'.ispt-kpi .l{font-size:.75em;opacity:.7;line-height:1.25;overflow-wrap:break-word;hyphens:auto}',
+	'.ispt-kpi .l{font-size:max(12px,.75em);opacity:.8;line-height:1.25;overflow-wrap:break-word;hyphens:auto}',
 	'.ispt-kpi .v{font-size:1.3em;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.25;white-space:nowrap}.ispt-kpi .v.long{font-size:1em}',
-	'.ispt-kpi .u{font-size:.65em;font-weight:normal;opacity:.7;margin-left:.2em}',
-	'.ispt-sec{font-size:.85em;font-weight:600;opacity:.85;margin:1em 0 .3em 0;padding-top:.55em;border-top:1px solid rgba(128,128,128,.25);text-transform:uppercase;letter-spacing:.03em}',
+	'.ispt-kpi .u{font-size:max(12px,.65em);font-weight:normal;opacity:.8;margin-left:.2em}',
+	'.ispt-sec{font-size:max(12px,.85em);font-weight:600;opacity:.85;margin:1em 0 .3em 0;padding-top:.55em;border-top:1px solid rgba(128,128,128,.25);text-transform:uppercase;letter-spacing:.03em}',
 	'.ispt-more{margin-top:.6em}',
-	'.ispt-more>summary{cursor:pointer;font-size:.9em;opacity:.8;padding:.2em 0;user-select:none}',
+	'.ispt-more>summary{cursor:pointer;font-size:max(12px,.9em);opacity:.8;padding:.2em 0;user-select:none}',
 	'.ispt-more>summary:hover{opacity:1}',
 	'.ispt-big{font-size:1.6em;font-weight:bold}',
-	'.ispt-reasons{margin:0 0 .7em 0;padding:.4em .7em;list-style:none;font-size:.92em;border-radius:6px;background:rgba(128,128,128,.08);border:1px solid var(--ispt-border)}',
+	'.ispt-reasons{margin:0 0 .7em 0;padding:.4em .7em;list-style:none;font-size:max(12px,.92em);border-radius:6px;background:rgba(128,128,128,.08);border:1px solid var(--ispt-border)}',
 	'.ispt-reasons.warn{background:rgba(224,161,0,.1);border-color:rgba(224,161,0,.6)}.ispt-reasons.fail{background:rgba(214,69,65,.08);border-color:rgba(214,69,65,.55)}',
 	'.ispt-reasons li{padding:.15em 0}',
-	'.ispt-mini{width:100%;border-collapse:collapse;font-size:.92em}',
+	'.ispt-mini{width:100%;border-collapse:collapse;font-size:max(12px,.92em)}',
 	'.ispt-mini td,.ispt-mini th{padding:.3em .35em;text-align:left;border-bottom:1px solid rgba(128,128,128,.15)}',
-	'.ispt-mini th{opacity:.65;font-weight:normal;font-size:.9em;white-space:nowrap}',
+	'.ispt-mini th{opacity:.8;font-weight:normal;font-size:max(12px,.9em);white-space:nowrap}',
 	'.ispt-mini .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}',
 	/* a table wider than its card scrolls inside it instead of spilling out
 	 * (the last resort: short headers and folded columns come first); a
@@ -191,8 +191,8 @@ var CSS = [
 	'.ispt-tscroll{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}',
 	'.ispt-mini .lbl{overflow-wrap:anywhere;min-width:6em}.ispt-dtab td{overflow-wrap:break-word}',
 	'.ispt-mini th[title],.ispt-dtab th[title]{cursor:help;text-decoration:underline dotted rgba(128,128,128,.5)}',
-	'.ispt-tnote{font-size:.8em;margin-top:.3em}',
-	'.ispt-pfoot{font-size:.8em;margin-top:.5em;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5em 1em}',
+	'.ispt-tnote{font-size:max(12px,.8em);margin-top:.3em}',
+	'.ispt-pfoot{font-size:max(12px,.8em);margin-top:.5em;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5em 1em}',
 	'.ispt-pfoot .cbi-button{font-size:1em;padding:.15em .7em;line-height:1.6}',
 	/* stream quality chips: a long one wraps inside the card */
 	'.ispt-qc{margin-top:.2em}.ispt-qc .ispt-stat{white-space:normal}',
@@ -200,12 +200,12 @@ var CSS = [
 	 * banner's numbers and buttons under its text, the time over two lines */
 	'@media (max-width:480px){.ispt-kv{grid-template-columns:minmax(6em,9em) minmax(0,1fr);column-gap:.6em}.ispt-card{padding:.7em .7em}.ispt-mini td,.ispt-mini th{padding:.3em .25em}.ispt-mini .pk{display:none}.ispt-kpis{gap:.3em}.ispt-kpi{padding:.4em .35em}' +
 		'.ispt-banner{flex-wrap:wrap}.ispt-banner>div{flex:1 1 60%;min-width:0}.ispt-banner>.meta{flex-basis:100%}.ispt-diag .list li{flex-wrap:wrap}.ispt-diag .list li>span:nth-child(2){flex:1 1 60%}.ispt-tl td.when,.ispt-tl td.area{white-space:normal}}',
-	'.ispt-mini .zero{opacity:.4}',
+	'.ispt-mini .zero{opacity:.75}',
 	'.ispt-mini .bad{color:var(--ispt-fail-text);font-weight:600}',
 	'.ispt-chart{margin:.3em 0 1em 0}',
 	'.ispt-chart svg{width:100%;height:auto;display:block}',
 	'.ispt-svgwrap{position:relative}',
-	'.ispt-tip{position:absolute;top:4px;z-index:5;pointer-events:none;background:rgba(30,30,30,.92);color:#fff;padding:.35em .6em;border-radius:5px;font-size:.82em;white-space:nowrap;line-height:1.4}',
+	'.ispt-tip{position:absolute;top:4px;z-index:5;pointer-events:none;background:rgba(30,30,30,.92);color:#fff;padding:.35em .6em;border-radius:5px;font-size:max(12px,.82em);white-space:nowrap;line-height:1.4}',
 	'.ispt-nav{display:flex;flex-wrap:wrap;align-items:center;gap:.4em;margin-bottom:.6em}',
 	'.ispt-nav .cbi-button.active{font-weight:bold;outline:2px solid currentColor}',
 	'.ispt-nav .win{margin-left:.6em;font-weight:bold}',
@@ -214,14 +214,14 @@ var CSS = [
 	'.ispt-diag .verdict{font-size:1.2em;font-weight:bold;margin:.2em 0}',
 	'.ispt-diag .list{flex:1 1 380px;min-width:0;margin:0;padding:0;list-style:none}',
 	'.ispt-diag .list li{display:flex;gap:.5em;align-items:baseline;padding:.25em 0;border-bottom:1px solid rgba(128,128,128,.12)}.ispt-diag .list li>span:nth-child(2){overflow-wrap:anywhere}',
-	'.ispt-side{flex:none;font-size:.75em;padding:.1em .5em;border-radius:1em;color:#fff;white-space:nowrap}',
+	'.ispt-side{flex:none;font-size:max(12px,.75em);padding:.1em .5em;border-radius:1em;color:#fff;white-space:nowrap}',
 	'.ispt-side.isp{background:#c0563b}.ispt-side.home{background:#3b6fc0}.ispt-side.edge{background:#8a6d3b}.ispt-side.info{background:var(--ispt-off)}',
 	'.ispt-scale{display:flex;height:.6em;border-radius:.3em;overflow:hidden;margin:.5em 0 .2em 0;background:rgba(128,128,128,.15)}',
-	'.ispt-scale-lbl{display:flex;justify-content:space-between;font-size:.8em;opacity:.8}',
+	'.ispt-scale-lbl{display:flex;justify-content:space-between;font-size:max(12px,.8em);opacity:.8}',
 	'.ispt-tl tr.click{cursor:pointer}',
 	'.ispt-tl tr.click:hover td{background:rgba(128,128,128,.08)}',
-	'.ispt-chart .title{font-size:.9em;opacity:.8;margin-bottom:.2em}',
-	'.ispt-legend{font-size:.85em;opacity:.85}',
+	'.ispt-chart .title{font-size:max(12px,.9em);opacity:.8;margin-bottom:.2em}',
+	'.ispt-legend{font-size:max(12px,.85em);opacity:.85}',
 	'.ispt-legend span{margin-right:1em;white-space:nowrap}',
 	'.ispt-legend i{display:inline-block;width:1em;height:.25em;vertical-align:middle;margin-right:.3em}',
 	'.ispt-filter{display:flex;gap:.4em;flex-wrap:wrap;margin-bottom:.6em}',
@@ -232,38 +232,38 @@ var CSS = [
 	'.ispt-tl tr.lvl-warn td:first-child{border-left:4px solid var(--ispt-warn-line)}',
 	'.ispt-tl tr.lvl-info td:first-child{border-left:4px solid var(--ispt-info-line)}',
 	'.ispt-tl td:last-child{overflow-wrap:anywhere}.ispt-tl .ispt-mini td:not(.lbl){overflow-wrap:normal}',
-	'.ispt-tl .when{white-space:nowrap;opacity:.8;font-size:.92em}',
-	'.ispt-tl .area{white-space:nowrap;font-size:.85em;opacity:.75}',
+	'.ispt-tl .when{white-space:nowrap;opacity:.8;font-size:max(12px,.92em)}',
+	'.ispt-tl .area{white-space:nowrap;font-size:max(12px,.85em);opacity:.75}',
 	'.ispt-hours{display:flex;align-items:flex-end;gap:2px;height:90px;margin:.4em 0 .2em 0}',
 	'.ispt-hours div{flex:1;background:#d4774a;min-height:1px;border-radius:2px 2px 0 0}',
 	'.ispt-hours div.zero{background:rgba(128,128,128,.2)}',
-	'.ispt-hours-lbl{display:flex;gap:2px;font-size:.75em;opacity:.7}',
+	'.ispt-hours-lbl{display:flex;gap:2px;font-size:max(12px,.75em);opacity:.8}',
 	'.ispt-hours-lbl span{flex:1;text-align:center}',
 	'.ispt-markbtn{font-weight:bold}',
 	'.ispt-choices{display:flex;flex-wrap:wrap;gap:.5em;margin:.6em 0}',
-	'.ispt-groups{font-family:monospace;font-size:.9em}',
+	'.ispt-groups{font-family:monospace;font-size:max(12px,.9em)}',
 	/* a hint with a fix: a box with an icon and a title, the text in the normal
 	 * colour (red is kept for faults; long red text is hard to read) */
 	'.ispt-path{font-weight:600}',
 	/* channels and ports as tags; a small table for lists of devices */
 	'.ispt-tags{display:flex;flex-wrap:wrap;gap:.3em}',
-	'.ispt-ch{display:inline-block;padding:.05em .5em;border-radius:4px;background:rgba(128,128,128,.12);font-size:.92em;white-space:nowrap}.ispt-kv .ispt-ch{white-space:normal}',
-	'.ispt-ch .ip{font-family:monospace;font-size:.92em;opacity:.75;margin-left:.3em}',
-	'.ispt-port{display:inline-block;padding:0 .45em;border-radius:4px;border:1px solid rgba(128,128,128,.35);font-family:monospace;font-size:.92em;white-space:nowrap}',
-	'.ispt-dtab{width:100%;border-collapse:collapse;font-size:.92em;margin:.2em 0 .3em 0}',
-	'.ispt-dtab th{text-align:left;font-weight:normal;opacity:.75;font-size:.9em;padding:.25em .4em;border-bottom:1px solid rgba(128,128,128,.25);white-space:nowrap}',
+	'.ispt-ch{display:inline-block;padding:.05em .5em;border-radius:4px;background:rgba(128,128,128,.12);font-size:max(12px,.92em);white-space:nowrap}.ispt-kv .ispt-ch{white-space:normal}',
+	'.ispt-ch .ip{font-family:monospace;font-size:max(12px,.92em);opacity:.75;margin-left:.3em}',
+	'.ispt-port{display:inline-block;padding:0 .45em;border-radius:4px;border:1px solid rgba(128,128,128,.35);font-family:monospace;font-size:max(12px,.92em);white-space:nowrap}',
+	'.ispt-dtab{width:100%;border-collapse:collapse;font-size:max(12px,.92em);margin:.2em 0 .3em 0}',
+	'.ispt-dtab th{text-align:left;font-weight:normal;opacity:.75;font-size:max(12px,.9em);padding:.25em .4em;border-bottom:1px solid rgba(128,128,128,.25);white-space:nowrap}',
 	'.ispt-dtab td{padding:.4em .4em;border-bottom:1px solid rgba(128,128,128,.13);vertical-align:top}',
 	'.ispt-dtab tr:last-child td{border-bottom:0}',
-	'.ispt-dtab .mac{font-family:monospace;font-size:.92em}',
+	'.ispt-dtab .mac{font-family:monospace;font-size:max(12px,.92em)}',
 	/* counters side by side: in time | late | none */
 	'.ispt-stats{display:inline-flex;flex-wrap:wrap;gap:.3em}',
 	'.ispt-stat{padding:.05em .5em;border-radius:4px;background:rgba(128,128,128,.12);white-space:nowrap}',
 	'.ispt-stat b{font-variant-numeric:tabular-nums;margin-left:.25em}',
 	'.ispt-stat.bad{background:rgba(214,69,65,.14)}',
-	'.ispt-host{display:inline-block;font-size:.8em;padding:0 .45em;margin-right:.35em;border-radius:1em;background:rgba(59,111,192,.18);white-space:nowrap}',
+	'.ispt-host{display:inline-block;font-size:max(12px,.8em);padding:0 .45em;margin-right:.35em;border-radius:1em;background:rgba(59,111,192,.18);white-space:nowrap}',
 	'.ispt-bg-maint{background:rgba(59,130,196,.12);border-color:rgba(59,130,196,.5)}',
-	'.ispt-tl tr.maint td{opacity:.55}',
-	'.ispt-mtag{display:inline-block;font-size:.75em;padding:0 .45em;margin-left:.4em;border-radius:1em;background:rgba(59,130,196,.2);white-space:nowrap}'
+	'.ispt-tl tr.maint td{opacity:.75}',
+	'.ispt-mtag{display:inline-block;font-size:max(12px,.75em);padding:0 .45em;margin-left:.4em;border-radius:1em;background:rgba(59,130,196,.2);white-space:nowrap}'
 ].join('\n');
 
 var COLORS = [ '#3b82c4', '#d4774a', '#7a59c0', '#2e9d8f', '#c44b8a', '#8a9a2e' ];
@@ -2151,13 +2151,13 @@ return view.extend({
 					E('span', {}, _('ISP %d%%').format(ispPct)),
 					E('span', {}, _('Router / home %d%%').format(100 - ispPct))
 				]),
-				E('div', { 'class': 'ispt-muted', 'style': 'font-size:.85em;margin-top:.3em' },
+				E('div', { 'class': 'ispt-muted', 'style': 'font-size:max(12px,.85em);margin-top:.3em' },
 					diagnose.confidenceText(r.confidence) + ' · ' + _('%d problems, %d IPTV freezes').format(r.problems, r.stalls) +
 					(r.stalls ? ' (' + proofText(r.proof) + ')' : '') +
 					(r.zaps ? ' · ' + _('%d channel changes ignored').format(r.zaps) : '') +
 					(r.decoder_stalls ? ' · ' + _('%d during decoder restarts').format(r.decoder_stalls) : '') +
 					(r.decoder_off_stalls ? ' · ' + _('%d when the decoder was switched off').format(r.decoder_off_stalls) : ''))
-			]) : E('div', { 'class': 'ispt-muted', 'style': 'font-size:.9em' }, _('Nothing was logged that points at a fault.'))
+			]) : E('div', { 'class': 'ispt-muted', 'style': 'font-size:max(12px,.9em)' }, _('Nothing was logged that points at a fault.'))
 		]);
 
 		/* the 8 that weigh most (the verdict rests on them), shown by time:
@@ -2168,7 +2168,7 @@ return view.extend({
 			return E('li', {}, [
 				E('span', { 'class': 'ispt-side ' + f.side }, diagnose.sideText(f.side)),
 				E('span', {}, diagnose.findingText(f)),
-				f.last ? E('span', { 'class': 'ispt-muted', 'style': 'margin-left:auto;white-space:nowrap;font-size:.85em;font-variant-numeric:tabular-nums',
+				f.last ? E('span', { 'class': 'ispt-muted', 'style': 'margin-left:auto;white-space:nowrap;font-size:max(12px,.85em);font-variant-numeric:tabular-nums',
 					'title': fmtTime(f.last) }, _('last %s').format(fmtWhen(f.last))) : ''
 			]);
 		});
@@ -2177,7 +2177,7 @@ return view.extend({
 			head,
 			items.length ? E('ul', { 'class': 'list' }, items) : '',
 			this.renderSuggestions(st, w),
-			E('div', { 'class': 'ispt-muted', 'style': 'flex-basis:100%;font-size:.8em' },
+			E('div', { 'class': 'ispt-muted', 'style': 'flex-basis:100%;font-size:max(12px,.8em)' },
 				_('Heuristic based on what happened at the same time; treat it as a hint, not proof. The timeline below is the evidence.'))
 		]);
 	},
@@ -2208,7 +2208,7 @@ return view.extend({
 		return E('div', { 'class': 'ispt-hint' }, [
 			E('div', { 'class': 'ispt-hint-head' }, [
 				E('strong', {}, _('Suggestion: IGMPv2 report suppression between decoders')),
-				E('span', { 'class': 'ispt-muted', 'style': 'margin-left:auto;font-size:.85em', 'title': fmtTime(h.last) }, _('last %s').format(fmtWhen(h.last))),
+				E('span', { 'class': 'ispt-muted', 'style': 'margin-left:auto;font-size:max(12px,.85em)', 'title': fmtTime(h.last) }, _('last %s').format(fmtWhen(h.last))),
 				E('button', { 'class': 'cbi-button', 'click': ui.createHandlerFn(this, close),
 					'title': _('Hidden until it happens again') }, _('Close'))
 			]),
@@ -2344,7 +2344,7 @@ return view.extend({
 				E('div', {}, _('Last 24 h: %d errors, %d warnings').format(c24.err, c24.warn)),
 				E('div', { 'class': stale > st.interval * 3 ? 'ispt-warn-text' : '' },
 					_('Updated %s ago · running for %s').format(fmtDur(stale), fmtDur(st.ts - st.started))),
-				st.self && st.self.cpu != null ? E('div', { 'class': 'ispt-muted', 'style': 'font-size:.85em',
+				st.self && st.self.cpu != null ? E('div', { 'class': 'ispt-muted', 'style': 'font-size:max(12px,.85em)',
 					'title': selfTitle(st.self) }, _('Tester itself: CPU %s%% · RAM %s').format(fmtPct(st.self.total), fmtKB(st.self.rss_total))) : '',
 				E('button', { 'class': 'cbi-button cbi-button-action ispt-markbtn', 'style': 'margin-top:.4em',
 					'title': _('Click the moment you notice a problem (TV freezes, Internet slow). It is logged and compared with the measurements.'),
@@ -3128,7 +3128,7 @@ return view.extend({
 			return E('div', { 'class': 'ispt-card ispt-l l-' + lvl(p.level) }, [
 				E('h3', {}, [ _('Router %s').format(p.name), chip(p.level) ]),
 				E('div', { 'class': 'ispt-kv' }, kv),
-				E('div', { 'class': 'ispt-muted', 'style': 'font-size:.85em;margin-top:.4em' },
+				E('div', { 'class': 'ispt-muted', 'style': 'font-size:max(12px,.85em);margin-top:.4em' },
 					_('Its events are on the timeline below, marked with its name.'))
 			]);
 		});
@@ -3342,7 +3342,7 @@ return view.extend({
 		for (var i = 0; i < 24; i++) lbl.push(E('span', {}, (i % 3 === 0) ? String(i) : ''));
 		return E('div', { 'class': 'cbi-section' }, [
 			E('h3', {}, _('When do problems happen')),
-			E('div', { 'class': 'ispt-muted', 'style': 'font-size:.9em' },
+			E('div', { 'class': 'ispt-muted', 'style': 'font-size:max(12px,.9em)' },
 				_('Problems per hour of the day (%s). A peak in the evening points at an overloaded ISP network.').format(
 					fmtShort(from) + ' – ' + fmtShort(w.to))),
 			E('div', { 'class': 'ispt-hours' }, h.map(function(n, i) {
@@ -3409,7 +3409,7 @@ return view.extend({
 			E('h4', {}, _('Days')),
 			radio('window', _('The period shown in the charts: %s').format(fmtShort(w.from, true) + ' – ' + fmtShort(w.to, true))),
 			radio('days', _('Chosen days')), days,
-			E('div', { 'class': 'ispt-muted', 'style': 'font-size:.85em' }, _('Only the measurements and the timeline kept on the router are available here (Settings → General → Keep measurements for). Older files are on the device the data is sent to (Settings → Integrations → Send data to another device).')),
+			E('div', { 'class': 'ispt-muted', 'style': 'font-size:max(12px,.85em)' }, _('Only the measurements and the timeline kept on the router are available here (Settings → General → Keep measurements for). Older files are on the device the data is sent to (Settings → Integrations → Send data to another device).')),
 			E('h4', {}, _('Hours of the day')),
 			E('label', { 'style': 'display:block;margin:.3em 0' }, [ allDay, ' ', _('The whole day') ]),
 			hours,
@@ -3810,7 +3810,7 @@ return view.extend({
 		}
 		var parts = [];
 		bits.forEach(function(b, i) { if (i) parts.push(' · '); parts.push(b); });
-		return E('div', { 'class': 'ispt-muted', 'style': 'font-size:.85em' }, parts);
+		return E('div', { 'class': 'ispt-muted', 'style': 'font-size:max(12px,.85em)' }, parts);
 	},
 
 	exportSamples: function() {

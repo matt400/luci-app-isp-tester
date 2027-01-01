@@ -71,7 +71,7 @@ var CSS = [
 	'.ispt-actions select{max-width:100%}',
 	'.ispt-bar{height:.6em;border-radius:.3em;background:rgba(128,128,128,.25);overflow:hidden;margin:.4em 0}',
 	'.ispt-bar>div{height:100%;background:var(--ispt-info-line)}',
-	'.ispt-obs{width:100%;border-collapse:collapse;font-size:.92em}',
+	'.ispt-obs{width:100%;border-collapse:collapse;font-size:max(12px,.92em)}',
 	'.ispt-obs th,.ispt-obs td{text-align:left;vertical-align:top;padding:.35em .4em;border-top:1px solid rgba(128,128,128,.25)}',
 	'.ispt-obs th{border-top:0;font-weight:600}',
 	'.ispt-obs .n{text-align:right;white-space:nowrap}',
@@ -93,12 +93,12 @@ var CSS = [
 	'.ispt-form{display:grid;grid-template-columns:minmax(0,1fr);gap:.5em;margin:.6em 0}',
 	'.ispt-form select{width:100%;max-width:100%;box-sizing:border-box}',
 	'.ispt-form .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5em}',
-	'.ispt-lines{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.25em .8em;font-size:.92em;line-height:1.45;margin:.4em 0;overflow-wrap:anywhere}',
+	'.ispt-lines{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.25em .8em;font-size:max(12px,.92em);line-height:1.45;margin:.4em 0;overflow-wrap:anywhere}',
 	'.ispt-goals{display:grid;gap:.45em}',
 	'.ispt-goals label{display:flex;gap:.5em;align-items:baseline;margin:0;cursor:pointer}',
 	'.ispt-modes{display:flex;gap:.3em 1.2em;flex-wrap:wrap}',
 	'.ispt-modes label{display:inline-flex;gap:.4em;align-items:center}',
-	'@media(max-width:600px){.ispt-obs{font-size:.85em}.ispt-obs th,.ispt-obs td{padding:.3em .25em}}'
+	'@media(max-width:600px){.ispt-obs{font-size:max(12px,.85em)}.ispt-obs th,.ispt-obs td{padding:.3em .25em}}'
 ].join('\n');
 
 /* the active tests: about how many seconds each takes (measured; an ISP that
