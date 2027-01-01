@@ -14,6 +14,9 @@ msgstr "Ostrzeżenie"
 msgid "Fault"
 msgstr "Awaria"
 
+msgid "Information"
+msgstr "Informacja"
+
 msgid "No data"
 msgstr "Brak danych"
 

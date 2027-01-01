@@ -11,6 +11,9 @@ msgstr ""
 msgid "Fault"
 msgstr ""
 
+msgid "Information"
+msgstr ""
+
 msgid "No data"
 msgstr ""
 

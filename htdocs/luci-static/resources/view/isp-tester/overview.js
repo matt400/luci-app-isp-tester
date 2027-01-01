@@ -236,6 +236,7 @@ var CSS = [
 	'.ispt-tl tr.lvl-info td:first-child{border-left:4px solid var(--ispt-info-line)}',
 	'.ispt-tl td:last-child{overflow-wrap:anywhere}.ispt-tl .ispt-mini td:not(.lbl){overflow-wrap:normal}',
 	'.ispt-tl .when{white-space:nowrap;opacity:.8;font-size:max(12px,.92em)}',
+	'.ispt-tl .when button{font:inherit;color:inherit;height:auto;min-height:24px;margin:0;padding:0;border:0;background:none;box-shadow:none;text-align:left;white-space:inherit;cursor:pointer}.ispt-tl .when button:hover,.ispt-tl .when button:focus-visible{text-decoration:underline}.ispt-tl .when button:focus-visible{outline:2px solid currentColor;outline-offset:2px}',
 	'.ispt-tl .area{white-space:nowrap;font-size:max(12px,.85em);opacity:.75}',
 	'.ispt-hours{display:flex;align-items:flex-end;gap:2px;height:90px;margin:.4em 0 .2em 0}',
 	'.ispt-hours div{flex:1;background:#d4774a;min-height:1px;border-radius:2px 2px 0 0}',
@@ -287,6 +288,12 @@ function levelText(l) {
 
 function dot(l, big) {
 	return E('span', { 'class': 'ispt-dot ispt-' + lvl(l) + (big ? ' big' : '') + (l === 'fail' ? ' ispt-pulse' : '') });
+}
+
+/* the same where nothing beside it says the state in words */
+function stateIcon(l) {
+	var text = l === 'info' ? _('Information') : levelText(l);
+	return E('span', { 'class': 'ispt-dot ispt-' + l, 'role': 'img', 'aria-label': text, 'title': text });
 }
 
 function chip(l) {
@@ -3760,7 +3767,8 @@ return view.extend({
 				: eventText(e);
 			return E('tr', { 'class': 'click lvl-' + e.lvl + (e.m ? ' maint' : ''), 'title': e.d && e.d.fault === 'loop' ? _('Port test – not counted') : e.d && e.d.fault === 'lab' ? _('While a change was tried – not counted') : e.d && e.d.fault ? _('Simulated – not counted') : e.m ? _('During maintenance – not counted') : _('Show this moment in the charts'),
 				'click': function() { self.setWindow(self.range > 3600 ? 3600 : self.range, e.ts + Math.min(self.range, 3600) / 2); } }, [
-				E('td', { 'class': 'when' }, fmtTime(e.ts)),
+				/* (the button's click goes on to the row) */
+				E('td', { 'class': 'when' }, [ stateIcon(e.lvl === 'err' ? 'fail' : e.lvl === 'warn' ? 'warn' : 'info'), E('button', { 'type': 'button' }, fmtTime(e.ts)) ]),
 				E('td', { 'class': 'area' }, [ hostBadge(e), areaName(e.area) ]),
 				E('td', {}, [ text, e.m ? E('span', { 'class': 'ispt-mtag' }, uncounted(e)) : '' ])
 			]);
