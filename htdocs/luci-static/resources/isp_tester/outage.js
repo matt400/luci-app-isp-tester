@@ -78,9 +78,9 @@ var CSS = [
 	'.ispt-note .ispt-dot{margin-top:.2em;width:1.1em;height:1.1em}',
 	'.ispt-note .t{display:block;font-weight:600}',
 	'.ispt-note .fix{display:block;margin-top:.3em}',
-	'.ispt-out h3{margin:0 0 .3em 0;padding:0;border:0;font-size:1.15em;display:flex;flex-wrap:wrap;align-items:center;gap:.4em}',
+	'.ispt-out h3{line-height:1.4;margin:0 0 .3em 0;padding:0;border:0;font-size:1.15em;display:flex;flex-wrap:wrap;align-items:center;gap:.4em}',
 	'.ispt-out h3 .t{flex:1 1 60%;min-width:0}.ispt-out h3 .ispt-ograde{margin-left:auto}',
-	'.ispt-ograde{font-size:max(12px,.75em);font-weight:normal;padding:.15em .7em;border-radius:1em;border:1px solid rgba(128,128,128,.5);white-space:nowrap}',
+	'.ispt-ograde{line-height:1.5;font-size:max(12px,.75em);font-weight:normal;padding:.15em .7em;border-radius:1em;border:1px solid rgba(128,128,128,.5);white-space:nowrap}',
 	'.ispt-out p{margin:.35em 0}.ispt-out .why{font-size:1.05em}',
 	'.ispt-out .do{border-left:4px solid var(--ispt-info-line);background:rgba(59,130,196,.08);border-radius:4px;padding:.5em .8em;margin:.6em 0}',
 	/* the layers in four groups: side by side, two by two on a phone */

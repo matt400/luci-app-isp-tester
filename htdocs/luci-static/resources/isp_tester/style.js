@@ -55,7 +55,6 @@ var CSS = [
 	'.ispt-chip.ok,.ispt-chip.excluded,.ispt-chip.PASS,.ispt-chip.better{background:var(--ispt-ok);color:var(--ispt-on-ok)}',
 	'.ispt-chip.warn,.ispt-chip.likely,.ispt-chip.DEGRADED,.ispt-chip.worse,.ispt-chip.mid{background:var(--ispt-warn);color:var(--ispt-on-warn)}',
 	'.ispt-chip.fail,.ispt-chip.problem,.ispt-chip.confirmed,.ispt-chip.REGRESS,.ispt-chip.bad,.ispt-chip.high{background:var(--ispt-fail);color:var(--ispt-on-fail)}',
-	'.ispt-chip.unknown{background:var(--ispt-off);color:var(--ispt-on-off)}',
 
 	/* one box for a card, an outage and a conclusion; its left edge says the state */
 	'.ispt-card,.ispt-out,.ispt-main{border:1px solid var(--ispt-border);border-radius:8px;padding:var(--p,.8em) 1em;line-height:1.45}',
@@ -64,7 +63,7 @@ var CSS = [
 	'.ispt-l.l-warn,.ispt-out.l-warn,.ispt-main.found,.ispt-card.DEGRADED{border-left-color:var(--ispt-warn-line)}',
 	'.ispt-l.l-fail,.ispt-out.l-fail,.ispt-main.isp,.ispt-main.router,.ispt-main.home,.ispt-card.REGRESS{border-left-color:var(--ispt-fail-line)}',
 	'.ispt-card.LITTLE{border-left-color:var(--ispt-info-line)}',
-	'.ispt-card>h3{margin:0 0 .5em;padding:0;border:0;font-size:1.15em}',
+	'.ispt-card>h3{line-height:1.6;margin:0 0 .5em;padding:0;border:0;font-size:1.15em}',
 
 	'.ispt-actions{display:flex;gap:.5em;flex-wrap:wrap;margin:1em 0}',
 	'.ispt-sub{font-size:max(12px,.92em);opacity:.85;line-height:1.45;overflow-wrap:anywhere}',
